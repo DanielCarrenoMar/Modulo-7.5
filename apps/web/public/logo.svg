@@ -1,11 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Módulo 7">
-  <rect width="64" height="64" rx="16" fill="#0F172A" />
-  <path
-    d="M14 45V19h6.2l6.8 13.8L33.8 19H40v26h-5.6V28.7l-5.7 11.4h-3.4l-5.7-11.4V45H14Z"
-    fill="#F8FAFC"
-  />
-  <path
-    d="M42.5 24.4V19H53v4.4L46.4 45h-5.9l6.6-20.6h-4.6Z"
-    fill="#38BDF8"
-  />
+<svg version="1.2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 850" width="64" height="64">
+	<defs>
+		<clipPath clipPathUnits="userSpaceOnUse" id="cp1">
+			<path d="m0 0h850v850h-850z"/>
+		</clipPath>
+	</defs>
+	<style>
+		.s0 { fill: #ffffff } 
+	</style>
+	<g id="Page 1" clip-path="url(#cp1)">
+		<path id="Path 7" fill-rule="evenodd" class="s0" d="m176.04 95.33l102.7 154.33v351.24l-102.7 154.31v94.99h-29.7v-97.03l-101.34-152.27v-351.24l101.34-152.29v-97.37h29.7zm264.09 1.03l102 153.29v351.24l-102 153.28v96.03h-29.7v-96.03l-102-153.28v-351.24l102-153.31v-96.34h29.7zm263.36-0.07l102.02 153.36v351.24l-102.02 153.33v95.97h-29.7v-96.07l-102-153.23v-351.24l102-153.26v-96.4h29.7z"/>
+	</g>
 </svg>
