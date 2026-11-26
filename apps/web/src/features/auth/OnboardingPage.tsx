@@ -56,7 +56,7 @@ export function OnboardingPage() {
                 href={MODULO7_SETTINGS_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-medium text-sky-600 underline dark:text-sky-400"
+                className="font-medium text-[var(--brand-secondary)] underline hover:text-[var(--brand-secondary-hover)]"
               >
                 Configuración de perfil en Módulo 7
               </a>
@@ -87,12 +87,12 @@ export function OnboardingPage() {
                 }
               }}
               placeholder="Pega tu PAT de Módulo 7"
-              className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none focus:border-sky-500"
+              className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none transition focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary)]/20"
             />
           </div>
 
           {errorMessage ? (
-            <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
+            <p role="alert" className="text-xs font-medium text-[var(--danger)]">
               {errorMessage}
             </p>
           ) : null}
@@ -100,7 +100,7 @@ export function OnboardingPage() {
           <button
             type="submit"
             disabled={isValidating}
-            className="w-full rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+            className="w-full rounded-xl bg-[var(--brand-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
           >
             {isValidating ? "Validando..." : "Conectar con Módulo 7"}
           </button>

@@ -49,8 +49,8 @@ export function SettingsPage() {
                 }}
                 className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
                   isSelected
-                    ? "border-sky-500 bg-sky-600 text-white"
-                    : "border-[var(--surface-border)] bg-[var(--surface-bg)] text-[var(--text-primary)]"
+                    ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                    : "border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:border-[var(--brand-secondary)]"
                 }`}
               >
                 {option.label}
@@ -70,7 +70,7 @@ export function SettingsPage() {
         <button
           type="button"
           onClick={handleLogout}
-          className="w-full rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+          className="w-full rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-4 py-2.5 text-sm font-semibold text-[var(--danger)] transition hover:brightness-95 dark:hover:brightness-110"
         >
           Cerrar sesión y borrar token
         </button>

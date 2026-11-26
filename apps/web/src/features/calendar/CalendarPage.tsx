@@ -53,7 +53,7 @@ export function CalendarPage() {
           onClick={() => {
             triggerIcsDownload(events, "modulo7-entregas.ics");
           }}
-          className="rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
+          className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-50"
         >
           Exportar todas (.ics)
         </button>
@@ -82,7 +82,7 @@ export function CalendarPage() {
                       {event.title}
                     </p>
                     <p className="text-xs text-[var(--text-secondary)]">{event.courseName}</p>
-                    <p className="mt-1 text-xs font-medium text-sky-700 dark:text-sky-300">
+                    <p className="mt-1 text-xs font-medium text-[var(--brand-secondary)]">
                       Vence: {formattedDueDate}
                     </p>
                   </div>
@@ -92,7 +92,7 @@ export function CalendarPage() {
                       href={googleUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="rounded-xl border border-[var(--surface-border)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-sky-400"
+                      className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)] hover:bg-[var(--surface-elevated)]"
                     >
                       Agregar a Google Calendar
                     </a>
@@ -101,7 +101,7 @@ export function CalendarPage() {
                       onClick={() => {
                         triggerIcsDownload([event], `${event.uid}.ics`);
                       }}
-                      className="rounded-xl border border-[var(--surface-border)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-sky-400"
+                      className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)] hover:bg-[var(--surface-elevated)]"
                     >
                       Guardar .ics
                     </button>

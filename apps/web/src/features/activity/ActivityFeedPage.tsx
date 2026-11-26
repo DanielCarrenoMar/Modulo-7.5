@@ -59,13 +59,13 @@ export function ActivityFeedPage() {
                       </p>
                       <p className="text-xs text-[var(--text-secondary)]">{courseName}</p>
                     </div>
-                    <span className="shrink-0 rounded-xl bg-sky-100 px-2.5 py-1 text-xs font-bold text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+                    <span className="shrink-0 rounded-xl border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-2.5 py-1 text-xs font-bold text-[var(--brand-secondary)]">
                       {formatBase20(base20)}
                     </span>
                   </div>
 
                   {stats ? (
-                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--surface-bg)] p-2.5 text-center text-xs">
+                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--surface-elevated)] p-2.5 text-center text-xs">
                       <div>
                         <p className="text-[var(--text-secondary)]">Mínima</p>
                         <p className="font-semibold text-[var(--text-primary)]">

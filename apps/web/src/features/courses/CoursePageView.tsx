@@ -18,7 +18,7 @@ export function CoursePageView() {
     <section className="space-y-4">
       <Link
         to={`/courses/${courseId}`}
-        className="inline-block text-xs font-medium text-sky-600 dark:text-sky-400"
+        className="inline-block text-xs font-medium text-[var(--brand-secondary)] hover:underline"
       >
         ← Volver al curso
       </Link>

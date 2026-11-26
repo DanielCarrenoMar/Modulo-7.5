@@ -2,22 +2,63 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme inline {
+  --color-surface-bg: var(--surface-bg);
+  --color-surface-card: var(--surface-card);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-border: var(--surface-border);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-brand-primary: var(--brand-primary);
+  --color-brand-primary-hover: var(--brand-primary-hover);
+  --color-brand-primary-fg: var(--brand-primary-fg);
+  --color-brand-secondary: var(--brand-secondary);
+  --color-brand-secondary-hover: var(--brand-secondary-hover);
+  --color-brand-secondary-soft: var(--brand-secondary-soft);
+  --color-brand-secondary-border: var(--brand-secondary-border);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
+}
+
 :root {
   color-scheme: light;
-  --surface-bg: #f8fafc;
+  --surface-bg: color-mix(in srgb, #334452 4%, #ffffff);
   --surface-card: #ffffff;
-  --surface-border: #e2e8f0;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --accent: #0284c7;
+  --surface-elevated: color-mix(in srgb, #334452 7%, #ffffff);
+  --surface-border: color-mix(in srgb, #334452 16%, #ffffff);
+  --text-primary: #334452;
+  --text-secondary: color-mix(in srgb, #334452 72%, #ffffff);
+  --brand-primary: #3463a7;
+  --brand-primary-hover: color-mix(in srgb, #3463a7 86%, #000000);
+  --brand-primary-fg: #ffffff;
+  --brand-secondary: #1b77ad;
+  --brand-secondary-hover: color-mix(in srgb, #1b77ad 86%, #000000);
+  --brand-secondary-soft: color-mix(in srgb, #1b77ad 10%, #ffffff);
+  --brand-secondary-border: color-mix(in srgb, #1b77ad 28%, #ffffff);
+  --danger: #d62927;
+  --danger-soft: color-mix(in srgb, #d62927 8%, #ffffff);
+  --danger-border: color-mix(in srgb, #d62927 30%, #ffffff);
+  --accent: var(--brand-secondary);
 }
 
 .dark {
   color-scheme: dark;
-  --surface-bg: #09090b;
-  --surface-card: #121216;
-  --surface-border: #27272a;
-  --text-primary: #f8fafc;
-  --text-secondary: #a1a1aa;
-  --accent: #38bdf8;
+  --surface-bg: #0f141a;
+  --surface-card: #161e26;
+  --surface-elevated: #222e3a;
+  --surface-border: #334452;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --brand-primary: #5282c6;
+  --brand-primary-hover: color-mix(in srgb, #5282c6 88%, #ffffff);
+  --brand-primary-fg: #ffffff;
+  --brand-secondary: #3b9ad1;
+  --brand-secondary-hover: color-mix(in srgb, #3b9ad1 88%, #ffffff);
+  --brand-secondary-soft: color-mix(in srgb, #3b9ad1 16%, #161e26);
+  --brand-secondary-border: color-mix(in srgb, #3b9ad1 36%, #334452);
+  --danger: #ea5452;
+  --danger-soft: color-mix(in srgb, #ea5452 14%, #161e26);
+  --danger-border: color-mix(in srgb, #ea5452 38%, #334452);
+  --accent: var(--brand-secondary);
 }

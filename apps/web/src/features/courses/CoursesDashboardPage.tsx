@@ -24,7 +24,7 @@ export function CoursesDashboardPage() {
           onClick={() => {
             void navigate("/courses/all");
           }}
-          className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-medium text-sky-600 hover:bg-slate-50 dark:text-sky-400 dark:hover:bg-zinc-900"
+          className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-medium text-[var(--brand-secondary)] transition hover:border-[var(--brand-secondary)] hover:bg-[var(--surface-elevated)]"
         >
           Todas las materias
         </button>
@@ -47,7 +47,7 @@ export function CoursesDashboardPage() {
           {favoritesQuery.data.map((course) => (
             <li key={course.id}>
               <Link to={`/courses/${course.id}`} className="block">
-                <Card className="transition hover:border-sky-400 dark:hover:border-sky-700">
+                <Card className="transition hover:border-[var(--brand-secondary)]">
                   <p className="text-sm font-semibold text-[var(--text-primary)]">{course.name}</p>
                   <div className="mt-1 flex items-center gap-2 text-xs text-[var(--text-secondary)]">
                     <span>{course.course_code}</span>

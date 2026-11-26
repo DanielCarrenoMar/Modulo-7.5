@@ -21,7 +21,9 @@ export function BottomNav() {
             end={item.end}
             className={({ isActive }) =>
               `flex flex-col items-center justify-center py-3 text-xs font-medium transition ${
-                isActive ? "text-sky-600 dark:text-sky-400" : "text-[var(--text-secondary)]"
+                isActive
+                  ? "font-semibold text-[var(--brand-secondary)]"
+                  : "text-[var(--text-secondary)]"
               }`
             }
           >

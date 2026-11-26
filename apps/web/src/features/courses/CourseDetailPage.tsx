@@ -35,10 +35,10 @@ function ModuleItemRow({ courseId, item }: ModuleItemRowProps) {
         <li>
           <Link
             to={`/courses/${courseId}/pages/${encodeURIComponent(action.pageUrl)}`}
-            className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm font-medium text-[var(--text-primary)] hover:border-sky-400"
+            className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
           >
             <span>{item.title}</span>
-            <span className="text-xs text-sky-600 dark:text-sky-400">Página</span>
+            <span className="text-xs font-medium text-[var(--brand-secondary)]">Página</span>
           </Link>
         </li>
       );
@@ -48,10 +48,10 @@ function ModuleItemRow({ courseId, item }: ModuleItemRowProps) {
         <li>
           <Link
             to={`/courses/${courseId}/assignments/${action.assignmentId}`}
-            className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm font-medium text-[var(--text-primary)] hover:border-sky-400"
+            className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
           >
             <span>{item.title}</span>
-            <span className="text-xs text-sky-600 dark:text-sky-400">Tarea</span>
+            <span className="text-xs font-medium text-[var(--brand-secondary)]">Tarea</span>
           </Link>
         </li>
       );
@@ -73,10 +73,10 @@ function ModuleItemRow({ courseId, item }: ModuleItemRowProps) {
             href={action.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/50 px-3 py-2.5 text-sm font-medium text-[var(--text-primary)] hover:border-sky-400 dark:border-sky-900/60 dark:bg-sky-950/20"
+            className="flex items-center justify-between gap-2 rounded-xl border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-3 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
           >
             <span>{item.title}</span>
-            <span className="shrink-0 text-xs text-sky-700 dark:text-sky-300">
+            <span className="shrink-0 text-xs font-medium text-[var(--brand-secondary)]">
               {action.label} ↗
             </span>
           </a>
@@ -103,7 +103,7 @@ export function CourseDetailPage() {
   return (
     <section className="space-y-4">
       <div className="space-y-1">
-        <Link to="/" className="text-xs font-medium text-sky-600 dark:text-sky-400">
+        <Link to="/" className="text-xs font-medium text-[var(--brand-secondary)] hover:underline">
           ← Mis materias
         </Link>
         <h2 className="text-lg font-semibold text-[var(--text-primary)]">
@@ -134,8 +134,8 @@ export function CourseDetailPage() {
               }}
               className={`rounded-xl px-3.5 py-2 text-xs font-medium transition ${
                 isSelected
-                  ? "bg-sky-600 text-white"
-                  : "border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)]"
+                  ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                  : "border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--brand-secondary)]"
               }`}
             >
               {tab.label}

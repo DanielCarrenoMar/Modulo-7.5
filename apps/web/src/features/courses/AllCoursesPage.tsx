@@ -103,7 +103,7 @@ export function AllCoursesPage() {
         </div>
         <Link
           to="/"
-          className="rounded-xl border border-[var(--surface-border)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--brand-secondary)] hover:text-[var(--text-primary)]"
         >
           Volver
         </Link>
@@ -112,7 +112,7 @@ export function AllCoursesPage() {
       {syncError ? (
         <p
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+          className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2 text-xs font-medium text-[var(--danger)]"
         >
           {syncError}
         </p>
@@ -153,8 +153,8 @@ export function AllCoursesPage() {
                     }}
                     className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
                       favorite
-                        ? "border-amber-400 bg-amber-100 text-amber-900 dark:border-amber-600 dark:bg-amber-950/50 dark:text-amber-200"
-                        : "border-[var(--surface-border)] bg-[var(--surface-bg)] text-[var(--text-secondary)]"
+                        ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                        : "border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:border-[var(--brand-secondary)]"
                     }`}
                   >
                     {favorite ? "★" : "☆"}
