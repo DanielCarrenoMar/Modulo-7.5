@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.wrangler/
+.dev.vars
+*.tsbuildinfo
+
+# Environment & secrets (NEVER commit personal access tokens)
+.env
+.env.local
+.env.*.local
+
+# Testing & coverage
+coverage/
+test-results/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "jsx-a11y", "vitest"],
+  "jsPlugins": [{ "name": "react-hooks-js", "specifier": "eslint-plugin-react-hooks" }],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "env": {
+    "browser": true,
+    "es2024": true,
+    "worker": true
+  },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react-hooks-js/purity": "error",
+    "react-hooks-js/immutability": "error",
+    "react-hooks-js/refs": "error",
+    "react-hooks-js/static-components": "error",
+    "react-hooks-js/set-state-in-render": "error",
+    "react-hooks-js/set-state-in-effect": "error",
+    "react-hooks-js/globals": "error",
+    "react-hooks-js/error-boundaries": "error",
+    "react-hooks-js/incompatible-library": "warn",
+    "react-hooks-js/preserve-manual-memoization": "warn"
+  },
+  "ignorePatterns": ["dist/**", ".wrangler/**", "coverage/**", "node_modules/**"]
+}
