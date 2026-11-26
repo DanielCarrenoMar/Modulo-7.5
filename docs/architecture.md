@@ -11,6 +11,8 @@ Principios rectores:
 - **Privacidad por diseño:** El _Personal Access Token_ (PAT) es siempre configurable por el estudiante y **nunca existe un token por defecto en producción**. Si el usuario no activa notificaciones Push ni feed `.ics` suscribible, su PAT jamás abandona su dispositivo (salvo en tránsito hacia el proxy CORS para reenviar a Canvas).
 - **Solo lectura + Favoritos sincronizados:** Exámenes supervisados, entregas de tareas (_submissions_) y foros redirigen a `modulo7.ucab.edu.ve`. La única operación de escritura permitida contra Canvas es marcar/desmarcar cursos favoritos (`/api/v1/users/self/favorites/courses/:id`).
 - **Degradación elegante:** Si `/api/v1/courses/:id/files` responde `403 Forbidden`, la sección _"Otros archivos del curso"_ muestra un estado informativo discreto sin romper la vista del curso.
+- **Estilo funcional sin clases (`no class`, `no new`):** No usar `class` ni el operador `new` en el código del proyecto (`apps/web`, `apps/worker` y `packages/shared`). Toda abstracción se construye mediante funciones puras, funciones fábrica (`create*`), _closures_, tipos/interfaces y objetos planos.
+- **Variables internas en inglés:** Todas las variables, parámetros, funciones, tipos, propiedades internas y constantes del código que no se muestren al usuario final deben escribirse en inglés (los textos visibles en la interfaz, los fixtures que representan contenido UCAB y el nombre propio de la marca **Módulo 7** se mantienen en español).
 
 ---
 
@@ -33,6 +35,148 @@ Infraestructura 100% **Cloudflare**:
 - Frontend: **Cloudflare Pages** (`apps/web/dist`)
 - Edge API / Proxy / Cron: **Cloudflare Workers** (`apps/worker`)
 - Base de datos Push & Feed (Fase 3): **Cloudflare D1**
+
+### 2.1 Fronteras entre Paquetes
+
+```text
+packages/shared  <──  apps/web     (PWA / UI / TanStack Query / IndexedDB)
+       ▲
+       └──────────  apps/worker   (Edge Proxy / D1 / Cron / Push / AI Pass-through)
+```
+
+- `packages/shared`: lógica pura, determinista y agnóstica de runtime (conversión base 20, parser de `Link`, generador `.ics` + Google Calendar, clasificador de ítems de módulo, detector de diffs de tareas, validación anti-SSRF de hosts y contratos/fixtures de Canvas).
+- `apps/web` nunca importa módulos de `apps/worker`; toda comunicación ocurre por HTTP contra las rutas del Worker.
+- `apps/worker` es completamente _stateless_ en Fases 1–2; en Fase 3 persiste en D1 únicamente para usuarios _opt-in_ (Web Push / feed `.ics`).
+
+### 2.2 Arquitectura Interna de `apps/web` (Feature-First + Local-First Ready)
+
+Organización por verticales de dominio (`features/`) apoyadas sobre una composición global (`app/`), infraestructura transversal (`lib/`) y primitivos visuales puros (`ui/`):
+
+```text
+apps/web/src/
+├── main.tsx                     # Bootstrap React + estilos
+├── styles/
+│   └── app.css                  # Tokens Tailwind v4 + variante .dark
+│
+├── app/                         # Composición global (sin lógica de negocio)
+│   ├── App.tsx                  # Providers (QueryClient, Auth, Theme, Router)
+│   ├── router.tsx               # Rutas React Router v7 + guard de PAT
+│   ├── queryClient.ts           # Configuración TanStack Query (staleTime, cache)
+│   └── layout/
+│       ├── AppShell.tsx         # Layout mobile-first + cabecera + outlet
+│       └── BottomNav.tsx        # Inicio/Materias, Calendario, Novedades, Ajustes
+│
+├── lib/                         # Infraestructura transversal del cliente
+│   ├── canvas/
+│   │   ├── client.ts            # Cliente HTTP funcional al Worker (/canvas/api/v1/* + paginación Link)
+│   │   ├── queries.ts           # Query keys tipadas + queryOptions compartidas
+│   │   └── errors.ts            # Errores tipados como objetos planos / uniones discriminadas
+│   ├── storage/
+│   │   ├── preferences.ts       # PAT y tema en localStorage (lectura síncrona, sin efectos innecesarios)
+│   │   └── db.ts                # [Fase 2] Adaptador funcional sobre IndexedDB / Modulo7DB
+│   ├── html/
+│   │   └── sanitize.ts          # Sanitización XSS para Pages, Syllabus y Announcements
+│   ├── theme/
+│   │   └── ThemeProvider.tsx    # system | light | dark sincronizado con clase .dark
+│   └── pwa/                     # [Fase 2] Registro SW, estado offline y cuota de almacenamiento
+│
+├── ui/                          # Primitivos visuales puros con Tailwind v4 (sin estado de negocio)
+│   ├── Modulo7Logo.tsx
+│   ├── Card.tsx
+│   ├── EmptyState.tsx
+│   ├── ExternalRedirectCard.tsx # Tarjeta unificada para Quizzes, Submissions y Discussions
+│   └── SanitizedHtml.tsx        # Render seguro de HTML sanitizado
+│
+├── features/                    # Verticales de negocio (componentes + hooks + tests colocados)
+│   ├── auth/                    # [Fase 1] Onboarding PAT, validación /users/self/profile, logout
+│   ├── courses/                 # [Fase 1] Dashboard favoritos, "Todas las materias", detalle del curso
+│   ├── calendar/                # [Fase 1] Entregas próximas, exportación .ics y Google Calendar (+ webcal en F3)
+│   ├── activity/                # [Fase 1–2] Feed unificado de notas base 20 + score_statistics + diffs
+│   ├── settings/                # [Fase 1–4] Tema, PAT/logout, caché [F2], Push [F3], IA BYOK [F4]
+│   ├── files/                   # [Fase 2] Visor PDF.js, compartir nativo, caché de blobs por materia
+│   ├── search/                  # [Fase 2] Índice offline con MiniSearch
+│   └── ai-planner/              # [Fase 4] Adaptadores funcionales AiProviderAdapter + flujo en 4 pasos
+│
+└── test/                        # Harness determinista (setup.ts, msw.ts, helpers de render)
+```
+
+Reglas de diseño en `apps/web`:
+
+- **Dependencias unidireccionales:** `app/` → `features/` → (`lib/` + `ui/` + `@modulo7/shared`). Una feature no importa internos de otra feature.
+- **Puente limpio hacia Local-First (Fase 2):** los hooks de `features/` consumen `lib/canvas/queries.ts`. En Fase 2, el almacenamiento local en `lib/storage/db.ts` se integra detrás de esos mismos `queryFn` (_stale-while-revalidate_ + cálculo de `assignmentDiffs`) sin reescribir pantallas ni componentes.
+- **Compatibilidad estricta con React Compiler (`oxlint`):** evitar `useEffect` para derivar estado o leer `localStorage` (`set-state-in-effect: error`); usar inicializadores puros en `useState(() => ...)` y `useSyncExternalStore` para estado externo (`localStorage`, `matchMedia`, `navigator.onLine`).
+
+### 2.3 Arquitectura Interna de `apps/worker` (Edge Clean con Inyección Funcional)
+
+Worker liviano sin frameworks pesados, estructurado con funciones fábrica y dependencias inyectables para arranque mínimo en Cloudflare y tests 100% deterministas en Vitest:
+
+```text
+apps/worker/src/
+├── index.ts                     # Entrypoint Cloudflare: export default { fetch, scheduled } + createWorkerHandler(deps)
+├── env.ts                       # Tipos WorkerEnv (ALLOWED_ORIGINS, CANVAS_ORIGIN, DB?, VAPID_*, ENCRYPTION_KEY?)
+├── router.ts                    # Enrutador funcional liviano (match método + path + params)
+│
+├── security/                    # Invariantes críticas probadas de forma aislada
+│   ├── cors.ts                  # Validación estricta ALLOWED_ORIGINS, preflight OPTIONS, Expose-Headers: Link
+│   ├── ssrf.ts                  # Allowlist de URLs/hosts para /canvas/download (bloquea http:, localhost, IPs privadas)
+│   ├── methodPolicy.ts          # Allowlist de escritura solo en /canvas/api/v1/users/self/favorites/courses/:numericId
+│   └── redact.ts                # Utilidad defensiva para garantizar cero logging de secretos
+│
+├── routes/                      # Controladores HTTP delgados (request → service → Response)
+│   ├── health.ts                # [Fase 1] GET /health
+│   ├── canvasProxy.ts           # [Fase 1] GET /canvas/api/v1/* + POST/DELETE favoritos + reenvío de Link
+│   ├── canvasDownload.ts        # [Fase 1] GET /canvas/download?url=... (validación en cada salto 3xx)
+│   ├── push.ts                  # [Fase 3] POST/DELETE/PATCH /push/*
+│   ├── calendarFeed.ts          # [Fase 3] GET /calendar/:feedToken.ics
+│   └── aiProxy.ts               # [Fase 4] POST /ai/proxy (pass-through stateless)
+│
+├── services/                    # Lógica de aplicación compartida entre HTTP y Cron
+│   ├── canvasUpstream.ts        # Llamadas a CANVAS_ORIGIN con fetchImpl inyectable
+│   ├── crypto.ts                # [Fase 3] Cifrado/descifrado AES-256-GCM (Web Crypto API) para PAT en D1
+│   ├── gradeMonitor.ts          # [Fase 3] Comparación de notas/score_statistics y payloads Push
+│   └── webPush.ts               # [Fase 3] Firma VAPID y envío de notificaciones
+│
+├── db/                          # [Fase 3] Capa D1 aislada
+│   ├── migrations/              # Migraciones SQL versionadas para wrangler d1
+│   └── repositories.ts          # Funciones de acceso con queries preparadas
+│
+└── jobs/
+    └── scheduled.ts             # [Fase 3] Handler del Cron Trigger (*/15 * * * *) → invoca gradeMonitor
+```
+
+Reglas de diseño en `apps/worker`:
+
+- **Pipeline centralizado de seguridad:** cada request atraviesa `CORS preflight/origin` → `router` → `methodPolicy` → `route` → encabezados CORS en respuesta (`Access-Control-Expose-Headers: Link`) → manejo de errores sin filtrar secretos.
+- **Anti-SSRF salto a salto en `/canvas/download`:** ejecutar `fetch(..., { redirect: "manual" })` y validar cada cabecera `Location` en respuestas `3xx` con `security/ssrf.ts` (con límite de saltos) antes de seguir la redirección.
+- **Inyección de dependencias funcional:** `createWorkerHandler({ fetchImpl, now })` permite probar proxy, redirecciones, cron, push e IA sin red externa.
+
+### 2.4 Evolución por Fases (Sin Código Muerto)
+
+| Fase       | `packages/shared`                                                   | `apps/worker`                                                                                                      | `apps/web`                                                                                                           |
+| ---------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| **Fase 1** | `grading.ts`, `pagination.ts`, `calendar.ts`, `moduleClassifier.ts` | `env.ts`, `router.ts`, `security/*`, `routes/{health,canvasProxy,canvasDownload}.ts`, `services/canvasUpstream.ts` | `app/*`, `lib/{canvas,storage/preferences,html,theme}`, `ui/*`, `features/{auth,courses,calendar,activity,settings}` |
+| **Fase 2** | `assignmentDiff.ts`                                                 | _(sin cambios)_                                                                                                    | `lib/storage/db.ts`, `lib/pwa/*`, `features/{files,search}` + capa offline en `lib/canvas/queries.ts`                |
+| **Fase 3** | Reuso de `grading.ts` y `calendar.ts`                               | `db/*`, `services/{crypto,gradeMonitor,webPush}.ts`, `routes/{push,calendarFeed}.ts`, `jobs/scheduled.ts`          | UI de Push y suscripción `webcal://` en `features/settings` y `features/calendar`                                    |
+| **Fase 4** | Validación estricta de `ExtractedEvaluation[]`                      | `routes/aiProxy.ts`                                                                                                | `features/ai-planner/*` (adaptadores BYOK + flujo en 4 pasos)                                                        |
+
+### 2.5 Convención Obligatoria: Cero `class` y Cero `new`
+
+En todo el código fuente del repositorio (`apps/web`, `apps/worker` y `packages/shared`) rige una convención estrictamente funcional:
+
+- **Prohibido declarar `class`:** nada de `class`, `extends`, `super`, `this`, ni herencia orientada a objetos (incluyendo `class extends Error` o `class extends Dexie`).
+- **Prohibido usar `new`:** nada de operadores `new` en el código del proyecto.
+- **Alternativas idiomáticas obligatorias:**
+  - **Composición y estado encapsulado:** funciones fábrica (`createWorkerHandler`, `createCanvasClient`, `createRouter`, `createAiAdapter`) con _closures_ y objetos planos tipados con `type` / `interface`.
+  - **Errores y resultados:** uniones discriminadas (`{ ok: true, data } | { ok: false, error }`) o funciones fábrica de errores planos en lugar de subclases de `Error`.
+  - **Primitivas y utilidades sin `new`:** usar literales (`{}`, `[]`), `Response.json(...)`, `URL.parse(...)`, `Object.fromEntries(...)`, `Date.now()` y funciones puras.
+  - **Integración con librerías externas:** preferir APIs funcionales o fábricas provistas por las librerías; nunca introducir clases propias para envolver clientes HTTP, repositorios, stores, adaptadores de IA ni esquemas de almacenamiento.
+
+### 2.6 Convención Obligatoria: Variables del Código en Inglés
+
+En todo el código fuente del repositorio (`apps/web`, `apps/worker` y `packages/shared`) todas las variables, constantes, parámetros, funciones, tipos/interfaces, propiedades internas y variables CSS que no se muestren al usuario final deben escribirse en inglés:
+
+- **Identificadores en inglés:** usar nombres descriptivos en inglés (ej. `base20Score`, `favoriteCourses`, `dueAt`, `courseId`, `themePreference`).
+- **Excepciones permitidas:** únicamente los textos visibles en pantalla (UI copy, mensajes de error al usuario, etiquetas accesibles), los datos de ejemplo que simulan contenido académico UCAB en `packages/shared/src/fixtures/` y el nombre propio de marca (**Módulo 7** / `Modulo7` / `MODULO7_*`) permanecen en español.
 
 ---
 
@@ -67,7 +211,7 @@ Infraestructura 100% **Cloudflare**:
 ### 4.1 Conversión a Escala Venezolana (Base 20)
 
 ```ts
-notaBase20 = (score / pointsPossible) * 20;
+base20Score = (score / pointsPossible) * 20;
 ```
 
 Casos borde obligatorios:
