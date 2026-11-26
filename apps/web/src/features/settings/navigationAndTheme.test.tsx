@@ -18,7 +18,7 @@ describe("mobile bottom navigation, Módulo 7 branding, and theme persistence", 
 
     const nav = screen.getByRole("navigation");
     expect(nav).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /m[oó]dulo 7/i })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
 
     const homeLink = screen.getByRole("link", { name: /inicio|materias/i });
     const calendarLink = screen.getByRole("link", { name: /calendario/i });
@@ -38,7 +38,7 @@ describe("mobile bottom navigation, Módulo 7 branding, and theme persistence", 
 
     await user.click(settingsLink);
     expect(await screen.findByText(/tema|apariencia/i)).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /m[oó]dulo 7/i })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
 
     await user.click(homeLink);
     expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();

@@ -21,7 +21,7 @@ describe("PAT onboarding, authentication guard, and logout", () => {
     window.history.replaceState({}, "", "/calendar");
     render(<App />);
 
-    expect(screen.getByRole("img", { name: /m[oó]dulo 7/i })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/token|pat/i)).toBeInTheDocument();
 
     const settingsLink = screen

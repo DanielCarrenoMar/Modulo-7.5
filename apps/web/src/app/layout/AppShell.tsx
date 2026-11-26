@@ -8,7 +8,7 @@ export function AppShell() {
       <header className="sticky top-0 z-10 border-b border-[var(--surface-border)] bg-[var(--surface-card)]/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-md items-center gap-2.5 px-4 py-3">
           <Modulo7Logo className="h-8 w-8" />
-          <h1 className="text-base font-bold tracking-tight">Módulo 7</h1>
+          <h1 className="text-base font-bold tracking-tight">modulo 7.5</h1>
         </div>
       </header>
 
