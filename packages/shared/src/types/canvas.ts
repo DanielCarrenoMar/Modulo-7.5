@@ -28,6 +28,7 @@ export interface CanvasCourse {
   term?: CanvasTerm;
   is_favorite?: boolean;
   image_download_url?: string | null;
+  public_description?: string | null;
   syllabus_body?: string | null;
   start_at?: string | null;
   end_at?: string | null;

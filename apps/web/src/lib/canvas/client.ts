@@ -8,7 +8,7 @@ import {
   type CanvasUserColorsResponse,
   type CanvasUserProfile,
 } from "@modulo7/shared";
-import { createCanvasApiError } from "./errors.ts";
+import { createCanvasApiError, isCanvasApiError } from "./errors.ts";
 
 const MAX_PAGINATION_PAGES = 20;
 
@@ -122,8 +122,18 @@ export function createCanvasClient(token: string) {
     },
     getCourse(courseId: number): Promise<CanvasCourse> {
       return requestJson<CanvasCourse>(
-        `/courses/${courseId}?include[]=syllabus_body&include[]=term`,
+        `/courses/${courseId}?include[]=syllabus_body&include[]=term&include[]=course_image`,
       );
+    },
+    async getCourseFrontPage(courseId: number): Promise<CanvasPage | null> {
+      try {
+        return await requestJson<CanvasPage>(`/courses/${courseId}/front_page`);
+      } catch (error) {
+        if (isCanvasApiError(error) && error.status === 404) {
+          return null;
+        }
+        throw error;
+      }
     },
     getCourseModules(courseId: number): Promise<CanvasModule[]> {
       return requestPaginated<CanvasModule>(`/courses/${courseId}/modules?include[]=items`);

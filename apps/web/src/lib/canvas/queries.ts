@@ -14,6 +14,8 @@ export const canvasQueryKeys = {
   favoriteCourses: (token: string) => ["canvas", token, "favorites"] as const,
   allCourses: (token: string) => ["canvas", token, "courses"] as const,
   course: (token: string, courseId: number) => ["canvas", token, "course", courseId] as const,
+  courseFrontPage: (token: string, courseId: number) =>
+    ["canvas", token, "course", courseId, "front-page"] as const,
   courseModules: (token: string, courseId: number) =>
     ["canvas", token, "course", courseId, "modules"] as const,
   coursePage: (token: string, courseId: number, pageUrl: string) =>
@@ -57,6 +59,13 @@ export function courseDetailQueryOptions(token: string, courseId: number) {
   return queryOptions({
     queryKey: canvasQueryKeys.course(token, courseId),
     queryFn: () => createCanvasClient(token).getCourse(courseId),
+  });
+}
+
+export function courseFrontPageQueryOptions(token: string, courseId: number) {
+  return queryOptions({
+    queryKey: canvasQueryKeys.courseFrontPage(token, courseId),
+    queryFn: () => createCanvasClient(token).getCourseFrontPage(courseId),
   });
 }
 

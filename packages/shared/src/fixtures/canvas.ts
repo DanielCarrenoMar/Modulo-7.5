@@ -186,6 +186,16 @@ export const fixturePagesByCourse: Record<number, Record<string, CanvasPage>> = 
   },
 };
 
+export const fixtureFrontPagesByCourse: Record<number, CanvasPage> = {
+  101: {
+    url: "inicio",
+    title: "Bienvenidos a Ingeniería de Software II",
+    body: `<p><img src="${MODULO7_ORIGIN}/images/courses/101-cover.jpg" alt="Portada Ingeniería de Software II" /></p><p>En esta materia exploraremos arquitectura limpia, pruebas automatizadas y despliegue continuo.</p><p>Revisa los módulos cada semana antes de la clase.</p>`,
+    updated_at: "2026-09-15T10:00:00Z",
+    html_url: `${MODULO7_ORIGIN}/courses/101/pages/inicio`,
+  },
+};
+
 export const fixtureAnnouncementsByCourse: Record<number, CanvasAnnouncement[]> = {
   101: [
     {

@@ -3,6 +3,7 @@ import {
   fixtureAssignmentsByCourse,
   fixtureCourses,
   fixtureFilesByCourse,
+  fixtureFrontPagesByCourse,
   fixtureModulesByCourse,
   fixturePagesByCourse,
   fixtureProfile,
@@ -41,6 +42,14 @@ export const defaultCanvasHandlers = [
       return HttpResponse.json({ errors: [{ message: "Not found" }] }, { status: 404 });
     }
     return HttpResponse.json(course);
+  }),
+  http.get("*/canvas/api/v1/courses/:courseId/front_page", ({ params }) => {
+    const courseId = Number(params.courseId);
+    const frontPage = fixtureFrontPagesByCourse[courseId];
+    if (!frontPage) {
+      return HttpResponse.json({ errors: [{ message: "Not found" }] }, { status: 404 });
+    }
+    return HttpResponse.json(frontPage);
   }),
   http.get("*/canvas/api/v1/courses/:courseId/modules", ({ params }) => {
     const courseId = Number(params.courseId);
