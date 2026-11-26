@@ -1,6 +1,7 @@
 import {
   assignmentsToCalendarEvents,
   buildGoogleCalendarUrl,
+  buildIcsDataUrl,
   generateIcsCalendar,
   type CalendarDeadlineEvent,
 } from "@modulo7/shared";
@@ -9,6 +10,28 @@ import { favoriteAssignmentsQueryOptions } from "../../lib/canvas/queries.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
+
+type CalendarPlatform = "android" | "ios" | "desktop";
+
+function detectCalendarPlatform(): CalendarPlatform {
+  if (typeof navigator === "undefined") {
+    return "desktop";
+  }
+
+  const userAgent = navigator.userAgent ?? "";
+  if (/android/i.test(userAgent)) {
+    return "android";
+  }
+
+  if (
+    /iPad|iPhone|iPod/i.test(userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  ) {
+    return "ios";
+  }
+
+  return "desktop";
+}
 
 function triggerIcsDownload(events: readonly CalendarDeadlineEvent[], filename: string): void {
   const icsContent = generateIcsCalendar(events);
@@ -24,9 +47,13 @@ function triggerIcsDownload(events: readonly CalendarDeadlineEvent[], filename: 
   URL.revokeObjectURL(blobUrl);
 }
 
+const ACTION_BUTTON_CLASS =
+  "inline-flex items-center justify-center rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]";
+
 export function CalendarPage() {
   const token = usePat() ?? "";
   const assignmentsQuery = useQuery(favoriteAssignmentsQueryOptions(token));
+  const platform = detectCalendarPlatform();
 
   const events = assignmentsQuery.data
     ? assignmentsToCalendarEvents(
@@ -37,19 +64,6 @@ export function CalendarPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex justify-end">
-        <button
-          type="button"
-          disabled={events.length === 0}
-          onClick={() => {
-            triggerIcsDownload(events, "modulo7-entregas.ics");
-          }}
-          className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-50"
-        >
-          Exportar todas (.ics)
-        </button>
-      </div>
-
       {assignmentsQuery.isPending ? (
         <p className="text-sm text-[var(--text-secondary)]">Cargando fechas límite...</p>
       ) : events.length === 0 ? (
@@ -60,7 +74,6 @@ export function CalendarPage() {
       ) : (
         <ul className="space-y-3">
           {events.map((event) => {
-            const googleUrl = buildGoogleCalendarUrl(event);
             const formattedDueDate = (
               Reflect.construct(Date, [event.dueAt]) as Date
             ).toLocaleString("es-VE");
@@ -78,24 +91,34 @@ export function CalendarPage() {
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    <a
-                      href={googleUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)] hover:bg-[var(--surface-elevated)]"
-                    >
-                      Agregar a Google Calendar
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerIcsDownload([event], `${event.uid}.ics`);
-                      }}
-                      className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)] hover:bg-[var(--surface-elevated)]"
-                    >
-                      Guardar .ics
-                    </button>
+                  <div>
+                    {platform === "android" ? (
+                      <a
+                        href={buildGoogleCalendarUrl(event)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={ACTION_BUTTON_CLASS}
+                      >
+                        Agregar al calendario
+                      </a>
+                    ) : platform === "ios" ? (
+                      <a
+                        href={buildIcsDataUrl([event], { dtStamp: event.dueAt })}
+                        className={ACTION_BUTTON_CLASS}
+                      >
+                        Agregar al calendario
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerIcsDownload([event], `${event.uid}.ics`);
+                        }}
+                        className={ACTION_BUTTON_CLASS}
+                      >
+                        Agregar al calendario
+                      </button>
+                    )}
                   </div>
                 </Card>
               </li>

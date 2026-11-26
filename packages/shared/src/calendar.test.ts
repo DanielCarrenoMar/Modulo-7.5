@@ -3,6 +3,7 @@ import { fixtureAssignmentsByCourse, fixtureCourses } from "./fixtures/canvas.ts
 import {
   assignmentsToCalendarEvents,
   buildGoogleCalendarUrl,
+  buildIcsDataUrl,
   generateIcsCalendar,
   type CalendarDeadlineEvent,
   type CanvasAssignment,
@@ -151,7 +152,7 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
     ]);
   });
 
-  it("generates RFC 5545 compliant ICS content with escaped text and CRLF line endings", () => {
+  it("generates RFC 5545 compliant all-day ICS content with escaped text and CRLF line endings", () => {
     const events: CalendarDeadlineEvent[] = [
       {
         uid: "assignment-9001@modulo7.ucab.edu.ve",
@@ -179,8 +180,9 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
     expect(ics.match(/END:VEVENT/g)).toHaveLength(1);
     expect(ics).toContain("UID:assignment-9001@modulo7.ucab.edu.ve");
     expect(ics).toContain("DTSTAMP:20261126T120000Z");
-    expect(ics).toContain("DTSTART:20261205T035900Z");
-    expect(ics).toContain("DTEND:");
+    expect(ics).toMatch(/DTSTART;VALUE=DATE:\d{8}\r\n/);
+    expect(ics).toMatch(/DTEND;VALUE=DATE:\d{8}\r\n/);
+    expect(ics).not.toContain("DTSTART:2026");
     const summaryLine = requireDefined(
       ics.split("\r\n").find((line) => line.startsWith("SUMMARY:")),
       "Expected SUMMARY line in ICS output",
@@ -193,6 +195,7 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
       "Expected DESCRIPTION line in ICS output",
     );
     expect(descriptionLine).toContain("Línea 1\\; con coma\\, y barra\\\\\\nLínea 2");
+    expect(descriptionLine).not.toContain("Abrir en Módulo 7");
     expect(ics).toContain("URL:https://modulo7.ucab.edu.ve/courses/101/assignments/9001");
   });
 
@@ -216,7 +219,7 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
     expect(withInvalid).not.toContain("BEGIN:VEVENT");
   });
 
-  it("builds a valid Google Calendar template URL", () => {
+  it("builds a valid all-day Google Calendar template URL without 'Abrir en Módulo 7'", () => {
     const event: CalendarDeadlineEvent = {
       uid: "assignment-9001@modulo7.ucab.edu.ve",
       courseId: 101,
@@ -237,7 +240,27 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
     expect(parsed?.searchParams.get("action")).toBe("TEMPLATE");
     expect(parsed?.searchParams.get("text")).toContain("Entrega 1: Documento de Requisitos");
     expect(parsed?.searchParams.get("text")).toContain("Ingeniería de Software II");
-    expect(parsed?.searchParams.get("dates")).toMatch(/^20261205T035900Z\/\d{8}T\d{6}Z$/);
-    expect(parsed?.searchParams.get("details")).toContain("modulo7.ucab.edu.ve");
+    expect(parsed?.searchParams.get("dates")).toMatch(/^\d{8}\/\d{8}$/);
+    expect(parsed?.searchParams.get("details")).toBe("Subir el documento SRS en formato PDF.");
+    expect(parsed?.searchParams.get("details")).not.toContain("Abrir en Módulo 7");
+    expect(parsed?.searchParams.get("details")).not.toContain("modulo7.ucab.edu.ve");
+  });
+
+  it("builds a valid data:text/calendar URI for native calendar apps", () => {
+    const event: CalendarDeadlineEvent = {
+      uid: "assignment-9001@modulo7.ucab.edu.ve",
+      courseId: 101,
+      courseName: "Ingeniería de Software II",
+      title: "Entrega 1: Documento de Requisitos",
+      dueAt: "2026-12-05T03:59:00Z",
+      source: "canvas_assignment",
+    };
+
+    const dataUrl = buildIcsDataUrl([event], { dtStamp: "2026-11-26T12:00:00Z" });
+    expect(dataUrl.startsWith("data:text/calendar;charset=utf-8,")).toBe(true);
+    const decoded = decodeURIComponent(dataUrl.slice("data:text/calendar;charset=utf-8,".length));
+    expect(decoded).toContain("BEGIN:VCALENDAR");
+    expect(decoded).toContain("BEGIN:VEVENT");
+    expect(decoded).toContain("Entrega 1: Documento de Requisitos");
   });
 });

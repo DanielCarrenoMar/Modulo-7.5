@@ -6,14 +6,14 @@ import { describe, expect, it } from "vitest";
 import { authenticateWithPat, setupIcsDownloadCapture } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
-function findSingleIcsButtonForEvent(titleText: string): HTMLElement {
+function findAddToCalendarActionForEvent(titleText: string): HTMLElement {
   const titleNode = screen.getByText(titleText);
   let current: HTMLElement | null = titleNode.parentElement;
 
   while (current && current !== document.body) {
     const actions = Array.from(current.querySelectorAll("button, a")).filter((el) => {
       const label = `${el.textContent ?? ""} ${el.getAttribute("aria-label") ?? ""}`;
-      return /\.ics|calendario|exportar/i.test(label) && !/google/i.test(label);
+      return /agregar al calendario/i.test(label);
     });
     if (actions.length === 1 && actions[0]) {
       return actions[0] as HTMLElement;
@@ -21,10 +21,26 @@ function findSingleIcsButtonForEvent(titleText: string): HTMLElement {
     current = current.parentElement;
   }
 
-  throw Error(`Could not locate single-event .ics export button for "${titleText}"`);
+  throw Error(`Could not locate "Agregar al calendario" action for "${titleText}"`);
 }
 
-describe("deadlines calendar, Google Calendar links, and .ics export", () => {
+function mockUserAgent(userAgent: string): () => void {
+  const originalDescriptor = Object.getOwnPropertyDescriptor(navigator, "userAgent");
+  Object.defineProperty(navigator, "userAgent", {
+    configurable: true,
+    value: userAgent,
+  });
+
+  return () => {
+    if (originalDescriptor) {
+      Object.defineProperty(navigator, "userAgent", originalDescriptor);
+    } else {
+      Reflect.deleteProperty(navigator, "userAgent");
+    }
+  };
+}
+
+describe("deadlines calendar and default calendar integration", () => {
   it("lists only published favorite-course assignment due dates in chronological order", async () => {
     const user = userEvent.setup();
     mswServer.use(
@@ -91,7 +107,7 @@ describe("deadlines calendar, Google Calendar links, and .ics export", () => {
     expect(screen.queryByText("Tarea de materia no favorita")).not.toBeInTheDocument();
   });
 
-  it("provides direct Google Calendar links and downloads valid .ics for all or a single event", async () => {
+  it("renders a single add-to-calendar button per event without export or Google-only buttons", async () => {
     const user = userEvent.setup();
     const capture = setupIcsDownloadCapture();
 
@@ -100,38 +116,80 @@ describe("deadlines calendar, Google Calendar links, and .ics export", () => {
       await user.click(screen.getByRole("link", { name: /calendario/i }));
       await screen.findByText("Entrega 1: Documento de Requisitos");
 
-      const googleLinks = screen
-        .getAllByRole("link", { name: /google/i })
-        .map((link) => link.getAttribute("href") ?? "");
-      expect(googleLinks.length).toBeGreaterThanOrEqual(3);
-      const firstGoogleUrl = URL.parse(googleLinks[0] ?? "");
-      expect(firstGoogleUrl?.origin).toBe("https://calendar.google.com");
-      expect(firstGoogleUrl?.searchParams.get("action")).toBe("TEMPLATE");
-      expect(firstGoogleUrl?.searchParams.get("text")).toContain(
-        "Entrega 1: Documento de Requisitos",
-      );
-      expect(firstGoogleUrl?.searchParams.get("dates")).toContain("20261205T035900Z");
+      expect(screen.queryByRole("button", { name: /exportar/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /google/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /guardar.*\.ics/i })).not.toBeInTheDocument();
 
-      await user.click(
-        screen.getByRole("button", { name: /descargar.*\.ics|exportar.*\.ics|todas/i }),
-      );
-      const allExport = await capture.getDownloadedIcs();
-      expect(allExport.content).toContain("BEGIN:VCALENDAR");
-      expect(allExport.content).toContain("VERSION:2.0");
-      expect(allExport.content).toContain("END:VCALENDAR");
-      expect(allExport.content.match(/BEGIN:VEVENT/g)).toHaveLength(3);
-      expect(allExport.content).toContain("Entrega 1: Documento de Requisitos");
-      expect(allExport.content).toContain("Laboratorio Raft");
-      expect(allExport.content).toContain("Parcial 1 (Supervisado)");
+      const addButtons = screen.getAllByRole("button", { name: /agregar al calendario/i });
+      expect(addButtons).toHaveLength(3);
 
-      const singleButton = findSingleIcsButtonForEvent("Entrega 1: Documento de Requisitos");
+      const singleButton = findAddToCalendarActionForEvent("Entrega 1: Documento de Requisitos");
       await user.click(singleButton);
       const singleExport = await capture.getDownloadedIcs();
+      expect(singleExport.content).toContain("BEGIN:VCALENDAR");
+      expect(singleExport.content).toContain("VERSION:2.0");
+      expect(singleExport.content).toContain("END:VCALENDAR");
       expect(singleExport.content.match(/BEGIN:VEVENT/g)).toHaveLength(1);
       expect(singleExport.content).toContain("Entrega 1: Documento de Requisitos");
+      expect(singleExport.content).toMatch(/DTSTART;VALUE=DATE:\d{8}/);
+      expect(singleExport.content).toMatch(/DTEND;VALUE=DATE:\d{8}/);
+      expect(singleExport.content).not.toContain("Abrir en Módulo 7");
       expect(singleExport.content).not.toContain("Laboratorio Raft");
     } finally {
       capture.restore();
+    }
+  });
+
+  it("uses the direct Google Calendar link on Android devices so App Links opens the calendar app", async () => {
+    const user = userEvent.setup();
+    const restoreUserAgent = mockUserAgent(
+      "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+    );
+
+    try {
+      await authenticateWithPat(user);
+      await user.click(screen.getByRole("link", { name: /calendario/i }));
+      await screen.findByText("Entrega 1: Documento de Requisitos");
+
+      const action = findAddToCalendarActionForEvent("Entrega 1: Documento de Requisitos");
+      expect(action.tagName).toBe("A");
+      expect(action.getAttribute("target")).toBe("_blank");
+      expect(action.getAttribute("rel")).toBe("noopener noreferrer");
+
+      const parsedUrl = URL.parse(action.getAttribute("href") ?? "");
+      expect(parsedUrl?.origin).toBe("https://calendar.google.com");
+      expect(parsedUrl?.searchParams.get("action")).toBe("TEMPLATE");
+      expect(parsedUrl?.searchParams.get("text")).toContain("Entrega 1: Documento de Requisitos");
+      expect(parsedUrl?.searchParams.get("dates")).toMatch(/^\d{8}\/\d{8}$/);
+      expect(parsedUrl?.searchParams.get("details")).not.toContain("Abrir en Módulo 7");
+    } finally {
+      restoreUserAgent();
+    }
+  });
+
+  it("opens the default iOS calendar via a text/calendar data URI without download on iOS devices", async () => {
+    const user = userEvent.setup();
+    const restoreUserAgent = mockUserAgent(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
+    );
+
+    try {
+      await authenticateWithPat(user);
+      await user.click(screen.getByRole("link", { name: /calendario/i }));
+      await screen.findByText("Entrega 1: Documento de Requisitos");
+
+      const action = findAddToCalendarActionForEvent("Entrega 1: Documento de Requisitos");
+      expect(action.tagName).toBe("A");
+      expect(action.hasAttribute("download")).toBe(false);
+      const href = action.getAttribute("href") ?? "";
+      expect(href.startsWith("data:text/calendar;charset=utf-8,")).toBe(true);
+      const decoded = decodeURIComponent(href.slice("data:text/calendar;charset=utf-8,".length));
+      expect(decoded).toContain("BEGIN:VCALENDAR");
+      expect(decoded).toContain("Entrega 1: Documento de Requisitos");
+      expect(decoded).toMatch(/DTSTART;VALUE=DATE:\d{8}/);
+      expect(decoded).not.toContain("Abrir en Módulo 7");
+    } finally {
+      restoreUserAgent();
     }
   });
 

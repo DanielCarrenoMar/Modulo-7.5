@@ -12,7 +12,6 @@ export interface GenerateIcsOptions {
   dtStamp?: string;
 }
 
-const DEFAULT_EVENT_DURATION_MS = 30 * 60 * 1000;
 const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 function parseTimestamp(isoDate: string | null | undefined): number | null {
@@ -39,6 +38,19 @@ function formatIcsUtcTimestamp(timestampMs: number): string {
   const minutes = padTwo(date.getUTCMinutes());
   const seconds = padTwo(date.getUTCSeconds());
   return `${year}${month}${day}T${hours}${minutes}${seconds}Z`;
+}
+
+function formatAllDayDateRange(timestampMs: number): { start: string; end: string } {
+  const date = Reflect.construct(Date, [timestampMs]) as Date;
+  const year = date.getFullYear();
+  const month = date.getMonth();
+  const day = date.getDate();
+  const nextDay = Reflect.construct(Date, [year, month, day + 1]) as Date;
+
+  const start = `${String(year).padStart(4, "0")}${padTwo(month + 1)}${padTwo(day)}`;
+  const end = `${String(nextDay.getFullYear()).padStart(4, "0")}${padTwo(nextDay.getMonth() + 1)}${padTwo(nextDay.getDate())}`;
+
+  return { start, end };
 }
 
 function escapeIcsText(raw: string): string {
@@ -133,14 +145,14 @@ export function generateIcsCalendar(
       continue;
     }
 
-    const endMs = startMs + DEFAULT_EVENT_DURATION_MS;
+    const { start, end } = formatAllDayDateRange(startMs);
     const summary = `${event.title} (${event.courseName})`;
 
     lines.push("BEGIN:VEVENT");
     lines.push(`UID:${event.uid}`);
     lines.push(`DTSTAMP:${dtStamp}`);
-    lines.push(`DTSTART:${formatIcsUtcTimestamp(startMs)}`);
-    lines.push(`DTEND:${formatIcsUtcTimestamp(endMs)}`);
+    lines.push(`DTSTART;VALUE=DATE:${start}`);
+    lines.push(`DTEND;VALUE=DATE:${end}`);
     lines.push(`SUMMARY:${escapeIcsText(summary)}`);
     if (event.description) {
       lines.push(`DESCRIPTION:${escapeIcsText(event.description)}`);
@@ -166,23 +178,21 @@ export function buildGoogleCalendarUrl(event: CalendarDeadlineEvent): string {
 
   const startMs = parseTimestamp(event.dueAt);
   if (startMs !== null) {
-    const endMs = startMs + DEFAULT_EVENT_DURATION_MS;
-    calendarUrl.searchParams.set(
-      "dates",
-      `${formatIcsUtcTimestamp(startMs)}/${formatIcsUtcTimestamp(endMs)}`,
-    );
+    const { start, end } = formatAllDayDateRange(startMs);
+    calendarUrl.searchParams.set("dates", `${start}/${end}`);
   }
 
-  const detailLines: string[] = [];
   if (event.description) {
-    detailLines.push(event.description);
-  }
-  if (event.url) {
-    detailLines.push(`Abrir en Módulo 7: ${event.url}`);
-  }
-  if (detailLines.length > 0) {
-    calendarUrl.searchParams.set("details", detailLines.join("\n\n"));
+    calendarUrl.searchParams.set("details", event.description);
   }
 
   return calendarUrl.toString();
+}
+
+export function buildIcsDataUrl(
+  events: readonly CalendarDeadlineEvent[],
+  options?: GenerateIcsOptions,
+): string {
+  const icsContent = generateIcsCalendar(events, options);
+  return `data:text/calendar;charset=utf-8,${encodeURIComponent(icsContent)}`;
 }
