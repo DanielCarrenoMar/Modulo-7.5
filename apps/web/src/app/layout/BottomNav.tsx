@@ -5,7 +5,7 @@ interface NavIconProps {
   className?: string;
 }
 
-function BookOpenIcon({ className = "h-5 w-5" }: NavIconProps) {
+function BookOpenIcon({ className = "h-6 w-6" }: NavIconProps) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -24,7 +24,7 @@ function BookOpenIcon({ className = "h-5 w-5" }: NavIconProps) {
   );
 }
 
-function CalendarIcon({ className = "h-5 w-5" }: NavIconProps) {
+function CalendarIcon({ className = "h-6 w-6" }: NavIconProps) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -45,7 +45,7 @@ function CalendarIcon({ className = "h-5 w-5" }: NavIconProps) {
   );
 }
 
-function BellIcon({ className = "h-5 w-5" }: NavIconProps) {
+function BellIcon({ className = "h-6 w-6" }: NavIconProps) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -64,7 +64,7 @@ function BellIcon({ className = "h-5 w-5" }: NavIconProps) {
   );
 }
 
-function SettingsGearIcon({ className = "h-5 w-5" }: NavIconProps) {
+function SettingsGearIcon({ className = "h-6 w-6" }: NavIconProps) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -110,14 +110,14 @@ export function BottomNav() {
             to={to}
             end={end}
             className={({ isActive }) =>
-              `flex flex-col items-center justify-center gap-1 py-2 text-xs font-medium transition ${
+              `flex flex-col items-center justify-center gap-1 py-2 text-[10px] leading-tight font-medium transition ${
                 isActive
                   ? "font-semibold text-[var(--brand-secondary)]"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  : "text-[var(--text-secondary)] opacity-60 hover:text-[var(--text-primary)] hover:opacity-100"
               }`
             }
           >
-            <Icon className="h-5 w-5" />
+            <Icon className="h-6 w-6" />
             <span>{label}</span>
           </NavLink>
         ))}
