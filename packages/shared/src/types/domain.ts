@@ -1,0 +1,79 @@
+/**
+ * Tipos de dominio propios de Módulo 7 (PWA).
+ */
+
+export const MODULO7_ORIGIN = "https://modulo7.ucab.edu.ve" as const;
+
+export const MODULO7_SETTINGS_URL = `${MODULO7_ORIGIN}/profile/settings` as const;
+
+export const ALLOWED_DOWNLOAD_HOST_PATTERNS = [
+  /^modulo7\.ucab\.edu\.ve$/i,
+  /^[a-z0-9-]+\.instructure\.com$/i,
+  /^[a-z0-9-]+\.canvas-user-content\.com$/i,
+  /^instructure-uploads[a-z0-9-]*\.s3[a-z0-9.-]*\.amazonaws\.com$/i,
+] as const;
+
+export type ThemePreference = "system" | "light" | "dark";
+
+export type ModuleItemAction =
+  | { kind: "in_app_page"; pageUrl: string }
+  | { kind: "in_app_file"; fileId: number }
+  | { kind: "in_app_assignment"; assignmentId: number }
+  | { kind: "subheader" }
+  | { kind: "external_quiz"; url: string; label: string }
+  | { kind: "external_discussion"; url: string; label: string }
+  | { kind: "external_link"; url: string; label: string };
+
+export interface Base20ScoreStatistics {
+  min: number;
+  max: number;
+  mean: number;
+  lowerQ?: number;
+  median?: number;
+  upperQ?: number;
+}
+
+export interface AssignmentFieldDiff {
+  field: "due_at" | "points_possible" | "description";
+  previousValue: string | number | null;
+  currentValue: string | number | null;
+}
+
+export interface AssignmentDiffRecord {
+  id: string;
+  courseId: number;
+  assignmentId: number;
+  assignmentName: string;
+  detectedAt: string;
+  updatedAt: string;
+  changes: AssignmentFieldDiff[];
+}
+
+export interface CalendarDeadlineEvent {
+  uid: string;
+  courseId: number;
+  courseName: string;
+  title: string;
+  dueAt: string;
+  description?: string;
+  url?: string;
+  source: "canvas_assignment" | "ai_evaluation";
+  weightPercent?: number;
+}
+
+export type AiProviderKind = "gemini" | "openrouter" | "openai" | "anthropic" | "openai_compatible";
+
+export interface AiProviderConfig {
+  provider: AiProviderKind;
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
+  useWorkerProxy?: boolean;
+}
+
+export interface ExtractedEvaluation {
+  title: string;
+  date: string;
+  weightPercent: number | null;
+  notes?: string;
+}
