@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Módulo 7">
+  <rect width="64" height="64" rx="16" fill="#0F172A" />
+  <path
+    d="M14 45V19h6.2l6.8 13.8L33.8 19H40v26h-5.6V28.7l-5.7 11.4h-3.4l-5.7-11.4V45H14Z"
+    fill="#F8FAFC"
+  />
+  <path
+    d="M42.5 24.4V19H53v4.4L46.4 45h-5.9l6.6-20.6h-4.6Z"
+    fill="#38BDF8"
+  />
+</svg>
