@@ -145,6 +145,7 @@ describe("worker /canvas/download anti-SSRF proxy", () => {
 
     const firstHeaders = createHeaders(firstCall[1]?.headers);
     expect(firstHeaders.get("Authorization")).toBe("Bearer pat-download-secret");
+    expect(firstHeaders.get("User-Agent")).toBe("Modulo7-PWA/1.0");
     expect(firstCall[1]?.redirect).toBe("manual");
 
     const secondHeaders = createHeaders(secondCall[1]?.headers);

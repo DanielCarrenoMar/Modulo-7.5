@@ -97,6 +97,7 @@ describe("worker Canvas API proxy and write-method allowlist", () => {
 
     const upstreamHeaders = extractRequestHeaders(upstreamInput, upstreamInit);
     expect(upstreamHeaders.get("Authorization")).toBe("Bearer pat-ucab-secret-123");
+    expect(upstreamHeaders.get("User-Agent")).toBe("Modulo7-PWA/1.0");
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual(fixtureCourses);

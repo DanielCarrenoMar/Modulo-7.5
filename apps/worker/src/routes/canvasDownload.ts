@@ -2,6 +2,7 @@ import { resolveCanvasOrigin, type WorkerEnv } from "../env.ts";
 import { createHeaders, createResponse } from "../httpUtils.ts";
 import { shouldForwardAuthorization, validateDownloadUrl } from "../security/ssrf.ts";
 
+const CANVAS_USER_AGENT = "Modulo7-PWA/1.0";
 const MAX_REDIRECT_HOPS = 5;
 const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 const SAFE_DOWNLOAD_HEADERS = [
@@ -39,6 +40,7 @@ export async function handleCanvasDownload(
   try {
     for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
       const upstreamHeaders = createHeaders();
+      upstreamHeaders.set("User-Agent", CANVAS_USER_AGENT);
       if (incomingAuth && shouldForwardAuthorization(currentUrl, canvasOrigin)) {
         upstreamHeaders.set("Authorization", incomingAuth);
       }
