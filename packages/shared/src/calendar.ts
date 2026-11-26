@@ -1,6 +1,11 @@
 import type { CanvasAssignment } from "./types/canvas.ts";
 import type { CalendarDeadlineEvent } from "./types/domain.ts";
 
+export interface AssignmentsToCalendarEventsOptions {
+  now?: number;
+  maxOverdueMs?: number;
+}
+
 export interface GenerateIcsOptions {
   calendarName?: string;
   prodId?: string;
@@ -8,6 +13,7 @@ export interface GenerateIcsOptions {
 }
 
 const DEFAULT_EVENT_DURATION_MS = 30 * 60 * 1000;
+const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 function parseTimestamp(isoDate: string | null | undefined): number | null {
   if (!isoDate) {
@@ -59,8 +65,12 @@ function stripHtmlTags(rawHtml: string | null | undefined): string | undefined {
 export function assignmentsToCalendarEvents(
   assignments: readonly CanvasAssignment[],
   courseNameById: Readonly<Record<number, string>>,
+  options?: AssignmentsToCalendarEventsOptions,
 ): CalendarDeadlineEvent[] {
   const items: Array<{ timestamp: number; event: CalendarDeadlineEvent }> = [];
+  const nowMs = options?.now ?? Date.now();
+  const maxOverdueMs = options?.maxOverdueMs ?? ONE_WEEK_MS;
+  const minTimestamp = nowMs - maxOverdueMs;
 
   for (const assignment of assignments) {
     if (assignment.published === false) {
@@ -68,7 +78,7 @@ export function assignmentsToCalendarEvents(
     }
 
     const timestamp = parseTimestamp(assignment.due_at);
-    if (timestamp === null || !assignment.due_at) {
+    if (timestamp === null || !assignment.due_at || timestamp < minTimestamp) {
       continue;
     }
 

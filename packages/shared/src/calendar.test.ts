@@ -64,6 +64,7 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
     const events = assignmentsToCalendarEvents(
       [...baseAssignments, ...extraAssignments],
       courseNameById,
+      { now: Date.parse("2026-11-26T12:00:00Z") },
     );
 
     expect(events).toHaveLength(3);
@@ -79,6 +80,75 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
     expect(first.description).toBe("Subir el documento SRS en formato PDF.");
     expect(second.title).toBe("Laboratorio Raft");
     expect(third.title).toBe("Parcial 1 (Supervisado)");
+  });
+
+  it("excludes assignments expired more than one week ago while keeping recent overdue and future ones", () => {
+    const now = Date.parse("2026-11-26T12:00:00Z");
+    const assignments: CanvasAssignment[] = [
+      {
+        id: 9910,
+        course_id: 101,
+        name: "Vencida hace 8 días",
+        description: null,
+        due_at: "2026-11-18T12:00:00Z",
+        points_possible: 20,
+        html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/9910",
+        updated_at: "2026-11-10T00:00:00Z",
+        published: true,
+      },
+      {
+        id: 9911,
+        course_id: 101,
+        name: "Vencida hace 7 días y 1 ms",
+        description: null,
+        due_at: "2026-11-19T11:59:59.999Z",
+        points_possible: 20,
+        html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/9911",
+        updated_at: "2026-11-10T00:00:00Z",
+        published: true,
+      },
+      {
+        id: 9912,
+        course_id: 101,
+        name: "Vencida hace exactamente 7 días",
+        description: null,
+        due_at: "2026-11-19T12:00:00Z",
+        points_possible: 20,
+        html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/9912",
+        updated_at: "2026-11-10T00:00:00Z",
+        published: true,
+      },
+      {
+        id: 9913,
+        course_id: 101,
+        name: "Vencida hace 3 días",
+        description: null,
+        due_at: "2026-11-23T12:00:00Z",
+        points_possible: 20,
+        html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/9913",
+        updated_at: "2026-11-10T00:00:00Z",
+        published: true,
+      },
+      {
+        id: 9914,
+        course_id: 101,
+        name: "Entrega futura",
+        description: null,
+        due_at: "2026-12-01T12:00:00Z",
+        points_possible: 20,
+        html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/9914",
+        updated_at: "2026-11-10T00:00:00Z",
+        published: true,
+      },
+    ];
+
+    const events = assignmentsToCalendarEvents(assignments, courseNameById, { now });
+
+    expect(events.map((event) => event.title)).toEqual([
+      "Vencida hace exactamente 7 días",
+      "Vencida hace 3 días",
+      "Entrega futura",
+    ]);
   });
 
   it("generates RFC 5545 compliant ICS content with escaped text and CRLF line endings", () => {
