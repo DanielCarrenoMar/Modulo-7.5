@@ -7,7 +7,7 @@
 Principios rectores:
 
 - **Identidad enfocada:** La marca, nombre y logotipo hacen referencia exclusivamente a **Módulo 7**. Sin configuraciones multi-institución.
-- **Modo claro y modo oscuro:** Soportados nativamente desde Fase 1 con Tailwind CSS v4 puro (sin librería de componentes externa) y preferencia persistente (`system` | `light` | `dark`).
+- **Modo claro, modo oscuro y paletas locales:** Soportados nativamente desde Fase 1 con Tailwind CSS v4 puro (sin librería de componentes externa) y preferencia persistente (`system` | `light` | `dark`), extendidos en Fase 2 con una lista de paletas predefinidas y editor de paletas personalizadas almacenadas exclusivamente en el dispositivo (cero persistencia en servidor).
 - **Privacidad por diseño:** El _Personal Access Token_ (PAT) es siempre configurable por el estudiante y **nunca existe un token por defecto en producción**. Si el usuario no activa notificaciones Push ni feed `.ics` suscribible, su PAT jamás abandona su dispositivo (salvo en tránsito hacia el proxy CORS para reenviar a Canvas).
 - **Solo lectura + Favoritos sincronizados:** Exámenes supervisados, entregas de tareas (_submissions_) y foros redirigen a `modulo7.ucab.edu.ve`. La única operación de escritura permitida contra Canvas es marcar/desmarcar cursos favoritos (`/api/v1/users/self/favorites/courses/:id`).
 - **Degradación elegante:** Si `/api/v1/courses/:id/files` responde `403 Forbidden`, la sección _"Otros archivos del curso"_ muestra un estado informativo discreto sin romper la vista del curso.
@@ -72,12 +72,13 @@ apps/web/src/
 │   │   ├── queries.ts           # Query keys tipadas + queryOptions compartidas
 │   │   └── errors.ts            # Errores tipados como objetos planos / uniones discriminadas
 │   ├── storage/
-│   │   ├── preferences.ts       # PAT y tema en localStorage (lectura síncrona, sin efectos innecesarios)
+│   │   ├── preferences.ts       # PAT, tema y paletas locales [F2] en localStorage (lectura síncrona, sin efectos innecesarios)
 │   │   └── db.ts                # [Fase 2] Adaptador funcional sobre IndexedDB / Modulo7DB
 │   ├── html/
 │   │   └── sanitize.ts          # Sanitización XSS para Pages, Syllabus y Announcements
 │   ├── theme/
-│   │   └── ThemeProvider.tsx    # system | light | dark sincronizado con clase .dark
+│   │   ├── ThemeProvider.tsx    # system | light | dark sincronizado con clase .dark y aplicación de paletas [F2]
+│   │   └── palettes.ts          # [Fase 2] Paletas predefinidas y gestión/derivación de tokens para paletas personalizadas locales
 │   └── pwa/                     # [Fase 2] Registro SW, estado offline y cuota de almacenamiento
 │
 ├── ui/                          # Primitivos visuales puros con Tailwind v4 (sin estado de negocio)
@@ -92,7 +93,7 @@ apps/web/src/
 │   ├── courses/                 # [Fase 1] Dashboard favoritos, "Todas las materias", detalle del curso
 │   ├── calendar/                # [Fase 1] Entregas próximas, exportación .ics y Google Calendar (+ webcal en F3)
 │   ├── activity/                # [Fase 1–2] Feed unificado de notas base 20 + score_statistics + diffs
-│   ├── settings/                # [Fase 1–4] Tema, PAT/logout, caché [F2], Push [F3], IA BYOK [F4]
+│   ├── settings/                # [Fase 1–4] Tema y paletas locales [F2], PAT/logout, caché [F2], Push [F3], IA BYOK [F4]
 │   ├── files/                   # [Fase 2] Visor PDF.js, compartir nativo, caché de blobs por materia
 │   ├── search/                  # [Fase 2] Índice offline con MiniSearch
 │   └── ai-planner/              # [Fase 4] Adaptadores funcionales AiProviderAdapter + flujo en 4 pasos
@@ -152,12 +153,12 @@ Reglas de diseño en `apps/worker`:
 
 ### 2.4 Evolución por Fases (Sin Código Muerto)
 
-| Fase       | `packages/shared`                                                   | `apps/worker`                                                                                                      | `apps/web`                                                                                                           |
-| ---------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| **Fase 1** | `grading.ts`, `pagination.ts`, `calendar.ts`, `moduleClassifier.ts` | `env.ts`, `router.ts`, `security/*`, `routes/{health,canvasProxy,canvasDownload}.ts`, `services/canvasUpstream.ts` | `app/*`, `lib/{canvas,storage/preferences,html,theme}`, `ui/*`, `features/{auth,courses,calendar,activity,settings}` |
-| **Fase 2** | `assignmentDiff.ts`                                                 | _(sin cambios)_                                                                                                    | `lib/storage/db.ts`, `lib/pwa/*`, `features/{files,search}` + capa offline en `lib/canvas/queries.ts`                |
-| **Fase 3** | Reuso de `grading.ts` y `calendar.ts`                               | `db/*`, `services/{crypto,gradeMonitor,webPush}.ts`, `routes/{push,calendarFeed}.ts`, `jobs/scheduled.ts`          | UI de Push y suscripción `webcal://` en `features/settings` y `features/calendar`                                    |
-| **Fase 4** | Validación estricta de `ExtractedEvaluation[]`                      | `routes/aiProxy.ts`                                                                                                | `features/ai-planner/*` (adaptadores BYOK + flujo en 4 pasos)                                                        |
+| Fase       | `packages/shared`                                                   | `apps/worker`                                                                                                      | `apps/web`                                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Fase 1** | `grading.ts`, `pagination.ts`, `calendar.ts`, `moduleClassifier.ts` | `env.ts`, `router.ts`, `security/*`, `routes/{health,canvasProxy,canvasDownload}.ts`, `services/canvasUpstream.ts` | `app/*`, `lib/{canvas,storage/preferences,html,theme}`, `ui/*`, `features/{auth,courses,calendar,activity,settings}`                                                              |
+| **Fase 2** | `assignmentDiff.ts`                                                 | _(sin cambios)_                                                                                                    | `lib/storage/db.ts`, `lib/pwa/*`, `lib/theme/palettes.ts`, `features/{files,search}` + editor de paletas locales en `features/settings` + capa offline en `lib/canvas/queries.ts` |
+| **Fase 3** | Reuso de `grading.ts` y `calendar.ts`                               | `db/*`, `services/{crypto,gradeMonitor,webPush}.ts`, `routes/{push,calendarFeed}.ts`, `jobs/scheduled.ts`          | UI de Push y suscripción `webcal://` en `features/settings` y `features/calendar`                                                                                                 |
+| **Fase 4** | Validación estricta de `ExtractedEvaluation[]`                      | `routes/aiProxy.ts`                                                                                                | `features/ai-planner/*` (adaptadores BYOK + flujo en 4 pasos)                                                                                                                     |
 
 ### 2.5 Convención Obligatoria: Cero `class` y Cero `new`
 

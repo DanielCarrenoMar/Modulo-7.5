@@ -1,8 +1,8 @@
-# Fase 2 — Offline (Dexie + PWA), Buscador Global, Archivos No Enlazados y Diff de Tareas
+# Fase 2 — Offline (Dexie + PWA), Buscador Global, Archivos No Enlazados, Diff de Tareas y Paletas Locales
 
 ## Objetivo
 
-Convertir **Módulo 7** en una PWA _local-first_ instalable con acceso offline a materiales, detección de archivos ocultos fuera de módulos, historial de cambios en tareas y búsqueda global instantánea sin conexión.
+Convertir **Módulo 7** en una PWA _local-first_ instalable con acceso offline a materiales, detección de archivos ocultos fuera de módulos, historial de cambios en tareas, búsqueda global instantánea sin conexión y personalización visual mediante paletas de colores predefinidas y personalizadas guardadas exclusivamente en el dispositivo.
 
 ## Requisitos Funcionales
 
@@ -23,8 +23,14 @@ Convertir **Módulo 7** en una PWA _local-first_ instalable con acceso offline a
    - Registra cambios específicos en fecha límite (`due_at`), puntaje (`points_possible`) o instrucciones (`description`) y los publica en el **Feed de Novedades**.
 5. **Buscador Global Offline (`MiniSearch`):**
    - Busca en tiempo real (y sin internet) sobre archivos (enlazados y no enlazados), módulos, páginas y tareas en todos los cursos favoritos.
+6. **Paletas de Colores y Editor de Paletas Locales:**
+   - Mantiene el modo **Claro / Oscuro / Sistema** por defecto como base institucional.
+   - Incorpora una lista de **paletas de colores predefinidas** aplicables inmediatamente desde Ajustes sobre los tokens semánticos CSS (`--surface-*`, `--text-*`, `--brand-*`, `--danger-*`).
+   - Permite **crear, modificar, duplicar y eliminar paletas propias** directamente en el dispositivo (editando los tokens principales con vista previa en tiempo real y derivación automática de tintes/hover/bordes).
+   - **Persistencia 100% local:** la paleta activa y las paletas personalizadas se almacenan únicamente en el navegador (`localStorage` / IndexedDB) y **nunca se envían ni se guardan en ningún servidor**.
+   - Permite restablecer en cualquier momento a las paletas Claro/Oscuro por defecto.
 
 ## Criterio de Aceptación (TDD)
 
-- Todos los tests aprobados de Fases 1 y 2 pasan en verde usando `fake-indexeddb` y fixtures locales.
+- Todos los tests aprobados de Fases 1 y 2 pasan en verde usando `fake-indexeddb` y fixtures locales (incluyendo selección de paletas predefinidas, creación/edición/eliminación de paletas personalizadas, aplicación de tokens CSS, persistencia local tras recarga y ausencia total de llamadas de red para guardar paletas).
 - `pnpm verify` termina con código de salida `0`.
