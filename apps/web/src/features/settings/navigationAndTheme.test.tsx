@@ -11,14 +11,16 @@ function selectThemeOption(user: ReturnType<typeof userEvent.setup>, labelPatter
   return user.click(option);
 }
 
-describe("mobile bottom navigation, Módulo 7 branding, and theme persistence", () => {
-  it("renders bottom navigation with all four destinations and keeps Módulo 7 branding across routes", async () => {
+describe("mobile bottom navigation, header titles, settings icon, and theme persistence", () => {
+  it("renders bottom navigation without settings, shows settings gear in header, and updates header title per route", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
 
+    const header = screen.getByRole("banner");
     const nav = screen.getByRole("navigation");
     expect(nav).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Mis materias" })).toBeInTheDocument();
 
     const homeLink = screen.getByRole("link", { name: /inicio|materias/i });
     const calendarLink = screen.getByRole("link", { name: /calendario/i });
@@ -28,20 +30,27 @@ describe("mobile bottom navigation, Módulo 7 branding, and theme persistence", 
     expect(nav).toContainElement(homeLink);
     expect(nav).toContainElement(calendarLink);
     expect(nav).toContainElement(activityLink);
-    expect(nav).toContainElement(settingsLink);
+    expect(nav).not.toContainElement(settingsLink);
+    expect(header).toContainElement(settingsLink);
 
     await user.click(calendarLink);
     expect(await screen.findByText("Entrega 1: Documento de Requisitos")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Calendario de entregas" }),
+    ).toBeInTheDocument();
 
     await user.click(activityLink);
     expect(await screen.findByText(/17\.50\s*\/\s*20/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Novedades" })).toBeInTheDocument();
 
     await user.click(settingsLink);
     expect(await screen.findByText(/tema|apariencia/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
 
     await user.click(homeLink);
     expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Mis materias" })).toBeInTheDocument();
   });
 
   it("persists Claro, Oscuro, and Sistema theme preferences and syncs .dark on documentElement", async () => {

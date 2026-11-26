@@ -37,16 +37,7 @@ export function CalendarPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-            Calendario de entregas
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Fechas límite publicadas de tus materias favoritas
-          </p>
-        </div>
-
+      <div className="flex justify-end">
         <button
           type="button"
           disabled={events.length === 0}

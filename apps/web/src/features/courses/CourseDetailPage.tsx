@@ -2,6 +2,7 @@ import { classifyModuleItem, type CanvasModuleItem } from "@modulo7/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
+import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import {
   courseAnnouncementsQueryOptions,
   courseDetailQueryOptions,
@@ -98,20 +99,16 @@ export function CourseDetailPage() {
     enabled: activeSection === "announcements" && Number.isFinite(courseId),
   });
 
+  useHeaderTitle(courseQuery.data?.name);
+
   const sortedModules = [...(modulesQuery.data ?? [])].sort((a, b) => a.position - b.position);
 
   return (
     <section className="space-y-4">
-      <div className="space-y-1">
+      <div>
         <Link to="/" className="text-xs font-medium text-[var(--brand-secondary)] hover:underline">
           ← Mis materias
         </Link>
-        <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-          {courseQuery.data?.name ?? "Materia"}
-        </h2>
-        {courseQuery.data?.course_code ? (
-          <p className="text-xs text-[var(--text-secondary)]">{courseQuery.data.course_code}</p>
-        ) : null}
       </div>
 
       <div className="flex gap-2" role="tablist" aria-label="Secciones del curso">

@@ -21,13 +21,6 @@ export function SettingsPage() {
 
   return (
     <section className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold text-[var(--text-primary)]">Ajustes</h2>
-        <p className="text-xs text-[var(--text-secondary)]">
-          Preferencias y sesión local de Módulo 7
-        </p>
-      </div>
-
       <Card className="space-y-3">
         <div>
           <h3 className="text-sm font-semibold text-[var(--text-primary)]">Modo visual</h3>

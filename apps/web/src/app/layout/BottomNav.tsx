@@ -4,7 +4,6 @@ const NAV_ITEMS = [
   { to: "/", label: "Materias", end: true },
   { to: "/calendar", label: "Calendario", end: false },
   { to: "/activity", label: "Novedades", end: false },
-  { to: "/settings", label: "Ajustes", end: false },
 ] as const;
 
 export function BottomNav() {
@@ -13,7 +12,7 @@ export function BottomNav() {
       aria-label="Navegación principal"
       className="fixed inset-x-0 bottom-0 border-t border-[var(--surface-border)] bg-[var(--surface-card)]/95 backdrop-blur-sm"
     >
-      <div className="mx-auto grid max-w-md grid-cols-4">
+      <div className="mx-auto grid max-w-md grid-cols-3">
         {NAV_ITEMS.map((item) => (
           <NavLink
             key={item.to}

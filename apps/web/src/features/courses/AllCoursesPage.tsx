@@ -94,13 +94,7 @@ export function AllCoursesPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-[var(--text-primary)]">Todas las materias</h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Activa o desactiva la estrella para sincronizar tus cursos con Canvas
-          </p>
-        </div>
+      <div className="flex justify-end">
         <Link
           to="/"
           className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--brand-secondary)] hover:text-[var(--text-primary)]"

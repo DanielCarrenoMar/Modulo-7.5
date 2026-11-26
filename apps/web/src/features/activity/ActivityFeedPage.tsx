@@ -24,13 +24,6 @@ export function ActivityFeedPage() {
 
   return (
     <section className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold text-[var(--text-primary)]">Novedades</h2>
-        <p className="text-xs text-[var(--text-secondary)]">
-          Calificaciones recientes convertidas a escala base 20
-        </p>
-      </div>
-
       {assignmentsQuery.isPending ? (
         <p className="text-sm text-[var(--text-secondary)]">Cargando novedades...</p>
       ) : gradedItems.length === 0 ? (

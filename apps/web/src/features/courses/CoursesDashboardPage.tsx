@@ -12,13 +12,7 @@ export function CoursesDashboardPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-[var(--text-primary)]">Mis materias</h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Cursos marcados como favoritos en Módulo 7
-          </p>
-        </div>
+      <div className="flex justify-end">
         <button
           type="button"
           onClick={() => {
