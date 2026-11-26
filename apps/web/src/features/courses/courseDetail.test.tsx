@@ -1,6 +1,5 @@
 import {
   fixtureAnnouncementsByCourse,
-  fixtureCourses,
   fixtureFrontPagesByCourse,
   fixtureModulesByCourse,
   fixturePagesByCourse,
@@ -31,6 +30,7 @@ async function openCourseModules(
 ) {
   const { expandFirst = true } = options;
   await openCourseDetail(user);
+  await screen.findByRole("tab", { name: /módulos/i });
   await openCourseSection(user, /módulos/i);
   await screen.findByText("Unidad 1: Arquitectura y Requisitos");
   if (expandFirst) {
@@ -156,25 +156,61 @@ describe("course detail view, in-app sanitized content, and external redirects",
     expect(document.body.innerHTML).not.toContain("onerror=");
   });
 
-  it("renders course Syllabus in-app with XSS payloads stripped", async () => {
+  it("shows Inicio always and only the allowed sections enabled for the course", async () => {
     const user = userEvent.setup();
-    const baseCourse = fixtureCourses.find((course) => course.id === 101);
-    mswServer.use(
-      http.get("*/canvas/api/v1/courses/101", () =>
-        HttpResponse.json({
-          ...baseCourse,
-          syllabus_body: `${baseCourse?.syllabus_body ?? ""}<script>alert("syllabus-xss")</script><img src="x" onerror="alert(2)" />`,
-        }),
-      ),
-    );
+    await openCourseDetail(user);
+
+    await screen.findByRole("tab", { name: /^conferencias$/i });
+    const fullTabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
+    expect(fullTabs).toEqual(["Inicio", "Módulos", "Anuncios", "Personas", "Conferencias"]);
+    expect(screen.queryByRole("tab", { name: /programa|syllabus/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /calificaciones|grades/i })).not.toBeInTheDocument();
+
+    await user.click(getLinkOrButton(/Mis materias/i));
+    await user.click(getLinkOrButton(/Sistemas Distribuidos/i));
+    await screen.findByRole("tab", { name: /^módulos$/i });
+
+    const limitedTabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
+    expect(limitedTabs).toEqual(["Inicio", "Módulos"]);
+    expect(screen.queryByRole("tab", { name: /anuncios/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /personas/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /conferencias/i })).not.toBeInTheDocument();
+  });
+
+  it("keeps Inicio visible when no conditional sections are enabled", async () => {
+    const user = userEvent.setup();
+    mswServer.use(http.get("*/canvas/api/v1/courses/101/tabs", () => HttpResponse.json([])));
 
     await openCourseDetail(user);
-    await openCourseSection(user, /programa|syllabus/i);
+    await screen.findByText(/arquitectura limpia, pruebas automatizadas/i);
 
-    expect(await screen.findByText("Plan de Evaluación")).toBeInTheDocument();
-    expect(screen.getByText(/Proyecto Final: 35%/i)).toBeInTheDocument();
-    expect(document.body.querySelectorAll("script")).toHaveLength(0);
-    expect(document.body.innerHTML).not.toContain("onerror=");
+    const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
+    expect(tabs).toEqual(["Inicio"]);
+  });
+
+  it("renders course People and Conferences when those sections are enabled", async () => {
+    const user = userEvent.setup();
+    await openCourseDetail(user);
+
+    await screen.findByRole("tab", { name: /^personas$/i });
+    await openCourseSection(user, /^personas$/i);
+    expect(await screen.findByText("Prof. Carlos Méndez")).toBeInTheDocument();
+    expect(screen.getByText("Docente")).toBeInTheDocument();
+    expect(screen.getByText("Andrea Pérez")).toBeInTheDocument();
+    expect(screen.getByText("Estudiante")).toBeInTheDocument();
+
+    await openCourseSection(user, /^conferencias$/i);
+    expect(await screen.findByText("Clase en vivo: Arquitectura Limpia")).toBeInTheDocument();
+    const joinLink = screen
+      .getAllByRole("link")
+      .find(
+        (link) =>
+          link.getAttribute("href") ===
+          "https://modulo7.ucab.edu.ve/courses/101/conferences/8801/join",
+      );
+    expect(joinLink).toBeDefined();
+    expect(joinLink).toHaveAttribute("target", "_blank");
+    expect(joinLink?.getAttribute("rel") ?? "").toContain("noopener");
   });
 
   it("renders course Announcements in-app with XSS payloads stripped", async () => {
@@ -195,6 +231,7 @@ describe("course detail view, in-app sanitized content, and external redirects",
     );
 
     await openCourseDetail(user);
+    await screen.findByRole("tab", { name: /anuncios/i });
     await openCourseSection(user, /anuncios/i);
 
     expect(await screen.findByText("Cambio de horario laboratorio")).toBeInTheDocument();

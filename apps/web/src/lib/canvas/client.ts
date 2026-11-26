@@ -2,7 +2,11 @@ import {
   parseCanvasLinkHeader,
   type CanvasAnnouncement,
   type CanvasAssignment,
+  type CanvasConference,
+  type CanvasConferencesResponse,
   type CanvasCourse,
+  type CanvasCourseTab,
+  type CanvasCourseUser,
   type CanvasModule,
   type CanvasPage,
   type CanvasUserColorsResponse,
@@ -150,6 +154,20 @@ export function createCanvasClient(token: string) {
       return requestPaginated<CanvasAnnouncement>(
         `/announcements?context_codes[]=course_${courseId}`,
       );
+    },
+    getCourseTabs(courseId: number): Promise<CanvasCourseTab[]> {
+      return requestPaginated<CanvasCourseTab>(`/courses/${courseId}/tabs`);
+    },
+    getCoursePeople(courseId: number): Promise<CanvasCourseUser[]> {
+      return requestPaginated<CanvasCourseUser>(
+        `/courses/${courseId}/users?include[]=enrollments&include[]=avatar_url`,
+      );
+    },
+    async getCourseConferences(courseId: number): Promise<CanvasConference[]> {
+      const data = await requestJson<CanvasConferencesResponse | CanvasConference[]>(
+        `/courses/${courseId}/conferences`,
+      );
+      return Array.isArray(data) ? data : (data.conferences ?? []);
     },
   };
 }

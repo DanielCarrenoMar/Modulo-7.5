@@ -1,12 +1,15 @@
 import {
   fixtureAnnouncementsByCourse,
   fixtureAssignmentsByCourse,
+  fixtureConferencesByCourse,
   fixtureCourses,
   fixtureFilesByCourse,
   fixtureFrontPagesByCourse,
   fixtureModulesByCourse,
   fixturePagesByCourse,
+  fixturePeopleByCourse,
   fixtureProfile,
+  fixtureTabsByCourse,
   fixtureUserColors,
 } from "@modulo7/shared/fixtures";
 import { http, HttpResponse } from "msw";
@@ -50,6 +53,18 @@ export const defaultCanvasHandlers = [
       return HttpResponse.json({ errors: [{ message: "Not found" }] }, { status: 404 });
     }
     return HttpResponse.json(frontPage);
+  }),
+  http.get("*/canvas/api/v1/courses/:courseId/tabs", ({ params }) => {
+    const courseId = Number(params.courseId);
+    return HttpResponse.json(fixtureTabsByCourse[courseId] ?? []);
+  }),
+  http.get("*/canvas/api/v1/courses/:courseId/users", ({ params }) => {
+    const courseId = Number(params.courseId);
+    return HttpResponse.json(fixturePeopleByCourse[courseId] ?? []);
+  }),
+  http.get("*/canvas/api/v1/courses/:courseId/conferences", ({ params }) => {
+    const courseId = Number(params.courseId);
+    return HttpResponse.json({ conferences: fixtureConferencesByCourse[courseId] ?? [] });
   }),
   http.get("*/canvas/api/v1/courses/:courseId/modules", ({ params }) => {
     const courseId = Number(params.courseId);

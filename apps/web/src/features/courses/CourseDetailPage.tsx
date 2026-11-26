@@ -1,4 +1,13 @@
-import { classifyModuleItem, type CanvasModule, type CanvasModuleItem } from "@modulo7/shared";
+import {
+  MODULO7_ORIGIN,
+  classifyModuleItem,
+  sanitizeExternalUrl,
+  type CanvasConference,
+  type CanvasCourseTab,
+  type CanvasCourseUser,
+  type CanvasModule,
+  type CanvasModuleItem,
+} from "@modulo7/shared";
 import { ArrowUpRight } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -6,18 +15,74 @@ import { Link, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import {
   courseAnnouncementsQueryOptions,
+  courseConferencesQueryOptions,
   courseDetailQueryOptions,
   courseFrontPageQueryOptions,
   courseModulesQueryOptions,
+  coursePeopleQueryOptions,
+  courseTabsQueryOptions,
 } from "../../lib/canvas/queries.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
+import { ExternalRedirectCard } from "../../ui/ExternalRedirectCard.tsx";
 import { SanitizedHtml } from "../../ui/SanitizedHtml.tsx";
 import { ChevronDownIcon, ModuleItemIcon } from "./ModuleItemIcon.tsx";
 
-type CourseSection = "home" | "modules" | "syllabus" | "announcements";
+type ConditionalCourseSection = "modules" | "announcements" | "people" | "conferences";
+type CourseSection = "home" | ConditionalCourseSection;
+
+const CONDITIONAL_COURSE_SECTIONS: ReadonlyArray<{
+  id: ConditionalCourseSection;
+  label: string;
+}> = [
+  { id: "modules", label: "Módulos" },
+  { id: "announcements", label: "Anuncios" },
+  { id: "people", label: "Personas" },
+  { id: "conferences", label: "Conferencias" },
+];
+
+const ENROLLMENT_ROLE_PRIORITY: ReadonlyArray<{ type: string; label: string }> = [
+  { type: "TeacherEnrollment", label: "Docente" },
+  { type: "TaEnrollment", label: "Asistente" },
+  { type: "DesignerEnrollment", label: "Diseñador" },
+  { type: "StudentEnrollment", label: "Estudiante" },
+  { type: "ObserverEnrollment", label: "Observador" },
+];
+
+function findAvailableTab(
+  tabs: readonly CanvasCourseTab[] | undefined,
+  sectionId: ConditionalCourseSection,
+): CanvasCourseTab | undefined {
+  return tabs?.find(
+    (tab) =>
+      tab.id.toLowerCase() === sectionId &&
+      tab.hidden !== true &&
+      tab.visibility !== "admins" &&
+      tab.visibility !== "none",
+  );
+}
+
+function getPersonRoleLabel(person: CanvasCourseUser): string | null {
+  const enrollments = person.enrollments ?? [];
+  for (const candidate of ENROLLMENT_ROLE_PRIORITY) {
+    if (enrollments.some((enrollment) => enrollment.type === candidate.type)) {
+      return candidate.label;
+    }
+  }
+  return null;
+}
+
+function getConferenceStatusLabel(conference: CanvasConference): string {
+  if (conference.ended_at) {
+    return "Finalizada";
+  }
+  if (conference.started_at) {
+    return "En curso";
+  }
+  return "Programada";
+}
 
 interface ModuleItemRowProps {
   courseId: number;
@@ -185,15 +250,50 @@ export function CourseDetailPage() {
 
   const courseQuery = useQuery(courseDetailQueryOptions(token, courseId));
   const frontPageQuery = useQuery(courseFrontPageQueryOptions(token, courseId));
-  const modulesQuery = useQuery(courseModulesQueryOptions(token, courseId));
+  const tabsQuery = useQuery({
+    ...courseTabsQueryOptions(token, courseId),
+    enabled: Number.isFinite(courseId),
+  });
+
+  const visibleSections: ReadonlyArray<{ id: CourseSection; label: string }> = [
+    { id: "home", label: "Inicio" },
+    ...CONDITIONAL_COURSE_SECTIONS.filter((section) =>
+      Boolean(findAvailableTab(tabsQuery.data, section.id)),
+    ),
+  ];
+
+  const currentSection: CourseSection = visibleSections.some(
+    (section) => section.id === activeSection,
+  )
+    ? activeSection
+    : "home";
+
+  const peopleTab = findAvailableTab(tabsQuery.data, "people");
+  const conferencesTab = findAvailableTab(tabsQuery.data, "conferences");
+
+  const modulesQuery = useQuery({
+    ...courseModulesQueryOptions(token, courseId),
+    enabled: currentSection === "modules" && Number.isFinite(courseId),
+  });
   const announcementsQuery = useQuery({
     ...courseAnnouncementsQueryOptions(token, courseId),
-    enabled: activeSection === "announcements" && Number.isFinite(courseId),
+    enabled: currentSection === "announcements" && Number.isFinite(courseId),
+  });
+  const peopleQuery = useQuery({
+    ...coursePeopleQueryOptions(token, courseId),
+    enabled: currentSection === "people" && Number.isFinite(courseId),
+  });
+  const conferencesQuery = useQuery({
+    ...courseConferencesQueryOptions(token, courseId),
+    enabled: currentSection === "conferences" && Number.isFinite(courseId),
   });
 
   useHeaderTitle(courseQuery.data?.name);
 
   const sortedModules = [...(modulesQuery.data ?? [])].sort((a, b) => a.position - b.position);
+  const peopleFallbackUrl = peopleTab?.full_url ?? `${MODULO7_ORIGIN}/courses/${courseId}/users`;
+  const conferencesFallbackUrl =
+    conferencesTab?.full_url ?? `${MODULO7_ORIGIN}/courses/${courseId}/conferences`;
 
   return (
     <section className="space-y-4">
@@ -202,15 +302,8 @@ export function CourseDetailPage() {
       </div>
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Secciones del curso">
-        {(
-          [
-            { id: "home", label: "Inicio" },
-            { id: "modules", label: "Módulos" },
-            { id: "syllabus", label: "Programa" },
-            { id: "announcements", label: "Anuncios" },
-          ] as const
-        ).map((tab) => {
-          const isSelected = activeSection === tab.id;
+        {visibleSections.map((tab) => {
+          const isSelected = currentSection === tab.id;
           return (
             <button
               key={tab.id}
@@ -232,7 +325,7 @@ export function CourseDetailPage() {
         })}
       </div>
 
-      {activeSection === "home" ? (
+      {currentSection === "home" ? (
         frontPageQuery.isPending ? (
           <p className="text-sm text-[var(--text-secondary)]">Cargando página principal...</p>
         ) : frontPageQuery.data?.body ? (
@@ -250,7 +343,7 @@ export function CourseDetailPage() {
         )
       ) : null}
 
-      {activeSection === "modules" ? (
+      {currentSection === "modules" ? (
         modulesQuery.isPending ? (
           <p className="text-sm text-[var(--text-secondary)]">Cargando módulos...</p>
         ) : sortedModules.length === 0 ? (
@@ -270,19 +363,7 @@ export function CourseDetailPage() {
         )
       ) : null}
 
-      {activeSection === "syllabus" ? (
-        courseQuery.isPending ? (
-          <p className="text-sm text-[var(--text-secondary)]">Cargando programa...</p>
-        ) : courseQuery.data?.syllabus_body ? (
-          <Card>
-            <SanitizedHtml html={courseQuery.data.syllabus_body} />
-          </Card>
-        ) : (
-          <EmptyState title="Esta materia no tiene programa publicado" />
-        )
-      ) : null}
-
-      {activeSection === "announcements" ? (
+      {currentSection === "announcements" ? (
         announcementsQuery.isPending ? (
           <p className="text-sm text-[var(--text-secondary)]">Cargando anuncios...</p>
         ) : (announcementsQuery.data?.length ?? 0) === 0 ? (
@@ -304,6 +385,101 @@ export function CourseDetailPage() {
                 <SanitizedHtml html={announcement.message} />
               </Card>
             ))}
+          </div>
+        )
+      ) : null}
+
+      {currentSection === "people" ? (
+        peopleQuery.isPending ? (
+          <p className="text-sm text-[var(--text-secondary)]">Cargando personas...</p>
+        ) : peopleQuery.isError ? (
+          <ExternalRedirectCard
+            title="No se pudo cargar la lista de personas"
+            description="Puedes consultar los integrantes directamente en Módulo 7."
+            url={peopleFallbackUrl}
+            actionLabel="Abrir Personas en Módulo 7"
+          />
+        ) : (peopleQuery.data?.length ?? 0) === 0 ? (
+          <EmptyState title="No hay personas visibles en esta materia" />
+        ) : (
+          <div className="space-y-2.5">
+            {peopleQuery.data?.map((person) => {
+              const roleLabel = getPersonRoleLabel(person);
+              return (
+                <Card key={person.id} className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                      {person.name}
+                    </p>
+                    {person.email ? (
+                      <p className="truncate text-xs text-[var(--text-secondary)]">
+                        {person.email}
+                      </p>
+                    ) : null}
+                  </div>
+                  {roleLabel ? (
+                    <span className="shrink-0 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]">
+                      {roleLabel}
+                    </span>
+                  ) : null}
+                </Card>
+              );
+            })}
+          </div>
+        )
+      ) : null}
+
+      {currentSection === "conferences" ? (
+        conferencesQuery.isPending ? (
+          <p className="text-sm text-[var(--text-secondary)]">Cargando conferencias...</p>
+        ) : conferencesQuery.isError ? (
+          <ExternalRedirectCard
+            title="No se pudieron cargar las conferencias"
+            description="Puedes abrir la sección de conferencias directamente en Módulo 7."
+            url={conferencesFallbackUrl}
+            actionLabel="Abrir Conferencias en Módulo 7"
+          />
+        ) : (conferencesQuery.data?.length ?? 0) === 0 ? (
+          <EmptyState title="No hay conferencias disponibles en esta materia" />
+        ) : (
+          <div className="space-y-3">
+            {conferencesQuery.data?.map((conference) => {
+              const conferenceUrl = sanitizeExternalUrl(
+                conference.join_url ?? conference.url ?? conferencesFallbackUrl,
+              );
+              return (
+                <Card key={conference.id} className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                      {conference.title}
+                    </h3>
+                    <span className="shrink-0 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+                      {getConferenceStatusLabel(conference)}
+                    </span>
+                  </div>
+                  {conference.description ? (
+                    <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {conference.description}
+                    </p>
+                  ) : null}
+                  <div>
+                    <a
+                      href={conferenceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
+                    >
+                      <span>Abrir en Módulo 7</span>
+                      <ArrowUpRight
+                        weight="bold"
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5 shrink-0 text-[var(--brand-secondary)]"
+                      />
+                    </a>
+                  </div>
+                </Card>
+              );
+            })}
           </div>
         )
       ) : null}

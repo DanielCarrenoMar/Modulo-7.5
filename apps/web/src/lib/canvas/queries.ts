@@ -24,6 +24,12 @@ export const canvasQueryKeys = {
     ["canvas", token, "course", courseId, "assignments"] as const,
   courseAnnouncements: (token: string, courseId: number) =>
     ["canvas", token, "course", courseId, "announcements"] as const,
+  courseTabs: (token: string, courseId: number) =>
+    ["canvas", token, "course", courseId, "tabs"] as const,
+  coursePeople: (token: string, courseId: number) =>
+    ["canvas", token, "course", courseId, "people"] as const,
+  courseConferences: (token: string, courseId: number) =>
+    ["canvas", token, "course", courseId, "conferences"] as const,
   favoriteAssignments: (token: string) => ["canvas", token, "favorite-assignments"] as const,
 };
 
@@ -94,6 +100,27 @@ export function courseAnnouncementsQueryOptions(token: string, courseId: number)
   return queryOptions({
     queryKey: canvasQueryKeys.courseAnnouncements(token, courseId),
     queryFn: () => createCanvasClient(token).getCourseAnnouncements(courseId),
+  });
+}
+
+export function courseTabsQueryOptions(token: string, courseId: number) {
+  return queryOptions({
+    queryKey: canvasQueryKeys.courseTabs(token, courseId),
+    queryFn: () => createCanvasClient(token).getCourseTabs(courseId),
+  });
+}
+
+export function coursePeopleQueryOptions(token: string, courseId: number) {
+  return queryOptions({
+    queryKey: canvasQueryKeys.coursePeople(token, courseId),
+    queryFn: () => createCanvasClient(token).getCoursePeople(courseId),
+  });
+}
+
+export function courseConferencesQueryOptions(token: string, courseId: number) {
+  return queryOptions({
+    queryKey: canvasQueryKeys.courseConferences(token, courseId),
+    queryFn: () => createCanvasClient(token).getCourseConferences(courseId),
   });
 }
 

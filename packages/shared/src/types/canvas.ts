@@ -153,3 +153,57 @@ export interface CanvasAssignment {
   submission?: CanvasSubmission;
   score_statistics?: CanvasScoreStatistics;
 }
+
+export interface CanvasCourseTab {
+  id: string;
+  label: string;
+  type?: "internal" | "external";
+  html_url?: string;
+  full_url?: string;
+  position?: number;
+  visibility?: "public" | "members" | "admins" | "none";
+  hidden?: boolean;
+}
+
+export interface CanvasEnrollmentSummary {
+  id?: number;
+  type: string;
+  role?: string;
+  enrollment_state?: string;
+}
+
+export interface CanvasCourseUser {
+  id: number;
+  name: string;
+  short_name?: string;
+  sortable_name?: string;
+  avatar_url?: string | null;
+  email?: string;
+  enrollments?: CanvasEnrollmentSummary[];
+}
+
+export interface CanvasConferenceRecording {
+  recording_id?: string;
+  title?: string;
+  duration_minutes?: number;
+  playback_url?: string;
+  created_at?: number | string;
+}
+
+export interface CanvasConference {
+  id: number;
+  title: string;
+  conference_type?: string;
+  description?: string | null;
+  duration?: number | null;
+  started_at?: string | null;
+  ended_at?: string | null;
+  url?: string | null;
+  join_url?: string | null;
+  long_running?: boolean;
+  recordings?: CanvasConferenceRecording[] | null;
+}
+
+export interface CanvasConferencesResponse {
+  conferences: CanvasConference[];
+}

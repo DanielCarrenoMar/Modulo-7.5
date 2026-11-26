@@ -1,7 +1,10 @@
 import type {
   CanvasAnnouncement,
   CanvasAssignment,
+  CanvasConference,
   CanvasCourse,
+  CanvasCourseTab,
+  CanvasCourseUser,
   CanvasFile,
   CanvasModule,
   CanvasPage,
@@ -272,6 +275,88 @@ export const fixtureAssignmentsByCourse: Record<number, CanvasAssignment[]> = {
       html_url: `${MODULO7_ORIGIN}/courses/102/assignments/9101`,
       updated_at: "2026-11-21T09:00:00Z",
       published: true,
+    },
+  ],
+};
+
+export const fixtureTabsByCourse: Record<number, CanvasCourseTab[]> = {
+  101: [
+    { id: "home", label: "Página de inicio", type: "internal", position: 1, visibility: "public" },
+    { id: "modules", label: "Módulos", type: "internal", position: 2, visibility: "members" },
+    {
+      id: "announcements",
+      label: "Anuncios",
+      type: "internal",
+      position: 3,
+      visibility: "members",
+    },
+    {
+      id: "syllabus",
+      label: "Programa del curso",
+      type: "internal",
+      position: 4,
+      visibility: "members",
+    },
+    { id: "people", label: "Personas", type: "internal", position: 5, visibility: "members" },
+    {
+      id: "conferences",
+      label: "Conferencias",
+      type: "internal",
+      position: 6,
+      visibility: "members",
+      full_url: `${MODULO7_ORIGIN}/courses/101/conferences`,
+    },
+    { id: "grades", label: "Calificaciones", type: "internal", position: 7, visibility: "members" },
+  ],
+  102: [
+    { id: "home", label: "Página de inicio", type: "internal", position: 1, visibility: "public" },
+    { id: "modules", label: "Módulos", type: "internal", position: 2, visibility: "members" },
+    {
+      id: "announcements",
+      label: "Anuncios",
+      type: "internal",
+      position: 3,
+      visibility: "members",
+      hidden: true,
+    },
+    {
+      id: "people",
+      label: "Personas",
+      type: "internal",
+      position: 4,
+      visibility: "admins",
+    },
+  ],
+};
+
+export const fixturePeopleByCourse: Record<number, CanvasCourseUser[]> = {
+  101: [
+    {
+      id: 50001,
+      name: "Prof. Carlos Méndez",
+      short_name: "Carlos Méndez",
+      enrollments: [{ type: "TeacherEnrollment", role: "TeacherEnrollment" }],
+    },
+    {
+      id: 40123,
+      name: "Andrea Pérez",
+      short_name: "Andrea",
+      enrollments: [{ type: "StudentEnrollment", role: "StudentEnrollment" }],
+    },
+  ],
+};
+
+export const fixtureConferencesByCourse: Record<number, CanvasConference[]> = {
+  101: [
+    {
+      id: 8801,
+      title: "Clase en vivo: Arquitectura Limpia",
+      conference_type: "BigBlueButton",
+      description: "Sesión síncrona de repaso y dudas de la Unidad 1.",
+      duration: 60,
+      started_at: "2026-11-26T18:00:00Z",
+      ended_at: null,
+      join_url: `${MODULO7_ORIGIN}/courses/101/conferences/8801/join`,
     },
   ],
 };
