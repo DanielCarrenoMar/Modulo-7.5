@@ -5,6 +5,7 @@ import {
   type CanvasCourse,
   type CanvasModule,
   type CanvasPage,
+  type CanvasUserColorsResponse,
   type CanvasUserProfile,
 } from "@modulo7/shared";
 import { createCanvasApiError } from "./errors.ts";
@@ -96,8 +97,13 @@ export function createCanvasClient(token: string) {
     getProfile(): Promise<CanvasUserProfile> {
       return requestJson<CanvasUserProfile>("/users/self/profile");
     },
+    getUserColors(): Promise<CanvasUserColorsResponse> {
+      return requestJson<CanvasUserColorsResponse>("/users/self/colors");
+    },
     getFavoriteCourses(): Promise<CanvasCourse[]> {
-      return requestPaginated<CanvasCourse>("/users/self/favorites/courses");
+      return requestPaginated<CanvasCourse>(
+        "/users/self/favorites/courses?include[]=course_image&include[]=term",
+      );
     },
     getAllCourses(): Promise<CanvasCourse[]> {
       return requestPaginated<CanvasCourse>(

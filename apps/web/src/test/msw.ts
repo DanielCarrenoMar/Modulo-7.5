@@ -6,12 +6,14 @@ import {
   fixtureModulesByCourse,
   fixturePagesByCourse,
   fixtureProfile,
+  fixtureUserColors,
 } from "@modulo7/shared/fixtures";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 
 export const defaultCanvasHandlers = [
   http.get("*/canvas/api/v1/users/self/profile", () => HttpResponse.json(fixtureProfile)),
+  http.get("*/canvas/api/v1/users/self/colors", () => HttpResponse.json(fixtureUserColors)),
   http.get("*/canvas/api/v1/users/self/favorites/courses", () =>
     HttpResponse.json(fixtureCourses.filter((course) => course.is_favorite)),
   ),

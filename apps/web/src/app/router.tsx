@@ -7,6 +7,7 @@ import { AssignmentDetailView } from "../features/courses/AssignmentDetailView.t
 import { CourseDetailPage } from "../features/courses/CourseDetailPage.tsx";
 import { CoursePageView } from "../features/courses/CoursePageView.tsx";
 import { CoursesDashboardPage } from "../features/courses/CoursesDashboardPage.tsx";
+import { SearchPage } from "../features/search/SearchPage.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { usePat } from "../lib/storage/preferences.ts";
 import { AppShell } from "./layout/AppShell.tsx";
@@ -36,6 +37,7 @@ export function AppRoutes() {
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/activity" element={<ActivityFeedPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/search" element={<SearchPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

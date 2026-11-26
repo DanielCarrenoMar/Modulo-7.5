@@ -11,8 +11,8 @@ function selectThemeOption(user: ReturnType<typeof userEvent.setup>, labelPatter
   return user.click(option);
 }
 
-describe("mobile bottom navigation, header titles, settings icon, and theme persistence", () => {
-  it("renders bottom navigation without settings, shows settings gear in header, and updates header title per route", async () => {
+describe("mobile bottom navigation, header titles, search icon, and theme persistence", () => {
+  it("renders 4 bottom navigation items with icons including settings, shows search icon in header, and supports general search", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
 
@@ -26,12 +26,18 @@ describe("mobile bottom navigation, header titles, settings icon, and theme pers
     const calendarLink = screen.getByRole("link", { name: /calendario/i });
     const activityLink = screen.getByRole("link", { name: /novedades/i });
     const settingsLink = screen.getByRole("link", { name: /ajustes/i });
+    const searchLink = screen.getByRole("link", { name: /buscar/i });
 
     expect(nav).toContainElement(homeLink);
     expect(nav).toContainElement(calendarLink);
     expect(nav).toContainElement(activityLink);
-    expect(nav).not.toContainElement(settingsLink);
-    expect(header).toContainElement(settingsLink);
+    expect(nav).toContainElement(settingsLink);
+    expect(header).toContainElement(searchLink);
+    expect(header).not.toContainElement(settingsLink);
+
+    for (const link of [homeLink, calendarLink, activityLink, settingsLink]) {
+      expect(link.querySelector("svg")).not.toBeNull();
+    }
 
     await user.click(calendarLink);
     expect(await screen.findByText("Entrega 1: Documento de Requisitos")).toBeInTheDocument();
@@ -47,6 +53,18 @@ describe("mobile bottom navigation, header titles, settings icon, and theme pers
     expect(await screen.findByText(/tema|apariencia/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
+
+    await user.click(searchLink);
+    expect(screen.getByRole("heading", { level: 1, name: "Buscar" })).toBeInTheDocument();
+    const searchInput = screen.getByRole("searchbox", { name: /búsqueda general/i });
+    expect(searchInput).toHaveFocus();
+    await user.type(searchInput, "requisitos");
+    expect(await screen.findByText("Entrega 1: Documento de Requisitos")).toBeInTheDocument();
+
+    await user.clear(searchInput);
+    await user.type(searchInput, "ingenieria");
+    expect((await screen.findAllByText("Ingeniería de Software II")).length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { level: 2, name: /materias \(1\)/i })).toBeInTheDocument();
 
     await user.click(homeLink);
     expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();

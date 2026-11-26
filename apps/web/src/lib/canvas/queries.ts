@@ -10,6 +10,7 @@ export interface FavoriteCoursesAssignmentsData {
 
 export const canvasQueryKeys = {
   profile: (token: string) => ["canvas", token, "profile"] as const,
+  userColors: (token: string) => ["canvas", token, "colors"] as const,
   favoriteCourses: (token: string) => ["canvas", token, "favorites"] as const,
   allCourses: (token: string) => ["canvas", token, "courses"] as const,
   course: (token: string, courseId: number) => ["canvas", token, "course", courseId] as const,
@@ -28,6 +29,13 @@ export function profileQueryOptions(token: string) {
   return queryOptions({
     queryKey: canvasQueryKeys.profile(token),
     queryFn: () => createCanvasClient(token).getProfile(),
+  });
+}
+
+export function userColorsQueryOptions(token: string) {
+  return queryOptions({
+    queryKey: canvasQueryKeys.userColors(token),
+    queryFn: () => createCanvasClient(token).getUserColors(),
   });
 }
 

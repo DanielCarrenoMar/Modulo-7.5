@@ -1,8 +1,9 @@
-import type { ThemePreference } from "@modulo7/shared";
+import type { CoursesViewMode, ThemePreference } from "@modulo7/shared";
 import { useSyncExternalStore } from "react";
 
 const PAT_STORAGE_KEY = "modulo7:pat";
 const THEME_STORAGE_KEY = "modulo7:theme";
+const COURSES_VIEW_STORAGE_KEY = "modulo7:courses-view";
 
 type StoreListener = () => void;
 
@@ -54,10 +55,27 @@ export function setStoredTheme(preference: ThemePreference): void {
   notifyListeners();
 }
 
+export function getStoredCoursesView(): CoursesViewMode {
+  const value = localStorage.getItem(COURSES_VIEW_STORAGE_KEY);
+  if (value === "blocks" || value === "list") {
+    return value;
+  }
+  return "blocks";
+}
+
+export function setStoredCoursesView(viewMode: CoursesViewMode): void {
+  localStorage.setItem(COURSES_VIEW_STORAGE_KEY, viewMode);
+  notifyListeners();
+}
+
 export function usePat(): string | null {
   return useSyncExternalStore(subscribePreferences, getStoredPat, () => null);
 }
 
 export function useThemePreference(): ThemePreference {
   return useSyncExternalStore(subscribePreferences, getStoredTheme, () => "system");
+}
+
+export function useCoursesViewPreference(): CoursesViewMode {
+  return useSyncExternalStore(subscribePreferences, getStoredCoursesView, () => "blocks");
 }

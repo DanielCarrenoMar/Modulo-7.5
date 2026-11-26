@@ -1,8 +1,9 @@
 import { fixtureCourses } from "@modulo7/shared/fixtures";
-import { screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
+import { App } from "../../App.tsx";
 import { authenticateWithPat, createDeferred, getLinkOrButton } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
@@ -129,5 +130,56 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
       );
     });
     expect(screen.getByText(/error|no se pudo|favorit/i)).toBeInTheDocument();
+  });
+
+  it("renders blocks view with course photos by default and lets the user switch to list view with left color bars from settings", async () => {
+    const user = userEvent.setup();
+    const firstRender = await authenticateWithPat(user, "pat-view-mode");
+
+    expect(screen.getByTestId("courses-blocks-view")).toBeInTheDocument();
+    expect(screen.queryByTestId("courses-list-view")).not.toBeInTheDocument();
+
+    const coursePhoto = screen.getByRole("img", { name: "Ingeniería de Software II" });
+    expect(coursePhoto).toHaveAttribute(
+      "src",
+      "https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg",
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("course-block-header-102")).toHaveStyle({
+        backgroundColor: "rgb(194, 94, 0)",
+      });
+    });
+
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    const blocksButton = screen.getByRole("button", { name: /^bloques$/i });
+    const listButton = screen.getByRole("button", { name: /^lista$/i });
+    expect(blocksButton).toHaveAttribute("aria-pressed", "true");
+    expect(listButton).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(listButton);
+    expect(listButton).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("link", { name: /inicio|materias/i }));
+    expect(await screen.findByTestId("courses-list-view")).toBeInTheDocument();
+    expect(screen.queryByTestId("courses-blocks-view")).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("course-color-bar-101")).toHaveStyle({
+        backgroundColor: "rgb(42, 127, 98)",
+      });
+      expect(screen.getByTestId("course-color-bar-102")).toHaveStyle({
+        backgroundColor: "rgb(194, 94, 0)",
+      });
+    });
+
+    firstRender.unmount();
+    render(<App />);
+    expect(await screen.findByTestId("courses-list-view")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(screen.getByRole("button", { name: /^bloques$/i }));
+    await user.click(screen.getByRole("link", { name: /inicio|materias/i }));
+    expect(await screen.findByTestId("courses-blocks-view")).toBeInTheDocument();
   });
 });
