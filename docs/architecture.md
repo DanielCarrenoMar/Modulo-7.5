@@ -72,7 +72,7 @@ apps/web/src/
 │   │   ├── queries.ts           # Query keys tipadas + queryOptions compartidas
 │   │   └── errors.ts            # Errores tipados como objetos planos / uniones discriminadas
 │   ├── storage/
-│   │   ├── preferences.ts       # PAT, tema y paletas locales [F2] en localStorage (lectura síncrona, sin efectos innecesarios)
+│   │   ├── preferences.ts       # PAT, tema, paletas locales y límite de descarga automática offline (10 MB por defecto) [F2] en localStorage (lectura síncrona, sin efectos innecesarios)
 │   │   └── db.ts                # [Fase 2] Adaptador funcional sobre IndexedDB / Modulo7DB
 │   ├── html/
 │   │   └── sanitize.ts          # Sanitización XSS para Pages, Syllabus y Announcements
@@ -93,7 +93,7 @@ apps/web/src/
 │   ├── courses/                 # [Fase 1] Dashboard favoritos, "Todas las materias", detalle del curso
 │   ├── calendar/                # [Fase 1] Entregas próximas, exportación .ics y Google Calendar (+ webcal en F3)
 │   ├── activity/                # [Fase 1–2] Feed unificado de notas base 20 + score_statistics + diffs
-│   ├── settings/                # [Fase 1–4] Tema y paletas locales [F2], PAT/logout, caché [F2], Push [F3], IA BYOK [F4]
+│   ├── settings/                # [Fase 1–4] Tema y paletas locales [F2], PAT/logout, caché y límite de descarga offline [F2], Push [F3], IA BYOK [F4]
 │   ├── files/                   # [Fase 2] Visor PDF.js, compartir nativo, caché de blobs por materia
 │   ├── search/                  # [Fase 2] Índice offline con MiniSearch
 │   └── ai-planner/              # [Fase 4] Adaptadores funcionales AiProviderAdapter + flujo en 4 pasos

@@ -11,9 +11,11 @@ Convertir **Módulo 7** en una PWA _local-first_ instalable con acceso offline a
    - Indicador claro de estado online/offline y última sincronización.
 2. **Persistencia Local (`Dexie.js` / IndexedDB):**
    - Almacena cursos, módulos, ítems, páginas, anuncios, tareas y archivos descargados (`Blob`).
-   - Descarga manual bajo demanda (archivo individual o curso completo).
+   - **Descarga automática por defecto en cursos favoritos:** al sincronizar, todos los cursos marcados como favoritos descargan automáticamente su contenido y todos los archivos cuyo peso no supere el límite configurado (**10 MB** por defecto).
+   - **Archivos por encima del límite:** los archivos que superen el umbral configurado no se descargan automáticamente y muestran un botón explícito de **"Descargar"** para bajarlos bajo demanda.
+   - **Límite configurable en Preferencias (Ajustes):** el estudiante puede modificar el tamaño máximo de descarga automática (por defecto `10 MB`), guardado localmente en `localStorage`.
    - Visor integrado de PDFs (`pdfjs-dist`) e imágenes; botón "Abrir / Compartir" nativo para `.docx`, `.pptx`, `.xlsx`, `.zip`.
-   - **Gestor de almacenamiento** en Ajustes: muestra espacio usado por materia y permite borrar descargas por curso o totales.
+   - **Gestor de almacenamiento** en Ajustes: muestra espacio usado por materia, maneja `QuotaExceededError` y permite borrar descargas por curso o totales.
 3. **Archivos no enlazados (_"Otros archivos del curso"_):**
    - Cruza `/api/v1/courses/:id/modules` con `/api/v1/courses/:id/files`.
    - Agrupa en _"Otros archivos del curso"_ los documentos no referenciados en módulos.
@@ -32,5 +34,5 @@ Convertir **Módulo 7** en una PWA _local-first_ instalable con acceso offline a
 
 ## Criterio de Aceptación (TDD)
 
-- Todos los tests aprobados de Fases 1 y 2 pasan en verde usando `fake-indexeddb` y fixtures locales (incluyendo selección de paletas predefinidas, creación/edición/eliminación de paletas personalizadas, aplicación de tokens CSS, persistencia local tras recarga y ausencia total de llamadas de red para guardar paletas).
+- Todos los tests aprobados de Fases 1 y 2 pasan en verde usando `fake-indexeddb` y fixtures locales (incluyendo descarga automática de cursos favoritos respetando el límite configurable de 10 MB por defecto, botón de descarga manual para archivos que lo superen, selección de paletas predefinidas, creación/edición/eliminación de paletas personalizadas, aplicación de tokens CSS, persistencia local tras recarga y ausencia total de llamadas de red para guardar paletas).
 - `pnpm verify` termina con código de salida `0`.
