@@ -17,7 +17,7 @@ persist = true
 enabled = false
 
 [vars]
-ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,https://modulo-7-5.danielcm.workers.dev"
+ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,https://modulo-7-5-web.danielcm.workers.dev"
 CANVAS_ORIGIN = "https://modulo7.ucab.edu.ve"
 
 # Fase 3: Descomentar al aprovisionar D1 y Cron Triggers en Cloudflare
