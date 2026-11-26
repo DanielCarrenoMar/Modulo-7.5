@@ -27,9 +27,14 @@ export interface CanvasCourse {
   enrollment_term_id?: number;
   term?: CanvasTerm;
   is_favorite?: boolean;
+  image_download_url?: string | null;
   syllabus_body?: string | null;
   start_at?: string | null;
   end_at?: string | null;
+}
+
+export interface CanvasUserColorsResponse {
+  custom_colors: Record<string, string>;
 }
 
 export type CanvasModuleItemType =

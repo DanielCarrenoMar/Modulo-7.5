@@ -15,6 +15,8 @@ export const ALLOWED_DOWNLOAD_HOST_PATTERNS = [
 
 export type ThemePreference = "system" | "light" | "dark";
 
+export type CoursesViewMode = "blocks" | "list";
+
 export type ModuleItemAction =
   | { kind: "in_app_page"; pageUrl: string }
   | { kind: "in_app_file"; fileId: number }

@@ -5,6 +5,7 @@ import type {
   CanvasFile,
   CanvasModule,
   CanvasPage,
+  CanvasUserColorsResponse,
   CanvasUserProfile,
 } from "../types/canvas.ts";
 import { MODULO7_ORIGIN } from "../types/domain.ts";
@@ -17,6 +18,14 @@ export const fixtureProfile: CanvasUserProfile = {
   avatar_url: null,
 };
 
+export const fixtureUserColors: CanvasUserColorsResponse = {
+  custom_colors: {
+    course_101: "#2A7F62",
+    course_102: "#C25E00",
+    course_99: "#6B46C1",
+  },
+};
+
 export const fixtureCourses: CanvasCourse[] = [
   {
     id: 101,
@@ -24,6 +33,7 @@ export const fixtureCourses: CanvasCourse[] = [
     course_code: "INF-4210",
     workflow_state: "available",
     is_favorite: true,
+    image_download_url: `${MODULO7_ORIGIN}/images/courses/101-cover.jpg`,
     term: {
       id: 202625,
       name: "2026-25",
@@ -39,6 +49,7 @@ export const fixtureCourses: CanvasCourse[] = [
     course_code: "INF-4320",
     workflow_state: "available",
     is_favorite: true,
+    image_download_url: null,
     term: {
       id: 202625,
       name: "2026-25",
