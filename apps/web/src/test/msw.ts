@@ -15,7 +15,31 @@ export const defaultCanvasHandlers = [
   http.get("*/canvas/api/v1/users/self/favorites/courses", () =>
     HttpResponse.json(fixtureCourses.filter((course) => course.is_favorite)),
   ),
+  http.post("*/canvas/api/v1/users/self/favorites/courses/:courseId", ({ params }) => {
+    const courseId = Number(params.courseId);
+    const course = fixtureCourses.find((item) => item.id === courseId);
+    if (!course) {
+      return HttpResponse.json({ id: courseId, is_favorite: true });
+    }
+    return HttpResponse.json({ ...course, is_favorite: true });
+  }),
+  http.delete("*/canvas/api/v1/users/self/favorites/courses/:courseId", ({ params }) => {
+    const courseId = Number(params.courseId);
+    const course = fixtureCourses.find((item) => item.id === courseId);
+    if (!course) {
+      return HttpResponse.json({ id: courseId, is_favorite: false });
+    }
+    return HttpResponse.json({ ...course, is_favorite: false });
+  }),
   http.get("*/canvas/api/v1/courses", () => HttpResponse.json(fixtureCourses)),
+  http.get("*/canvas/api/v1/courses/:courseId", ({ params }) => {
+    const courseId = Number(params.courseId);
+    const course = fixtureCourses.find((item) => item.id === courseId);
+    if (!course) {
+      return HttpResponse.json({ errors: [{ message: "Not found" }] }, { status: 404 });
+    }
+    return HttpResponse.json(course);
+  }),
   http.get("*/canvas/api/v1/courses/:courseId/modules", ({ params }) => {
     const courseId = Number(params.courseId);
     return HttpResponse.json(fixtureModulesByCourse[courseId] ?? []);
@@ -38,8 +62,8 @@ export const defaultCanvasHandlers = [
     return HttpResponse.json(page);
   }),
   http.get("*/canvas/api/v1/announcements", ({ request }) => {
-    const url = new URL(request.url);
-    const codes = url.searchParams.getAll("context_codes[]");
+    const url = URL.parse(request.url);
+    const codes = url?.searchParams.getAll("context_codes[]") ?? [];
     const announcements = codes.flatMap((code) => {
       const courseId = Number(code.replace("course_", ""));
       return fixtureAnnouncementsByCourse[courseId] ?? [];

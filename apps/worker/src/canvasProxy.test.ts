@@ -1,0 +1,252 @@
+import { parseCanvasLinkHeader } from "@modulo7/shared";
+import { fixtureCourses } from "@modulo7/shared/fixtures";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createWorkerHandler, type WorkerEnv } from "./index.ts";
+import { createHeaders, createRequest, createResponse } from "./test/http.ts";
+
+function extractRequestUrl(input: Parameters<typeof fetch>[0] | undefined): string {
+  if (!input) {
+    return "";
+  }
+  if (typeof input === "string") {
+    return input;
+  }
+  if ("url" in input) {
+    return input.url;
+  }
+  return input.href;
+}
+
+function extractRequestMethod(
+  input: Parameters<typeof fetch>[0] | undefined,
+  init: Parameters<typeof fetch>[1] | undefined,
+): string | undefined {
+  if (init?.method) {
+    return init.method;
+  }
+  if (input && typeof input !== "string" && "method" in input) {
+    return input.method;
+  }
+  return undefined;
+}
+
+function extractRequestHeaders(
+  input: Parameters<typeof fetch>[0] | undefined,
+  init: Parameters<typeof fetch>[1] | undefined,
+): Headers {
+  if (init?.headers) {
+    return createHeaders(init.headers);
+  }
+  if (input && typeof input !== "string" && "headers" in input) {
+    return createHeaders(input.headers);
+  }
+  return createHeaders();
+}
+
+describe("worker Canvas API proxy and write-method allowlist", () => {
+  const env: WorkerEnv = {
+    ALLOWED_ORIGINS: "http://localhost:5173",
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("forwards GET /canvas/api/v1/* with query params, Authorization header, and Link header", async () => {
+    const linkHeader = [
+      '<https://modulo7.ucab.edu.ve/api/v1/courses?page=1&per_page=50>; rel="current"',
+      '<https://modulo7.ucab.edu.ve/api/v1/courses?page=2&per_page=50>; rel="next"',
+    ].join(", ");
+
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      createResponse(JSON.stringify(fixtureCourses), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          Link: linkHeader,
+        },
+      }),
+    );
+
+    const worker = createWorkerHandler({ fetchImpl });
+    const response = await worker.fetch(
+      createRequest(
+        "https://worker.test/canvas/api/v1/courses?enrollment_state=active&include[]=term&include[]=favorites",
+        {
+          method: "GET",
+          headers: {
+            Origin: "http://localhost:5173",
+            Authorization: "Bearer pat-ucab-secret-123",
+          },
+        },
+      ),
+      env,
+    );
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const call = fetchImpl.mock.calls[0];
+    if (!call) {
+      throw Error("Expected fetchImpl call");
+    }
+    const [upstreamInput, upstreamInit] = call;
+    const upstreamUrl = URL.parse(extractRequestUrl(upstreamInput));
+    expect(upstreamUrl?.origin).toBe("https://modulo7.ucab.edu.ve");
+    expect(upstreamUrl?.pathname).toBe("/api/v1/courses");
+    expect(upstreamUrl?.searchParams.get("enrollment_state")).toBe("active");
+    expect(upstreamUrl?.searchParams.getAll("include[]")).toEqual(["term", "favorites"]);
+
+    const upstreamHeaders = extractRequestHeaders(upstreamInput, upstreamInit);
+    expect(upstreamHeaders.get("Authorization")).toBe("Bearer pat-ucab-secret-123");
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual(fixtureCourses);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:5173");
+    expect(response.headers.get("Access-Control-Expose-Headers")).toContain("Link");
+
+    const parsedLinks = parseCanvasLinkHeader(response.headers.get("Link"));
+    expect(parsedLinks.current).toContain("page=1&per_page=50");
+    expect(parsedLinks.next).toContain("page=2&per_page=50");
+  });
+
+  it("respects custom CANVAS_ORIGIN and preserves upstream error statuses with CORS headers", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      createResponse(JSON.stringify({ errors: [{ message: "Invalid access token." }] }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const worker = createWorkerHandler({ fetchImpl });
+    const response = await worker.fetch(
+      createRequest("https://worker.test/canvas/api/v1/users/self/profile", {
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: "Bearer bad-token-xyz",
+        },
+      }),
+      {
+        ALLOWED_ORIGINS: "http://localhost:5173",
+        CANVAS_ORIGIN: "https://canvas-staging.ucab.edu.ve",
+      },
+    );
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const upstreamInput = fetchImpl.mock.calls[0]?.[0];
+    const upstreamUrl = URL.parse(extractRequestUrl(upstreamInput));
+    expect(upstreamUrl?.origin).toBe("https://canvas-staging.ucab.edu.ve");
+    expect(upstreamUrl?.pathname).toBe("/api/v1/users/self/profile");
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:5173");
+    const bodyText = await response.text();
+    expect(bodyText).not.toContain("bad-token-xyz");
+  });
+
+  it("allows POST and DELETE only on numeric favorite course endpoints", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      createResponse(JSON.stringify({ id: 101, is_favorite: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const worker = createWorkerHandler({ fetchImpl });
+
+    for (const method of ["POST", "DELETE"] as const) {
+      const response = await worker.fetch(
+        createRequest("https://worker.test/canvas/api/v1/users/self/favorites/courses/101", {
+          method,
+          headers: {
+            Origin: "http://localhost:5173",
+            Authorization: "Bearer pat-fav-token",
+          },
+        }),
+        env,
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:5173");
+    }
+
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const firstCall = fetchImpl.mock.calls[0];
+    const secondCall = fetchImpl.mock.calls[1];
+    expect(extractRequestMethod(firstCall?.[0], firstCall?.[1])).toBe("POST");
+    expect(extractRequestMethod(secondCall?.[0], secondCall?.[1])).toBe("DELETE");
+  });
+
+  it("returns 405 without calling upstream for non-numeric favorite IDs, PUT/PATCH, or other write paths", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    const worker = createWorkerHandler({ fetchImpl });
+
+    const disallowedRequests: Array<{ method: string; path: string }> = [
+      { method: "POST", path: "/canvas/api/v1/users/self/favorites/courses/abc" },
+      { method: "DELETE", path: "/canvas/api/v1/users/self/favorites/courses/-5" },
+      { method: "POST", path: "/canvas/api/v1/users/self/favorites/courses/12.3" },
+      { method: "POST", path: "/canvas/api/v1/users/self/favorites/courses/101/extra" },
+      {
+        method: "DELETE",
+        path: "/canvas/api/v1/users/self/favorites/courses/101/../../assignments",
+      },
+      { method: "PUT", path: "/canvas/api/v1/users/self/favorites/courses/101" },
+      { method: "PATCH", path: "/canvas/api/v1/users/self/favorites/courses/101" },
+      { method: "POST", path: "/canvas/api/v1/courses/101/assignments" },
+      { method: "POST", path: "/canvas/api/v1/courses/101/assignments/9001/submissions" },
+      { method: "PUT", path: "/canvas/api/v1/courses/101/discussion_topics" },
+      { method: "PATCH", path: "/canvas/api/v1/courses/101" },
+      { method: "DELETE", path: "/canvas/api/v1/courses/101/files/8001" },
+    ];
+
+    for (const item of disallowedRequests) {
+      const response = await worker.fetch(
+        createRequest(`https://worker.test${item.path}`, {
+          method: item.method,
+          headers: {
+            Origin: "http://localhost:5173",
+            Authorization: "Bearer pat-token",
+          },
+        }),
+        env,
+      );
+
+      expect(response.status).toBe(405);
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:5173");
+    }
+
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("never leaks Authorization tokens in error responses or console logs when upstream fails", async () => {
+    const secretToken = "pat-super-secret-leak-check-999";
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const fetchImpl = vi.fn<typeof fetch>(async () => {
+      throw Error(`Upstream failure with Bearer ${secretToken}`);
+    });
+
+    const worker = createWorkerHandler({ fetchImpl });
+    const response = await worker.fetch(
+      createRequest("https://worker.test/canvas/api/v1/courses", {
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${secretToken}`,
+        },
+      }),
+      env,
+    );
+
+    expect(response.status).toBeGreaterThanOrEqual(500);
+    const bodyText = await response.text();
+    expect(bodyText).not.toContain(secretToken);
+
+    const allLogged = [
+      ...logSpy.mock.calls.flat(),
+      ...warnSpy.mock.calls.flat(),
+      ...errorSpy.mock.calls.flat(),
+    ]
+      .map((entry) => String(entry))
+      .join(" ");
+    expect(allLogged).not.toContain(secretToken);
+  });
+});

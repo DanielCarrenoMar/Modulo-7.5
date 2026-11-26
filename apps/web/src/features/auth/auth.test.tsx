@@ -1,0 +1,105 @@
+import { MODULO7_SETTINGS_URL } from "@modulo7/shared";
+import { fixtureProfile } from "@modulo7/shared/fixtures";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it, vi } from "vitest";
+import { App } from "../../App.tsx";
+import { authenticateWithPat } from "../../test/helpers.ts";
+import { mswServer } from "../../test/msw.ts";
+
+describe("PAT onboarding, authentication guard, and logout", () => {
+  it("shows PAT onboarding without any default token even when navigating to protected routes", async () => {
+    const profileRequests = vi.fn<(url: string) => void>();
+    mswServer.use(
+      http.get("*/canvas/api/v1/*", ({ request }) => {
+        profileRequests(request.url);
+        return HttpResponse.json({ errors: [{ message: "Unauthorized" }] }, { status: 401 });
+      }),
+    );
+
+    window.history.replaceState({}, "", "/calendar");
+    render(<App />);
+
+    expect(screen.getByRole("img", { name: /m[oó]dulo 7/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/token|pat/i)).toBeInTheDocument();
+
+    const settingsLink = screen
+      .getAllByRole("link")
+      .find((link) => link.getAttribute("href") === MODULO7_SETTINGS_URL);
+    expect(settingsLink).toBeDefined();
+
+    await waitFor(() => {
+      expect(profileRequests).not.toHaveBeenCalled();
+    });
+  });
+
+  it("blocks empty/whitespace PAT submission without calling the API", async () => {
+    const user = userEvent.setup();
+    const profileSpy = vi.fn<() => void>();
+    mswServer.use(
+      http.get("*/canvas/api/v1/users/self/profile", () => {
+        profileSpy();
+        return HttpResponse.json(fixtureProfile);
+      }),
+    );
+
+    render(<App />);
+    await user.type(screen.getByLabelText(/token|pat/i), "   ");
+    await user.click(
+      screen.getByRole("button", { name: /guardar|conectar|validar|continuar|entrar|iniciar/i }),
+    );
+
+    expect(profileSpy).not.toHaveBeenCalled();
+    expect(screen.getByText(/token|requerido|válido|ingresa/i)).toBeInTheDocument();
+  });
+
+  it("rejects an invalid PAT on 401 and does not persist it locally", async () => {
+    const user = userEvent.setup();
+    mswServer.use(
+      http.get("*/canvas/api/v1/users/self/profile", () =>
+        HttpResponse.json({ errors: [{ message: "Invalid access token." }] }, { status: 401 }),
+      ),
+    );
+
+    const { unmount } = render(<App />);
+    await user.type(screen.getByLabelText(/token|pat/i), "pat-invalid-token");
+    await user.click(
+      screen.getByRole("button", { name: /guardar|conectar|validar|continuar|entrar|iniciar/i }),
+    );
+
+    expect(await screen.findByText(/inválido|error|rechazado|autoriz|token/i)).toBeInTheDocument();
+    expect(localStorage.length).toBe(0);
+
+    unmount();
+    render(<App />);
+    expect(screen.getByLabelText(/token|pat/i)).toBeInTheDocument();
+  });
+
+  it("validates PAT against /users/self/profile, sends Bearer header, persists session, and supports logout", async () => {
+    const user = userEvent.setup();
+    const authHeaders: Array<string | null> = [];
+    mswServer.use(
+      http.get("*/canvas/api/v1/users/self/profile", ({ request }) => {
+        authHeaders.push(request.headers.get("Authorization"));
+        return HttpResponse.json(fixtureProfile);
+      }),
+    );
+
+    const { unmount } = await authenticateWithPat(user, "pat-ucab-real-123");
+    expect(authHeaders).toContain("Bearer pat-ucab-real-123");
+    expect(screen.getByText("Ingeniería de Software II")).toBeInTheDocument();
+
+    unmount();
+    render(<App />);
+    expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/token|pat/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(
+      screen.getByRole("button", { name: /cerrar sesión|borrar token|desconectar/i }),
+    );
+
+    expect(await screen.findByLabelText(/token|pat/i)).toBeInTheDocument();
+  });
+});
