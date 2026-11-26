@@ -1,4 +1,5 @@
-import { classifyModuleItem, type CanvasModuleItem } from "@modulo7/shared";
+import { classifyModuleItem, type CanvasModule, type CanvasModuleItem } from "@modulo7/shared";
+import { ArrowUpRight } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
@@ -6,14 +7,17 @@ import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import {
   courseAnnouncementsQueryOptions,
   courseDetailQueryOptions,
+  courseFrontPageQueryOptions,
   courseModulesQueryOptions,
 } from "../../lib/canvas/queries.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
+import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { SanitizedHtml } from "../../ui/SanitizedHtml.tsx";
+import { ChevronDownIcon, ModuleItemIcon } from "./ModuleItemIcon.tsx";
 
-type CourseSection = "modules" | "syllabus" | "announcements";
+type CourseSection = "home" | "modules" | "syllabus" | "announcements";
 
 interface ModuleItemRowProps {
   courseId: number;
@@ -23,14 +27,15 @@ interface ModuleItemRowProps {
 function ModuleItemRow({ courseId, item }: ModuleItemRowProps) {
   const action = classifyModuleItem(item, courseId);
 
-  switch (action.kind) {
-    case "subheader":
-      return (
-        <li className="pt-2 text-xs font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
-          {item.title}
-        </li>
-      );
+  if (action.kind === "subheader" || item.type === "SubHeader") {
+    return (
+      <li className="pt-2 text-xs font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
+        {item.title}
+      </li>
+    );
+  }
 
+  switch (action.kind) {
     case "in_app_page":
       return (
         <li>
@@ -38,8 +43,13 @@ function ModuleItemRow({ courseId, item }: ModuleItemRowProps) {
             to={`/courses/${courseId}/pages/${encodeURIComponent(action.pageUrl)}`}
             className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
           >
-            <span>{item.title}</span>
-            <span className="text-xs font-medium text-[var(--brand-secondary)]">Página</span>
+            <span className="flex min-w-0 items-center gap-2.5">
+              <ModuleItemIcon type={item.type} />
+              <span>{item.title}</span>
+            </span>
+            <span className="shrink-0 text-xs font-medium text-[var(--brand-secondary)]">
+              Página
+            </span>
           </Link>
         </li>
       );
@@ -51,17 +61,26 @@ function ModuleItemRow({ courseId, item }: ModuleItemRowProps) {
             to={`/courses/${courseId}/assignments/${action.assignmentId}`}
             className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
           >
-            <span>{item.title}</span>
-            <span className="text-xs font-medium text-[var(--brand-secondary)]">Tarea</span>
+            <span className="flex min-w-0 items-center gap-2.5">
+              <ModuleItemIcon type={item.type} />
+              <span>{item.title}</span>
+            </span>
+            <span className="shrink-0 text-xs font-medium text-[var(--brand-secondary)]">
+              Tarea
+            </span>
           </Link>
         </li>
       );
 
     case "in_app_file":
       return (
-        <li className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm text-[var(--text-primary)]">
-          <span>{item.title}</span>
-          <span className="text-xs text-[var(--text-secondary)]">Archivo</span>
+        <li className="flex items-center gap-2.5 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm text-[var(--text-primary)]">
+          <ModuleItemIcon
+            type={item.type}
+            title={item.title}
+            className="h-4 w-4 shrink-0 text-[var(--text-secondary)]"
+          />
+          <span className="min-w-0 flex-1">{item.title}</span>
         </li>
       );
 
@@ -74,25 +93,98 @@ function ModuleItemRow({ courseId, item }: ModuleItemRowProps) {
             href={action.url}
             target="_blank"
             rel="noopener noreferrer"
+            title={action.label}
             className="flex items-center justify-between gap-2 rounded-xl border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-3 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
           >
-            <span>{item.title}</span>
-            <span className="shrink-0 text-xs font-medium text-[var(--brand-secondary)]">
-              {action.label} ↗
+            <span className="flex min-w-0 flex-1 items-center gap-2.5">
+              <ModuleItemIcon type={item.type} title={item.title} />
+              <span>{item.title}</span>
             </span>
+            <ArrowUpRight
+              weight="bold"
+              aria-hidden="true"
+              className="h-3.5 w-3.5 shrink-0 text-[var(--brand-secondary)]"
+            />
           </a>
         </li>
       );
   }
 }
 
+interface ModuleGroupCardProps {
+  courseId: number;
+  courseModule: CanvasModule;
+  isExpanded: boolean;
+  onToggle: (moduleId: number) => void;
+}
+
+function ModuleGroupCard({ courseId, courseModule, isExpanded, onToggle }: ModuleGroupCardProps) {
+  const sortedItems = [...(courseModule.items ?? [])].sort((a, b) => a.position - b.position);
+  const panelId = `course-module-panel-${courseModule.id}`;
+  const itemsLabel = sortedItems.length === 1 ? "1 elemento" : `${sortedItems.length} elementos`;
+
+  return (
+    <Card>
+      <button
+        type="button"
+        aria-expanded={isExpanded}
+        aria-controls={panelId}
+        onClick={() => {
+          onToggle(courseModule.id);
+        }}
+        className="flex w-full items-center justify-between gap-3 text-left"
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <ChevronDownIcon
+            className={`h-4 w-4 shrink-0 text-[var(--text-secondary)] transition-transform duration-200 ${
+              isExpanded ? "rotate-0" : "-rotate-90"
+            }`}
+          />
+          <span className="text-sm font-semibold text-[var(--text-primary)]">
+            {courseModule.name}
+          </span>
+        </span>
+        <span className="shrink-0 text-xs text-[var(--text-secondary)]">{itemsLabel}</span>
+      </button>
+
+      {isExpanded ? (
+        <div id={panelId} className="mt-3">
+          {sortedItems.length === 0 ? (
+            <p className="text-xs text-[var(--text-secondary)]">Sin contenidos.</p>
+          ) : (
+            <ul className="space-y-2">
+              {sortedItems.map((item) => (
+                <ModuleItemRow key={item.id} courseId={courseId} item={item} />
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
 export function CourseDetailPage() {
   const token = usePat() ?? "";
   const params = useParams();
   const courseId = Number(params.courseId);
-  const [activeSection, setActiveSection] = useState<CourseSection>("modules");
+  const [activeSection, setActiveSection] = useState<CourseSection>("home");
+  const [expandedModuleIds, setExpandedModuleIds] = useState<ReadonlySet<number>>(() => new Set());
+
+  function toggleModule(moduleId: number) {
+    setExpandedModuleIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(moduleId)) {
+        next.delete(moduleId);
+      } else {
+        next.add(moduleId);
+      }
+      return next;
+    });
+  }
 
   const courseQuery = useQuery(courseDetailQueryOptions(token, courseId));
+  const frontPageQuery = useQuery(courseFrontPageQueryOptions(token, courseId));
   const modulesQuery = useQuery(courseModulesQueryOptions(token, courseId));
   const announcementsQuery = useQuery({
     ...courseAnnouncementsQueryOptions(token, courseId),
@@ -106,14 +198,13 @@ export function CourseDetailPage() {
   return (
     <section className="space-y-4">
       <div>
-        <Link to="/" className="text-xs font-medium text-[var(--brand-secondary)] hover:underline">
-          ← Mis materias
-        </Link>
+        <BackLink to="/" label="Mis materias" />
       </div>
 
-      <div className="flex gap-2" role="tablist" aria-label="Secciones del curso">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Secciones del curso">
         {(
           [
+            { id: "home", label: "Inicio" },
             { id: "modules", label: "Módulos" },
             { id: "syllabus", label: "Programa" },
             { id: "announcements", label: "Anuncios" },
@@ -141,6 +232,24 @@ export function CourseDetailPage() {
         })}
       </div>
 
+      {activeSection === "home" ? (
+        frontPageQuery.isPending ? (
+          <p className="text-sm text-[var(--text-secondary)]">Cargando página principal...</p>
+        ) : frontPageQuery.data?.body ? (
+          <Card>
+            <SanitizedHtml html={frontPageQuery.data.body} />
+          </Card>
+        ) : courseQuery.data?.public_description ? (
+          <Card>
+            <p className="text-sm leading-relaxed text-[var(--text-primary)]">
+              {courseQuery.data.public_description}
+            </p>
+          </Card>
+        ) : (
+          <EmptyState title="Esta materia no tiene una página principal publicada" />
+        )
+      ) : null}
+
       {activeSection === "modules" ? (
         modulesQuery.isPending ? (
           <p className="text-sm text-[var(--text-secondary)]">Cargando módulos...</p>
@@ -148,27 +257,15 @@ export function CourseDetailPage() {
           <EmptyState title="Este curso aún no tiene módulos publicados" />
         ) : (
           <div className="space-y-4">
-            {sortedModules.map((courseModule) => {
-              const sortedItems = [...(courseModule.items ?? [])].sort(
-                (a, b) => a.position - b.position,
-              );
-              return (
-                <Card key={courseModule.id} className="space-y-3">
-                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                    {courseModule.name}
-                  </h3>
-                  {sortedItems.length === 0 ? (
-                    <p className="text-xs text-[var(--text-secondary)]">Sin contenidos.</p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {sortedItems.map((item) => (
-                        <ModuleItemRow key={item.id} courseId={courseId} item={item} />
-                      ))}
-                    </ul>
-                  )}
-                </Card>
-              );
-            })}
+            {sortedModules.map((courseModule) => (
+              <ModuleGroupCard
+                key={courseModule.id}
+                courseId={courseId}
+                courseModule={courseModule}
+                isExpanded={expandedModuleIds.has(courseModule.id)}
+                onToggle={toggleModule}
+              />
+            ))}
           </div>
         )
       ) : null}

@@ -1,8 +1,9 @@
 import { formatBase20, toBase20 } from "@modulo7/shared";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { courseAssignmentsQueryOptions } from "../../lib/canvas/queries.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
+import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { ExternalRedirectCard } from "../../ui/ExternalRedirectCard.tsx";
@@ -23,12 +24,7 @@ export function AssignmentDetailView() {
 
   return (
     <section className="space-y-4">
-      <Link
-        to={`/courses/${courseId}`}
-        className="inline-block text-xs font-medium text-[var(--brand-secondary)] hover:underline"
-      >
-        ← Volver al curso
-      </Link>
+      <BackLink to={`/courses/${courseId}`} label="Volver al curso" />
 
       {assignmentsQuery.isPending ? (
         <p className="text-sm text-[var(--text-secondary)]">Cargando detalle de la tarea...</p>

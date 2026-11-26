@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { coursePageQueryOptions } from "../../lib/canvas/queries.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
+import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { SanitizedHtml } from "../../ui/SanitizedHtml.tsx";
@@ -16,12 +17,7 @@ export function CoursePageView() {
 
   return (
     <section className="space-y-4">
-      <Link
-        to={`/courses/${courseId}`}
-        className="inline-block text-xs font-medium text-[var(--brand-secondary)] hover:underline"
-      >
-        ← Volver al curso
-      </Link>
+      <BackLink to={`/courses/${courseId}`} label="Volver al curso" />
 
       {pageQuery.isPending ? (
         <p className="text-sm text-[var(--text-secondary)]">Cargando página...</p>

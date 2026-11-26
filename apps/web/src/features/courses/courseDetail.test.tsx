@@ -1,9 +1,11 @@
 import {
   fixtureAnnouncementsByCourse,
   fixtureCourses,
+  fixtureFrontPagesByCourse,
+  fixtureModulesByCourse,
   fixturePagesByCourse,
 } from "@modulo7/shared/fixtures";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -13,13 +15,26 @@ import { mswServer } from "../../test/msw.ts";
 async function openCourseDetail(user: ReturnType<typeof userEvent.setup>) {
   await authenticateWithPat(user);
   await user.click(getLinkOrButton(/Ingeniería de Software II/i));
-  await screen.findByText("Unidad 1: Arquitectura y Requisitos");
+  await screen.findByRole("tab", { name: /^inicio$/i });
 }
 
 async function openCourseSection(user: ReturnType<typeof userEvent.setup>, sectionPattern: RegExp) {
   const trigger = queryLinkOrButton(sectionPattern);
   if (trigger) {
     await user.click(trigger);
+  }
+}
+
+async function openCourseModules(
+  user: ReturnType<typeof userEvent.setup>,
+  options: { expandFirst?: boolean } = {},
+) {
+  const { expandFirst = true } = options;
+  await openCourseDetail(user);
+  await openCourseSection(user, /módulos/i);
+  await screen.findByText("Unidad 1: Arquitectura y Requisitos");
+  if (expandFirst) {
+    await user.click(screen.getByRole("button", { name: /Unidad 1: Arquitectura y Requisitos/i }));
   }
 }
 
@@ -49,9 +64,55 @@ async function findExternalAnchorForItem(
 }
 
 describe("course detail view, in-app sanitized content, and external redirects", () => {
+  it("shows the course front page content first with its photo and sanitized text without an extra header", async () => {
+    const user = userEvent.setup();
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/front_page", () =>
+        HttpResponse.json({
+          ...fixtureFrontPagesByCourse[101],
+          body: `${fixtureFrontPagesByCourse[101]?.body ?? ""}<script>alert("front-page-xss")</script><img src="x" onerror="alert(4)" />`,
+        }),
+      ),
+    );
+
+    await openCourseDetail(user);
+
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs[0]).toHaveTextContent(/inicio/i);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+
+    const coverPhoto = await screen.findByRole("img", {
+      name: "Portada Ingeniería de Software II",
+    });
+    expect(coverPhoto).toHaveAttribute(
+      "src",
+      "https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg",
+    );
+    expect(coverPhoto.parentElement).toHaveAttribute("data-media-scroll", "true");
+    expect(coverPhoto.parentElement).toHaveClass("overflow-x-auto");
+
+    const welcomeBody = screen.getByText(/arquitectura limpia, pruebas automatizadas/i);
+    expect(coverPhoto.compareDocumentPosition(welcomeBody) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(welcomeBody.closest("[data-media-scroll='true']")).toBeNull();
+    expect(welcomeBody.closest(".overflow-x-hidden")).not.toBeNull();
+    expect(screen.queryByTestId("course-front-page-hero")).not.toBeInTheDocument();
+    expect(document.body.querySelectorAll("script")).toHaveLength(0);
+    expect(document.body.innerHTML).not.toContain("onerror=");
+  });
+
+  it("handles courses without a front page gracefully", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+    await user.click(getLinkOrButton(/Sistemas Distribuidos/i));
+
+    expect(await screen.findByText(/no tiene una página principal publicada/i)).toBeInTheDocument();
+  });
+
   it("lists course modules and module items in order", async () => {
     const user = userEvent.setup();
-    await openCourseDetail(user);
+    await openCourseModules(user);
 
     const orderedTitles = [
       "Introducción a la unidad",
@@ -86,7 +147,7 @@ describe("course detail view, in-app sanitized content, and external redirects",
       ),
     );
 
-    await openCourseDetail(user);
+    await openCourseModules(user);
     await user.click(getLinkOrButton(/Introducción a la unidad/i));
 
     expect(await screen.findByText(/Bienvenidos a la/i)).toBeInTheDocument();
@@ -148,7 +209,7 @@ describe("course detail view, in-app sanitized content, and external redirects",
 
   it("shows clear external redirect links to modulo7.ucab.edu.ve for quizzes, discussions, and assignment submissions", async () => {
     const user = userEvent.setup();
-    await openCourseDetail(user);
+    await openCourseModules(user);
 
     const quizLink = await findExternalAnchorForItem(
       user,
@@ -157,6 +218,8 @@ describe("course detail view, in-app sanitized content, and external redirects",
     );
     expect(quizLink).toHaveAttribute("target", "_blank");
     expect(quizLink.getAttribute("rel") ?? "").toContain("noopener");
+    expect(quizLink).not.toHaveTextContent(/abrir .* en módulo 7/i);
+    expect(screen.queryByText(/^Archivo$/)).not.toBeInTheDocument();
 
     const discussionLink = await findExternalAnchorForItem(
       user,
@@ -179,5 +242,261 @@ describe("course detail view, in-app sanitized content, and external redirects",
     expect(assignmentLink).toBeDefined();
     expect(assignmentLink).toHaveAttribute("target", "_blank");
     expect(assignmentLink?.getAttribute("rel") ?? "").toContain("noopener");
+  });
+
+  it("starts all module groups collapsed by default and allows expanding and collapsing each independently", async () => {
+    const user = userEvent.setup();
+    const baseModules = fixtureModulesByCourse[101] ?? [];
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/modules", () =>
+        HttpResponse.json([
+          ...baseModules,
+          {
+            id: 1002,
+            name: "Unidad 2: Diseño y Patrones",
+            position: 2,
+            published: true,
+            items: [
+              {
+                id: 5099,
+                module_id: 1002,
+                position: 1,
+                title: "Patrones de Diseño.pdf",
+                type: "File",
+                content_id: 8099,
+                html_url: "https://modulo7.ucab.edu.ve/courses/101/files/8099",
+              },
+            ],
+          },
+        ]),
+      ),
+    );
+
+    await openCourseModules(user, { expandFirst: false });
+
+    const module1Toggle = screen.getByRole("button", {
+      name: /Unidad 1: Arquitectura y Requisitos/i,
+    });
+    const module2Toggle = screen.getByRole("button", {
+      name: /Unidad 2: Diseño y Patrones/i,
+    });
+
+    expect(module1Toggle).toHaveAttribute("aria-expanded", "false");
+    expect(module2Toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Introducción a la unidad")).not.toBeInTheDocument();
+    expect(screen.queryByText("Patrones de Diseño.pdf")).not.toBeInTheDocument();
+
+    await user.click(module1Toggle);
+    expect(module1Toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Introducción a la unidad")).toBeInTheDocument();
+    expect(module2Toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Patrones de Diseño.pdf")).not.toBeInTheDocument();
+
+    await user.click(module1Toggle);
+    expect(module1Toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Introducción a la unidad")).not.toBeInTheDocument();
+  });
+
+  it("renders a distinct icon for each module item based on its type", async () => {
+    const user = userEvent.setup();
+    const baseModules = fixtureModulesByCourse[101] ?? [];
+    const firstModule = baseModules[0];
+    if (!firstModule) {
+      throw Error("Expected fixture module for course 101");
+    }
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/modules", () =>
+        HttpResponse.json([
+          {
+            ...firstModule,
+            items: [
+              {
+                id: 5000,
+                module_id: 1001,
+                position: 0,
+                title: "Recursos principales",
+                type: "SubHeader",
+              },
+              ...(firstModule.items ?? []),
+              {
+                id: 5006,
+                module_id: 1001,
+                position: 6,
+                title: "Documentación oficial",
+                type: "ExternalUrl",
+                external_url: "https://example.org/docs",
+              },
+              {
+                id: 5007,
+                module_id: 1001,
+                position: 7,
+                title: "Laboratorio Virtual LTI",
+                type: "ExternalTool",
+                external_url: "https://example.org/lti",
+              },
+            ],
+          },
+        ]),
+      ),
+    );
+
+    await openCourseModules(user);
+
+    const expectedIcons: Array<{ title: string; iconTestId: string }> = [
+      { title: "Introducción a la unidad", iconTestId: "module-item-icon-Page" },
+      { title: "Guía de Arquitectura Limpia.pdf", iconTestId: "module-item-icon-File" },
+      { title: "Entrega 1: Documento de Requisitos", iconTestId: "module-item-icon-Assignment" },
+      { title: "Parcial 1 (Supervisado)", iconTestId: "module-item-icon-Quiz" },
+      { title: "Foro de Dudas Unidad 1", iconTestId: "module-item-icon-Discussion" },
+      { title: "Documentación oficial", iconTestId: "module-item-icon-ExternalUrl" },
+      { title: "Laboratorio Virtual LTI", iconTestId: "module-item-icon-ExternalTool" },
+    ];
+
+    for (const { title, iconTestId } of expectedIcons) {
+      const row = screen.getByText(title).closest("li");
+      expect(row).not.toBeNull();
+      expect(within(row as HTMLElement).getByTestId(iconTestId)).toBeInTheDocument();
+    }
+
+    const subheaderRow = screen.getByText("Recursos principales").closest("li");
+    expect(subheaderRow?.querySelector("svg")).toBeNull();
+  });
+
+  it("renders gray icons for non-link items, blue icons for links, and selects file icons by extension", async () => {
+    const user = userEvent.setup();
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/modules", () =>
+        HttpResponse.json([
+          {
+            id: 1001,
+            name: "Unidad 1: Arquitectura y Requisitos",
+            position: 1,
+            published: true,
+            items: [
+              {
+                id: 6001,
+                module_id: 1001,
+                position: 1,
+                title: "Guía.pdf",
+                type: "File",
+                content_id: 1,
+              },
+              {
+                id: 6002,
+                module_id: 1001,
+                position: 2,
+                title: "Informe.docx",
+                type: "File",
+                content_id: 2,
+              },
+              {
+                id: 6003,
+                module_id: 1001,
+                position: 3,
+                title: "Notas.xlsx",
+                type: "File",
+                content_id: 3,
+              },
+              {
+                id: 6004,
+                module_id: 1001,
+                position: 4,
+                title: "Clase1.pptx",
+                type: "File",
+                content_id: 4,
+              },
+              {
+                id: 6005,
+                module_id: 1001,
+                position: 5,
+                title: "Diagrama.png",
+                type: "File",
+                content_id: 5,
+              },
+              {
+                id: 6006,
+                module_id: 1001,
+                position: 6,
+                title: "Grabación.mp4",
+                type: "File",
+                content_id: 6,
+              },
+              {
+                id: 6007,
+                module_id: 1001,
+                position: 7,
+                title: "AudioClase.mp3",
+                type: "File",
+                content_id: 7,
+              },
+              {
+                id: 6008,
+                module_id: 1001,
+                position: 8,
+                title: "Proyecto.zip",
+                type: "File",
+                content_id: 8,
+              },
+              {
+                id: 6009,
+                module_id: 1001,
+                position: 9,
+                title: "ejemplo.ts",
+                type: "File",
+                content_id: 9,
+              },
+              {
+                id: 6010,
+                module_id: 1001,
+                position: 10,
+                title: "Recurso sin extensión",
+                type: "File",
+                content_id: 10,
+              },
+              {
+                id: 6011,
+                module_id: 1001,
+                position: 11,
+                title: "EnlaceArchivo.pdf",
+                type: "File",
+                html_url: "https://modulo7.ucab.edu.ve/courses/101/files/external",
+              },
+            ],
+          },
+        ]),
+      ),
+    );
+
+    await openCourseModules(user);
+
+    const expectedFileKinds: Array<{ title: string; kind: string }> = [
+      { title: "Guía.pdf", kind: "pdf" },
+      { title: "Informe.docx", kind: "document" },
+      { title: "Notas.xlsx", kind: "spreadsheet" },
+      { title: "Clase1.pptx", kind: "presentation" },
+      { title: "Diagrama.png", kind: "image" },
+      { title: "Grabación.mp4", kind: "video" },
+      { title: "AudioClase.mp3", kind: "audio" },
+      { title: "Proyecto.zip", kind: "archive" },
+      { title: "ejemplo.ts", kind: "code" },
+      { title: "Recurso sin extensión", kind: "generic" },
+    ];
+
+    for (const { title, kind } of expectedFileKinds) {
+      const row = screen.getByText(title).closest("li");
+      expect(row).not.toBeNull();
+      const icon = within(row as HTMLElement).getByTestId("module-item-icon-File");
+      expect(icon).toHaveAttribute("data-file-kind", kind);
+      expect(icon).toHaveClass("text-[var(--text-secondary)]");
+    }
+
+    const externalFileRow = screen.getByText("EnlaceArchivo.pdf").closest("li");
+    expect(externalFileRow).not.toBeNull();
+    const externalFileIcon = within(externalFileRow as HTMLElement).getByTestId(
+      "module-item-icon-File",
+    );
+    expect(externalFileIcon).toHaveAttribute("data-file-kind", "pdf");
+    expect(externalFileIcon).toHaveClass("text-[var(--brand-secondary)]");
   });
 });

@@ -9,6 +9,7 @@ import {
   favoriteCoursesQueryOptions,
 } from "../../lib/canvas/queries.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
+import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 
@@ -95,12 +96,7 @@ export function AllCoursesPage() {
   return (
     <section className="space-y-4">
       <div className="flex justify-end">
-        <Link
-          to="/"
-          className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--brand-secondary)] hover:text-[var(--text-primary)]"
-        >
-          Volver
-        </Link>
+        <BackLink to="/" label="Volver" />
       </div>
 
       {syncError ? (
