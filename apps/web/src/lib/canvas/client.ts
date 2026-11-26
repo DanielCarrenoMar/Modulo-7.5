@@ -1,0 +1,139 @@
+import {
+  parseCanvasLinkHeader,
+  type CanvasAnnouncement,
+  type CanvasAssignment,
+  type CanvasCourse,
+  type CanvasModule,
+  type CanvasPage,
+  type CanvasUserProfile,
+} from "@modulo7/shared";
+import { createCanvasApiError } from "./errors.ts";
+
+const MAX_PAGINATION_PAGES = 20;
+
+function getWorkerBaseUrl(): string {
+  const configured = import.meta.env.VITE_WORKER_BASE_URL;
+  if (typeof configured === "string" && configured.trim().length > 0) {
+    return configured.trim().replace(/\/+$/, "");
+  }
+  return "";
+}
+
+function buildProxyUrl(apiPath: string): string {
+  const baseUrl = getWorkerBaseUrl();
+  if (apiPath.startsWith("/canvas/")) {
+    return `${baseUrl}${apiPath}`;
+  }
+  const normalizedPath = apiPath.startsWith("/") ? apiPath : `/${apiPath}`;
+  return `${baseUrl}/canvas/api/v1${normalizedPath}`;
+}
+
+function toNextProxyUrl(nextLinkUrl: string): string | null {
+  const parsed = URL.parse(nextLinkUrl);
+  if (!parsed) {
+    return null;
+  }
+  if (parsed.pathname.startsWith("/canvas/api/v1/")) {
+    return buildProxyUrl(`${parsed.pathname}${parsed.search}`);
+  }
+  if (parsed.pathname.startsWith("/api/v1/")) {
+    return buildProxyUrl(`/canvas${parsed.pathname}${parsed.search}`);
+  }
+  return null;
+}
+
+export function createCanvasClient(token: string) {
+  const authHeader = `Bearer ${token}`;
+
+  async function fetchRaw(url: string, init?: RequestInit): Promise<Response> {
+    try {
+      const response = await fetch(url, {
+        ...init,
+        headers: {
+          Accept: "application/json",
+          Authorization: authHeader,
+          ...(init?.headers ?? {}),
+        },
+      });
+
+      if (!response.ok) {
+        throw createCanvasApiError(response.status, `Error de Canvas (${response.status})`);
+      }
+
+      return response;
+    } catch (error) {
+      if (error && typeof error === "object" && "kind" in error && "status" in error) {
+        throw error;
+      }
+      throw createCanvasApiError(0, "No se pudo conectar con Módulo 7.");
+    }
+  }
+
+  async function requestJson<T>(apiPath: string, init?: RequestInit): Promise<T> {
+    const response = await fetchRaw(buildProxyUrl(apiPath), init);
+    return (await response.json()) as T;
+  }
+
+  async function requestPaginated<T>(apiPath: string): Promise<T[]> {
+    const results: T[] = [];
+    let nextUrl: string | null = buildProxyUrl(apiPath);
+    let pageCount = 0;
+
+    while (nextUrl && pageCount < MAX_PAGINATION_PAGES) {
+      const response = await fetchRaw(nextUrl);
+      const pageItems = (await response.json()) as T[];
+      results.push(...pageItems);
+
+      const links = parseCanvasLinkHeader(response.headers.get("Link"));
+      nextUrl = links.next ? toNextProxyUrl(links.next) : null;
+      pageCount += 1;
+    }
+
+    return results;
+  }
+
+  return {
+    getProfile(): Promise<CanvasUserProfile> {
+      return requestJson<CanvasUserProfile>("/users/self/profile");
+    },
+    getFavoriteCourses(): Promise<CanvasCourse[]> {
+      return requestPaginated<CanvasCourse>("/users/self/favorites/courses");
+    },
+    getAllCourses(): Promise<CanvasCourse[]> {
+      return requestPaginated<CanvasCourse>(
+        "/courses?enrollment_state=active&include[]=term&include[]=favorites",
+      );
+    },
+    addFavoriteCourse(courseId: number): Promise<CanvasCourse> {
+      return requestJson<CanvasCourse>(`/users/self/favorites/courses/${courseId}`, {
+        method: "POST",
+      });
+    },
+    removeFavoriteCourse(courseId: number): Promise<CanvasCourse> {
+      return requestJson<CanvasCourse>(`/users/self/favorites/courses/${courseId}`, {
+        method: "DELETE",
+      });
+    },
+    getCourse(courseId: number): Promise<CanvasCourse> {
+      return requestJson<CanvasCourse>(
+        `/courses/${courseId}?include[]=syllabus_body&include[]=term`,
+      );
+    },
+    getCourseModules(courseId: number): Promise<CanvasModule[]> {
+      return requestPaginated<CanvasModule>(`/courses/${courseId}/modules?include[]=items`);
+    },
+    getCoursePage(courseId: number, pageUrl: string): Promise<CanvasPage> {
+      return requestJson<CanvasPage>(`/courses/${courseId}/pages/${encodeURIComponent(pageUrl)}`);
+    },
+    getCourseAssignments(courseId: number): Promise<CanvasAssignment[]> {
+      return requestPaginated<CanvasAssignment>(
+        `/courses/${courseId}/assignments?include[]=submission&include[]=score_statistics`,
+      );
+    },
+    getCourseAnnouncements(courseId: number): Promise<CanvasAnnouncement[]> {
+      return requestPaginated<CanvasAnnouncement>(
+        `/announcements?context_codes[]=course_${courseId}`,
+      );
+    },
+  };
+}

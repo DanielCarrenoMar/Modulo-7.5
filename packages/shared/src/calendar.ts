@@ -7,20 +7,172 @@ export interface GenerateIcsOptions {
   dtStamp?: string;
 }
 
+const DEFAULT_EVENT_DURATION_MS = 30 * 60 * 1000;
+
+function parseTimestamp(isoDate: string | null | undefined): number | null {
+  if (!isoDate) {
+    return null;
+  }
+  const timestamp = Date.parse(isoDate);
+  if (Number.isNaN(timestamp)) {
+    return null;
+  }
+  return timestamp;
+}
+
+function padTwo(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function formatIcsUtcTimestamp(timestampMs: number): string {
+  const date = Reflect.construct(Date, [timestampMs]) as Date;
+  const year = String(date.getUTCFullYear()).padStart(4, "0");
+  const month = padTwo(date.getUTCMonth() + 1);
+  const day = padTwo(date.getUTCDate());
+  const hours = padTwo(date.getUTCHours());
+  const minutes = padTwo(date.getUTCMinutes());
+  const seconds = padTwo(date.getUTCSeconds());
+  return `${year}${month}${day}T${hours}${minutes}${seconds}Z`;
+}
+
+function escapeIcsText(raw: string): string {
+  return raw
+    .replaceAll("\\", "\\\\")
+    .replaceAll("\r\n", "\\n")
+    .replaceAll("\n", "\\n")
+    .replaceAll("\r", "\\n")
+    .replaceAll(",", "\\,")
+    .replaceAll(";", "\\;");
+}
+
+function stripHtmlTags(rawHtml: string | null | undefined): string | undefined {
+  if (!rawHtml) {
+    return undefined;
+  }
+  const text = rawHtml
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.length > 0 ? text : undefined;
+}
+
 export function assignmentsToCalendarEvents(
-  _assignments: readonly CanvasAssignment[],
-  _courseNameById: Readonly<Record<number, string>>,
+  assignments: readonly CanvasAssignment[],
+  courseNameById: Readonly<Record<number, string>>,
 ): CalendarDeadlineEvent[] {
-  throw Error("Not implemented");
+  const items: Array<{ timestamp: number; event: CalendarDeadlineEvent }> = [];
+
+  for (const assignment of assignments) {
+    if (assignment.published === false) {
+      continue;
+    }
+
+    const timestamp = parseTimestamp(assignment.due_at);
+    if (timestamp === null || !assignment.due_at) {
+      continue;
+    }
+
+    const courseName = courseNameById[assignment.course_id] ?? `Curso ${assignment.course_id}`;
+    const description = stripHtmlTags(assignment.description);
+
+    const event: CalendarDeadlineEvent = {
+      uid: `assignment-${assignment.id}@modulo7.ucab.edu.ve`,
+      courseId: assignment.course_id,
+      courseName,
+      title: assignment.name,
+      dueAt: assignment.due_at,
+      url: assignment.html_url,
+      source: "canvas_assignment",
+      ...(description ? { description } : {}),
+    };
+
+    items.push({ timestamp, event });
+  }
+
+  items.sort((left, right) => {
+    if (left.timestamp !== right.timestamp) {
+      return left.timestamp - right.timestamp;
+    }
+    return left.event.uid.localeCompare(right.event.uid);
+  });
+
+  return items.map((item) => item.event);
 }
 
 export function generateIcsCalendar(
-  _events: readonly CalendarDeadlineEvent[],
-  _options?: GenerateIcsOptions,
+  events: readonly CalendarDeadlineEvent[],
+  options?: GenerateIcsOptions,
 ): string {
-  throw Error("Not implemented");
+  const calendarName = options?.calendarName ?? "Módulo 7 — Entregas";
+  const prodId = options?.prodId ?? "-//Módulo 7//Calendario de Entregas//ES";
+  const dtStampMs = parseTimestamp(options?.dtStamp) ?? Date.now();
+  const dtStamp = formatIcsUtcTimestamp(dtStampMs);
+
+  const lines: string[] = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    `PRODID:${prodId}`,
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
+  ];
+
+  for (const event of events) {
+    const startMs = parseTimestamp(event.dueAt);
+    if (startMs === null) {
+      continue;
+    }
+
+    const endMs = startMs + DEFAULT_EVENT_DURATION_MS;
+    const summary = `${event.title} (${event.courseName})`;
+
+    lines.push("BEGIN:VEVENT");
+    lines.push(`UID:${event.uid}`);
+    lines.push(`DTSTAMP:${dtStamp}`);
+    lines.push(`DTSTART:${formatIcsUtcTimestamp(startMs)}`);
+    lines.push(`DTEND:${formatIcsUtcTimestamp(endMs)}`);
+    lines.push(`SUMMARY:${escapeIcsText(summary)}`);
+    if (event.description) {
+      lines.push(`DESCRIPTION:${escapeIcsText(event.description)}`);
+    }
+    if (event.url) {
+      lines.push(`URL:${event.url}`);
+    }
+    lines.push("END:VEVENT");
+  }
+
+  lines.push("END:VCALENDAR");
+  return `${lines.join("\r\n")}\r\n`;
 }
 
-export function buildGoogleCalendarUrl(_event: CalendarDeadlineEvent): string {
-  throw Error("Not implemented");
+export function buildGoogleCalendarUrl(event: CalendarDeadlineEvent): string {
+  const calendarUrl = URL.parse("https://calendar.google.com/calendar/render");
+  if (!calendarUrl) {
+    throw Error("Unable to construct Google Calendar URL");
+  }
+
+  calendarUrl.searchParams.set("action", "TEMPLATE");
+  calendarUrl.searchParams.set("text", `${event.title} — ${event.courseName}`);
+
+  const startMs = parseTimestamp(event.dueAt);
+  if (startMs !== null) {
+    const endMs = startMs + DEFAULT_EVENT_DURATION_MS;
+    calendarUrl.searchParams.set(
+      "dates",
+      `${formatIcsUtcTimestamp(startMs)}/${formatIcsUtcTimestamp(endMs)}`,
+    );
+  }
+
+  const detailLines: string[] = [];
+  if (event.description) {
+    detailLines.push(event.description);
+  }
+  if (event.url) {
+    detailLines.push(`Abrir en Módulo 7: ${event.url}`);
+  }
+  if (detailLines.length > 0) {
+    calendarUrl.searchParams.set("details", detailLines.join("\n\n"));
+  }
+
+  return calendarUrl.toString();
 }
