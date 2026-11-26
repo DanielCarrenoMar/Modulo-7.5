@@ -1,8 +1,41 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Istok Web";
+  src: url("/fonts/IstokWeb-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Istok Web";
+  src: url("/fonts/IstokWeb-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Istok Web";
+  src: url("/fonts/IstokWeb-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Istok Web";
+  src: url("/fonts/IstokWeb-BoldItalic.ttf") format("truetype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
+  --font-sans: "Istok Web", ui-sans-serif, system-ui, sans-serif;
   --color-surface-bg: var(--surface-bg);
   --color-surface-card: var(--surface-card);
   --color-surface-elevated: var(--surface-elevated);
