@@ -149,13 +149,20 @@ export const defaultCanvasHandlers = [
     const parsedUrl = URL.parse(request.url);
     const targetUrl = parsedUrl?.searchParams.get("url") ?? "";
     const file = findFixtureFileByDownloadUrl(targetUrl);
-    const contentType = file?.["content-type"] ?? "application/pdf";
-    const bytes =
-      contentType === "image/png"
-        ? createMinimalPngBytes()
-        : contentType === "application/pdf"
-          ? createMinimalPdfBytes()
-          : encodeAscii(`mock-binary:${file?.filename ?? "file.bin"}`);
+    const isImageTarget =
+      !file && /\.(?:png|jpe?g|gif|webp|avif)(?:$|\?)|\/images\/|avatar/i.test(targetUrl);
+    const contentType =
+      file?.["content-type"] ??
+      (isImageTarget
+        ? /\.jpe?g(?:$|\?)/i.test(targetUrl)
+          ? "image/jpeg"
+          : "image/png"
+        : "application/pdf");
+    const bytes = contentType.startsWith("image/")
+      ? createMinimalPngBytes()
+      : contentType === "application/pdf"
+        ? createMinimalPdfBytes()
+        : encodeAscii(`mock-binary:${file?.filename ?? "file.bin"}`);
     return HttpResponse.arrayBuffer(bytes.slice().buffer, {
       headers: {
         "Content-Type": contentType,

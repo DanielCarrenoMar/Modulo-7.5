@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { favoriteCoursesQueryOptions, userColorsQueryOptions } from "../../lib/canvas/queries.ts";
 import { useCoursesViewPreference, usePat } from "../../lib/storage/preferences.ts";
+import { useCachedImageUrl } from "../../lib/sync/imageCache.ts";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { resolveCourseColor } from "./courseVisuals.ts";
 
@@ -13,8 +14,11 @@ interface CourseItemProps {
 }
 
 function CourseBlockCard({ course, color }: CourseItemProps) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const imageUrl = !imageFailed && course.image_download_url ? course.image_download_url : null;
+  const resolvedImageUrl = useCachedImageUrl(course.image_download_url);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const imageFailed = Boolean(resolvedImageUrl && failedUrl === resolvedImageUrl);
+
+  const imageUrl = !imageFailed && resolvedImageUrl ? resolvedImageUrl : null;
 
   return (
     <Link to={`/courses/${course.id}`} className="group block h-full">
@@ -28,10 +32,11 @@ function CourseBlockCard({ course, color }: CourseItemProps) {
             <>
               <img
                 src={imageUrl}
+                data-original-src={course.image_download_url ?? undefined}
                 alt={course.name}
                 loading="lazy"
                 onError={() => {
-                  setImageFailed(true);
+                  setFailedUrl(imageUrl);
                 }}
                 className="h-full w-full object-cover"
               />

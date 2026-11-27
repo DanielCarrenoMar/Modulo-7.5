@@ -1,4 +1,8 @@
-import { fixtureFilesByCourse, fixtureModulesByCourse } from "@modulo7/shared/fixtures";
+import {
+  fixtureFilesByCourse,
+  fixtureFrontPagesByCourse,
+  fixtureModulesByCourse,
+} from "@modulo7/shared/fixtures";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -366,6 +370,111 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
       expect(screen.getByRole("navigation")).toBeInTheDocument();
     } finally {
       restoreQuota();
+    }
+  });
+
+  it("auto-downloads course images, front page images, and people avatars and renders them offline from IndexedDB", async () => {
+    const user = userEvent.setup();
+    const frontPageBannerUrl = "https://modulo7.ucab.edu.ve/images/courses/101-banner.png";
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/front_page", () =>
+        HttpResponse.json({
+          ...fixtureFrontPagesByCourse[101],
+          body: `<p><img src="https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg" alt="Portada Ingeniería de Software II" /></p><p><img src="${frontPageBannerUrl}" alt="Banner Semana 1" /></p><p>Contenido de inicio.</p>`,
+        }),
+      ),
+    );
+
+    const downloadCalls: Array<{ targetUrl: string; authorization: string | null }> = [];
+    mswServer.use(
+      http.get("*/canvas/download", ({ request }) => {
+        const parsed = URL.parse(request.url);
+        const targetUrl = parsed?.searchParams.get("url") ?? "";
+        downloadCalls.push({
+          targetUrl,
+          authorization: request.headers.get("Authorization"),
+        });
+        const isImage = /\.(?:png|jpe?g|gif|webp)(?:$|\?)|\/images\//i.test(targetUrl);
+        const bytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(bytes.slice().buffer, {
+          headers: { "Content-Type": isImage ? "image/png" : "application/pdf" },
+        });
+      }),
+    );
+
+    const originalCreateObjectUrl = URL.createObjectURL;
+    const originalRevokeObjectUrl = URL.revokeObjectURL;
+    let blobCounter = 0;
+    URL.createObjectURL = () => {
+      blobCounter += 1;
+      return `blob:modulo7-cached-img-${blobCounter}`;
+    };
+    URL.revokeObjectURL = () => {};
+
+    try {
+      const firstRender = await authenticateWithPat(user, "pat-sync-images");
+
+      await waitFor(() => {
+        const targets = downloadCalls.map((entry) => entry.targetUrl);
+        expect(targets).toEqual(
+          expect.arrayContaining([
+            "https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg",
+            frontPageBannerUrl,
+            "https://modulo7.ucab.edu.ve/images/users/50001-avatar.png",
+            "https://modulo7.ucab.edu.ve/images/users/40123-avatar.png",
+          ]),
+        );
+      });
+
+      // Shared URL (course cover + front page) should be deduplicated and downloaded only once.
+      const coverDownloads = downloadCalls.filter(
+        (entry) => entry.targetUrl === "https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg",
+      );
+      expect(coverDownloads).toHaveLength(1);
+      expect(downloadCalls.every((entry) => entry.authorization === "Bearer pat-sync-images")).toBe(
+        true,
+      );
+
+      firstRender.unmount();
+      setNavigatorOnline(false);
+      blockAllCanvasNetworkRequests();
+
+      render(<App />);
+
+      const coursePhoto = await screen.findByRole("img", { name: "Ingeniería de Software II" });
+      await waitFor(() => {
+        expect(coursePhoto.getAttribute("src")).toMatch(/^blob:modulo7-cached-img-/);
+      });
+      expect(coursePhoto).toHaveAttribute(
+        "data-original-src",
+        "https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg",
+      );
+
+      await user.click(getLinkOrButton(/Ingeniería de Software II/i));
+      const frontPageBanner = await screen.findByRole("img", { name: "Banner Semana 1" });
+      await waitFor(() => {
+        expect(frontPageBanner.getAttribute("src")).toMatch(/^blob:modulo7-cached-img-/);
+      });
+      expect(frontPageBanner).toHaveAttribute("data-original-src", frontPageBannerUrl);
+
+      await user.click(await screen.findByRole("tab", { name: /^personas$/i }));
+      const teacherAvatar = await screen.findByRole("img", { name: "Prof. Carlos Méndez" });
+      const studentAvatar = await screen.findByRole("img", { name: "Andrea Pérez" });
+      await waitFor(() => {
+        expect(teacherAvatar.getAttribute("src")).toMatch(/^blob:modulo7-cached-img-/);
+        expect(studentAvatar.getAttribute("src")).toMatch(/^blob:modulo7-cached-img-/);
+      });
+      expect(teacherAvatar).toHaveAttribute(
+        "data-original-src",
+        "https://modulo7.ucab.edu.ve/images/users/50001-avatar.png",
+      );
+      expect(studentAvatar).toHaveAttribute(
+        "data-original-src",
+        "https://modulo7.ucab.edu.ve/images/users/40123-avatar.png",
+      );
+    } finally {
+      URL.createObjectURL = originalCreateObjectUrl;
+      URL.revokeObjectURL = originalRevokeObjectUrl;
     }
   });
 });

@@ -49,6 +49,16 @@ export interface StoredFileBlob {
   updatedAt: string;
 }
 
+export interface StoredImageBlob {
+  url: string;
+  courseId: number;
+  blob: Blob;
+  bytes?: ArrayBuffer;
+  sizeBytes: number;
+  mimeType: string;
+  updatedAt: string;
+}
+
 export interface StoredAnnouncement extends CanvasAnnouncement {
   courseId: number;
 }
@@ -88,6 +98,7 @@ export interface Modulo7DbTables {
   modules: Table<StoredModule, number>;
   files: Table<StoredFile, number>;
   fileBlobs: Table<StoredFileBlob, number>;
+  imageBlobs: Table<StoredImageBlob, string>;
   assignments: Table<CanvasAssignment, number>;
   assignmentDiffs: Table<AssignmentDiffRecord, string>;
   announcements: Table<StoredAnnouncement, number>;
@@ -127,6 +138,22 @@ function createDatabaseInstance(): Modulo7Database {
     modules: "id, courseId",
     files: "id, courseId",
     fileBlobs: "fileId, courseId",
+    assignments: "id, course_id",
+    assignmentDiffs: "id, courseId, assignmentId, detectedAt",
+    announcements: "id, courseId",
+    pages: "key, courseId, url",
+    people: "key, courseId, id",
+    conferences: "id, courseId",
+    meta: "key",
+  });
+  db.version(2).stores({
+    courses: "id, isFavorite",
+    courseTabs: "courseId",
+    courseFrontPages: "courseId",
+    modules: "id, courseId",
+    files: "id, courseId",
+    fileBlobs: "fileId, courseId",
+    imageBlobs: "url, courseId",
     assignments: "id, course_id",
     assignmentDiffs: "id, courseId, assignmentId, detectedAt",
     announcements: "id, courseId",
@@ -440,6 +467,40 @@ export async function getStoredFileBlob(fileId: number): Promise<StoredFileBlob 
   return record ?? null;
 }
 
+export async function saveImageBlob(record: StoredImageBlob): Promise<SaveFileBlobResult> {
+  try {
+    await withDbRecovery((db) => db.imageBlobs.put(record));
+    return { ok: true };
+  } catch (error) {
+    if (isQuotaExceededError(error)) {
+      return { ok: false, error: "quota_exceeded" };
+    }
+    return { ok: false, error: "unknown" };
+  }
+}
+
+export async function getStoredImageBlob(url: string): Promise<StoredImageBlob | null> {
+  const record = await withDbRecovery((db) => db.imageBlobs.get(url));
+  return record ?? null;
+}
+
+export async function getStoredImageBlobsByUrls(
+  urls: readonly string[],
+): Promise<Record<string, StoredImageBlob>> {
+  if (urls.length === 0) {
+    return {};
+  }
+  const uniqueUrls = Array.from(new Set(urls));
+  const records = await withDbRecovery((db) => db.imageBlobs.bulkGet(uniqueUrls));
+  const result: Record<string, StoredImageBlob> = {};
+  for (const record of records) {
+    if (record) {
+      result[record.url] = record;
+    }
+  }
+  return result;
+}
+
 export async function getCachedFileIdsForCourse(courseId: number): Promise<number[]> {
   const blobs = await withDbRecovery((db) =>
     db.fileBlobs.where("courseId").equals(courseId).toArray(),
@@ -449,26 +510,37 @@ export async function getCachedFileIdsForCourse(courseId: number): Promise<numbe
 
 export async function getStorageUsageByCourse(): Promise<CourseStorageUsage[]> {
   return withDbRecovery(async (db) => {
-    const [blobs, courses] = await Promise.all([db.fileBlobs.toArray(), db.courses.toArray()]);
+    const [blobs, imageBlobs, courses] = await Promise.all([
+      db.fileBlobs.toArray(),
+      db.imageBlobs.toArray(),
+      db.courses.toArray(),
+    ]);
     const courseNameById: Record<number, string> = {};
     for (const course of courses) {
       courseNameById[course.id] = course.name;
     }
 
     const usageMap: Record<number, CourseStorageUsage> = {};
-    for (const blob of blobs) {
-      const current = usageMap[blob.courseId];
+    const addEntry = (courseId: number, sizeBytes: number) => {
+      const current = usageMap[courseId];
       if (current) {
-        current.totalBytes += blob.sizeBytes;
+        current.totalBytes += sizeBytes;
         current.fileCount += 1;
       } else {
-        usageMap[blob.courseId] = {
-          courseId: blob.courseId,
-          courseName: courseNameById[blob.courseId] ?? `Curso ${blob.courseId}`,
-          totalBytes: blob.sizeBytes,
+        usageMap[courseId] = {
+          courseId,
+          courseName: courseNameById[courseId] ?? `Curso ${courseId}`,
+          totalBytes: sizeBytes,
           fileCount: 1,
         };
       }
+    };
+
+    for (const blob of blobs) {
+      addEntry(blob.courseId, blob.sizeBytes);
+    }
+    for (const imageBlob of imageBlobs) {
+      addEntry(imageBlob.courseId, imageBlob.sizeBytes);
     }
 
     return Object.values(usageMap).sort((a, b) => b.totalBytes - a.totalBytes);
@@ -478,6 +550,7 @@ export async function getStorageUsageByCourse(): Promise<CourseStorageUsage[]> {
 export async function clearCourseFileDownloads(courseId: number): Promise<void> {
   await withDbRecovery(async (db) => {
     await db.fileBlobs.where("courseId").equals(courseId).delete();
+    await db.imageBlobs.where("courseId").equals(courseId).delete();
     const files = await db.files.where("courseId").equals(courseId).toArray();
     if (files.length > 0) {
       await db.files.bulkPut(files.map((file) => ({ ...file, cachedOffline: false })));
@@ -488,6 +561,7 @@ export async function clearCourseFileDownloads(courseId: number): Promise<void> 
 export async function clearAllFileDownloads(): Promise<void> {
   await withDbRecovery(async (db) => {
     await db.fileBlobs.clear();
+    await db.imageBlobs.clear();
     const files = await db.files.toArray();
     if (files.length > 0) {
       await db.files.bulkPut(files.map((file) => ({ ...file, cachedOffline: false })));

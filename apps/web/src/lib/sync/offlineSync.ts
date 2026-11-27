@@ -18,6 +18,7 @@ import {
 import {
   getStoredCourseAssignments,
   getStoredFileBlob,
+  getStoredImageBlob,
   onDatabaseReset,
   saveAssignmentDiffs,
   saveCourseAnnouncements,
@@ -32,10 +33,16 @@ import {
   saveCourseTabs,
   saveFavoriteCourses,
   saveFileBlob,
+  saveImageBlob,
   saveMetaValue,
   setCourseFilesForbidden,
 } from "../storage/db.ts";
 import { getStoredAutoDownloadLimitMb } from "../storage/preferences.ts";
+import {
+  extractImageUrlsFromHtml,
+  isAutoDownloadableImageUrl,
+  notifyImageBlobCached,
+} from "./imageCache.ts";
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
@@ -151,10 +158,68 @@ export async function downloadAndCacheFile(
   }
 }
 
+async function readBlobBytes(blob: Blob): Promise<ArrayBuffer | undefined> {
+  if (typeof blob.arrayBuffer === "function") {
+    return blob.arrayBuffer();
+  }
+  try {
+    const response = Reflect.construct(Response, [blob]) as Response;
+    return await response.arrayBuffer();
+  } catch {
+    return undefined;
+  }
+}
+
+async function downloadAndCacheImage(
+  token: string,
+  courseId: number,
+  imageUrl: string,
+  expectedEpoch: number,
+): Promise<void> {
+  if (expectedEpoch !== syncEpoch || !getNavigatorOnline()) {
+    return;
+  }
+
+  const existing = await getStoredImageBlob(imageUrl);
+  if (existing) {
+    return;
+  }
+
+  const client = createCanvasClient(token);
+  const { blob, contentType } = await client.downloadFile(imageUrl);
+  if (expectedEpoch !== syncEpoch) {
+    return;
+  }
+
+  const currentLimitBytes = getStoredAutoDownloadLimitMb() * BYTES_PER_MEGABYTE;
+  if (blob.size > currentLimitBytes) {
+    return;
+  }
+
+  const bytes = await readBlobBytes(blob);
+  if (expectedEpoch !== syncEpoch) {
+    return;
+  }
+
+  const saveResult = await saveImageBlob({
+    url: imageUrl,
+    courseId,
+    blob,
+    bytes,
+    sizeBytes: blob.size,
+    mimeType: contentType || blob.type || "image/png",
+    updatedAt: (Reflect.construct(Date, []) as Date).toISOString(),
+  });
+  if (saveResult.ok) {
+    notifyImageBlobCached(imageUrl);
+  }
+}
+
 async function syncSingleFavoriteCourse(
   token: string,
   courseId: number,
   expectedEpoch: number,
+  fallbackCourse?: CanvasCourse,
 ): Promise<void> {
   if (expectedEpoch !== syncEpoch || !getNavigatorOnline()) {
     return;
@@ -290,6 +355,38 @@ async function syncSingleFavoriteCourse(
       }),
     );
   }
+
+  // Auto-download course cover image, front page images, and people avatars.
+  if (expectedEpoch === syncEpoch && getNavigatorOnline()) {
+    const rawImageUrls: Array<string | null | undefined> = [
+      courseResult.status === "fulfilled" ? courseResult.value.image_download_url : null,
+      fallbackCourse?.image_download_url,
+      ...(frontPageResult.status === "fulfilled"
+        ? extractImageUrlsFromHtml(frontPageResult.value?.body)
+        : []),
+      ...(peopleResult.status === "fulfilled"
+        ? peopleResult.value.map((person) => person.avatar_url)
+        : []),
+    ];
+
+    const uniqueImageUrls: string[] = [];
+    const seenImageUrls: Record<string, true> = {};
+    for (const rawUrl of rawImageUrls) {
+      const normalized = isAutoDownloadableImageUrl(rawUrl);
+      if (normalized && !seenImageUrls[normalized]) {
+        seenImageUrls[normalized] = true;
+        uniqueImageUrls.push(normalized);
+      }
+    }
+
+    if (uniqueImageUrls.length > 0) {
+      await Promise.allSettled(
+        uniqueImageUrls.map((imageUrl) =>
+          downloadAndCacheImage(token, courseId, imageUrl, expectedEpoch),
+        ),
+      );
+    }
+  }
 }
 
 export function syncFavoriteCourseDetailsInBackground(
@@ -325,7 +422,9 @@ export function syncFavoriteCourseDetailsInBackground(
     }
 
     await Promise.allSettled(
-      favoriteCourses.map((course) => syncSingleFavoriteCourse(token, course.id, currentEpoch)),
+      favoriteCourses.map((course) =>
+        syncSingleFavoriteCourse(token, course.id, currentEpoch, course),
+      ),
     );
 
     if (currentEpoch === syncEpoch) {
@@ -382,7 +481,9 @@ export function syncFavoriteCoursesOffline(token: string): Promise<CanvasCourse[
     await saveFavoriteCourses(favoriteCourses);
 
     await Promise.allSettled(
-      favoriteCourses.map((course) => syncSingleFavoriteCourse(token, course.id, currentEpoch)),
+      favoriteCourses.map((course) =>
+        syncSingleFavoriteCourse(token, course.id, currentEpoch, course),
+      ),
     );
 
     if (currentEpoch === syncEpoch) {

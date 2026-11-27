@@ -27,6 +27,7 @@ import {
   courseTabsQueryOptions,
 } from "../../lib/canvas/queries.ts";
 import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
+import { useCachedImageUrl } from "../../lib/sync/imageCache.ts";
 import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
 import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
@@ -293,6 +294,49 @@ function ModuleGroupCard({
         </div>
       ) : null}
     </Card>
+  );
+}
+
+function getPersonInitials(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter((part) => part.length > 0 && !part.endsWith("."));
+  if (parts.length === 0) {
+    return "?";
+  }
+  const first = parts[0]?.[0] ?? "";
+  const second = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
+  return `${first}${second}`.toUpperCase() || "?";
+}
+
+function PersonAvatar({ person }: { person: CanvasCourseUser }) {
+  const resolvedAvatarUrl = useCachedImageUrl(person.avatar_url);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const imageFailed = Boolean(resolvedAvatarUrl && failedUrl === resolvedAvatarUrl);
+
+  if (resolvedAvatarUrl && !imageFailed) {
+    return (
+      <img
+        src={resolvedAvatarUrl}
+        data-original-src={person.avatar_url ?? undefined}
+        alt={person.name}
+        loading="lazy"
+        onError={() => {
+          setFailedUrl(resolvedAvatarUrl);
+        }}
+        className="h-9 w-9 shrink-0 rounded-full border border-[var(--surface-border)] object-cover"
+      />
+    );
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--surface-border)] bg-[var(--surface-elevated)] text-xs font-semibold text-[var(--text-secondary)]"
+    >
+      {getPersonInitials(person.name)}
+    </span>
   );
 }
 
@@ -600,15 +644,18 @@ export function CourseDetailPage() {
               const roleLabel = getPersonRoleLabel(person);
               return (
                 <Card key={person.id} className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                      {person.name}
-                    </p>
-                    {person.email ? (
-                      <p className="truncate text-xs text-[var(--text-secondary)]">
-                        {person.email}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <PersonAvatar person={person} />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                        {person.name}
                       </p>
-                    ) : null}
+                      {person.email ? (
+                        <p className="truncate text-xs text-[var(--text-secondary)]">
+                          {person.email}
+                        </p>
+                      ) : null}
+                    </div>
                   </div>
                   {roleLabel ? (
                     <span className="shrink-0 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]">
