@@ -1,3 +1,4 @@
+import { classifyModuleItem, type CanvasCourseUser } from "@modulo7/shared";
 import MiniSearch from "minisearch";
 import { getNavigatorOnline } from "../pwa/connectivity.ts";
 import {
@@ -29,6 +30,8 @@ export interface OfflineSearchDocument {
   courseId: number;
   courseName: string;
   href: string;
+  externalUrl?: string;
+  person?: CanvasCourseUser;
 }
 
 export function normalizeSearchText(value: string): string {
@@ -171,6 +174,7 @@ export async function loadOfflineSearchDocuments(token: string): Promise<Offline
         const quizKey = `${courseModule.courseId}:${item.title.toLowerCase()}`;
         if (!indexedQuizTitles[quizKey]) {
           indexedQuizTitles[quizKey] = true;
+          const action = classifyModuleItem(item, courseModule.courseId);
           docs.push({
             id: `quiz:${courseModule.courseId}:${item.id}`,
             kind: "evaluation",
@@ -180,6 +184,7 @@ export async function loadOfflineSearchDocuments(token: string): Promise<Offline
             courseId: courseModule.courseId,
             courseName,
             href: `/courses/${courseModule.courseId}/modules`,
+            externalUrl: action.kind === "external_quiz" ? action.url : undefined,
           });
         }
       }
@@ -197,6 +202,15 @@ export async function loadOfflineSearchDocuments(token: string): Promise<Offline
       courseId: person.courseId,
       courseName,
       href: `/courses/${person.courseId}/people`,
+      person: {
+        id: person.id,
+        name: person.name,
+        short_name: person.short_name,
+        sortable_name: person.sortable_name,
+        avatar_url: person.avatar_url,
+        email: person.email,
+        enrollments: person.enrollments,
+      },
     });
   }
 
@@ -213,7 +227,18 @@ export function createOfflineSearchIndex(
   const miniSearch = Reflect.construct(MiniSearch, [
     {
       fields: ["title", "subtitle", "body", "courseName"],
-      storeFields: ["id", "kind", "title", "subtitle", "body", "courseId", "courseName", "href"],
+      storeFields: [
+        "id",
+        "kind",
+        "title",
+        "subtitle",
+        "body",
+        "courseId",
+        "courseName",
+        "href",
+        "externalUrl",
+        "person",
+      ],
       processTerm: (term: string) => normalizeSearchText(term),
       searchOptions: {
         prefix: true,
@@ -243,6 +268,8 @@ export function createOfflineSearchIndex(
         courseId: Number(result.courseId),
         courseName: String(result.courseName),
         href: String(result.href),
+        externalUrl: result.externalUrl ? String(result.externalUrl) : undefined,
+        person: result.person as CanvasCourseUser | undefined,
       }));
     },
   };

@@ -3,7 +3,6 @@ import {
   sanitizeExternalUrl,
   type CanvasConference,
   type CanvasCourseTab,
-  type CanvasCourseUser,
   type CanvasFile,
 } from "@modulo7/shared";
 import { ArrowUpRight } from "@phosphor-icons/react";
@@ -28,10 +27,10 @@ import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/offli
 import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
+import { FileItemRow } from "../../ui/FileItemRow.tsx";
+import { PersonCard } from "../../ui/PersonCard.tsx";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { ModuleGroupCard } from "./component/ModuleGroupCard.tsx";
-import { ModuleItemIcon } from "./component/ModuleItemIcon.tsx";
-import { PersonAvatar } from "./component/PersonAvatar.tsx";
 import { SanitizedHtml } from "./component/SanitizedHtml.tsx";
 
 type ConditionalCourseSection = "modules" | "announcements" | "people" | "conferences";
@@ -67,14 +66,6 @@ function getCourseSectionPath(courseId: number, section: CourseSection): string 
   return section === "home" ? `/courses/${courseId}` : `/courses/${courseId}/${section}`;
 }
 
-const ENROLLMENT_ROLE_PRIORITY: ReadonlyArray<{ type: string; label: string }> = [
-  { type: "TeacherEnrollment", label: "Docente" },
-  { type: "TaEnrollment", label: "Asistente" },
-  { type: "DesignerEnrollment", label: "Diseñador" },
-  { type: "StudentEnrollment", label: "Estudiante" },
-  { type: "ObserverEnrollment", label: "Observador" },
-];
-
 function findAvailableTab(
   tabs: readonly CanvasCourseTab[] | undefined,
   sectionId: ConditionalCourseSection,
@@ -86,16 +77,6 @@ function findAvailableTab(
       tab.visibility !== "admins" &&
       tab.visibility !== "none",
   );
-}
-
-function getPersonRoleLabel(person: CanvasCourseUser): string | null {
-  const enrollments = person.enrollments ?? [];
-  for (const candidate of ENROLLMENT_ROLE_PRIORITY) {
-    if (enrollments.some((enrollment) => enrollment.type === candidate.type)) {
-      return candidate.label;
-    }
-  }
-  return null;
 }
 
 function getConferenceStatusLabel(conference: CanvasConference): string {
@@ -356,34 +337,16 @@ export function CourseDetailPage() {
                     const isDownloading = downloadingFileId === file.id;
 
                     return (
-                      <li
+                      <FileItemRow
                         key={file.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm text-[var(--text-primary)]"
-                      >
-                        <Link
-                          to={`/courses/${courseId}/files/${file.id}`}
-                          className="flex min-w-0 flex-1 items-center gap-2.5 font-medium transition hover:text-[var(--brand-secondary)]"
-                        >
-                          <ModuleItemIcon
-                            type="File"
-                            title={file.display_name}
-                            className="h-4 w-4 shrink-0 text-[var(--text-secondary)]"
-                          />
-                          <span className="min-w-0 flex-1 truncate">{file.display_name}</span>
-                        </Link>
-                        {needsManualDownload ? (
-                          <button
-                            type="button"
-                            disabled={isDownloading}
-                            onClick={() => {
-                              void handleManualDownload(file);
-                            }}
-                            className="shrink-0 rounded-lg border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-secondary)] transition hover:border-[var(--brand-secondary)] disabled:opacity-60"
-                          >
-                            {isDownloading ? "Descargando..." : "Descargar"}
-                          </button>
-                        ) : null}
-                      </li>
+                        title={file.display_name}
+                        href={`/courses/${courseId}/files/${file.id}`}
+                        showDownload={needsManualDownload}
+                        isDownloading={isDownloading}
+                        onDownload={() => {
+                          void handleManualDownload(file);
+                        }}
+                      />
                     );
                   })}
                 </ul>
@@ -433,31 +396,9 @@ export function CourseDetailPage() {
           <EmptyState title="No hay personas visibles en esta materia" />
         ) : (
           <div className="space-y-2.5">
-            {peopleQuery.data?.map((person) => {
-              const roleLabel = getPersonRoleLabel(person);
-              return (
-                <Card key={person.id} className="flex items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <PersonAvatar person={person} />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                        {person.name}
-                      </p>
-                      {person.email ? (
-                        <p className="truncate text-xs text-[var(--text-secondary)]">
-                          {person.email}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-                  {roleLabel ? (
-                    <span className="shrink-0 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]">
-                      {roleLabel}
-                    </span>
-                  ) : null}
-                </Card>
-              );
-            })}
+            {peopleQuery.data?.map((person) => (
+              <PersonCard key={person.id} person={person} />
+            ))}
           </div>
         )
       ) : null}

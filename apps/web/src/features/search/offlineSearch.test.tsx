@@ -271,4 +271,27 @@ describe("offline global search across favorite courses via MiniSearch", () => {
     await user.type(searchInput, "Paper Raft");
     expect((await screen.findAllByText("Paper Raft.pdf")).length).toBeGreaterThan(0);
   });
+
+  it("renders files, evaluations, and people in global search with the same format as the course page", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+
+    await user.click(screen.getByRole("link", { name: /buscar/i }));
+    const searchInput = screen.getByRole("searchbox", { name: /búsqueda general/i });
+
+    await user.type(searchInput, "Plan de Evaluación");
+    expect(await screen.findByText("Plan de Evaluación 2026-25.pdf")).toBeInTheDocument();
+    const fileIcons = screen.getAllByTestId("module-item-icon-File");
+    expect(fileIcons[0]).toHaveAttribute("data-file-kind", "pdf");
+
+    await user.clear(searchInput);
+    await user.type(searchInput, "Parcial 1");
+    expect((await screen.findAllByText("Parcial 1 (Supervisado)")).length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId("module-item-icon-Quiz").length).toBeGreaterThan(0);
+
+    await user.clear(searchInput);
+    await user.type(searchInput, "Carlos Méndez");
+    expect((await screen.findAllByText("Prof. Carlos Méndez")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Docente").length).toBeGreaterThan(0);
+  });
 });

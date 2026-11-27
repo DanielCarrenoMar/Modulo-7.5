@@ -1,6 +1,6 @@
 import type { CanvasCourseUser } from "@modulo7/shared";
 import { useState } from "react";
-import { useCachedImageUrl } from "../../../lib/sync/imageCache.ts";
+import { useCachedImageUrl } from "../lib/sync/imageCache.ts";
 
 function getPersonInitials(name: string): string {
   const parts = name

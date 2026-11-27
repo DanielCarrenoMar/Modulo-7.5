@@ -10,6 +10,9 @@ import {
 import { usePat } from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
+import { EvaluationItemRow } from "../../ui/EvaluationItemRow.tsx";
+import { FileItemRow } from "../../ui/FileItemRow.tsx";
+import { PersonCard } from "../../ui/PersonCard.tsx";
 
 const SECTION_ORDER: ReadonlyArray<{ kind: OfflineSearchKind; label: string }> = [
   { kind: "file", label: "Archivos" },
@@ -105,20 +108,67 @@ export function SearchPage() {
                   {label} ({items.length})
                 </h2>
                 <ul className="space-y-2.5">
-                  {items.map((item) => (
-                    <li key={item.id}>
-                      <Link to={item.href} className="block">
-                        <Card className="transition hover:border-[var(--brand-secondary)]">
-                          <p className="text-sm font-semibold text-[var(--text-primary)]">
-                            {item.title}
-                          </p>
-                          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                            {item.subtitle}
-                          </p>
-                        </Card>
-                      </Link>
-                    </li>
-                  ))}
+                  {items.map((item) => {
+                    if (item.kind === "file") {
+                      return (
+                        <FileItemRow
+                          key={item.id}
+                          title={item.title}
+                          subtitle={item.subtitle}
+                          href={item.href}
+                        />
+                      );
+                    }
+
+                    if (item.kind === "evaluation") {
+                      return (
+                        <EvaluationItemRow
+                          key={item.id}
+                          title={item.title}
+                          subtitle={item.subtitle}
+                          href={item.externalUrl ? undefined : item.href}
+                          externalUrl={item.externalUrl}
+                          externalLabel="Abrir evaluación en Módulo 7"
+                        />
+                      );
+                    }
+
+                    if (item.kind === "person") {
+                      return (
+                        <li key={item.id}>
+                          <PersonCard
+                            person={
+                              item.person ?? {
+                                id: 0,
+                                name: item.title,
+                              }
+                            }
+                            subtitle={
+                              item.person?.email
+                                ? `${item.courseName} • ${item.person.email}`
+                                : item.subtitle
+                            }
+                            href={item.href}
+                          />
+                        </li>
+                      );
+                    }
+
+                    return (
+                      <li key={item.id}>
+                        <Link to={item.href} className="block">
+                          <Card className="transition hover:border-[var(--brand-secondary)]">
+                            <p className="text-sm font-semibold text-[var(--text-primary)]">
+                              {item.title}
+                            </p>
+                            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                              {item.subtitle}
+                            </p>
+                          </Card>
+                        </Link>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             );

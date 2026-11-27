@@ -1,7 +1,9 @@
 import { classifyModuleItem, type CanvasFile, type CanvasModuleItem } from "@modulo7/shared";
 import { ArrowUpRight } from "@phosphor-icons/react";
 import { Link } from "react-router";
-import { ModuleItemIcon } from "./ModuleItemIcon.tsx";
+import { EvaluationItemRow } from "../../../ui/EvaluationItemRow.tsx";
+import { FileItemRow } from "../../../ui/FileItemRow.tsx";
+import { ModuleItemIcon } from "../../../ui/ModuleItemIcon.tsx";
 
 interface ModuleItemRowProps {
   courseId: number;
@@ -76,35 +78,31 @@ export function ModuleItemRow({
       const isDownloading = downloadingFileId === action.fileId;
 
       return (
-        <li className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm text-[var(--text-primary)]">
-          <Link
-            to={`/courses/${courseId}/files/${action.fileId}`}
-            className="flex min-w-0 flex-1 items-center gap-2.5 font-medium transition hover:text-[var(--brand-secondary)]"
-          >
-            <ModuleItemIcon
-              type={item.type}
-              title={item.title}
-              className="h-4 w-4 shrink-0 text-[var(--text-secondary)]"
-            />
-            <span className="min-w-0 flex-1 truncate">{item.title}</span>
-          </Link>
-          {needsManualDownload && file ? (
-            <button
-              type="button"
-              disabled={isDownloading}
-              onClick={() => {
-                onDownloadFile(file);
-              }}
-              className="shrink-0 rounded-lg border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-secondary)] transition hover:border-[var(--brand-secondary)] disabled:opacity-60"
-            >
-              {isDownloading ? "Descargando..." : "Descargar"}
-            </button>
-          ) : null}
-        </li>
+        <FileItemRow
+          title={item.title}
+          href={`/courses/${courseId}/files/${action.fileId}`}
+          showDownload={Boolean(needsManualDownload && file)}
+          isDownloading={isDownloading}
+          onDownload={
+            file
+              ? () => {
+                  onDownloadFile(file);
+                }
+              : undefined
+          }
+        />
       );
     }
 
     case "external_quiz":
+      return (
+        <EvaluationItemRow
+          title={item.title}
+          externalUrl={action.url}
+          externalLabel={action.label}
+        />
+      );
+
     case "external_discussion":
     case "external_link":
       return (

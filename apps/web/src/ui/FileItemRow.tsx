@@ -1,0 +1,53 @@
+import { Link } from "react-router";
+import { ModuleItemIcon } from "./ModuleItemIcon.tsx";
+
+interface FileItemRowProps {
+  title: string;
+  href: string;
+  subtitle?: string;
+  showDownload?: boolean;
+  isDownloading?: boolean;
+  onDownload?: () => void;
+}
+
+export function FileItemRow({
+  title,
+  href,
+  subtitle,
+  showDownload = false,
+  isDownloading = false,
+  onDownload,
+}: FileItemRowProps) {
+  return (
+    <li className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-2.5 text-sm text-[var(--text-primary)]">
+      <Link
+        to={href}
+        className="flex min-w-0 flex-1 items-center gap-2.5 font-medium transition hover:text-[var(--brand-secondary)]"
+      >
+        <ModuleItemIcon
+          type="File"
+          title={title}
+          className="h-4 w-4 shrink-0 text-[var(--text-secondary)]"
+        />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{title}</span>
+          {subtitle ? (
+            <span className="mt-0.5 block truncate text-xs font-normal text-[var(--text-secondary)]">
+              {subtitle}
+            </span>
+          ) : null}
+        </span>
+      </Link>
+      {showDownload && onDownload ? (
+        <button
+          type="button"
+          disabled={isDownloading}
+          onClick={onDownload}
+          className="shrink-0 rounded-lg border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-secondary)] transition hover:border-[var(--brand-secondary)] disabled:opacity-60"
+        >
+          {isDownloading ? "Descargando..." : "Descargar"}
+        </button>
+      ) : null}
+    </li>
+  );
+}

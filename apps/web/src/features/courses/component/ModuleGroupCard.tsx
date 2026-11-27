@@ -1,6 +1,6 @@
 import type { CanvasFile, CanvasModule } from "@modulo7/shared";
 import { Card } from "../../../ui/Card.tsx";
-import { ChevronDownIcon } from "./ModuleItemIcon.tsx";
+import { ChevronDownIcon } from "../../../ui/ModuleItemIcon.tsx";
 import { ModuleItemRow } from "./ModuleItemRow.tsx";
 
 interface ModuleGroupCardProps {
