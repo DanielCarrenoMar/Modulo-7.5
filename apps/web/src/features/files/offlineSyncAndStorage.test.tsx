@@ -1,4 +1,5 @@
 import {
+  fixtureCourses,
   fixtureFilesByCourse,
   fixtureFrontPagesByCourse,
   fixtureModulesByCourse,
@@ -12,7 +13,9 @@ import {
   authenticateWithPat,
   blockAllCanvasNetworkRequests,
   clearIndexedDbDatabases,
+  createDeferred,
   createMinimalPdfBytes,
+  createMinimalPngBytes,
   getLinkOrButton,
   installQuotaExceededOnBlobWrites,
   setNavigatorOnline,
@@ -567,5 +570,128 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     await waitFor(() => {
       expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
     });
+  });
+
+  it("renders cached Unsplash and rotated-URL course cover images offline instead of falling back to colors", async () => {
+    const user = userEvent.setup();
+    const unsplashCoverUrl =
+      "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800";
+    const initialSignedCoverUrl =
+      "https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg?verifier=initial-sig";
+    const rotatedSignedCoverUrl =
+      "https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg?verifier=rotated-sig";
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/users/self/favorites/courses", () =>
+        HttpResponse.json(
+          fixtureCourses
+            .filter((course) => course.is_favorite)
+            .map((course) =>
+              course.id === 101
+                ? { ...course, image_download_url: initialSignedCoverUrl }
+                : course.id === 102
+                  ? { ...course, image_download_url: unsplashCoverUrl }
+                  : course,
+            ),
+        ),
+      ),
+      http.get("*/canvas/api/v1/courses/101", () =>
+        HttpResponse.json({
+          ...fixtureCourses.find((course) => course.id === 101),
+          image_download_url: rotatedSignedCoverUrl,
+        }),
+      ),
+      http.get("*/canvas/api/v1/courses/102", () =>
+        HttpResponse.json({
+          ...fixtureCourses.find((course) => course.id === 102),
+          image_download_url: unsplashCoverUrl,
+        }),
+      ),
+      http.get("*/canvas/download", ({ request }) => {
+        const parsed = URL.parse(request.url);
+        const targetUrl = parsed?.searchParams.get("url") ?? "";
+        const isImage = /unsplash\.com|\/images\/|\.(?:png|jpe?g)/i.test(targetUrl);
+        const bytes = isImage ? createMinimalPngBytes() : createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(bytes.slice().buffer, {
+          headers: { "Content-Type": isImage ? "image/png" : "application/pdf" },
+        });
+      }),
+    );
+
+    const originalCreateObjectUrl = URL.createObjectURL;
+    const originalRevokeObjectUrl = URL.revokeObjectURL;
+    let blobCounter = 0;
+    URL.createObjectURL = () => {
+      blobCounter += 1;
+      return `blob:modulo7-cover-${blobCounter}`;
+    };
+    URL.revokeObjectURL = () => {};
+
+    try {
+      const firstRender = await authenticateWithPat(user, "pat-offline-covers");
+
+      await waitFor(() => {
+        const cover101 = screen.getByRole("img", { name: "Ingeniería de Software II" });
+        const cover102 = screen.getByRole("img", { name: "Sistemas Distribuidos" });
+        expect(cover101.getAttribute("src")).toMatch(/^blob:modulo7-cover-/);
+        expect(cover102.getAttribute("src")).toMatch(/^blob:modulo7-cover-/);
+      });
+
+      firstRender.unmount();
+      setNavigatorOnline(false);
+      blockAllCanvasNetworkRequests();
+
+      render(<App />);
+
+      const offlineCover101 = await screen.findByRole("img", { name: "Ingeniería de Software II" });
+      const offlineCover102 = await screen.findByRole("img", { name: "Sistemas Distribuidos" });
+      await waitFor(() => {
+        expect(offlineCover101.getAttribute("src")).toMatch(/^blob:modulo7-cover-/);
+        expect(offlineCover102.getAttribute("src")).toMatch(/^blob:modulo7-cover-/);
+      });
+    } finally {
+      URL.createObjectURL = originalCreateObjectUrl;
+      URL.revokeObjectURL = originalRevokeObjectUrl;
+    }
+  });
+
+  it("loads cached data immediately while online and updates the view only when background revalidation finds changes", async () => {
+    const user = userEvent.setup();
+    const firstRender = await authenticateWithPat(user, "pat-swr-online");
+    firstRender.unmount();
+
+    const deferredFavorites = createDeferred<Response>();
+    let favoritesRequestCount = 0;
+    mswServer.use(
+      http.get("*/canvas/api/v1/users/self/favorites/courses", () => {
+        favoritesRequestCount += 1;
+        return deferredFavorites.promise;
+      }),
+    );
+
+    render(<App />);
+
+    // Cached favorite courses should render immediately even while the server request is still pending.
+    expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();
+    expect(screen.getByText("Sistemas Distribuidos")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(favoritesRequestCount).toBeGreaterThanOrEqual(1);
+    });
+
+    // Resolve background revalidation with an updated course name.
+    deferredFavorites.resolve(
+      HttpResponse.json(
+        fixtureCourses
+          .filter((course) => course.is_favorite)
+          .map((course) =>
+            course.id === 101
+              ? { ...course, name: "Ingeniería de Software II (Actualizado)" }
+              : course,
+          ),
+      ),
+    );
+
+    expect(await screen.findByText("Ingeniería de Software II (Actualizado)")).toBeInTheDocument();
   });
 });

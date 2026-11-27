@@ -128,7 +128,7 @@ export function createCanvasClient(token: string) {
     },
     getAllCourses(): Promise<CanvasCourse[]> {
       return requestPaginated<CanvasCourse>(
-        "/courses?enrollment_state=active&include[]=term&include[]=favorites",
+        "/courses?enrollment_state=active&include[]=term&include[]=favorites&include[]=course_image",
       );
     },
     addFavoriteCourse(courseId: number): Promise<CanvasCourse> {

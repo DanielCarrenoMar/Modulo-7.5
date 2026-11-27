@@ -6,7 +6,7 @@ import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { createCanvasClient } from "../../lib/canvas/client.ts";
 import { canvasQueryKeys } from "../../lib/canvas/queries.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
-import { getStoredFileBlob, getStoredFileById } from "../../lib/storage/db.ts";
+import { getStoredFileBlob, getStoredFileById, type StoredFileBlob } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
 import { BackLink } from "../../ui/BackLink.tsx";
@@ -26,10 +26,93 @@ interface LoadedFileResource {
   downloadErrorDetail?: string;
 }
 
+async function fetchFreshFileMetadata(
+  token: string,
+  courseId: number,
+  fileId: number,
+): Promise<CanvasFile | null> {
+  const client = createCanvasClient(token);
+  try {
+    return await client.getCourseFile(courseId, fileId);
+  } catch {
+    try {
+      return await client.getFile(fileId);
+    } catch {
+      return null;
+    }
+  }
+}
+
+function buildResourceFromBlob(
+  blob: Blob,
+  displayName: string,
+  mimeType: string,
+  sizeBytes: number,
+): LoadedFileResource {
+  const kind = classifyFileKind(mimeType, displayName);
+  const objectUrl =
+    kind === "image" && typeof URL.createObjectURL === "function"
+      ? URL.createObjectURL(blob)
+      : null;
+
+  return {
+    displayName,
+    mimeType,
+    sizeBytes,
+    blob,
+    objectUrl,
+    quotaExceeded: false,
+    downloadFailed: false,
+  };
+}
+
+function hasFileMetadataChanged(freshMeta: CanvasFile, storedBlob: StoredFileBlob): boolean {
+  const updatedAtChanged =
+    Boolean(freshMeta.updated_at) &&
+    Boolean(storedBlob.updatedAt) &&
+    freshMeta.updated_at !== storedBlob.updatedAt;
+  const sizeChanged = freshMeta.size > 0 && freshMeta.size !== storedBlob.sizeBytes;
+  const nameChanged =
+    Boolean(freshMeta.display_name) && freshMeta.display_name !== storedBlob.displayName;
+  return updatedAtChanged || sizeChanged || nameChanged;
+}
+
+async function revalidateCachedFileInBackground(
+  token: string,
+  courseId: number,
+  fileId: number,
+  storedBlob: StoredFileBlob,
+  onUpdated: (resource: LoadedFileResource) => void,
+): Promise<void> {
+  if (!getNavigatorOnline() || !token) {
+    return;
+  }
+  try {
+    const freshMeta = await fetchFreshFileMetadata(token, courseId, fileId);
+    if (!freshMeta || !hasFileMetadataChanged(freshMeta, storedBlob)) {
+      return;
+    }
+    const downloadResult = await downloadAndCacheFile(token, courseId, freshMeta);
+    if (!downloadResult.ok) {
+      return;
+    }
+    const nextResource = buildResourceFromBlob(
+      downloadResult.blob,
+      freshMeta.display_name,
+      downloadResult.contentType,
+      freshMeta.size > 0 ? freshMeta.size : downloadResult.blob.size,
+    );
+    onUpdated(nextResource);
+  } catch {
+    // Keep the cached file view if background revalidation fails.
+  }
+}
+
 async function loadFileResource(
   token: string,
   courseId: number,
   fileId: number,
+  onBackgroundUpdated?: (resource: LoadedFileResource) => void,
 ): Promise<LoadedFileResource | null> {
   const [storedBlob, storedFile] = await Promise.all([
     getStoredFileBlob(fileId),
@@ -39,35 +122,23 @@ async function loadFileResource(
   if (storedBlob) {
     const displayName = storedFile?.display_name ?? storedBlob.displayName;
     const mimeType = storedFile?.["content-type"] ?? storedBlob.mimeType;
-    const kind = classifyFileKind(mimeType, displayName);
-    const objectUrl =
-      kind === "image" && typeof URL.createObjectURL === "function"
-        ? URL.createObjectURL(storedBlob.blob)
-        : null;
 
-    return {
-      displayName,
-      mimeType,
-      sizeBytes: storedBlob.sizeBytes,
-      blob: storedBlob.blob,
-      objectUrl,
-      quotaExceeded: false,
-      downloadFailed: false,
-    };
+    if (onBackgroundUpdated && getNavigatorOnline() && token) {
+      void revalidateCachedFileInBackground(
+        token,
+        courseId,
+        fileId,
+        storedBlob,
+        onBackgroundUpdated,
+      );
+    }
+
+    return buildResourceFromBlob(storedBlob.blob, displayName, mimeType, storedBlob.sizeBytes);
   }
 
   let fileMeta: CanvasFile | null = storedFile;
   if (!fileMeta && getNavigatorOnline() && token) {
-    const client = createCanvasClient(token);
-    try {
-      fileMeta = await client.getCourseFile(courseId, fileId);
-    } catch {
-      try {
-        fileMeta = await client.getFile(fileId);
-      } catch {
-        fileMeta = null;
-      }
-    }
+    fileMeta = await fetchFreshFileMetadata(token, courseId, fileId);
   }
 
   if (!fileMeta) {
@@ -100,21 +171,12 @@ async function loadFileResource(
     };
   }
 
-  const kind = classifyFileKind(downloadResult.contentType, fileMeta.display_name);
-  const objectUrl =
-    kind === "image" && typeof URL.createObjectURL === "function"
-      ? URL.createObjectURL(downloadResult.blob)
-      : null;
-
-  return {
-    displayName: fileMeta.display_name,
-    mimeType: downloadResult.contentType,
-    sizeBytes: fileMeta.size > 0 ? fileMeta.size : downloadResult.blob.size,
-    blob: downloadResult.blob,
-    objectUrl,
-    quotaExceeded: false,
-    downloadFailed: false,
-  };
+  return buildResourceFromBlob(
+    downloadResult.blob,
+    fileMeta.display_name,
+    downloadResult.contentType,
+    fileMeta.size > 0 ? fileMeta.size : downloadResult.blob.size,
+  );
 }
 
 export function FileViewerPage() {
@@ -125,10 +187,18 @@ export function FileViewerPage() {
   const fileId = Number(params.fileId);
   const [shareError, setShareError] = useState<string | null>(null);
 
+  const fileQueryKey = ["offline", "file-viewer", courseId, fileId, token] as const;
+
   const fileQuery = useQuery({
-    queryKey: ["offline", "file-viewer", courseId, fileId, token],
+    queryKey: fileQueryKey,
     queryFn: async () => {
-      const resource = await loadFileResource(token, courseId, fileId);
+      const resource = await loadFileResource(token, courseId, fileId, (updatedResource) => {
+        queryClient.setQueryData(fileQueryKey, updatedResource);
+        void queryClient.invalidateQueries({
+          queryKey: canvasQueryKeys.courseCachedFileIds(courseId),
+        });
+        void queryClient.invalidateQueries({ queryKey: canvasQueryKeys.storageUsage() });
+      });
       if (resource?.blob) {
         void queryClient.invalidateQueries({
           queryKey: canvasQueryKeys.courseCachedFileIds(courseId),

@@ -57,6 +57,7 @@ export interface StoredImageBlob {
   sizeBytes: number;
   mimeType: string;
   updatedAt: string;
+  isCourseCover?: boolean;
 }
 
 export interface StoredAnnouncement extends CanvasAnnouncement {
@@ -237,6 +238,7 @@ export async function saveFavoriteCourses(courses: readonly CanvasCourse[]): Pro
       return {
         ...prev,
         ...course,
+        image_download_url: course.image_download_url ?? prev?.image_download_url ?? null,
         is_favorite: true,
         isFavorite: true,
         lastSyncedAt: now,
@@ -271,6 +273,7 @@ export async function saveAllCourses(courses: readonly CanvasCourse[]): Promise<
       return {
         ...prev,
         ...course,
+        image_download_url: course.image_download_url ?? prev?.image_download_url ?? null,
         isFavorite: course.is_favorite ?? prev?.isFavorite ?? false,
       };
     });
@@ -289,6 +292,7 @@ export async function saveCourseDetail(
     await db.courses.put({
       ...existing,
       ...course,
+      image_download_url: course.image_download_url ?? existing?.image_download_url ?? null,
       isFavorite: existing?.isFavorite ?? course.is_favorite ?? false,
       filesAccessForbidden: extra?.filesAccessForbidden ?? existing?.filesAccessForbidden,
       lastSyncedAt: (Reflect.construct(Date, []) as Date).toISOString(),
@@ -314,6 +318,7 @@ export async function setCourseFavoriteStatus(
     await db.courses.put({
       ...existing,
       ...course,
+      image_download_url: course.image_download_url ?? existing?.image_download_url ?? null,
       is_favorite: isFavorite,
       isFavorite,
     });
@@ -482,6 +487,20 @@ export async function saveImageBlob(record: StoredImageBlob): Promise<SaveFileBl
 export async function getStoredImageBlob(url: string): Promise<StoredImageBlob | null> {
   const record = await withDbRecovery((db) => db.imageBlobs.get(url));
   return record ?? null;
+}
+
+export async function getStoredCourseCoverImageBlob(
+  courseId: number,
+): Promise<StoredImageBlob | null> {
+  const records = await withDbRecovery((db) =>
+    db.imageBlobs.where("courseId").equals(courseId).toArray(),
+  );
+  const covers = records.filter((record) => record.isCourseCover);
+  if (covers.length === 0) {
+    return null;
+  }
+  covers.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  return covers[0] ?? null;
 }
 
 export async function getStoredImageBlobsByUrls(

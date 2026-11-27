@@ -69,6 +69,7 @@ describe("local predefined and custom color palettes without server persistence"
       expect(rootStyle.getPropertyValue("--danger-soft").trim()).not.toBe("");
 
       const expectedPrimary = rootStyle.getPropertyValue("--brand-primary").trim();
+      expect(tracker.getRequests()).toHaveLength(0);
 
       firstRender.unmount();
       render(<App />);
@@ -82,7 +83,11 @@ describe("local predefined and custom color palettes without server persistence"
         "aria-pressed",
         "true",
       );
-      expect(tracker.getRequests()).toHaveLength(0);
+      expect(
+        tracker
+          .getRequests()
+          .filter((req) => req.method !== "GET" || /palette|theme|custom_data/i.test(req.url)),
+      ).toHaveLength(0);
     } finally {
       tracker.stop();
     }
@@ -136,6 +141,7 @@ describe("local predefined and custom color palettes without server persistence"
       expect(rootStyle.getPropertyValue("--brand-secondary-border").trim()).not.toBe("");
       expect(rootStyle.getPropertyValue("--danger-soft").trim()).not.toBe("");
       expect(rootStyle.getPropertyValue("--danger-border").trim()).not.toBe("");
+      expect(tracker.getRequests()).toHaveLength(0);
 
       firstRender.unmount();
       render(<App />);
@@ -146,7 +152,11 @@ describe("local predefined and custom color palettes without server persistence"
       ).toBe("#1f6f50");
       await user.click(screen.getByRole("link", { name: /ajustes/i }));
       expect(await screen.findByText("UCAB Bosque")).toBeInTheDocument();
-      expect(tracker.getRequests()).toHaveLength(0);
+      expect(
+        tracker
+          .getRequests()
+          .filter((req) => req.method !== "GET" || /palette|theme|custom_data/i.test(req.url)),
+      ).toHaveLength(0);
     } finally {
       tracker.stop();
     }
@@ -183,6 +193,7 @@ describe("local predefined and custom color palettes without server persistence"
       expect(
         document.documentElement.style.getPropertyValue("--brand-primary").trim().toLowerCase(),
       ).toBe("#0f766e");
+      expect(tracker.getRequests()).toHaveLength(0);
 
       firstRender.unmount();
       render(<App />);
@@ -190,7 +201,11 @@ describe("local predefined and custom color palettes without server persistence"
       expect(
         document.documentElement.style.getPropertyValue("--brand-primary").trim().toLowerCase(),
       ).toBe("#0f766e");
-      expect(tracker.getRequests()).toHaveLength(0);
+      expect(
+        tracker
+          .getRequests()
+          .filter((req) => req.method !== "GET" || /palette|theme|custom_data/i.test(req.url)),
+      ).toHaveLength(0);
     } finally {
       tracker.stop();
     }
@@ -223,7 +238,11 @@ describe("local predefined and custom color palettes without server persistence"
       expect(
         document.documentElement.style.getPropertyValue("--brand-primary").trim().toLowerCase(),
       ).toBe("#7c3aed");
-      expect(tracker.getRequests()).toHaveLength(0);
+      expect(
+        tracker
+          .getRequests()
+          .filter((req) => req.method !== "GET" || /palette|theme|custom_data/i.test(req.url)),
+      ).toHaveLength(0);
     } finally {
       tracker.stop();
     }
@@ -253,13 +272,18 @@ describe("local predefined and custom color palettes without server persistence"
 
       expect(screen.queryByText("Paleta Temporal")).not.toBeInTheDocument();
       expect(document.documentElement.style.getPropertyValue("--brand-primary").trim()).toBe("");
+      expect(tracker.getRequests()).toHaveLength(0);
 
       firstRender.unmount();
       render(<App />);
       await user.click(await screen.findByRole("link", { name: /ajustes/i }));
       expect(screen.queryByText("Paleta Temporal")).not.toBeInTheDocument();
       expect(document.documentElement.style.getPropertyValue("--brand-primary").trim()).toBe("");
-      expect(tracker.getRequests()).toHaveLength(0);
+      expect(
+        tracker
+          .getRequests()
+          .filter((req) => req.method !== "GET" || /palette|theme|custom_data/i.test(req.url)),
+      ).toHaveLength(0);
     } finally {
       tracker.stop();
     }
@@ -291,12 +315,17 @@ describe("local predefined and custom color palettes without server persistence"
       expect(rootStyle.getPropertyValue("--brand-primary").trim()).toBe("");
       expect(rootStyle.getPropertyValue("--surface-bg").trim()).toBe("");
       expect(rootStyle.getPropertyValue("--danger").trim()).toBe("");
+      expect(tracker.getRequests()).toHaveLength(0);
 
       firstRender.unmount();
       render(<App />);
       await screen.findByText("Ingeniería de Software II");
       expect(document.documentElement.style.getPropertyValue("--brand-primary").trim()).toBe("");
-      expect(tracker.getRequests()).toHaveLength(0);
+      expect(
+        tracker
+          .getRequests()
+          .filter((req) => req.method !== "GET" || /palette|theme|custom_data/i.test(req.url)),
+      ).toHaveLength(0);
     } finally {
       tracker.stop();
     }
