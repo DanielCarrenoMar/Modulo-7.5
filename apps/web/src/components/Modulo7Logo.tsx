@@ -2,14 +2,16 @@ interface Modulo7LogoProps {
   className?: string;
 }
 
-export function Modulo7Logo({ className = "h-8 w-8" }: Modulo7LogoProps) {
+export function Modulo7Logo({
+  className = "h-8 w-8 text-[var(--text-primary)]",
+}: Modulo7LogoProps) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 850 850"
       role="img"
       aria-label="Logo de modulo 7.5"
-      className={`${className} text-[var(--text-primary)]`}
+      className={className}
     >
       <path
         fill="currentColor"

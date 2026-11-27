@@ -9,7 +9,12 @@ import { CoursePageView } from "../features/courses/CoursePageView.tsx";
 import { CoursesDashboardPage } from "../features/courses/CoursesDashboardPage.tsx";
 import { FileViewerPage } from "../features/files/FileViewerPage.tsx";
 import { SearchPage } from "../features/search/SearchPage.tsx";
+import { AppearanceSettingsPage } from "../features/settings/AppearanceSettingsPage.tsx";
+import { CoursesViewSettingsPage } from "../features/settings/CoursesViewSettingsPage.tsx";
+import { PrivacySettingsPage } from "../features/settings/PrivacySettingsPage.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
+import { StorageSettingsPage } from "../features/settings/StorageSettingsPage.tsx";
+import { StorageUsagePage } from "../features/settings/StorageUsagePage.tsx";
 import { usePat } from "../lib/storage/preferences.ts";
 import { AppShell } from "./layout/AppShell.tsx";
 
@@ -39,6 +44,11 @@ export function AppRoutes() {
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/activity" element={<ActivityFeedPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/settings/appearance" element={<AppearanceSettingsPage />} />
+        <Route path="/settings/storage" element={<StorageSettingsPage />} />
+        <Route path="/settings/storage/usage" element={<StorageUsagePage />} />
+        <Route path="/settings/courses" element={<CoursesViewSettingsPage />} />
+        <Route path="/settings/privacy" element={<PrivacySettingsPage />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

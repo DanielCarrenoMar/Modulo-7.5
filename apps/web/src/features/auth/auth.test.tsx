@@ -96,6 +96,7 @@ describe("PAT onboarding, authentication guard, and logout", () => {
     expect(screen.queryByLabelText(/token|pat/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(screen.getByRole("link", { name: /sesión y privacidad/i }));
     await user.click(
       screen.getByRole("button", { name: /cerrar sesión|borrar token|desconectar/i }),
     );

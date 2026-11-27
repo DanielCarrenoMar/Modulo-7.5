@@ -50,10 +50,15 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
     expect(screen.getByRole("heading", { level: 1, name: "Novedades" })).toBeInTheDocument();
 
     await user.click(settingsLink);
-    expect(await screen.findByRole("heading", { name: /paletas/i })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /modo visual/i })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /apariencia/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /datos y almacenamiento/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: /apariencia/i }));
+    expect(await screen.findByRole("heading", { name: /paletas/i })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /modo visual/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Apariencia" })).toBeInTheDocument();
 
     await user.click(searchLink);
     expect(screen.getByRole("heading", { level: 1, name: "Buscar" })).toBeInTheDocument();
@@ -78,6 +83,7 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
 
     const firstRender = await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(screen.getByRole("link", { name: /apariencia/i }));
 
     await selectThemeOption(user, /^oscuro$/i);
     expect(document.documentElement.classList.contains("dark")).toBe(true);
@@ -89,6 +95,7 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
     });
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(screen.getByRole("link", { name: /apariencia/i }));
     await selectThemeOption(user, /^claro$/i);
     expect(document.documentElement.classList.contains("dark")).toBe(false);
 
@@ -98,6 +105,7 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
     expect(document.documentElement.classList.contains("dark")).toBe(false);
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(screen.getByRole("link", { name: /apariencia/i }));
     await user.click(screen.getByRole("button", { name: /restablecer/i }));
     expect(document.documentElement.classList.contains("dark")).toBe(false);
 

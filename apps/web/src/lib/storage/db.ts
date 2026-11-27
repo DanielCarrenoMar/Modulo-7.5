@@ -83,11 +83,27 @@ export interface StoredMetaEntry {
   value: unknown;
 }
 
+export type StoredUsageItemKind = "file" | "image";
+
+export interface StoredFileStorageUsage {
+  id: string;
+  kind: StoredUsageItemKind;
+  fileId?: number;
+  imageUrl?: string;
+  courseId: number;
+  courseName: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  updatedAt: string;
+}
+
 export interface CourseStorageUsage {
   courseId: number;
   courseName: string;
   totalBytes: number;
   fileCount: number;
+  files: StoredFileStorageUsage[];
 }
 
 export type SaveFileBlobResult = { ok: true } | { ok: false; error: "quota_exceeded" | "unknown" };
@@ -527,6 +543,24 @@ export async function getCachedFileIdsForCourse(courseId: number): Promise<numbe
   return blobs.map((item) => item.fileId);
 }
 
+function deriveImageDisplayName(imageBlob: StoredImageBlob): string {
+  if (imageBlob.isCourseCover) {
+    return "Portada del curso";
+  }
+  const parsed = URL.parse(imageBlob.url);
+  if (parsed) {
+    const lastSegment = parsed.pathname.split("/").filter(Boolean).pop();
+    if (lastSegment) {
+      try {
+        return decodeURIComponent(lastSegment);
+      } catch {
+        return lastSegment;
+      }
+    }
+  }
+  return "Imagen en caché";
+}
+
 export async function getStorageUsageByCourse(): Promise<CourseStorageUsage[]> {
   return withDbRecovery(async (db) => {
     const [blobs, imageBlobs, courses] = await Promise.all([
@@ -540,29 +574,80 @@ export async function getStorageUsageByCourse(): Promise<CourseStorageUsage[]> {
     }
 
     const usageMap: Record<number, CourseStorageUsage> = {};
-    const addEntry = (courseId: number, sizeBytes: number) => {
-      const current = usageMap[courseId];
+    const addEntry = (item: StoredFileStorageUsage) => {
+      const current = usageMap[item.courseId];
       if (current) {
-        current.totalBytes += sizeBytes;
+        current.totalBytes += item.sizeBytes;
         current.fileCount += 1;
+        current.files.push(item);
       } else {
-        usageMap[courseId] = {
-          courseId,
-          courseName: courseNameById[courseId] ?? `Curso ${courseId}`,
-          totalBytes: sizeBytes,
+        usageMap[item.courseId] = {
+          courseId: item.courseId,
+          courseName: item.courseName,
+          totalBytes: item.sizeBytes,
           fileCount: 1,
+          files: [item],
         };
       }
     };
 
     for (const blob of blobs) {
-      addEntry(blob.courseId, blob.sizeBytes);
+      const courseName = courseNameById[blob.courseId] ?? `Curso ${blob.courseId}`;
+      addEntry({
+        id: `file:${blob.fileId}`,
+        kind: "file",
+        fileId: blob.fileId,
+        courseId: blob.courseId,
+        courseName,
+        name: blob.displayName || blob.filename || `Archivo ${blob.fileId}`,
+        mimeType: blob.mimeType,
+        sizeBytes: blob.sizeBytes,
+        updatedAt: blob.updatedAt,
+      });
     }
     for (const imageBlob of imageBlobs) {
-      addEntry(imageBlob.courseId, imageBlob.sizeBytes);
+      const courseName = courseNameById[imageBlob.courseId] ?? `Curso ${imageBlob.courseId}`;
+      addEntry({
+        id: `image:${imageBlob.url}`,
+        kind: "image",
+        imageUrl: imageBlob.url,
+        courseId: imageBlob.courseId,
+        courseName,
+        name: deriveImageDisplayName(imageBlob),
+        mimeType: imageBlob.mimeType,
+        sizeBytes: imageBlob.sizeBytes,
+        updatedAt: imageBlob.updatedAt,
+      });
     }
 
-    return Object.values(usageMap).sort((a, b) => b.totalBytes - a.totalBytes);
+    return Object.values(usageMap)
+      .map((entry) => ({
+        ...entry,
+        files: entry.files.sort(
+          (a, b) => b.sizeBytes - a.sizeBytes || a.name.localeCompare(b.name, "es"),
+        ),
+      }))
+      .sort(
+        (a, b) => b.totalBytes - a.totalBytes || a.courseName.localeCompare(b.courseName, "es"),
+      );
+  });
+}
+
+export async function clearSingleStorageItem(item: {
+  kind: StoredUsageItemKind;
+  fileId?: number;
+  imageUrl?: string;
+}): Promise<void> {
+  await withDbRecovery(async (db) => {
+    if (item.kind === "file" && item.fileId !== undefined) {
+      await db.fileBlobs.delete(item.fileId);
+      const existingFile = await db.files.get(item.fileId);
+      if (existingFile) {
+        await db.files.put({ ...existingFile, cachedOffline: false });
+      }
+    } else if (item.kind === "image" && item.imageUrl) {
+      await db.imageBlobs.delete(item.imageUrl);
+    }
   });
 }
 
