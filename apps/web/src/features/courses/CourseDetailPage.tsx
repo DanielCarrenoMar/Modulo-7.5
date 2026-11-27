@@ -5,24 +5,29 @@ import {
   type CanvasConference,
   type CanvasCourseTab,
   type CanvasCourseUser,
+  type CanvasFile,
   type CanvasModule,
   type CanvasModuleItem,
 } from "@modulo7/shared";
 import { ArrowUpRight } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import {
+  canvasQueryKeys,
   courseAnnouncementsQueryOptions,
+  courseCachedFileIdsQueryOptions,
   courseConferencesQueryOptions,
   courseDetailQueryOptions,
+  courseFilesQueryOptions,
   courseFrontPageQueryOptions,
   courseModulesQueryOptions,
   coursePeopleQueryOptions,
   courseTabsQueryOptions,
 } from "../../lib/canvas/queries.ts";
-import { usePat } from "../../lib/storage/preferences.ts";
+import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
+import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
 import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
@@ -32,6 +37,8 @@ import { ChevronDownIcon, ModuleItemIcon } from "./ModuleItemIcon.tsx";
 
 type ConditionalCourseSection = "modules" | "announcements" | "people" | "conferences";
 type CourseSection = "home" | ConditionalCourseSection;
+
+const BYTES_PER_MEGABYTE = 1024 * 1024;
 
 const CONDITIONAL_COURSE_SECTIONS: ReadonlyArray<{
   id: ConditionalCourseSection;
@@ -87,9 +94,22 @@ function getConferenceStatusLabel(conference: CanvasConference): string {
 interface ModuleItemRowProps {
   courseId: number;
   item: CanvasModuleItem;
+  filesById: Readonly<Record<number, CanvasFile>>;
+  cachedFileIds: Readonly<Record<number, true>>;
+  autoDownloadLimitBytes: number;
+  downloadingFileId: number | null;
+  onDownloadFile: (file: CanvasFile) => void;
 }
 
-function ModuleItemRow({ courseId, item }: ModuleItemRowProps) {
+function ModuleItemRow({
+  courseId,
+  item,
+  filesById,
+  cachedFileIds,
+  autoDownloadLimitBytes,
+  downloadingFileId,
+  onDownloadFile,
+}: ModuleItemRowProps) {
   const action = classifyModuleItem(item, courseId);
 
   if (action.kind === "subheader" || item.type === "SubHeader") {
@@ -137,17 +157,40 @@ function ModuleItemRow({ courseId, item }: ModuleItemRowProps) {
         </li>
       );
 
-    case "in_app_file":
+    case "in_app_file": {
+      const file = filesById[action.fileId];
+      const isCached = Boolean(cachedFileIds[action.fileId]);
+      const needsManualDownload = Boolean(file && !isCached && file.size > autoDownloadLimitBytes);
+      const isDownloading = downloadingFileId === action.fileId;
+
       return (
-        <li className="flex items-center gap-2.5 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm text-[var(--text-primary)]">
-          <ModuleItemIcon
-            type={item.type}
-            title={item.title}
-            className="h-4 w-4 shrink-0 text-[var(--text-secondary)]"
-          />
-          <span className="min-w-0 flex-1">{item.title}</span>
+        <li className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm text-[var(--text-primary)]">
+          <Link
+            to={`/courses/${courseId}/files/${action.fileId}`}
+            className="flex min-w-0 flex-1 items-center gap-2.5 font-medium transition hover:text-[var(--brand-secondary)]"
+          >
+            <ModuleItemIcon
+              type={item.type}
+              title={item.title}
+              className="h-4 w-4 shrink-0 text-[var(--text-secondary)]"
+            />
+            <span className="min-w-0 flex-1 truncate">{item.title}</span>
+          </Link>
+          {needsManualDownload && file ? (
+            <button
+              type="button"
+              disabled={isDownloading}
+              onClick={() => {
+                onDownloadFile(file);
+              }}
+              className="shrink-0 rounded-lg border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-secondary)] transition hover:border-[var(--brand-secondary)] disabled:opacity-60"
+            >
+              {isDownloading ? "Descargando..." : "Descargar"}
+            </button>
+          ) : null}
         </li>
       );
+    }
 
     case "external_quiz":
     case "external_discussion":
@@ -181,9 +224,24 @@ interface ModuleGroupCardProps {
   courseModule: CanvasModule;
   isExpanded: boolean;
   onToggle: (moduleId: number) => void;
+  filesById: Readonly<Record<number, CanvasFile>>;
+  cachedFileIds: Readonly<Record<number, true>>;
+  autoDownloadLimitBytes: number;
+  downloadingFileId: number | null;
+  onDownloadFile: (file: CanvasFile) => void;
 }
 
-function ModuleGroupCard({ courseId, courseModule, isExpanded, onToggle }: ModuleGroupCardProps) {
+function ModuleGroupCard({
+  courseId,
+  courseModule,
+  isExpanded,
+  onToggle,
+  filesById,
+  cachedFileIds,
+  autoDownloadLimitBytes,
+  downloadingFileId,
+  onDownloadFile,
+}: ModuleGroupCardProps) {
   const sortedItems = [...(courseModule.items ?? [])].sort((a, b) => a.position - b.position);
   const panelId = `course-module-panel-${courseModule.id}`;
   const itemsLabel = sortedItems.length === 1 ? "1 elemento" : `${sortedItems.length} elementos`;
@@ -219,7 +277,16 @@ function ModuleGroupCard({ courseId, courseModule, isExpanded, onToggle }: Modul
           ) : (
             <ul className="space-y-2">
               {sortedItems.map((item) => (
-                <ModuleItemRow key={item.id} courseId={courseId} item={item} />
+                <ModuleItemRow
+                  key={item.id}
+                  courseId={courseId}
+                  item={item}
+                  filesById={filesById}
+                  cachedFileIds={cachedFileIds}
+                  autoDownloadLimitBytes={autoDownloadLimitBytes}
+                  downloadingFileId={downloadingFileId}
+                  onDownloadFile={onDownloadFile}
+                />
               ))}
             </ul>
           )}
@@ -231,20 +298,29 @@ function ModuleGroupCard({ courseId, courseModule, isExpanded, onToggle }: Modul
 
 export function CourseDetailPage() {
   const token = usePat() ?? "";
+  const queryClient = useQueryClient();
+  const autoDownloadLimitMb = useAutoDownloadLimitMb();
+  const autoDownloadLimitBytes = autoDownloadLimitMb * BYTES_PER_MEGABYTE;
   const params = useParams();
   const courseId = Number(params.courseId);
   const [activeSection, setActiveSection] = useState<CourseSection>("home");
-  const [expandedModuleIds, setExpandedModuleIds] = useState<ReadonlySet<number>>(() => new Set());
+  const [expandedModuleIds, setExpandedModuleIds] = useState<Readonly<Record<number, true>>>({});
+  const [downloadingFileId, setDownloadingFileId] = useState<number | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   function toggleModule(moduleId: number) {
     setExpandedModuleIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(moduleId)) {
-        next.delete(moduleId);
-      } else {
-        next.add(moduleId);
+      if (prev[moduleId]) {
+        const next: Record<number, true> = {};
+        for (const key of Object.keys(prev)) {
+          const numericKey = Number(key);
+          if (numericKey !== moduleId) {
+            next[numericKey] = true;
+          }
+        }
+        return next;
       }
-      return next;
+      return { ...prev, [moduleId]: true };
     });
   }
 
@@ -275,6 +351,14 @@ export function CourseDetailPage() {
     ...courseModulesQueryOptions(token, courseId),
     enabled: currentSection === "modules" && Number.isFinite(courseId),
   });
+  const filesQuery = useQuery({
+    ...courseFilesQueryOptions(token, courseId),
+    enabled: currentSection === "modules" && Number.isFinite(courseId),
+  });
+  const cachedFileIdsQuery = useQuery({
+    ...courseCachedFileIdsQueryOptions(courseId),
+    enabled: currentSection === "modules" && Number.isFinite(courseId),
+  });
   const announcementsQuery = useQuery({
     ...courseAnnouncementsQueryOptions(token, courseId),
     enabled: currentSection === "announcements" && Number.isFinite(courseId),
@@ -290,7 +374,46 @@ export function CourseDetailPage() {
 
   useHeaderTitle(courseQuery.data?.name);
 
+  async function handleManualDownload(file: CanvasFile) {
+    setDownloadError(null);
+    setDownloadingFileId(file.id);
+    const result = await downloadAndCacheFile(token, courseId, file);
+    setDownloadingFileId(null);
+
+    if (!result.ok) {
+      setDownloadError(
+        result.error === "quota_exceeded"
+          ? "Espacio insuficiente en el dispositivo. Puedes liberar espacio en Ajustes."
+          : "No se pudo descargar el archivo. Intenta nuevamente.",
+      );
+      return;
+    }
+
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: canvasQueryKeys.courseCachedFileIds(courseId),
+      }),
+      queryClient.invalidateQueries({ queryKey: canvasQueryKeys.storageUsage() }),
+    ]);
+  }
+
   const sortedModules = [...(modulesQuery.data ?? [])].sort((a, b) => a.position - b.position);
+  const courseFiles = filesQuery.data?.files ?? [];
+  const filesForbidden = Boolean(filesQuery.data?.forbidden);
+
+  const filesById: Record<number, CanvasFile> = {};
+  for (const file of courseFiles) {
+    filesById[file.id] = file;
+  }
+
+  const cachedFileIds: Record<number, true> = {};
+  for (const id of cachedFileIdsQuery.data ?? []) {
+    cachedFileIds[id] = true;
+  }
+
+  const linkedFileIds = collectLinkedFileIds(sortedModules);
+  const unlinkedFiles = courseFiles.filter((file) => !linkedFileIds[file.id]);
+
   const peopleFallbackUrl = peopleTab?.full_url ?? `${MODULO7_ORIGIN}/courses/${courseId}/users`;
   const conferencesFallbackUrl =
     conferencesTab?.full_url ?? `${MODULO7_ORIGIN}/courses/${courseId}/conferences`;
@@ -350,15 +473,85 @@ export function CourseDetailPage() {
           <EmptyState title="Este curso aún no tiene módulos publicados" />
         ) : (
           <div className="space-y-4">
+            {downloadError ? (
+              <Card className="border-[var(--danger-border)] bg-[var(--danger-soft)] text-xs font-medium text-[var(--danger)]">
+                <div role="alert">{downloadError}</div>
+              </Card>
+            ) : null}
+
             {sortedModules.map((courseModule) => (
               <ModuleGroupCard
                 key={courseModule.id}
                 courseId={courseId}
                 courseModule={courseModule}
-                isExpanded={expandedModuleIds.has(courseModule.id)}
+                isExpanded={Boolean(expandedModuleIds[courseModule.id])}
                 onToggle={toggleModule}
+                filesById={filesById}
+                cachedFileIds={cachedFileIds}
+                autoDownloadLimitBytes={autoDownloadLimitBytes}
+                downloadingFileId={downloadingFileId}
+                onDownloadFile={(file) => {
+                  void handleManualDownload(file);
+                }}
               />
             ))}
+
+            {filesForbidden ? (
+              <Card className="text-xs text-[var(--text-secondary)]">
+                Los archivos adicionales del curso no disponibles por permisos restringidos del
+                docente.
+              </Card>
+            ) : unlinkedFiles.length > 0 ? (
+              <section
+                aria-labelledby="unlinked-files-heading"
+                className="space-y-3 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 shadow-xs"
+              >
+                <h3
+                  id="unlinked-files-heading"
+                  className="text-sm font-semibold text-[var(--text-primary)]"
+                >
+                  Otros archivos del curso
+                </h3>
+                <ul className="space-y-2">
+                  {unlinkedFiles.map((file) => {
+                    const isCached = Boolean(cachedFileIds[file.id]);
+                    const needsManualDownload = !isCached && file.size > autoDownloadLimitBytes;
+                    const isDownloading = downloadingFileId === file.id;
+
+                    return (
+                      <li
+                        key={file.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm text-[var(--text-primary)]"
+                      >
+                        <Link
+                          to={`/courses/${courseId}/files/${file.id}`}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 font-medium transition hover:text-[var(--brand-secondary)]"
+                        >
+                          <ModuleItemIcon
+                            type="File"
+                            title={file.display_name}
+                            className="h-4 w-4 shrink-0 text-[var(--text-secondary)]"
+                          />
+                          <span className="min-w-0 flex-1 truncate">{file.display_name}</span>
+                        </Link>
+                        {needsManualDownload ? (
+                          <button
+                            type="button"
+                            disabled={isDownloading}
+                            onClick={() => {
+                              void handleManualDownload(file);
+                            }}
+                            className="shrink-0 rounded-lg border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-secondary)] transition hover:border-[var(--brand-secondary)] disabled:opacity-60"
+                          >
+                            {isDownloading ? "Descargando..." : "Descargar"}
+                          </button>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ) : null}
           </div>
         )
       ) : null}

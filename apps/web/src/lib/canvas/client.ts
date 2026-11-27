@@ -7,6 +7,7 @@ import {
   type CanvasCourse,
   type CanvasCourseTab,
   type CanvasCourseUser,
+  type CanvasFile,
   type CanvasModule,
   type CanvasPage,
   type CanvasUserColorsResponse,
@@ -31,6 +32,11 @@ function buildProxyUrl(apiPath: string): string {
   }
   const normalizedPath = apiPath.startsWith("/") ? apiPath : `/${apiPath}`;
   return `${baseUrl}/canvas/api/v1${normalizedPath}`;
+}
+
+function buildDownloadProxyUrl(targetUrl: string): string {
+  const baseUrl = getWorkerBaseUrl();
+  return `${baseUrl}/canvas/download?url=${encodeURIComponent(targetUrl)}`;
 }
 
 function toNextProxyUrl(nextLinkUrl: string): string | null {
@@ -142,6 +148,15 @@ export function createCanvasClient(token: string) {
     getCourseModules(courseId: number): Promise<CanvasModule[]> {
       return requestPaginated<CanvasModule>(`/courses/${courseId}/modules?include[]=items`);
     },
+    getCourseFiles(courseId: number): Promise<CanvasFile[]> {
+      return requestPaginated<CanvasFile>(`/courses/${courseId}/files`);
+    },
+    getCourseFile(courseId: number, fileId: number): Promise<CanvasFile> {
+      return requestJson<CanvasFile>(`/courses/${courseId}/files/${fileId}`);
+    },
+    getFile(fileId: number): Promise<CanvasFile> {
+      return requestJson<CanvasFile>(`/files/${fileId}`);
+    },
     getCoursePage(courseId: number, pageUrl: string): Promise<CanvasPage> {
       return requestJson<CanvasPage>(`/courses/${courseId}/pages/${encodeURIComponent(pageUrl)}`);
     },
@@ -168,6 +183,17 @@ export function createCanvasClient(token: string) {
         `/courses/${courseId}/conferences`,
       );
       return Array.isArray(data) ? data : (data.conferences ?? []);
+    },
+    async downloadFile(targetUrl: string): Promise<{ blob: Blob; contentType: string }> {
+      const response = await fetchRaw(buildDownloadProxyUrl(targetUrl), {
+        headers: {
+          Accept: "*/*",
+        },
+      });
+      const contentType = response.headers.get("Content-Type") ?? "application/octet-stream";
+      const buffer = await response.arrayBuffer();
+      const blob = Reflect.construct(Blob, [[buffer], { type: contentType }]) as Blob;
+      return { blob, contentType };
     },
   };
 }

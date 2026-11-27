@@ -50,7 +50,7 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
     expect(screen.getByRole("heading", { level: 1, name: "Novedades" })).toBeInTheDocument();
 
     await user.click(settingsLink);
-    expect(await screen.findByText(/tema|apariencia/i)).toBeInTheDocument();
+    expect((await screen.findAllByText(/tema|apariencia/i)).length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
 
@@ -97,7 +97,7 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
     expect(document.documentElement.classList.contains("dark")).toBe(false);
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await selectThemeOption(user, /sistema/i);
+    await selectThemeOption(user, /^sistema$/i);
     expect(document.documentElement.classList.contains("dark")).toBe(false);
 
     setSystemPrefersDark(true);

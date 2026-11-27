@@ -1,0 +1,656 @@
+import type {
+  AssignmentDiffRecord,
+  CanvasAnnouncement,
+  CanvasAssignment,
+  CanvasConference,
+  CanvasCourse,
+  CanvasCourseTab,
+  CanvasCourseUser,
+  CanvasFile,
+  CanvasModule,
+  CanvasPage,
+} from "@modulo7/shared";
+import Dexie, { type Table } from "dexie";
+
+export interface StoredCourse extends CanvasCourse {
+  isFavorite: boolean;
+  filesAccessForbidden?: boolean;
+  lastSyncedAt?: string;
+}
+
+export interface StoredCourseTabs {
+  courseId: number;
+  tabs: CanvasCourseTab[];
+}
+
+export interface StoredCourseFrontPage {
+  courseId: number;
+  page: CanvasPage | null;
+}
+
+export interface StoredModule extends CanvasModule {
+  courseId: number;
+}
+
+export interface StoredFile extends CanvasFile {
+  courseId: number;
+  linkedInModule: boolean;
+  cachedOffline: boolean;
+}
+
+export interface StoredFileBlob {
+  fileId: number;
+  courseId: number;
+  blob: Blob;
+  sizeBytes: number;
+  mimeType: string;
+  displayName: string;
+  filename: string;
+  updatedAt: string;
+}
+
+export interface StoredAnnouncement extends CanvasAnnouncement {
+  courseId: number;
+}
+
+export interface StoredPage extends CanvasPage {
+  key: string;
+  courseId: number;
+}
+
+export interface StoredPerson extends CanvasCourseUser {
+  key: string;
+  courseId: number;
+}
+
+export interface StoredConference extends CanvasConference {
+  courseId: number;
+}
+
+export interface StoredMetaEntry {
+  key: string;
+  value: unknown;
+}
+
+export interface CourseStorageUsage {
+  courseId: number;
+  courseName: string;
+  totalBytes: number;
+  fileCount: number;
+}
+
+export type SaveFileBlobResult = { ok: true } | { ok: false; error: "quota_exceeded" | "unknown" };
+
+export interface Modulo7DbTables {
+  courses: Table<StoredCourse, number>;
+  courseTabs: Table<StoredCourseTabs, number>;
+  courseFrontPages: Table<StoredCourseFrontPage, number>;
+  modules: Table<StoredModule, number>;
+  files: Table<StoredFile, number>;
+  fileBlobs: Table<StoredFileBlob, number>;
+  assignments: Table<CanvasAssignment, number>;
+  assignmentDiffs: Table<AssignmentDiffRecord, string>;
+  announcements: Table<StoredAnnouncement, number>;
+  pages: Table<StoredPage, string>;
+  people: Table<StoredPerson, string>;
+  conferences: Table<StoredConference, number>;
+  meta: Table<StoredMetaEntry, string>;
+}
+
+type Modulo7Database = Dexie & Modulo7DbTables;
+
+const DB_NAME = "Modulo7DB";
+
+let activeDb: Modulo7Database | null = null;
+let dbResetListeners: Array<() => void> = [];
+
+export function onDatabaseReset(listener: () => void): () => void {
+  dbResetListeners = [...dbResetListeners, listener];
+  return () => {
+    dbResetListeners = dbResetListeners.filter((item) => item !== listener);
+  };
+}
+
+function resetDbInstance(): void {
+  activeDb = null;
+  for (const listener of dbResetListeners) {
+    listener();
+  }
+}
+
+function createDatabaseInstance(): Modulo7Database {
+  const db = Reflect.construct(Dexie, [DB_NAME]) as Modulo7Database;
+  db.version(1).stores({
+    courses: "id, isFavorite",
+    courseTabs: "courseId",
+    courseFrontPages: "courseId",
+    modules: "id, courseId",
+    files: "id, courseId",
+    fileBlobs: "fileId, courseId",
+    assignments: "id, course_id",
+    assignmentDiffs: "id, courseId, assignmentId, detectedAt",
+    announcements: "id, courseId",
+    pages: "key, courseId, url",
+    people: "key, courseId, id",
+    conferences: "id, courseId",
+    meta: "key",
+  });
+  db.on("versionchange", () => {
+    db.close();
+    resetDbInstance();
+  });
+  return db;
+}
+
+export function getModulo7Db(): Modulo7Database {
+  if (!activeDb) {
+    activeDb = createDatabaseInstance();
+  }
+  return activeDb;
+}
+
+export function isQuotaExceededError(error: unknown): boolean {
+  if (!error) {
+    return false;
+  }
+  if (typeof error === "object") {
+    const record = error as { name?: unknown; inner?: unknown; message?: unknown };
+    if (record.name === "QuotaExceededError") {
+      return true;
+    }
+    if (record.inner && isQuotaExceededError(record.inner)) {
+      return true;
+    }
+    if (typeof record.message === "string" && /QuotaExceededError|quota/i.test(record.message)) {
+      return true;
+    }
+  }
+  return /QuotaExceededError/i.test(String(error));
+}
+
+async function withDbRecovery<T>(operation: (db: Modulo7Database) => Promise<T>): Promise<T> {
+  try {
+    return await operation(getModulo7Db());
+  } catch (error) {
+    const errorName =
+      error && typeof error === "object" && "name" in error ? String(error.name) : "";
+    if (errorName === "DatabaseClosedError" || errorName === "InvalidStateError") {
+      resetDbInstance();
+      return await operation(getModulo7Db());
+    }
+    throw error;
+  }
+}
+
+export async function saveMetaValue(key: string, value: unknown): Promise<void> {
+  await withDbRecovery((db) => db.meta.put({ key, value }));
+}
+
+export async function getMetaValue<T>(key: string): Promise<T | null> {
+  const entry = await withDbRecovery((db) => db.meta.get(key));
+  return entry ? (entry.value as T) : null;
+}
+
+export async function saveFavoriteCourses(courses: readonly CanvasCourse[]): Promise<void> {
+  const now = (Reflect.construct(Date, []) as Date).toISOString();
+  const favoriteIds: Record<number, true> = {};
+  for (const course of courses) {
+    favoriteIds[course.id] = true;
+  }
+
+  await withDbRecovery(async (db) => {
+    const existing = await db.courses.toArray();
+    const existingById: Record<number, StoredCourse> = {};
+    for (const item of existing) {
+      existingById[item.id] = item;
+    }
+
+    const updates: StoredCourse[] = courses.map((course) => {
+      const prev = existingById[course.id];
+      return {
+        ...prev,
+        ...course,
+        is_favorite: true,
+        isFavorite: true,
+        lastSyncedAt: now,
+      };
+    });
+
+    for (const prev of existing) {
+      if (prev.isFavorite && !favoriteIds[prev.id]) {
+        updates.push({
+          ...prev,
+          is_favorite: false,
+          isFavorite: false,
+        });
+      }
+    }
+
+    if (updates.length > 0) {
+      await db.courses.bulkPut(updates);
+    }
+  });
+}
+
+export async function saveAllCourses(courses: readonly CanvasCourse[]): Promise<void> {
+  await withDbRecovery(async (db) => {
+    const existing = await db.courses.toArray();
+    const existingById: Record<number, StoredCourse> = {};
+    for (const item of existing) {
+      existingById[item.id] = item;
+    }
+    const records: StoredCourse[] = courses.map((course) => {
+      const prev = existingById[course.id];
+      return {
+        ...prev,
+        ...course,
+        isFavorite: course.is_favorite ?? prev?.isFavorite ?? false,
+      };
+    });
+    if (records.length > 0) {
+      await db.courses.bulkPut(records);
+    }
+  });
+}
+
+export async function saveCourseDetail(
+  course: CanvasCourse,
+  extra?: { filesAccessForbidden?: boolean },
+): Promise<void> {
+  await withDbRecovery(async (db) => {
+    const existing = await db.courses.get(course.id);
+    await db.courses.put({
+      ...existing,
+      ...course,
+      isFavorite: existing?.isFavorite ?? course.is_favorite ?? false,
+      filesAccessForbidden: extra?.filesAccessForbidden ?? existing?.filesAccessForbidden,
+      lastSyncedAt: (Reflect.construct(Date, []) as Date).toISOString(),
+    });
+  });
+}
+
+export async function setCourseFilesForbidden(courseId: number, forbidden: boolean): Promise<void> {
+  await withDbRecovery(async (db) => {
+    const existing = await db.courses.get(courseId);
+    if (existing) {
+      await db.courses.put({ ...existing, filesAccessForbidden: forbidden });
+    }
+  });
+}
+
+export async function setCourseFavoriteStatus(
+  course: CanvasCourse,
+  isFavorite: boolean,
+): Promise<void> {
+  await withDbRecovery(async (db) => {
+    const existing = await db.courses.get(course.id);
+    await db.courses.put({
+      ...existing,
+      ...course,
+      is_favorite: isFavorite,
+      isFavorite,
+    });
+  });
+}
+
+export async function getStoredFavoriteCourses(): Promise<StoredCourse[]> {
+  return withDbRecovery(async (db) => {
+    const all = await db.courses.toArray();
+    return all.filter((course) => course.isFavorite);
+  });
+}
+
+export async function getStoredAllCourses(): Promise<StoredCourse[]> {
+  return withDbRecovery((db) => db.courses.toArray());
+}
+
+export async function getStoredCourse(courseId: number): Promise<StoredCourse | null> {
+  const course = await withDbRecovery((db) => db.courses.get(courseId));
+  return course ?? null;
+}
+
+export async function saveCourseTabs(
+  courseId: number,
+  tabs: readonly CanvasCourseTab[],
+): Promise<void> {
+  await withDbRecovery((db) => db.courseTabs.put({ courseId, tabs: [...tabs] }));
+}
+
+export async function getStoredCourseTabs(courseId: number): Promise<CanvasCourseTab[] | null> {
+  const entry = await withDbRecovery((db) => db.courseTabs.get(courseId));
+  return entry ? entry.tabs : null;
+}
+
+export async function saveCourseFrontPage(
+  courseId: number,
+  page: CanvasPage | null,
+): Promise<void> {
+  await withDbRecovery((db) => db.courseFrontPages.put({ courseId, page }));
+}
+
+export async function getStoredCourseFrontPage(
+  courseId: number,
+): Promise<{ found: true; page: CanvasPage | null } | { found: false }> {
+  const entry = await withDbRecovery((db) => db.courseFrontPages.get(courseId));
+  if (!entry) {
+    return { found: false };
+  }
+  return { found: true, page: entry.page };
+}
+
+export async function saveCourseModules(
+  courseId: number,
+  modules: readonly CanvasModule[],
+): Promise<void> {
+  await withDbRecovery(async (db) => {
+    await db.modules.where("courseId").equals(courseId).delete();
+    if (modules.length > 0) {
+      await db.modules.bulkPut(modules.map((mod) => ({ ...mod, courseId })));
+    }
+  });
+}
+
+export async function getStoredCourseModules(courseId: number): Promise<StoredModule[]> {
+  return withDbRecovery((db) => db.modules.where("courseId").equals(courseId).toArray());
+}
+
+export async function getStoredModulesForCourses(
+  courseIds: readonly number[],
+): Promise<StoredModule[]> {
+  if (courseIds.length === 0) {
+    return [];
+  }
+  return withDbRecovery((db) =>
+    db.modules
+      .where("courseId")
+      .anyOf([...courseIds])
+      .toArray(),
+  );
+}
+
+export async function saveCourseFiles(
+  courseId: number,
+  files: readonly CanvasFile[],
+  linkedFileIds: Readonly<Record<number, true>>,
+): Promise<void> {
+  await withDbRecovery(async (db) => {
+    const cachedBlobs = await db.fileBlobs.where("courseId").equals(courseId).toArray();
+    const cachedByFileId: Record<number, true> = {};
+    for (const blobRecord of cachedBlobs) {
+      cachedByFileId[blobRecord.fileId] = true;
+    }
+
+    await db.files.where("courseId").equals(courseId).delete();
+    if (files.length > 0) {
+      await db.files.bulkPut(
+        files.map((file) => ({
+          ...file,
+          courseId,
+          linkedInModule: Boolean(linkedFileIds[file.id]),
+          cachedOffline: Boolean(cachedByFileId[file.id]),
+        })),
+      );
+    }
+  });
+}
+
+export async function getStoredCourseFiles(courseId: number): Promise<StoredFile[]> {
+  return withDbRecovery((db) => db.files.where("courseId").equals(courseId).toArray());
+}
+
+export async function getStoredFilesForCourses(
+  courseIds: readonly number[],
+): Promise<StoredFile[]> {
+  if (courseIds.length === 0) {
+    return [];
+  }
+  return withDbRecovery((db) =>
+    db.files
+      .where("courseId")
+      .anyOf([...courseIds])
+      .toArray(),
+  );
+}
+
+export async function getStoredFileById(fileId: number): Promise<StoredFile | null> {
+  const file = await withDbRecovery((db) => db.files.get(fileId));
+  return file ?? null;
+}
+
+export async function saveFileBlob(record: StoredFileBlob): Promise<SaveFileBlobResult> {
+  try {
+    await withDbRecovery(async (db) => {
+      await db.fileBlobs.put(record);
+      const existingFile = await db.files.get(record.fileId);
+      if (existingFile) {
+        await db.files.put({ ...existingFile, cachedOffline: true });
+      }
+    });
+    return { ok: true };
+  } catch (error) {
+    if (isQuotaExceededError(error)) {
+      return { ok: false, error: "quota_exceeded" };
+    }
+    return { ok: false, error: "unknown" };
+  }
+}
+
+export async function getStoredFileBlob(fileId: number): Promise<StoredFileBlob | null> {
+  const record = await withDbRecovery((db) => db.fileBlobs.get(fileId));
+  return record ?? null;
+}
+
+export async function getCachedFileIdsForCourse(courseId: number): Promise<number[]> {
+  const blobs = await withDbRecovery((db) =>
+    db.fileBlobs.where("courseId").equals(courseId).toArray(),
+  );
+  return blobs.map((item) => item.fileId);
+}
+
+export async function getStorageUsageByCourse(): Promise<CourseStorageUsage[]> {
+  return withDbRecovery(async (db) => {
+    const [blobs, courses] = await Promise.all([db.fileBlobs.toArray(), db.courses.toArray()]);
+    const courseNameById: Record<number, string> = {};
+    for (const course of courses) {
+      courseNameById[course.id] = course.name;
+    }
+
+    const usageMap: Record<number, CourseStorageUsage> = {};
+    for (const blob of blobs) {
+      const current = usageMap[blob.courseId];
+      if (current) {
+        current.totalBytes += blob.sizeBytes;
+        current.fileCount += 1;
+      } else {
+        usageMap[blob.courseId] = {
+          courseId: blob.courseId,
+          courseName: courseNameById[blob.courseId] ?? `Curso ${blob.courseId}`,
+          totalBytes: blob.sizeBytes,
+          fileCount: 1,
+        };
+      }
+    }
+
+    return Object.values(usageMap).sort((a, b) => b.totalBytes - a.totalBytes);
+  });
+}
+
+export async function clearCourseFileDownloads(courseId: number): Promise<void> {
+  await withDbRecovery(async (db) => {
+    await db.fileBlobs.where("courseId").equals(courseId).delete();
+    const files = await db.files.where("courseId").equals(courseId).toArray();
+    if (files.length > 0) {
+      await db.files.bulkPut(files.map((file) => ({ ...file, cachedOffline: false })));
+    }
+  });
+}
+
+export async function clearAllFileDownloads(): Promise<void> {
+  await withDbRecovery(async (db) => {
+    await db.fileBlobs.clear();
+    const files = await db.files.toArray();
+    if (files.length > 0) {
+      await db.files.bulkPut(files.map((file) => ({ ...file, cachedOffline: false })));
+    }
+  });
+}
+
+export async function saveCourseAssignments(
+  courseId: number,
+  assignments: readonly CanvasAssignment[],
+): Promise<void> {
+  await withDbRecovery(async (db) => {
+    await db.assignments.where("course_id").equals(courseId).delete();
+    if (assignments.length > 0) {
+      await db.assignments.bulkPut([...assignments]);
+    }
+  });
+}
+
+export async function getStoredCourseAssignments(courseId: number): Promise<CanvasAssignment[]> {
+  return withDbRecovery((db) => db.assignments.where("course_id").equals(courseId).toArray());
+}
+
+export async function getStoredAssignmentsForCourses(
+  courseIds: readonly number[],
+): Promise<CanvasAssignment[]> {
+  if (courseIds.length === 0) {
+    return [];
+  }
+  return withDbRecovery((db) =>
+    db.assignments
+      .where("course_id")
+      .anyOf([...courseIds])
+      .toArray(),
+  );
+}
+
+export async function saveAssignmentDiffs(diffs: readonly AssignmentDiffRecord[]): Promise<void> {
+  if (diffs.length === 0) {
+    return;
+  }
+  await withDbRecovery((db) => db.assignmentDiffs.bulkPut([...diffs]));
+}
+
+export async function getAllStoredAssignmentDiffs(): Promise<AssignmentDiffRecord[]> {
+  return withDbRecovery(async (db) => {
+    const diffs = await db.assignmentDiffs.toArray();
+    return diffs.sort((a, b) => Date.parse(b.detectedAt) - Date.parse(a.detectedAt));
+  });
+}
+
+export async function getStoredAssignmentDiffsByAssignment(
+  courseId: number,
+  assignmentId: number,
+): Promise<AssignmentDiffRecord[]> {
+  return withDbRecovery(async (db) => {
+    const diffs = await db.assignmentDiffs.where("assignmentId").equals(assignmentId).toArray();
+    return diffs
+      .filter((diff) => diff.courseId === courseId)
+      .sort((a, b) => Date.parse(b.detectedAt) - Date.parse(a.detectedAt));
+  });
+}
+
+export async function saveCourseAnnouncements(
+  courseId: number,
+  announcements: readonly CanvasAnnouncement[],
+): Promise<void> {
+  await withDbRecovery(async (db) => {
+    await db.announcements.where("courseId").equals(courseId).delete();
+    if (announcements.length > 0) {
+      await db.announcements.bulkPut(
+        announcements.map((announcement) => ({ ...announcement, courseId })),
+      );
+    }
+  });
+}
+
+export async function getStoredCourseAnnouncements(
+  courseId: number,
+): Promise<StoredAnnouncement[]> {
+  return withDbRecovery((db) => db.announcements.where("courseId").equals(courseId).toArray());
+}
+
+export async function saveCoursePage(courseId: number, page: CanvasPage): Promise<void> {
+  await withDbRecovery((db) =>
+    db.pages.put({
+      ...page,
+      key: `${courseId}:${page.url}`,
+      courseId,
+    }),
+  );
+}
+
+export async function getStoredCoursePage(
+  courseId: number,
+  pageUrl: string,
+): Promise<StoredPage | null> {
+  const page = await withDbRecovery((db) => db.pages.get(`${courseId}:${pageUrl}`));
+  return page ?? null;
+}
+
+export async function getStoredPagesForCourses(
+  courseIds: readonly number[],
+): Promise<StoredPage[]> {
+  if (courseIds.length === 0) {
+    return [];
+  }
+  return withDbRecovery((db) =>
+    db.pages
+      .where("courseId")
+      .anyOf([...courseIds])
+      .toArray(),
+  );
+}
+
+export async function saveCoursePeople(
+  courseId: number,
+  people: readonly CanvasCourseUser[],
+): Promise<void> {
+  await withDbRecovery(async (db) => {
+    await db.people.where("courseId").equals(courseId).delete();
+    if (people.length > 0) {
+      await db.people.bulkPut(
+        people.map((person) => ({
+          ...person,
+          key: `${courseId}:${person.id}`,
+          courseId,
+        })),
+      );
+    }
+  });
+}
+
+export async function getStoredCoursePeople(courseId: number): Promise<StoredPerson[]> {
+  return withDbRecovery((db) => db.people.where("courseId").equals(courseId).toArray());
+}
+
+export async function getStoredPeopleForCourses(
+  courseIds: readonly number[],
+): Promise<StoredPerson[]> {
+  if (courseIds.length === 0) {
+    return [];
+  }
+  return withDbRecovery((db) =>
+    db.people
+      .where("courseId")
+      .anyOf([...courseIds])
+      .toArray(),
+  );
+}
+
+export async function saveCourseConferences(
+  courseId: number,
+  conferences: readonly CanvasConference[],
+): Promise<void> {
+  await withDbRecovery(async (db) => {
+    await db.conferences.where("courseId").equals(courseId).delete();
+    if (conferences.length > 0) {
+      await db.conferences.bulkPut(conferences.map((conference) => ({ ...conference, courseId })));
+    }
+  });
+}
+
+export async function getStoredCourseConferences(courseId: number): Promise<StoredConference[]> {
+  return withDbRecovery((db) => db.conferences.where("courseId").equals(courseId).toArray());
+}

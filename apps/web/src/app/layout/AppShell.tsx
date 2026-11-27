@@ -2,6 +2,7 @@ import { MagnifyingGlass } from "@phosphor-icons/react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { matchPath, NavLink, Outlet, useLocation } from "react-router";
 import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
+import { formatLastSyncedLabel, useIsOnline, useLastSyncedAt } from "../../lib/pwa/connectivity.ts";
 import { BottomNav } from "./BottomNav.tsx";
 
 interface HeaderTitleContextValue {
@@ -33,12 +34,16 @@ function getDefaultPageTitle(pathname: string): string {
   if (pathname === "/search") return "Buscar";
   if (matchPath("/courses/:courseId/pages/:pageUrl", pathname)) return "Página";
   if (matchPath("/courses/:courseId/assignments/:assignmentId", pathname)) return "Tarea";
+  if (matchPath("/courses/:courseId/files/:fileId", pathname)) return "Archivo";
   if (matchPath("/courses/:courseId", pathname)) return "Materia";
-  return "modulo 7.5";
+  return "Módulo 7";
 }
 
 export function AppShell() {
   const { pathname } = useLocation();
+  const isOnline = useIsOnline();
+  const lastSyncedAt = useLastSyncedAt();
+  const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
   const [override, setOverride] = useState<{ pathname: string; title: string } | null>(null);
 
   const setTitleOverride = (title: string | null) => {
@@ -72,6 +77,24 @@ export function AppShell() {
             >
               <MagnifyingGlass weight="regular" aria-hidden="true" className="h-5 w-5" />
             </NavLink>
+          </div>
+
+          <div
+            aria-live="polite"
+            className="mx-auto flex max-w-md items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 px-4 py-1.5 text-[11px] text-[var(--text-secondary)]"
+          >
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 rounded-full ${
+                  isOnline ? "bg-emerald-500" : "bg-[var(--danger)]"
+                }`}
+              />
+              <span>{isOnline ? "En línea" : "Sin conexión"}</span>
+            </span>
+            {lastSyncedLabel ? (
+              <span className="truncate">Última sincronización: {lastSyncedLabel}</span>
+            ) : null}
           </div>
         </header>
 

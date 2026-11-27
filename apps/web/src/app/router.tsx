@@ -7,6 +7,7 @@ import { AssignmentDetailView } from "../features/courses/AssignmentDetailView.t
 import { CourseDetailPage } from "../features/courses/CourseDetailPage.tsx";
 import { CoursePageView } from "../features/courses/CoursePageView.tsx";
 import { CoursesDashboardPage } from "../features/courses/CoursesDashboardPage.tsx";
+import { FileViewerPage } from "../features/files/FileViewerPage.tsx";
 import { SearchPage } from "../features/search/SearchPage.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { usePat } from "../lib/storage/preferences.ts";
@@ -34,6 +35,7 @@ export function AppRoutes() {
           path="/courses/:courseId/assignments/:assignmentId"
           element={<AssignmentDetailView />}
         />
+        <Route path="/courses/:courseId/files/:fileId" element={<FileViewerPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/activity" element={<ActivityFeedPage />} />
         <Route path="/settings" element={<SettingsPage />} />

@@ -1,6 +1,14 @@
 import type { ThemePreference } from "@modulo7/shared";
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
-import { setStoredTheme, useThemePreference } from "../storage/preferences.ts";
+import {
+  getStoredCustomPalettes,
+  setStoredActivePaletteId,
+  setStoredTheme,
+  useActivePaletteId,
+  useCustomPalettes,
+  useThemePreference,
+} from "../storage/preferences.ts";
+import { applyPaletteToDocument, findPaletteById, type LocalPalette } from "./palettes.ts";
 
 const DARK_MEDIA_QUERY = "(prefers-color-scheme: dark)";
 
@@ -38,22 +46,39 @@ export function applyThemePreference(preference: ThemePreference): void {
   document.documentElement.classList.toggle("dark", isDark);
 }
 
+export function applyActivePalettePreference(
+  paletteId: string | null,
+  customPalettesOverride?: readonly LocalPalette[],
+): void {
+  setStoredActivePaletteId(paletteId);
+  const customPalettes = customPalettesOverride ?? getStoredCustomPalettes();
+  const palette = findPaletteById(paletteId, customPalettes);
+  applyPaletteToDocument(palette);
+}
+
 interface ThemeProviderProps {
   children: ReactNode;
 }
 
 export function ThemeProvider({ children }: ThemeProviderProps) {
   const preference = useThemePreference();
+  const activePaletteId = useActivePaletteId();
+  const customPalettes = useCustomPalettes();
   const systemPrefersDark = useSyncExternalStore(
     subscribeSystemTheme,
     getSystemPrefersDark,
     () => false,
   );
   const isDark = resolveIsDark(preference, systemPrefersDark);
+  const activePalette = findPaletteById(activePaletteId, customPalettes);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", isDark);
   }, [isDark]);
+
+  useEffect(() => {
+    applyPaletteToDocument(activePalette);
+  }, [activePalette]);
 
   return children;
 }

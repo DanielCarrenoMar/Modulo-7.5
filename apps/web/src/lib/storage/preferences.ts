@@ -1,13 +1,21 @@
 import type { CoursesViewMode, ThemePreference } from "@modulo7/shared";
 import { useSyncExternalStore } from "react";
+import type { LocalPalette } from "../theme/palettes.ts";
 
 const PAT_STORAGE_KEY = "modulo7:pat";
 const THEME_STORAGE_KEY = "modulo7:theme";
 const COURSES_VIEW_STORAGE_KEY = "modulo7:courses-view";
+const AUTO_DOWNLOAD_LIMIT_MB_KEY = "modulo7:auto-download-limit-mb";
+const ACTIVE_PALETTE_ID_KEY = "modulo7:active-palette-id";
+const CUSTOM_PALETTES_KEY = "modulo7:custom-palettes";
+
+export const DEFAULT_AUTO_DOWNLOAD_LIMIT_MB = 10;
 
 type StoreListener = () => void;
 
 let listeners: StoreListener[] = [];
+let cachedCustomPalettesRaw: string | null | undefined;
+let cachedCustomPalettesValue: readonly LocalPalette[] = [];
 
 function notifyListeners(): void {
   for (const listener of listeners) {
@@ -68,6 +76,78 @@ export function setStoredCoursesView(viewMode: CoursesViewMode): void {
   notifyListeners();
 }
 
+export function getStoredAutoDownloadLimitMb(): number {
+  const raw = localStorage.getItem(AUTO_DOWNLOAD_LIMIT_MB_KEY);
+  if (raw === null) {
+    return DEFAULT_AUTO_DOWNLOAD_LIMIT_MB;
+  }
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return DEFAULT_AUTO_DOWNLOAD_LIMIT_MB;
+  }
+  return parsed;
+}
+
+export function setStoredAutoDownloadLimitMb(limitMb: number): void {
+  const normalized =
+    Number.isFinite(limitMb) && limitMb >= 0 ? limitMb : DEFAULT_AUTO_DOWNLOAD_LIMIT_MB;
+  localStorage.setItem(AUTO_DOWNLOAD_LIMIT_MB_KEY, String(normalized));
+  notifyListeners();
+}
+
+export function getStoredActivePaletteId(): string | null {
+  const value = localStorage.getItem(ACTIVE_PALETTE_ID_KEY)?.trim();
+  return value && value.length > 0 ? value : null;
+}
+
+export function setStoredActivePaletteId(paletteId: string | null): void {
+  const trimmed = paletteId?.trim() ?? "";
+  if (trimmed.length > 0) {
+    localStorage.setItem(ACTIVE_PALETTE_ID_KEY, trimmed);
+  } else {
+    localStorage.removeItem(ACTIVE_PALETTE_ID_KEY);
+  }
+  notifyListeners();
+}
+
+export function getStoredCustomPalettes(): readonly LocalPalette[] {
+  const raw = localStorage.getItem(CUSTOM_PALETTES_KEY);
+  if (raw === cachedCustomPalettesRaw) {
+    return cachedCustomPalettesValue;
+  }
+  cachedCustomPalettesRaw = raw;
+  if (!raw) {
+    cachedCustomPalettesValue = [];
+    return cachedCustomPalettesValue;
+  }
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) {
+      cachedCustomPalettesValue = parsed.filter(
+        (item): item is LocalPalette =>
+          Boolean(item) &&
+          typeof item === "object" &&
+          typeof (item as LocalPalette).id === "string" &&
+          typeof (item as LocalPalette).name === "string" &&
+          Boolean((item as LocalPalette).tokens),
+      );
+      return cachedCustomPalettesValue;
+    }
+  } catch {
+    // Ignore malformed local palette data.
+  }
+  cachedCustomPalettesValue = [];
+  return cachedCustomPalettesValue;
+}
+
+export function setStoredCustomPalettes(palettes: readonly LocalPalette[]): void {
+  const serialized = JSON.stringify(palettes);
+  localStorage.setItem(CUSTOM_PALETTES_KEY, serialized);
+  cachedCustomPalettesRaw = serialized;
+  cachedCustomPalettesValue = [...palettes];
+  notifyListeners();
+}
+
 export function usePat(): string | null {
   return useSyncExternalStore(subscribePreferences, getStoredPat, () => null);
 }
@@ -78,4 +158,20 @@ export function useThemePreference(): ThemePreference {
 
 export function useCoursesViewPreference(): CoursesViewMode {
   return useSyncExternalStore(subscribePreferences, getStoredCoursesView, () => "blocks");
+}
+
+export function useAutoDownloadLimitMb(): number {
+  return useSyncExternalStore(
+    subscribePreferences,
+    getStoredAutoDownloadLimitMb,
+    () => DEFAULT_AUTO_DOWNLOAD_LIMIT_MB,
+  );
+}
+
+export function useActivePaletteId(): string | null {
+  return useSyncExternalStore(subscribePreferences, getStoredActivePaletteId, () => null);
+}
+
+export function useCustomPalettes(): readonly LocalPalette[] {
+  return useSyncExternalStore(subscribePreferences, getStoredCustomPalettes, () => []);
 }

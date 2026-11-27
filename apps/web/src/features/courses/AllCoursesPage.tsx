@@ -8,6 +8,7 @@ import {
   canvasQueryKeys,
   favoriteCoursesQueryOptions,
 } from "../../lib/canvas/queries.ts";
+import { setCourseFavoriteStatus } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
@@ -33,10 +34,11 @@ export function AllCoursesPage() {
   const toggleFavoriteMutation = useMutation({
     mutationFn: async ({ course, nextFavorite }: ToggleFavoriteVariables) => {
       const client = createCanvasClient(token);
-      if (nextFavorite) {
-        return client.addFavoriteCourse(course.id);
-      }
-      return client.removeFavoriteCourse(course.id);
+      const updated = nextFavorite
+        ? await client.addFavoriteCourse(course.id)
+        : await client.removeFavoriteCourse(course.id);
+      await setCourseFavoriteStatus(course, nextFavorite);
+      return updated;
     },
     onMutate: async ({ course, nextFavorite }) => {
       setSyncError(null);

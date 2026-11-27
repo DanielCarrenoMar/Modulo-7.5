@@ -1,27 +1,30 @@
-import { formatBase20, toBase20 } from "@modulo7/shared";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router";
 import {
-  allCoursesQueryOptions,
-  favoriteAssignmentsQueryOptions,
-} from "../../lib/canvas/queries.ts";
+  createOfflineSearchIndex,
+  loadOfflineSearchDocuments,
+  type OfflineSearchDocument,
+  type OfflineSearchKind,
+} from "../../lib/search/offlineSearch.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 
-function normalizeText(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase();
-}
+const SECTION_ORDER: ReadonlyArray<{ kind: OfflineSearchKind; label: string }> = [
+  { kind: "file", label: "Archivos" },
+  { kind: "evaluation", label: "Evaluaciones" },
+  { kind: "assignment", label: "Tareas y entregas" },
+  { kind: "person", label: "Personas" },
+  { kind: "module", label: "Módulos" },
+  { kind: "page", label: "Páginas" },
+  { kind: "course", label: "Materias" },
+];
 
 export function SearchPage() {
   const token = usePat() ?? "";
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const location = useLocation();
 
   useEffect(() => {
     const input = inputRef.current;
@@ -30,37 +33,33 @@ export function SearchPage() {
     }
     input.focus();
     input.select();
-  }, [location.key]);
+  }, []);
 
-  const allCoursesQuery = useQuery(allCoursesQueryOptions(token));
-  const favoriteAssignmentsQuery = useQuery(favoriteAssignmentsQueryOptions(token));
+  const documentsQuery = useQuery({
+    queryKey: ["offline", "search-index", token],
+    queryFn: () => loadOfflineSearchDocuments(token),
+  });
+
+  const searchIndex = useMemo(
+    () => createOfflineSearchIndex(documentsQuery.data ?? []),
+    [documentsQuery.data],
+  );
 
   const trimmedQuery = query.trim();
-  const normalizedQuery = normalizeText(trimmedQuery);
+  const matches = trimmedQuery ? searchIndex.search(trimmedQuery) : [];
 
-  const courses = allCoursesQuery.data ?? [];
-  const assignments = favoriteAssignmentsQuery.data?.assignments ?? [];
-  const courseNameById = favoriteAssignmentsQuery.data?.courseNameById ?? {};
-
-  const matchingCourses = normalizedQuery
-    ? courses.filter((course) => {
-        const haystack = normalizeText(
-          `${course.name} ${course.course_code ?? ""} ${course.term?.name ?? ""}`,
-        );
-        return haystack.includes(normalizedQuery);
-      })
-    : [];
-
-  const matchingAssignments = normalizedQuery
-    ? assignments.filter((assignment) => {
-        const courseName = courseNameById[assignment.course_id] ?? "";
-        const haystack = normalizeText(`${assignment.name} ${courseName}`);
-        return haystack.includes(normalizedQuery);
-      })
-    : [];
-
-  const isLoading = allCoursesQuery.isPending || favoriteAssignmentsQuery.isPending;
-  const totalResults = matchingCourses.length + matchingAssignments.length;
+  const groupedResults: Record<OfflineSearchKind, OfflineSearchDocument[]> = {
+    course: [],
+    file: [],
+    evaluation: [],
+    assignment: [],
+    person: [],
+    module: [],
+    page: [],
+  };
+  for (const item of matches) {
+    groupedResults[item.kind].push(item);
+  }
 
   return (
     <section className="space-y-4">
@@ -72,12 +71,11 @@ export function SearchPage() {
           ref={inputRef}
           id="global-search-input"
           type="search"
-          autoFocus
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
           }}
-          placeholder="Buscar materias, tareas o entregas..."
+          placeholder="Buscar archivos, evaluaciones, tareas, personas, módulos o páginas..."
           className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary)]/20 focus:outline-none"
         />
       </div>
@@ -85,83 +83,46 @@ export function SearchPage() {
       {!trimmedQuery ? (
         <EmptyState
           title="Búsqueda general"
-          description="Escribe el nombre o código de una materia, o el título de una tarea para encontrarlo rápidamente."
+          description="Busca al instante y sin conexión en tus materias favoritas: archivos, evaluaciones, tareas, personas, módulos y páginas."
         />
-      ) : isLoading && totalResults === 0 ? (
+      ) : documentsQuery.isPending && matches.length === 0 ? (
         <p className="text-sm text-[var(--text-secondary)]">Buscando...</p>
-      ) : totalResults === 0 ? (
+      ) : matches.length === 0 ? (
         <EmptyState
           title="Sin resultados"
-          description={`No encontramos materias ni tareas que coincidan con «${trimmedQuery}».`}
+          description={`No encontramos contenido en tus materias favoritas que coincida con «${trimmedQuery}».`}
         />
       ) : (
         <div className="space-y-5">
-          {matchingCourses.length > 0 ? (
-            <div className="space-y-2.5">
-              <h2 className="text-xs font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
-                Materias ({matchingCourses.length})
-              </h2>
-              <ul className="space-y-3">
-                {matchingCourses.map((course) => (
-                  <li key={course.id}>
-                    <Link to={`/courses/${course.id}`} className="block">
-                      <Card className="transition hover:border-[var(--brand-secondary)]">
-                        <p className="text-sm font-semibold text-[var(--text-primary)]">
-                          {course.name}
-                        </p>
-                        <div className="mt-1 flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-                          <span>{course.course_code}</span>
-                          {course.term?.name ? <span>• {course.term.name}</span> : null}
-                        </div>
-                      </Card>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {matchingAssignments.length > 0 ? (
-            <div className="space-y-2.5">
-              <h2 className="text-xs font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
-                Tareas y entregas ({matchingAssignments.length})
-              </h2>
-              <ul className="space-y-3">
-                {matchingAssignments.map((assignment) => {
-                  const courseName =
-                    courseNameById[assignment.course_id] ?? `Curso ${assignment.course_id}`;
-                  const base20 = toBase20(assignment.submission?.score, assignment.points_possible);
-
-                  return (
-                    <li key={assignment.id}>
-                      <Link
-                        to={`/courses/${assignment.course_id}/assignments/${assignment.id}`}
-                        className="block"
-                      >
+          {SECTION_ORDER.map(({ kind, label }) => {
+            const items = groupedResults[kind];
+            if (items.length === 0) {
+              return null;
+            }
+            return (
+              <div key={kind} className="space-y-2.5">
+                <h2 className="text-xs font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
+                  {label} ({items.length})
+                </h2>
+                <ul className="space-y-2.5">
+                  {items.map((item) => (
+                    <li key={item.id}>
+                      <Link to={item.href} className="block">
                         <Card className="transition hover:border-[var(--brand-secondary)]">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="text-sm font-semibold text-[var(--text-primary)]">
-                                {assignment.name}
-                              </p>
-                              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                                {courseName}
-                              </p>
-                            </div>
-                            {base20 !== null ? (
-                              <span className="shrink-0 rounded-xl border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-2.5 py-1 text-xs font-bold text-[var(--brand-secondary)]">
-                                {formatBase20(base20)}
-                              </span>
-                            ) : null}
-                          </div>
+                          <p className="text-sm font-semibold text-[var(--text-primary)]">
+                            {item.title}
+                          </p>
+                          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                            {item.subtitle}
+                          </p>
                         </Card>
                       </Link>
                     </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ) : null}
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
         </div>
       )}
     </section>
