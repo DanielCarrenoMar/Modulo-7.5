@@ -12,6 +12,7 @@ export const ALLOWED_DOWNLOAD_HOST_PATTERNS = [
   /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.canvas-user-content\.com$/i,
   /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.inscloudgate\.net$/i,
   /^instructure-uploads[a-z0-9-]*\.s3[a-z0-9.-]*\.amazonaws\.com$/i,
+  /^images\.unsplash\.com$/i,
 ] as const;
 
 export type ThemePreference = "system" | "light" | "dark";

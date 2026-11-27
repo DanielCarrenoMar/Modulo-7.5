@@ -72,6 +72,7 @@ describe("worker /canvas/download anti-SSRF proxy", () => {
       "https://inst-fs-iad-prod.inscloudgate.net/files/8001/guia.pdf?token=ok",
       "https://instructure-uploads.s3.amazonaws.com/account_1/attachments/8001/guia.pdf",
       "https://instructure-uploads-iad.s3.us-east-1.amazonaws.com/account_1/attachments/8001/guia.pdf",
+      "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800",
     ];
 
     for (const target of allowedUrls) {

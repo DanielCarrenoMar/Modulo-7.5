@@ -9,7 +9,10 @@ interface CourseBlockCardProps {
 }
 
 export function CourseBlockCard({ course, color }: CourseBlockCardProps) {
-  const resolvedImageUrl = useCachedImageUrl(course.image_download_url);
+  const resolvedImageUrl = useCachedImageUrl(course.image_download_url, {
+    courseId: course.id,
+    isCourseCover: true,
+  });
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const imageFailed = Boolean(resolvedImageUrl && failedUrl === resolvedImageUrl);
 

@@ -50,10 +50,12 @@ import {
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
 let inFlightSync: { token: string; promise: Promise<CanvasCourse[]> } | null = null;
+let inFlightImageDownloads: Record<string, Promise<void>> = {};
 let syncEpoch = 0;
 
 export function cancelInFlightOfflineSync(): void {
   inFlightSync = null;
+  inFlightImageDownloads = {};
   syncEpoch += 1;
   clearDownloadProgress();
   setSyncInProgress(false);
@@ -183,44 +185,99 @@ async function downloadAndCacheImage(
   courseId: number,
   imageUrl: string,
   expectedEpoch: number,
+  options?: { isCourseCover?: boolean },
 ): Promise<void> {
   if (expectedEpoch !== syncEpoch || !getNavigatorOnline() || !getStoredOfflineSyncEnabled()) {
     return;
   }
 
-  const existing = await getStoredImageBlob(imageUrl);
-  if (existing) {
+  const isCourseCover = Boolean(options?.isCourseCover);
+  const inFlight = inFlightImageDownloads[imageUrl];
+  if (inFlight) {
+    await inFlight;
+    if (isCourseCover && expectedEpoch === syncEpoch) {
+      const existingAfterWait = await getStoredImageBlob(imageUrl);
+      if (existingAfterWait && !existingAfterWait.isCourseCover) {
+        await saveImageBlob({ ...existingAfterWait, isCourseCover: true });
+        notifyImageBlobCached(imageUrl, { courseId, isCourseCover: true });
+      }
+    }
     return;
   }
 
-  const client = createCanvasClient(token);
-  const { blob, contentType } = await client.downloadFile(imageUrl);
-  if (expectedEpoch !== syncEpoch) {
-    return;
-  }
+  const task = (async () => {
+    const existing = await getStoredImageBlob(imageUrl);
+    if (existing) {
+      if (isCourseCover && !existing.isCourseCover) {
+        await saveImageBlob({ ...existing, isCourseCover: true });
+        notifyImageBlobCached(imageUrl, { courseId, isCourseCover: true });
+      }
+      return;
+    }
 
-  const currentLimitBytes = getStoredAutoDownloadLimitMb() * BYTES_PER_MEGABYTE;
-  if (blob.size > currentLimitBytes) {
-    return;
-  }
+    const client = createCanvasClient(token);
+    const { blob, contentType } = await client.downloadFile(imageUrl);
+    if (expectedEpoch !== syncEpoch) {
+      return;
+    }
 
-  const bytes = await readBlobBytes(blob);
-  if (expectedEpoch !== syncEpoch) {
-    return;
-  }
+    const normalizedType = (contentType || blob.type || "").toLowerCase();
+    if (blob.size <= 0 || normalizedType.startsWith("text/html")) {
+      return;
+    }
 
-  const saveResult = await saveImageBlob({
-    url: imageUrl,
-    courseId,
-    blob,
-    bytes,
-    sizeBytes: blob.size,
-    mimeType: contentType || blob.type || "image/png",
-    updatedAt: (Reflect.construct(Date, []) as Date).toISOString(),
+    const currentLimitBytes = getStoredAutoDownloadLimitMb() * BYTES_PER_MEGABYTE;
+    if (blob.size > currentLimitBytes) {
+      return;
+    }
+
+    const bytes = await readBlobBytes(blob);
+    if (expectedEpoch !== syncEpoch) {
+      return;
+    }
+
+    const saveResult = await saveImageBlob({
+      url: imageUrl,
+      courseId,
+      blob,
+      bytes,
+      sizeBytes: blob.size,
+      mimeType: contentType || blob.type || "image/png",
+      updatedAt: (Reflect.construct(Date, []) as Date).toISOString(),
+      isCourseCover,
+    });
+    if (saveResult.ok) {
+      notifyImageBlobCached(imageUrl, { courseId, isCourseCover });
+    }
+  })().finally(() => {
+    if (inFlightImageDownloads[imageUrl] === task) {
+      delete inFlightImageDownloads[imageUrl];
+    }
   });
-  if (saveResult.ok) {
-    notifyImageBlobCached(imageUrl);
+
+  inFlightImageDownloads[imageUrl] = task;
+  await task;
+}
+
+async function cacheCourseCoverImages(
+  token: string,
+  courses: readonly CanvasCourse[],
+  expectedEpoch: number,
+): Promise<void> {
+  if (expectedEpoch !== syncEpoch || !getNavigatorOnline() || !getStoredOfflineSyncEnabled()) {
+    return;
   }
+  await Promise.allSettled(
+    courses.map((course) => {
+      const normalized = isAutoDownloadableImageUrl(course.image_download_url);
+      if (!normalized) {
+        return Promise.resolve();
+      }
+      return downloadAndCacheImage(token, course.id, normalized, expectedEpoch, {
+        isCourseCover: true,
+      });
+    }),
+  );
 }
 
 async function syncSingleFavoriteCourse(
@@ -258,6 +315,26 @@ async function syncSingleFavoriteCourse(
 
   if (courseResult.status === "fulfilled") {
     await saveCourseDetail(courseResult.value);
+  }
+
+  // Prioritize course cover image before heavy file downloads so course cards work offline quickly.
+  if (expectedEpoch === syncEpoch && getNavigatorOnline()) {
+    const coverUrls = [
+      courseResult.status === "fulfilled" ? courseResult.value.image_download_url : null,
+      fallbackCourse?.image_download_url,
+    ]
+      .map((rawUrl) => isAutoDownloadableImageUrl(rawUrl))
+      .filter((url): url is string => Boolean(url));
+    const uniqueCoverUrls = Array.from(new Set(coverUrls));
+    if (uniqueCoverUrls.length > 0) {
+      await Promise.allSettled(
+        uniqueCoverUrls.map((coverUrl) =>
+          downloadAndCacheImage(token, courseId, coverUrl, expectedEpoch, {
+            isCourseCover: true,
+          }),
+        ),
+      );
+    }
   }
 
   if (tabsResult.status === "fulfilled") {
@@ -434,6 +511,8 @@ export function syncFavoriteCourseDetailsInBackground(
       await saveMetaValue("userColors", colorsResult.value);
     }
 
+    await cacheCourseCoverImages(token, favoriteCourses, currentEpoch);
+
     await Promise.allSettled(
       favoriteCourses.map((course) =>
         syncSingleFavoriteCourse(token, course.id, currentEpoch, course),
@@ -492,6 +571,8 @@ export function syncFavoriteCoursesOffline(token: string): Promise<CanvasCourse[
     }
 
     await saveFavoriteCourses(favoriteCourses);
+
+    await cacheCourseCoverImages(token, favoriteCourses, currentEpoch);
 
     await Promise.allSettled(
       favoriteCourses.map((course) =>

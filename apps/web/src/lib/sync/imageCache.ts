@@ -1,16 +1,25 @@
 import { ALLOWED_DOWNLOAD_HOST_PATTERNS, MODULO7_ORIGIN } from "@modulo7/shared";
 import { useEffect, useState } from "react";
-import { getStoredImageBlob, onDatabaseReset, type StoredImageBlob } from "../storage/db.ts";
+import { useIsOnline } from "../pwa/connectivity.ts";
+import {
+  getStoredCourseCoverImageBlob,
+  getStoredImageBlob,
+  onDatabaseReset,
+  type StoredImageBlob,
+} from "../storage/db.ts";
 
 export function createObjectUrlFromStoredImage(record: StoredImageBlob): string | null {
   if (typeof URL.createObjectURL !== "function") {
     return null;
   }
   try {
-    if (record.blob instanceof Blob) {
+    if (record.blob instanceof Blob && record.blob.size > 0) {
       return URL.createObjectURL(record.blob);
     }
-    if (record.bytes instanceof ArrayBuffer || ArrayBuffer.isView(record.bytes)) {
+    if (
+      (record.bytes instanceof ArrayBuffer || ArrayBuffer.isView(record.bytes)) &&
+      record.bytes.byteLength > 0
+    ) {
       const reconstructed = Reflect.construct(Blob, [
         [record.bytes],
         { type: record.mimeType || "image/png" },
@@ -26,7 +35,12 @@ export function createObjectUrlFromStoredImage(record: StoredImageBlob): string 
   return null;
 }
 
-type ImageCachedListener = (url: string) => void;
+export interface ImageCachedMetadata {
+  courseId?: number;
+  isCourseCover?: boolean;
+}
+
+type ImageCachedListener = (url: string, meta?: ImageCachedMetadata) => void;
 
 let imageCachedListeners: ImageCachedListener[] = [];
 
@@ -34,9 +48,9 @@ onDatabaseReset(() => {
   imageCachedListeners = [];
 });
 
-export function notifyImageBlobCached(url: string): void {
+export function notifyImageBlobCached(url: string, meta?: ImageCachedMetadata): void {
   for (const listener of imageCachedListeners) {
-    listener(url);
+    listener(url, meta);
   }
 }
 
@@ -105,15 +119,30 @@ export function extractImageUrlsFromHtml(html: string | null | undefined): strin
   return urls;
 }
 
-export function useCachedImageUrl(rawUrl: string | null | undefined): string | null {
+export interface UseCachedImageUrlOptions {
+  courseId?: number;
+  isCourseCover?: boolean;
+}
+
+export function useCachedImageUrl(
+  rawUrl: string | null | undefined,
+  options?: UseCachedImageUrlOptions,
+): string | null {
+  const isOnline = useIsOnline();
   const normalizedUrl = normalizeCanvasImageUrl(rawUrl);
+  const courseId = options?.courseId;
+  const isCourseCover = Boolean(options?.isCourseCover);
+  const cacheKey =
+    normalizedUrl ??
+    (isCourseCover && typeof courseId === "number" ? `course-cover:${courseId}` : null);
+
   const [cachedEntry, setCachedEntry] = useState<{
-    sourceUrl: string;
+    cacheKey: string;
     objectUrl: string;
   } | null>(null);
 
   useEffect(() => {
-    if (!normalizedUrl || typeof URL.createObjectURL !== "function") {
+    if (!cacheKey || typeof URL.createObjectURL !== "function") {
       return;
     }
 
@@ -121,33 +150,39 @@ export function useCachedImageUrl(rawUrl: string | null | undefined): string | n
     let activeObjectUrl: string | null = null;
 
     async function loadCachedBlob() {
-      if (!normalizedUrl) {
+      if (!cacheKey) {
         return;
       }
-      const stored = await getStoredImageBlob(normalizedUrl);
+      let stored = normalizedUrl ? await getStoredImageBlob(normalizedUrl) : null;
+      if (!stored && isCourseCover && typeof courseId === "number") {
+        stored = await getStoredCourseCoverImageBlob(courseId);
+      }
       if (cancelled) {
         return;
       }
       if (!stored) {
-        setCachedEntry((prev) => (prev?.sourceUrl === normalizedUrl ? null : prev));
+        setCachedEntry((prev) => (prev?.cacheKey === cacheKey ? null : prev));
         return;
       }
       const nextUrl = createObjectUrlFromStoredImage(stored);
       if (!nextUrl) {
-        setCachedEntry((prev) => (prev?.sourceUrl === normalizedUrl ? null : prev));
+        setCachedEntry((prev) => (prev?.cacheKey === cacheKey ? null : prev));
         return;
       }
       if (activeObjectUrl && typeof URL.revokeObjectURL === "function") {
         URL.revokeObjectURL(activeObjectUrl);
       }
       activeObjectUrl = nextUrl;
-      setCachedEntry({ sourceUrl: normalizedUrl, objectUrl: nextUrl });
+      setCachedEntry({ cacheKey, objectUrl: nextUrl });
     }
 
     void loadCachedBlob();
 
-    const unsubscribe = subscribeImageBlobCached((cachedUrl) => {
-      if (cachedUrl === normalizedUrl) {
+    const unsubscribe = subscribeImageBlobCached((cachedUrl, meta) => {
+      if (
+        (normalizedUrl && cachedUrl === normalizedUrl) ||
+        (isCourseCover && meta?.isCourseCover && meta?.courseId === courseId)
+      ) {
         void loadCachedBlob();
       }
     });
@@ -159,10 +194,17 @@ export function useCachedImageUrl(rawUrl: string | null | undefined): string | n
         URL.revokeObjectURL(activeObjectUrl);
       }
     };
-  }, [normalizedUrl]);
+  }, [cacheKey, courseId, isCourseCover, normalizedUrl]);
 
-  const objectUrl =
-    cachedEntry && cachedEntry.sourceUrl === normalizedUrl ? cachedEntry.objectUrl : null;
+  const objectUrl = cachedEntry && cachedEntry.cacheKey === cacheKey ? cachedEntry.objectUrl : null;
 
-  return objectUrl ?? normalizedUrl ?? rawUrl ?? null;
+  if (objectUrl) {
+    return objectUrl;
+  }
+
+  if (!isOnline) {
+    return null;
+  }
+
+  return normalizedUrl ?? rawUrl ?? null;
 }
