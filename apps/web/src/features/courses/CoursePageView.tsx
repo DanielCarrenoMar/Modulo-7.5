@@ -5,7 +5,7 @@ import { usePat } from "../../lib/storage/preferences.ts";
 import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
-import { SanitizedHtml } from "../../ui/SanitizedHtml.tsx";
+import { SanitizedHtml } from "./component/SanitizedHtml.tsx";
 
 export function CoursePageView() {
   const token = usePat() ?? "";

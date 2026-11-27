@@ -9,8 +9,8 @@ import { usePat } from "../../lib/storage/preferences.ts";
 import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
-import { ExternalRedirectCard } from "../../ui/ExternalRedirectCard.tsx";
-import { SanitizedHtml } from "../../ui/SanitizedHtml.tsx";
+import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
+import { SanitizedHtml } from "./component/SanitizedHtml.tsx";
 
 function formatChangeText(change: AssignmentFieldDiff): string {
   if (change.field === "due_at") {
