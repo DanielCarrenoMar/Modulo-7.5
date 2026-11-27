@@ -6,7 +6,6 @@ import {
   courseAssignmentsQueryOptions,
 } from "../../lib/canvas/queries.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
-import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
@@ -52,8 +51,6 @@ export function AssignmentDetailView() {
 
   return (
     <section className="space-y-4">
-      <BackLink to={`/courses/${courseId}`} label="Volver al curso" />
-
       {assignmentsQuery.isPending ? (
         <p className="text-sm text-[var(--text-secondary)]">Cargando detalle de la tarea...</p>
       ) : !assignment ? (

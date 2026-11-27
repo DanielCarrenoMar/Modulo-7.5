@@ -105,7 +105,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     await user.click(getLinkOrButton(/Introducción a la unidad/i));
     await screen.findByText(/Bienvenidos a la/i);
 
-    await user.click(getLinkOrButton(/volver al curso/i));
+    await user.click(within(screen.getByRole("banner")).getByRole("button", { name: /volver/i }));
     await user.click(await screen.findByRole("tab", { name: /anuncios/i }));
     await screen.findByText("Cambio de horario laboratorio");
 
@@ -131,7 +131,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     await user.click(getLinkOrButton(/Introducción a la unidad/i));
     expect(await screen.findByText(/Bienvenidos a la/i)).toBeInTheDocument();
 
-    await user.click(getLinkOrButton(/volver al curso/i));
+    await user.click(within(screen.getByRole("banner")).getByRole("button", { name: /volver/i }));
     await user.click(await screen.findByRole("tab", { name: /anuncios/i }));
     expect(await screen.findByText("Cambio de horario laboratorio")).toBeInTheDocument();
 

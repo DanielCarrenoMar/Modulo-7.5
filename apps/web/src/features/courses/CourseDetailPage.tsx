@@ -24,7 +24,6 @@ import {
 } from "../../lib/canvas/queries.ts";
 import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
 import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
-import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { FileItemRow } from "../../ui/FileItemRow.tsx";
@@ -241,10 +240,6 @@ export function CourseDetailPage() {
 
   return (
     <section className="space-y-4">
-      <div>
-        <BackLink to="/" label="Mis materias" />
-      </div>
-
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Secciones del curso">
         {visibleSections.map((tab) => {
           const isSelected = currentSection === tab.id;

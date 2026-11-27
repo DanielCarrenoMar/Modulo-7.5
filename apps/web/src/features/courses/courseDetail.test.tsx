@@ -168,7 +168,7 @@ describe("course detail view, in-app sanitized content, and external redirects",
     expect(screen.queryByRole("tab", { name: /programa|syllabus/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /calificaciones|grades/i })).not.toBeInTheDocument();
 
-    await user.click(getLinkOrButton(/Mis materias/i));
+    await user.click(within(screen.getByRole("banner")).getByRole("button", { name: /volver/i }));
     await user.click(getLinkOrButton(/Sistemas Distribuidos/i));
     await screen.findByRole("tab", { name: /^módulos$/i });
 

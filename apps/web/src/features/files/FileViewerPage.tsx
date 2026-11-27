@@ -9,7 +9,6 @@ import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { getStoredFileBlob, getStoredFileById, type StoredFileBlob } from "../../lib/storage/db.ts";
 import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
 import { downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
-import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 const LazyDocumentFileViewer = lazy(async () => {
@@ -348,14 +347,12 @@ export function FileViewerPage() {
   const effectiveDownloadFailed = Boolean(
     resource?.downloadFailed || manualDownloadResult?.downloadFailed,
   );
-  const effectiveErrorDetail =
-    resource?.downloadErrorDetail ?? manualDownloadResult?.errorDetail;
+  const effectiveErrorDetail = resource?.downloadErrorDetail ?? manualDownloadResult?.errorDetail;
 
   return (
     <section className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <BackLink to={`/courses/${courseId}/modules`} label="Volver al curso" />
-        {resource?.blob ? (
+      {resource?.blob ? (
+        <div className="flex justify-end">
           <button
             type="button"
             onClick={() => {
@@ -365,8 +362,8 @@ export function FileViewerPage() {
           >
             Abrir / Compartir
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {shareError ? (
         <p role="alert" className="text-xs text-[var(--danger)]">

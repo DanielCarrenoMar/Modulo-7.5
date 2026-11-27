@@ -60,7 +60,7 @@ function getParentBackPath(pathname: string): string | null {
   if (pathname === "/courses/all") return "/";
 
   const fileMatch = matchPath("/courses/:courseId/files/:fileId", pathname);
-  if (fileMatch?.params.courseId) return `/courses/${fileMatch.params.courseId}`;
+  if (fileMatch?.params.courseId) return `/courses/${fileMatch.params.courseId}/modules`;
 
   const pageMatch = matchPath("/courses/:courseId/pages/:pageUrl", pathname);
   if (pageMatch?.params.courseId) return `/courses/${pageMatch.params.courseId}`;
