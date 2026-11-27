@@ -1,0 +1,371 @@
+import { fixtureFilesByCourse, fixtureModulesByCourse } from "@modulo7/shared/fixtures";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+import { App } from "../../App.tsx";
+import {
+  authenticateWithPat,
+  blockAllCanvasNetworkRequests,
+  clearIndexedDbDatabases,
+  createMinimalPdfBytes,
+  getLinkOrButton,
+  installQuotaExceededOnBlobWrites,
+  setNavigatorOnline,
+} from "../../test/helpers.ts";
+import { mswServer } from "../../test/msw.ts";
+
+const OVERSIZED_FILE = {
+  id: 8003,
+  display_name: "Video Clase Grabada.pdf",
+  filename: "video-clase-grabada.pdf",
+  "content-type": "application/pdf",
+  url: "https://modulo7.ucab.edu.ve/files/8003/download?download_frd=1",
+  size: 14_500_000,
+  updated_at: "2026-10-12T10:00:00Z",
+};
+
+const NON_FAVORITE_FILE = {
+  id: 8901,
+  display_name: "Material Semestre Pasado.pdf",
+  filename: "material-pasado.pdf",
+  "content-type": "application/pdf",
+  url: "https://modulo7.ucab.edu.ve/files/8901/download?download_frd=1",
+  size: 200_000,
+  updated_at: "2026-04-01T10:00:00Z",
+};
+
+function installCourse101OversizedFixtureHandlers() {
+  const baseModules = fixtureModulesByCourse[101] ?? [];
+  const firstModule = baseModules[0];
+  if (!firstModule) {
+    throw Error("Expected fixture module 1001 for course 101");
+  }
+
+  mswServer.use(
+    http.get("*/canvas/api/v1/courses/101/files", () =>
+      HttpResponse.json([...(fixtureFilesByCourse[101] ?? []), OVERSIZED_FILE]),
+    ),
+    http.get("*/canvas/api/v1/courses/101/modules", () =>
+      HttpResponse.json([
+        {
+          ...firstModule,
+          items: [
+            ...(firstModule.items ?? []),
+            {
+              id: 5008,
+              module_id: firstModule.id,
+              position: 6,
+              title: OVERSIZED_FILE.display_name,
+              type: "File",
+              content_id: OVERSIZED_FILE.id,
+              html_url: `https://modulo7.ucab.edu.ve/courses/101/files/${OVERSIZED_FILE.id}`,
+            },
+          ],
+        },
+      ]),
+    ),
+    http.get("*/canvas/api/v1/courses/99/files", () => HttpResponse.json([NON_FAVORITE_FILE])),
+  );
+}
+
+async function openCourse101FirstModule(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(getLinkOrButton(/Ingeniería de Software II/i));
+  await user.click(await screen.findByRole("tab", { name: /módulos/i }));
+  const moduleToggle = await screen.findByRole("button", {
+    name: /Unidad 1: Arquitectura y Requisitos/i,
+  });
+  await user.click(moduleToggle);
+}
+
+function findEnclosingCardOrSection(heading: HTMLElement): HTMLElement {
+  let current: HTMLElement | null = heading;
+  while (current && current !== document.body) {
+    if (
+      current.tagName === "SECTION" ||
+      current.tagName === "ARTICLE" ||
+      current.className.includes("rounded-2xl")
+    ) {
+      return current;
+    }
+    current = current.parentElement;
+  }
+  return document.body;
+}
+
+describe("offline IndexedDB persistence, auto-download size limits, and storage manager", () => {
+  it("persists synced course content in IndexedDB so dashboard, modules, pages, announcements, and assignments work offline", async () => {
+    const user = userEvent.setup();
+    const firstRender = await authenticateWithPat(user);
+
+    await openCourse101FirstModule(user);
+    await user.click(getLinkOrButton(/Introducción a la unidad/i));
+    await screen.findByText(/Bienvenidos a la/i);
+
+    await user.click(getLinkOrButton(/volver al curso/i));
+    await user.click(await screen.findByRole("tab", { name: /anuncios/i }));
+    await screen.findByText("Cambio de horario laboratorio");
+
+    await user.click(await screen.findByRole("tab", { name: /módulos/i }));
+    await user.click(
+      await screen.findByRole("button", { name: /Unidad 1: Arquitectura y Requisitos/i }),
+    );
+    await user.click(getLinkOrButton(/Entrega 1: Documento de Requisitos/i));
+    await screen.findByText(/17\.50\s*\/\s*20/);
+
+    firstRender.unmount();
+    setNavigatorOnline(false);
+    blockAllCanvasNetworkRequests();
+
+    render(<App />);
+
+    expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();
+    expect(screen.getByText("Sistemas Distribuidos")).toBeInTheDocument();
+
+    await openCourse101FirstModule(user);
+    expect(await screen.findByText("Guía de Arquitectura Limpia.pdf")).toBeInTheDocument();
+
+    await user.click(getLinkOrButton(/Introducción a la unidad/i));
+    expect(await screen.findByText(/Bienvenidos a la/i)).toBeInTheDocument();
+
+    await user.click(getLinkOrButton(/volver al curso/i));
+    await user.click(await screen.findByRole("tab", { name: /anuncios/i }));
+    expect(await screen.findByText("Cambio de horario laboratorio")).toBeInTheDocument();
+
+    await user.click(await screen.findByRole("tab", { name: /módulos/i }));
+    await user.click(
+      await screen.findByRole("button", { name: /Unidad 1: Arquitectura y Requisitos/i }),
+    );
+    await user.click(getLinkOrButton(/Entrega 1: Documento de Requisitos/i));
+    expect(await screen.findByText(/17\.50\s*\/\s*20/)).toBeInTheDocument();
+  });
+
+  it("auto-downloads favorite course files up to 10 MB by default while skipping oversized and non-favorite files", async () => {
+    const user = userEvent.setup();
+    installCourse101OversizedFixtureHandlers();
+
+    const downloadCalls: Array<{ targetUrl: string; authorization: string | null }> = [];
+    mswServer.use(
+      http.get("*/canvas/download", ({ request }) => {
+        const parsed = URL.parse(request.url);
+        downloadCalls.push({
+          targetUrl: parsed?.searchParams.get("url") ?? "",
+          authorization: request.headers.get("Authorization"),
+        });
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    await authenticateWithPat(user, "pat-sync-10mb");
+
+    await waitFor(() => {
+      const targets = downloadCalls.map((entry) => entry.targetUrl);
+      expect(targets).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining("/files/8001"),
+          expect.stringContaining("/files/8002"),
+          expect.stringContaining("/files/8101"),
+        ]),
+      );
+    });
+
+    const targets = downloadCalls.map((entry) => entry.targetUrl);
+    expect(targets.some((url) => url.includes("/files/8003"))).toBe(false);
+    expect(targets.some((url) => url.includes("/files/8901"))).toBe(false);
+    expect(downloadCalls.every((entry) => entry.authorization === "Bearer pat-sync-10mb")).toBe(
+      true,
+    );
+  });
+
+  it("renders an explicit 'Descargar' button for files above the limit and caches them offline on click", async () => {
+    const user = userEvent.setup();
+    installCourse101OversizedFixtureHandlers();
+
+    const downloadUrls: string[] = [];
+    mswServer.use(
+      http.get("*/canvas/download", ({ request }) => {
+        const parsed = URL.parse(request.url);
+        downloadUrls.push(parsed?.searchParams.get("url") ?? "");
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    const firstRender = await authenticateWithPat(user);
+    await openCourse101FirstModule(user);
+
+    const oversizedLabel = await screen.findByText("Video Clase Grabada.pdf");
+    const oversizedRow = oversizedLabel.closest("li");
+    expect(oversizedRow).not.toBeNull();
+
+    const downloadButton = within(oversizedRow as HTMLElement).getByRole("button", {
+      name: /descargar/i,
+    });
+    expect(downloadUrls.some((url) => url.includes("/files/8003"))).toBe(false);
+
+    await user.click(downloadButton);
+
+    await waitFor(() => {
+      expect(downloadUrls.some((url) => url.includes("/files/8003"))).toBe(true);
+    });
+
+    await waitFor(() => {
+      expect(
+        within(oversizedRow as HTMLElement).queryByRole("button", { name: /^descargar$/i }),
+      ).not.toBeInTheDocument();
+    });
+
+    firstRender.unmount();
+    setNavigatorOnline(false);
+    blockAllCanvasNetworkRequests();
+
+    render(<App />);
+    await screen.findByText("Ingeniería de Software II");
+    await openCourse101FirstModule(user);
+
+    const offlineOversizedLabel = await screen.findByText("Video Clase Grabada.pdf");
+    const offlineRow = offlineOversizedLabel.closest("li");
+    expect(offlineRow).not.toBeNull();
+    expect(
+      within(offlineRow as HTMLElement).queryByRole("button", { name: /^descargar$/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("persists configurable auto-download size limit in localStorage (10 MB default) and applies it on sync", async () => {
+    const user = userEvent.setup();
+    const firstRender = await authenticateWithPat(user);
+
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    const limitControl = await screen.findByLabelText(
+      /límite.*descarga|tamaño máximo.*descarga|descarga automática/i,
+    );
+    expect(Number((limitControl as HTMLInputElement).value)).toBe(10);
+
+    await user.clear(limitControl);
+    await user.type(limitControl, "1");
+    expect(Number((limitControl as HTMLInputElement).value)).toBe(1);
+
+    firstRender.unmount();
+
+    const secondRender = render(<App />);
+    await user.click(await screen.findByRole("link", { name: /ajustes/i }));
+    const persistedControl = await screen.findByLabelText(
+      /límite.*descarga|tamaño máximo.*descarga|descarga automática/i,
+    );
+    expect(Number((persistedControl as HTMLInputElement).value)).toBe(1);
+
+    secondRender.unmount();
+    await clearIndexedDbDatabases();
+
+    const downloadUrls: string[] = [];
+    mswServer.use(
+      http.get("*/canvas/download", ({ request }) => {
+        const parsed = URL.parse(request.url);
+        downloadUrls.push(parsed?.searchParams.get("url") ?? "");
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    render(<App />);
+    await screen.findByText("Ingeniería de Software II");
+
+    await waitFor(() => {
+      expect(downloadUrls.some((url) => url.includes("/files/8002"))).toBe(true);
+      expect(downloadUrls.some((url) => url.includes("/files/8101"))).toBe(true);
+    });
+    expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(false);
+
+    await openCourse101FirstModule(user);
+    const guideRow = (await screen.findByText("Guía de Arquitectura Limpia.pdf")).closest("li");
+    expect(guideRow).not.toBeNull();
+    expect(
+      within(guideRow as HTMLElement).getByRole("button", { name: /descargar/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows per-course storage usage in Settings and supports per-course and global download cleanup", async () => {
+    const user = userEvent.setup();
+    const firstRender = await authenticateWithPat(user);
+
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    const storageHeading = await screen.findByRole("heading", {
+      name: /almacenamiento|espacio usado/i,
+    });
+    const storageSection = findEnclosingCardOrSection(storageHeading);
+
+    expect(
+      await within(storageSection as HTMLElement).findByText("Ingeniería de Software II"),
+    ).toBeInTheDocument();
+    expect(
+      within(storageSection as HTMLElement).getByText("Sistemas Distribuidos"),
+    ).toBeInTheDocument();
+    expect(
+      within(storageSection as HTMLElement).getAllByText(/\d+(?:[.,]\d+)?\s*(?:KB|MB)/i).length,
+    ).toBeGreaterThan(0);
+
+    const course101ClearButton = within(storageSection as HTMLElement).getByRole("button", {
+      name: /borrar.*Ingeniería de Software II|eliminar.*Ingeniería de Software II|limpiar.*Ingeniería de Software II/i,
+    });
+    await user.click(course101ClearButton);
+
+    await waitFor(() => {
+      expect(
+        within(storageSection as HTMLElement).queryByRole("button", {
+          name: /borrar.*Ingeniería de Software II|eliminar.*Ingeniería de Software II|limpiar.*Ingeniería de Software II/i,
+        }),
+      ).not.toBeInTheDocument();
+    });
+    expect(
+      within(storageSection as HTMLElement).getByText("Sistemas Distribuidos"),
+    ).toBeInTheDocument();
+
+    const clearAllButton = within(storageSection as HTMLElement).getByRole("button", {
+      name: /borrar todas|limpiar todo|eliminar todas/i,
+    });
+    await user.click(clearAllButton);
+
+    await waitFor(() => {
+      expect(
+        within(storageSection as HTMLElement).getByText(/0\s*(?:B|KB|MB)|sin descargas/i),
+      ).toBeInTheDocument();
+    });
+
+    firstRender.unmount();
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: /ajustes/i }));
+    expect(await screen.findByText(/0\s*(?:B|KB|MB)|sin descargas/i)).toBeInTheDocument();
+  });
+
+  it("handles QuotaExceededError gracefully during binary storage writes without crashing", async () => {
+    const user = userEvent.setup();
+    installCourse101OversizedFixtureHandlers();
+
+    await authenticateWithPat(user);
+    await openCourse101FirstModule(user);
+
+    const oversizedRow = (await screen.findByText("Video Clase Grabada.pdf")).closest("li");
+    expect(oversizedRow).not.toBeNull();
+
+    const restoreQuota = installQuotaExceededOnBlobWrites();
+    try {
+      await user.click(
+        within(oversizedRow as HTMLElement).getByRole("button", { name: /descargar/i }),
+      );
+
+      expect(
+        await screen.findByText(/espacio insuficiente|cuota|almacenamiento lleno|liberar espacio/i),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("navigation")).toBeInTheDocument();
+    } finally {
+      restoreQuota();
+    }
+  });
+});

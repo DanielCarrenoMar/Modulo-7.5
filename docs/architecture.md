@@ -259,6 +259,7 @@ Tablas previstas en `Modulo7DB`:
 - `assignments`: datos actuales + `updatedAt`
 - `assignmentDiffs`: historial inmutable de cambios detectados (`due_at`, `points_possible`, `description`)
 - `announcements` & `pages`: contenido HTML sanitizado para lectura offline
+- `people`: integrantes visibles del curso (docentes y estudiantes) para consulta y búsqueda global offline
 - `activityFeed`: novedades de calificaciones (en base 20 + `score_statistics`) y diffs de tareas
 - `aiEvaluations`: evaluaciones extraídas y confirmadas por el usuario (título, fecha, porcentaje, curso)
 

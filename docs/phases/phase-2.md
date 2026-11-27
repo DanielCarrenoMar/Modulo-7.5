@@ -10,7 +10,7 @@ Convertir **Módulo 7** en una PWA _local-first_ instalable con acceso offline a
    - Manifest con nombre **Módulo 7**, iconos propios y estrategia de caché de app shell.
    - Indicador claro de estado online/offline y última sincronización.
 2. **Persistencia Local (`Dexie.js` / IndexedDB):**
-   - Almacena cursos, módulos, ítems, páginas, anuncios, tareas y archivos descargados (`Blob`).
+   - Almacena cursos, módulos, ítems, páginas, anuncios, tareas, personas y archivos descargados (`Blob`).
    - **Descarga automática por defecto en cursos favoritos:** al sincronizar, todos los cursos marcados como favoritos descargan automáticamente su contenido y todos los archivos cuyo peso no supere el límite configurado (**10 MB** por defecto).
    - **Archivos por encima del límite:** los archivos que superen el umbral configurado no se descargan automáticamente y muestran un botón explícito de **"Descargar"** para bajarlos bajo demanda.
    - **Límite configurable en Preferencias (Ajustes):** el estudiante puede modificar el tamaño máximo de descarga automática (por defecto `10 MB`), guardado localmente en `localStorage`.
@@ -24,7 +24,7 @@ Convertir **Módulo 7** en una PWA _local-first_ instalable con acceso offline a
    - Al sincronizar, compara cada tarea contra la copia previa en IndexedDB (`updated_at`).
    - Registra cambios específicos en fecha límite (`due_at`), puntaje (`points_possible`) o instrucciones (`description`) y los publica en el **Feed de Novedades**.
 5. **Buscador Global Offline (`MiniSearch`):**
-   - Busca en tiempo real (y sin internet) sobre archivos (enlazados y no enlazados), módulos, páginas y tareas en todos los cursos favoritos.
+   - Busca en tiempo real (y sin internet) sobre archivos (enlazados y no enlazados), evaluaciones, tareas, personas, módulos y páginas en todos los cursos favoritos.
 6. **Paletas de Colores y Editor de Paletas Locales:**
    - Mantiene el modo **Claro / Oscuro / Sistema** por defecto como base institucional.
    - Incorpora una lista de **paletas de colores predefinidas** aplicables inmediatamente desde Ajustes sobre los tokens semánticos CSS (`--surface-*`, `--text-*`, `--brand-*`, `--danger-*`).

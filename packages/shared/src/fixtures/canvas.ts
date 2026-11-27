@@ -175,6 +175,17 @@ export const fixtureFilesByCourse: Record<number, CanvasFile[]> = {
       updated_at: "2026-09-20T10:00:00Z",
     },
   ],
+  102: [
+    {
+      id: 8101,
+      display_name: "Paper Raft.pdf",
+      filename: "paper-raft.pdf",
+      "content-type": "application/pdf",
+      url: `${MODULO7_ORIGIN}/files/8101/download?download_frd=1`,
+      size: 950_000,
+      updated_at: "2026-10-05T11:00:00Z",
+    },
+  ],
 };
 
 export const fixturePagesByCourse: Record<number, Record<string, CanvasPage>> = {

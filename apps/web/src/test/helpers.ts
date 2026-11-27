@@ -1,7 +1,11 @@
 import { render, screen } from "@testing-library/react";
 import type userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { createElement } from "react";
 import { App } from "../App.tsx";
+import { mswServer } from "./msw.ts";
+
+export { createMinimalPdfBytes, createMinimalPngBytes } from "./msw.ts";
 
 type MediaQueryListener = (event: MediaQueryListEvent) => void;
 
@@ -219,4 +223,142 @@ export function setupIcsDownloadCapture() {
   }
 
   return { getDownloadedIcs, restore };
+}
+
+export function setNavigatorOnline(online: boolean): void {
+  Object.defineProperty(window.navigator, "onLine", {
+    configurable: true,
+    value: online,
+  });
+  window.dispatchEvent(Reflect.construct(Event, [online ? "online" : "offline"]) as Event);
+}
+
+export function resetNavigatorOnline(): void {
+  Object.defineProperty(window.navigator, "onLine", {
+    configurable: true,
+    value: true,
+  });
+}
+
+function deleteDatabaseAsync(name: string): Promise<void> {
+  return Reflect.construct(Promise, [
+    (resolve: () => void) => {
+      const request = indexedDB.deleteDatabase(name);
+      request.onsuccess = () => {
+        resolve();
+      };
+      request.onerror = () => {
+        resolve();
+      };
+      request.onblocked = () => {
+        resolve();
+      };
+    },
+  ]) as Promise<void>;
+}
+
+export async function clearIndexedDbDatabases(): Promise<void> {
+  if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") {
+    return;
+  }
+  const databases = await indexedDB.databases();
+  await Promise.all(
+    databases
+      .map((entry) => entry.name)
+      .filter((name): name is string => typeof name === "string" && name.length > 0)
+      .map((name) => deleteDatabaseAsync(name)),
+  );
+}
+
+function isBinaryPayload(value: unknown, depth = 0): boolean {
+  if (depth > 2 || value === null || value === undefined) {
+    return false;
+  }
+  if (value instanceof Blob || value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
+    return true;
+  }
+  if (typeof value !== "object") {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  for (const key of ["blob", "data", "content", "bytes", "file"]) {
+    if (key in record && isBinaryPayload(record[key], depth + 1)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function installQuotaExceededOnBlobWrites(): () => void {
+  if (typeof IDBObjectStore === "undefined") {
+    return () => {};
+  }
+
+  const prototype = IDBObjectStore.prototype;
+  const originalPut = prototype.put;
+  const originalAdd = prototype.add;
+
+  function wrapWriteMethod<T extends typeof originalPut>(originalMethod: T): T {
+    return Reflect.construct(Proxy, [
+      originalMethod,
+      {
+        apply(target: T, thisArg: IDBObjectStore, argArray: unknown[]) {
+          const storeName = typeof thisArg?.name === "string" ? thisArg.name : "";
+          const value = argArray[0];
+          if (/blob/i.test(storeName) || isBinaryPayload(value)) {
+            throw Reflect.construct(DOMException, [
+              "Storage quota exceeded",
+              "QuotaExceededError",
+            ]) as DOMException;
+          }
+          return Reflect.apply(target, thisArg, argArray);
+        },
+      },
+    ]) as T;
+  }
+
+  prototype.put = wrapWriteMethod(originalPut);
+  prototype.add = wrapWriteMethod(originalAdd);
+
+  return () => {
+    prototype.put = originalPut;
+    prototype.add = originalAdd;
+  };
+}
+
+export interface TrackedNetworkRequest {
+  method: string;
+  url: string;
+  authorization: string | null;
+}
+
+export function createNetworkRequestTracker() {
+  let requests: TrackedNetworkRequest[] = [];
+
+  const onRequestStart = ({ request }: { request: Request }) => {
+    requests = [
+      ...requests,
+      {
+        method: request.method,
+        url: request.url,
+        authorization: request.headers.get("Authorization"),
+      },
+    ];
+  };
+
+  mswServer.events.on("request:start", onRequestStart);
+
+  return {
+    getRequests: (): TrackedNetworkRequest[] => [...requests],
+    clear: () => {
+      requests = [];
+    },
+    stop: () => {
+      mswServer.events.removeListener("request:start", onRequestStart);
+    },
+  };
+}
+
+export function blockAllCanvasNetworkRequests(): void {
+  mswServer.use(http.all("*/canvas/*", () => HttpResponse.error()));
 }
