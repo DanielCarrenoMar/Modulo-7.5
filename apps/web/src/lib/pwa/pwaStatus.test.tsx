@@ -24,7 +24,7 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
 
     const header = screen.getByRole("banner");
     expect(
-      within(header).queryByText(/en línea|sin conexión|sincronizando/i),
+      within(header).queryByText(/en línea|sin conexión|descargando/i),
     ).not.toBeInTheDocument();
     expect(within(header).queryByText(/última sincronización/i)).not.toBeInTheDocument();
 
@@ -76,7 +76,7 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
     expect(await screen.findAllByText(/última sincronización:/i)).toHaveLength(2);
   });
 
-  it("shows 'Sincronizando', the file name, and a progress bar in the header while downloading", async () => {
+  it("shows 'Descargando', the file name, and a progress bar in the header while downloading", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
 
@@ -114,7 +114,7 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
     });
 
     const header = screen.getByRole("banner");
-    expect(await within(header).findByText(/^Sincronizando$/)).toBeInTheDocument();
+    expect(await within(header).findByText(/^Descargando$/)).toBeInTheDocument();
     expect(within(header).getByText("Guia_Arquitectura.pdf")).toBeInTheDocument();
 
     const progressBar = within(header).getByRole("progressbar");
@@ -132,7 +132,7 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
     expect(result.ok).toBe(true);
 
     await waitFor(() => {
-      expect(within(header).queryByText(/^Sincronizando$/)).not.toBeInTheDocument();
+      expect(within(header).queryByText(/^Descargando$/)).not.toBeInTheDocument();
     });
     expect(within(header).queryByRole("progressbar")).not.toBeInTheDocument();
   });

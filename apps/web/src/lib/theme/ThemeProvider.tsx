@@ -66,11 +66,7 @@ export function applyActivePalettePreference(
   document.documentElement.classList.toggle("dark", isDark);
 }
 
-interface ThemeProviderProps {
-  children: ReactNode;
-}
-
-export function ThemeProvider({ children }: ThemeProviderProps) {
+export function useIsDarkMode(): boolean {
   const preference = useThemePreference();
   const activePaletteId = useActivePaletteId();
   const customPalettes = useCustomPalettes();
@@ -80,9 +76,20 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     () => false,
   );
   const activePalette = findPaletteById(activePaletteId, customPalettes);
-  const isDark = activePalette
+  return activePalette
     ? isPaletteDark(activePalette)
     : resolveIsDark(preference, systemPrefersDark);
+}
+
+interface ThemeProviderProps {
+  children: ReactNode;
+}
+
+export function ThemeProvider({ children }: ThemeProviderProps) {
+  const activePaletteId = useActivePaletteId();
+  const customPalettes = useCustomPalettes();
+  const activePalette = findPaletteById(activePaletteId, customPalettes);
+  const isDark = useIsDarkMode();
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", isDark);

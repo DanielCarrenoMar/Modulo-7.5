@@ -132,7 +132,7 @@ export function AppShell() {
                     aria-hidden="true"
                     className="h-2 w-2 animate-pulse rounded-full bg-emerald-500"
                   />
-                  <span>Sincronizando</span>
+                  <span>Descargando</span>
                 </span>
                 <span className="min-w-0 truncate text-right" title={activeDownload.name}>
                   {activeDownload.name}

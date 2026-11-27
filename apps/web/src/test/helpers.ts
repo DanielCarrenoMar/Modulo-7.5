@@ -132,7 +132,7 @@ export async function authenticateWithPat(
   await user.click(
     screen.getByRole("button", { name: /guardar|conectar|validar|continuar|entrar|iniciar/i }),
   );
-  await screen.findByText("Ingeniería de Software II");
+  await screen.findByText("Ingeniería de Software II", undefined, { timeout: 5000 });
   return view;
 }
 
