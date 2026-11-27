@@ -6,7 +6,15 @@ import {
 } from "@modulo7/shared";
 import { createCanvasClient } from "../canvas/client.ts";
 import { isCanvasApiError } from "../canvas/errors.ts";
-import { getNavigatorOnline, setLastSyncedAt, setSyncInProgress } from "../pwa/connectivity.ts";
+import {
+  clearDownloadProgress,
+  finishDownloadProgress,
+  getNavigatorOnline,
+  setLastSyncedAt,
+  setSyncInProgress,
+  startDownloadProgress,
+  updateDownloadProgress,
+} from "../pwa/connectivity.ts";
 import {
   getStoredCourseAssignments,
   getStoredFileBlob,
@@ -37,6 +45,7 @@ let syncEpoch = 0;
 onDatabaseReset(() => {
   inFlightSync = null;
   syncEpoch += 1;
+  clearDownloadProgress();
 });
 
 export function collectLinkedFileIds(modules: readonly CanvasModule[]): Record<number, true> {
@@ -78,9 +87,16 @@ export async function downloadAndCacheFile(
   file: CanvasFile,
 ): Promise<DownloadFileResult> {
   const client = createCanvasClient(token);
+  const downloadLabel = file.display_name || file.filename || "Archivo";
+  const downloadId = startDownloadProgress(downloadLabel, file.size > 0 ? file.size : null);
 
   async function attemptDownload(targetFile: CanvasFile) {
-    const { blob, contentType } = await client.downloadFile(targetFile.url);
+    const { blob, contentType } = await client.downloadFile(targetFile.url, {
+      expectedSizeBytes: targetFile.size > 0 ? targetFile.size : undefined,
+      onProgress: (progress) => {
+        updateDownloadProgress(downloadId, progress);
+      },
+    });
     const mimeType = targetFile["content-type"] || contentType || "application/octet-stream";
     const sizeBytes = targetFile.size > 0 ? targetFile.size : blob.size;
     const saveResult = await saveFileBlob({
@@ -130,6 +146,8 @@ export async function downloadAndCacheFile(
       status,
       message: isCanvasApiError(error) ? error.message : undefined,
     };
+  } finally {
+    finishDownloadProgress(downloadId);
   }
 }
 

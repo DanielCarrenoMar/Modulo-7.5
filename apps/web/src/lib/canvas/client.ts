@@ -15,6 +15,17 @@ import {
 } from "@modulo7/shared";
 import { createCanvasApiError, isCanvasApiError } from "./errors.ts";
 
+export interface DownloadFileProgress {
+  loadedBytes: number;
+  totalBytes: number | null;
+  percent: number | null;
+}
+
+export interface DownloadFileOptions {
+  expectedSizeBytes?: number;
+  onProgress?: (progress: DownloadFileProgress) => void;
+}
+
 const MAX_PAGINATION_PAGES = 20;
 
 function getWorkerBaseUrl(): string {
@@ -184,14 +195,69 @@ export function createCanvasClient(token: string) {
       );
       return Array.isArray(data) ? data : (data.conferences ?? []);
     },
-    async downloadFile(targetUrl: string): Promise<{ blob: Blob; contentType: string }> {
+    async downloadFile(
+      targetUrl: string,
+      options?: DownloadFileOptions,
+    ): Promise<{ blob: Blob; contentType: string }> {
       const response = await fetchRaw(buildDownloadProxyUrl(targetUrl), {
         headers: {
           Accept: "*/*",
         },
       });
       const contentType = response.headers.get("Content-Type") ?? "application/octet-stream";
+      const headerLength = Number(response.headers.get("Content-Length"));
+      const totalBytes =
+        Number.isFinite(headerLength) && headerLength > 0
+          ? headerLength
+          : options?.expectedSizeBytes && options.expectedSizeBytes > 0
+            ? options.expectedSizeBytes
+            : null;
+
+      if (response.body && typeof response.body.getReader === "function") {
+        const reader = response.body.getReader();
+        const chunks: Uint8Array<ArrayBuffer>[] = [];
+        let loadedBytes = 0;
+
+        options?.onProgress?.({
+          loadedBytes: 0,
+          totalBytes,
+          percent: totalBytes ? 0 : null,
+        });
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            break;
+          }
+          if (value && value.byteLength > 0) {
+            const copy = new Uint8Array(value.byteLength);
+            copy.set(value);
+            chunks.push(copy);
+            loadedBytes += value.byteLength;
+            const percent = totalBytes
+              ? Math.min(100, Math.round((loadedBytes / totalBytes) * 100))
+              : null;
+            options?.onProgress?.({ loadedBytes, totalBytes, percent });
+          }
+        }
+
+        const blob = Reflect.construct(Blob, [chunks, { type: contentType }]) as Blob;
+        return { blob, contentType };
+      }
+
+      options?.onProgress?.({
+        loadedBytes: 0,
+        totalBytes,
+        percent: totalBytes ? 0 : null,
+      });
       const buffer = await response.arrayBuffer();
+      const loadedBytes = buffer.byteLength;
+      const resolvedTotal = totalBytes ?? (loadedBytes > 0 ? loadedBytes : null);
+      options?.onProgress?.({
+        loadedBytes,
+        totalBytes: resolvedTotal,
+        percent: resolvedTotal ? 100 : null,
+      });
       const blob = Reflect.construct(Blob, [[buffer], { type: contentType }]) as Blob;
       return { blob, contentType };
     },

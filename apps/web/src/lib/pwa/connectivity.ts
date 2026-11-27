@@ -4,9 +4,21 @@ const LAST_SYNCED_AT_STORAGE_KEY = "modulo7:last-synced-at";
 
 type ConnectivityListener = () => void;
 
+export interface ActiveDownloadProgress {
+  id: string;
+  name: string;
+  loadedBytes: number;
+  totalBytes: number | null;
+  percent: number | null;
+}
+
 let syncListeners: ConnectivityListener[] = [];
 let syncInProgress = false;
 let syncStatusListeners: ConnectivityListener[] = [];
+let activeDownloads: ActiveDownloadProgress[] = [];
+let activeDownloadSnapshot: ActiveDownloadProgress | null = null;
+let downloadListeners: ConnectivityListener[] = [];
+let nextDownloadId = 1;
 
 function notifySyncListeners(): void {
   for (const listener of syncListeners) {
@@ -18,6 +30,90 @@ function notifySyncStatusListeners(): void {
   for (const listener of syncStatusListeners) {
     listener();
   }
+}
+
+function notifyDownloadListeners(): void {
+  for (const listener of downloadListeners) {
+    listener();
+  }
+}
+
+function refreshActiveDownloadSnapshot(): void {
+  const latest = activeDownloads.at(-1) ?? null;
+  activeDownloadSnapshot = latest ? { ...latest } : null;
+  notifyDownloadListeners();
+}
+
+export function getActiveDownload(): ActiveDownloadProgress | null {
+  return activeDownloadSnapshot;
+}
+
+export function startDownloadProgress(name: string, totalBytes: number | null = null): string {
+  const id = `download-${nextDownloadId}`;
+  nextDownloadId += 1;
+  const normalizedTotal = totalBytes && totalBytes > 0 ? totalBytes : null;
+  activeDownloads = [
+    ...activeDownloads,
+    {
+      id,
+      name,
+      loadedBytes: 0,
+      totalBytes: normalizedTotal,
+      percent: normalizedTotal ? 0 : null,
+    },
+  ];
+  refreshActiveDownloadSnapshot();
+  return id;
+}
+
+export function updateDownloadProgress(
+  id: string,
+  progress: { loadedBytes: number; totalBytes: number | null; percent: number | null },
+): void {
+  let updated = false;
+  activeDownloads = activeDownloads.map((item) => {
+    if (item.id !== id) {
+      return item;
+    }
+    updated = true;
+    return {
+      ...item,
+      loadedBytes: progress.loadedBytes,
+      totalBytes: progress.totalBytes,
+      percent: progress.percent,
+    };
+  });
+  if (updated) {
+    refreshActiveDownloadSnapshot();
+  }
+}
+
+export function finishDownloadProgress(id: string): void {
+  const next = activeDownloads.filter((item) => item.id !== id);
+  if (next.length === activeDownloads.length) {
+    return;
+  }
+  activeDownloads = next;
+  refreshActiveDownloadSnapshot();
+}
+
+export function clearDownloadProgress(): void {
+  if (activeDownloads.length === 0 && activeDownloadSnapshot === null) {
+    return;
+  }
+  activeDownloads = [];
+  refreshActiveDownloadSnapshot();
+}
+
+function subscribeDownloadProgress(listener: ConnectivityListener): () => void {
+  downloadListeners = [...downloadListeners, listener];
+  return () => {
+    downloadListeners = downloadListeners.filter((item) => item !== listener);
+  };
+}
+
+export function useActiveDownload(): ActiveDownloadProgress | null {
+  return useSyncExternalStore(subscribeDownloadProgress, getActiveDownload, () => null);
 }
 
 export function getSyncInProgress(): boolean {

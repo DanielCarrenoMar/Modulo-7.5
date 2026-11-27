@@ -2,6 +2,11 @@ import type { CoursesViewMode } from "@modulo7/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { storageUsageQueryOptions } from "../../lib/canvas/queries.ts";
+import {
+  formatLastSyncedLabel,
+  useIsSyncing,
+  useLastSyncedAt,
+} from "../../lib/pwa/connectivity.ts";
 import { clearAllFileDownloads, clearCourseFileDownloads } from "../../lib/storage/db.ts";
 import {
   getStoredAutoDownloadLimitMb,
@@ -76,6 +81,10 @@ export function SettingsPage() {
   );
   const [editorState, setEditorState] = useState<PaletteEditorState | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const isGlobalSyncing = useIsSyncing();
+  const lastSyncedAt = useLastSyncedAt();
+  const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
+  const syncing = isSyncing || isGlobalSyncing;
 
   const storageUsageQuery = useQuery(storageUsageQueryOptions());
   const storageUsage = storageUsageQuery.data ?? [];
@@ -500,15 +509,21 @@ export function SettingsPage() {
           </div>
           <button
             type="button"
-            disabled={isSyncing}
+            disabled={syncing}
             onClick={() => {
               void handleSyncNow();
             }}
             className="rounded-xl border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-3 py-2 text-xs font-semibold text-[var(--brand-secondary)] transition hover:border-[var(--brand-secondary)] disabled:opacity-60"
           >
-            {isSyncing ? "Sincronizando..." : "Sincronizar ahora"}
+            {syncing ? "Sincronizando..." : "Sincronizar ahora"}
           </button>
         </div>
+
+        {lastSyncedLabel ? (
+          <p className="text-xs text-[var(--text-secondary)]">
+            Última sincronización: {lastSyncedLabel}
+          </p>
+        ) : null}
 
         {storageUsage.length === 0 ? (
           <p className="text-xs text-[var(--text-secondary)]">

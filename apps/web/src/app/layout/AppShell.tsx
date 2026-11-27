@@ -3,12 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
 import { matchPath, NavLink, Outlet, useLocation } from "react-router";
 import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
-import {
-  formatLastSyncedLabel,
-  useIsOnline,
-  useIsSyncing,
-  useLastSyncedAt,
-} from "../../lib/pwa/connectivity.ts";
+import { useActiveDownload, useIsOnline } from "../../lib/pwa/connectivity.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import { BottomNav } from "./BottomNav.tsx";
@@ -52,9 +47,7 @@ export function AppShell() {
   const queryClient = useQueryClient();
   const token = usePat();
   const isOnline = useIsOnline();
-  const isSyncing = useIsSyncing();
-  const lastSyncedAt = useLastSyncedAt();
-  const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
+  const activeDownload = useActiveDownload();
   const [override, setOverride] = useState<{ pathname: string; title: string } | null>(null);
 
   useEffect(() => {
@@ -105,25 +98,41 @@ export function AppShell() {
             </NavLink>
           </div>
 
-          <div
-            aria-live="polite"
-            className="mx-auto flex max-w-md items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 px-4 py-1.5 text-[11px] text-[var(--text-secondary)]"
-          >
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 rounded-full ${
-                  isOnline ? "bg-emerald-500" : "bg-[var(--danger)]"
-                }`}
+          {!isOnline ? (
+            <div
+              aria-live="polite"
+              className="mx-auto flex max-w-md items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 px-4 py-1.5 text-[11px] text-[var(--text-secondary)]"
+            >
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--danger)]" />
+                <span>Sin conexión</span>
+              </span>
+            </div>
+          ) : activeDownload ? (
+            <div
+              aria-live="polite"
+              className="mx-auto max-w-md space-y-1 border-t border-[var(--surface-border)]/70 px-4 py-1.5 text-[11px] text-[var(--text-secondary)]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 animate-pulse rounded-full bg-emerald-500"
+                  />
+                  <span>Sincronizando</span>
+                </span>
+                <span className="min-w-0 truncate text-right" title={activeDownload.name}>
+                  {activeDownload.name}
+                </span>
+              </div>
+              <progress
+                aria-label={`Descargando ${activeDownload.name}`}
+                max={100}
+                value={activeDownload.percent ?? undefined}
+                className="block h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-elevated)] [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-[var(--brand-primary)] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-[var(--surface-elevated)] [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-[var(--brand-primary)] [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-150"
               />
-              <span>{isOnline ? "En línea" : "Sin conexión"}</span>
-            </span>
-            {isSyncing ? (
-              <span className="truncate">Sincronizando en segundo plano...</span>
-            ) : lastSyncedLabel ? (
-              <span className="truncate">Última sincronización: {lastSyncedLabel}</span>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </header>
 
         <main className="mx-auto max-w-md px-4 py-4">

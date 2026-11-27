@@ -1,46 +1,66 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
 import {
   authenticateWithPat,
   blockAllCanvasNetworkRequests,
+  createDeferred,
   getLinkOrButton,
   setNavigatorOnline,
 } from "../../test/helpers.ts";
+import { mswServer } from "../../test/msw.ts";
+import { downloadAndCacheFile } from "../sync/offlineSync.ts";
 
-describe("PWA connectivity indicator and last-sync status", () => {
-  it("shows an online status indicator and last-sync timestamp after initial sync completes", async () => {
+describe("PWA connectivity indicator, download progress, and last-sync status", () => {
+  it("hides the header status bar when online and idle, and shows last-sync timestamp in Settings", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
 
-    expect(await screen.findByText(/en línea|online|conectad[oa]/i)).toBeInTheDocument();
-    expect(await screen.findByText(/última sincronización|sincronizad[oa]/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(localStorage.getItem("modulo7:last-synced-at")).toBeTruthy();
+    });
+
+    const header = screen.getByRole("banner");
+    expect(
+      within(header).queryByText(/en línea|sin conexión|sincronizando/i),
+    ).not.toBeInTheDocument();
+    expect(within(header).queryByText(/última sincronización/i)).not.toBeInTheDocument();
+
+    await user.click(getLinkOrButton(/ajustes/i));
+    expect(await screen.findByText(/última sincronización:/i)).toBeInTheDocument();
   });
 
-  it("switches immediately between offline and online indicators when connectivity changes", async () => {
+  it("shows the offline header bar only while offline and hides it again when back online", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
-    await screen.findByText(/en línea|online|conectad[oa]/i);
 
     await user.click(getLinkOrButton(/Ingeniería de Software II/i));
     await screen.findByRole("tab", { name: /^inicio$/i });
 
+    const header = screen.getByRole("banner");
+    expect(within(header).queryByText(/en línea|sin conexión/i)).not.toBeInTheDocument();
+
     setNavigatorOnline(false);
 
-    expect(await screen.findByText(/sin conexión|offline/i)).toBeInTheDocument();
+    expect(await within(header).findByText(/sin conexión/i)).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^inicio$/i })).toBeInTheDocument();
 
     setNavigatorOnline(true);
 
-    expect(await screen.findByText(/en línea|online|conectad[oa]/i)).toBeInTheDocument();
-    expect(screen.queryByText(/sin conexión|modo offline/i)).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(header).queryByText(/sin conexión/i)).not.toBeInTheDocument();
+    });
+    expect(within(header).queryByText(/en línea/i)).not.toBeInTheDocument();
   });
 
-  it("persists the last-sync timestamp across reload when relaunched offline", async () => {
+  it("persists the last-sync timestamp in Settings across reload when relaunched offline", async () => {
     const user = userEvent.setup();
     const firstRender = await authenticateWithPat(user);
-    await screen.findByText(/última sincronización|sincronizad[oa]/i);
+    await waitFor(() => {
+      expect(localStorage.getItem("modulo7:last-synced-at")).toBeTruthy();
+    });
 
     firstRender.unmount();
     setNavigatorOnline(false);
@@ -48,7 +68,72 @@ describe("PWA connectivity indicator and last-sync status", () => {
 
     render(<App />);
 
-    expect(await screen.findByText(/sin conexión|offline/i)).toBeInTheDocument();
-    expect(await screen.findByText(/última sincronización|sincronizad[oa]/i)).toBeInTheDocument();
+    const header = screen.getByRole("banner");
+    expect(await within(header).findByText(/sin conexión/i)).toBeInTheDocument();
+    expect(within(header).queryByText(/última sincronización/i)).not.toBeInTheDocument();
+
+    await user.click(getLinkOrButton(/ajustes/i));
+    expect(await screen.findByText(/última sincronización:/i)).toBeInTheDocument();
+  });
+
+  it("shows 'Sincronizando', the file name, and a progress bar in the header while downloading", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+
+    const secondChunkGate = createDeferred<void>();
+    const finishStreamGate = createDeferred<void>();
+
+    mswServer.use(
+      http.get("*/canvas/download", () => {
+        const stream = new ReadableStream<Uint8Array>({
+          async start(controller) {
+            controller.enqueue(new Uint8Array(50));
+            await secondChunkGate.promise;
+            controller.enqueue(new Uint8Array(50));
+            await finishStreamGate.promise;
+            controller.close();
+          },
+        });
+        return new HttpResponse(stream, {
+          headers: {
+            "Content-Type": "application/pdf",
+            "Content-Length": "100",
+          },
+        });
+      }),
+    );
+
+    const downloadPromise = downloadAndCacheFile("valid-pat-token", 101, {
+      id: 9999,
+      display_name: "Guia_Arquitectura.pdf",
+      filename: "Guia_Arquitectura.pdf",
+      url: "https://modulo7.ucab.edu.ve/files/9999/download",
+      size: 100,
+      "content-type": "application/pdf",
+      updated_at: "2026-04-01T12:00:00Z",
+    });
+
+    const header = screen.getByRole("banner");
+    expect(await within(header).findByText(/^Sincronizando$/)).toBeInTheDocument();
+    expect(within(header).getByText("Guia_Arquitectura.pdf")).toBeInTheDocument();
+
+    const progressBar = within(header).getByRole("progressbar");
+    await waitFor(() => {
+      expect(progressBar).toHaveValue(50);
+    });
+
+    secondChunkGate.resolve();
+    await waitFor(() => {
+      expect(progressBar).toHaveValue(100);
+    });
+
+    finishStreamGate.resolve();
+    const result = await downloadPromise;
+    expect(result.ok).toBe(true);
+
+    await waitFor(() => {
+      expect(within(header).queryByText(/^Sincronizando$/)).not.toBeInTheDocument();
+    });
+    expect(within(header).queryByRole("progressbar")).not.toBeInTheDocument();
   });
 });
