@@ -21,6 +21,8 @@ interface LoadedFileResource {
   blob: Blob | null;
   objectUrl: string | null;
   quotaExceeded: boolean;
+  downloadFailed: boolean;
+  downloadErrorDetail?: string;
 }
 
 async function loadFileResource(
@@ -49,6 +51,7 @@ async function loadFileResource(
       blob: storedBlob.blob,
       objectUrl,
       quotaExceeded: false,
+      downloadFailed: false,
     };
   }
 
@@ -78,6 +81,7 @@ async function loadFileResource(
       blob: null,
       objectUrl: null,
       quotaExceeded: false,
+      downloadFailed: false,
     };
   }
 
@@ -90,6 +94,8 @@ async function loadFileResource(
       blob: null,
       objectUrl: null,
       quotaExceeded: downloadResult.error === "quota_exceeded",
+      downloadFailed: downloadResult.error !== "quota_exceeded",
+      downloadErrorDetail: downloadResult.message,
     };
   }
 
@@ -106,6 +112,7 @@ async function loadFileResource(
     blob: downloadResult.blob,
     objectUrl,
     quotaExceeded: false,
+    downloadFailed: false,
   };
 }
 
@@ -250,6 +257,27 @@ export function FileViewerPage() {
               Ajustes.
             </p>
           </div>
+        </Card>
+      ) : !resource.blob && resource.downloadFailed ? (
+        <Card className="space-y-3">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+              {resource.displayName}
+            </h2>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              No se pudo descargar el archivo desde Módulo 7.
+              {resource.downloadErrorDetail ? ` (${resource.downloadErrorDetail})` : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              void fileQuery.refetch();
+            }}
+            className="w-full rounded-xl bg-[var(--brand-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+          >
+            Reintentar descarga
+          </button>
         </Card>
       ) : !resource.blob ? (
         <EmptyState

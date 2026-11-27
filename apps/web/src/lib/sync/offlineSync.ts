@@ -52,7 +52,24 @@ export function collectLinkedFileIds(modules: readonly CanvasModule[]): Record<n
 
 export type DownloadFileResult =
   | { ok: true; blob: Blob; contentType: string }
-  | { ok: false; error: "quota_exceeded" | "network_error" };
+  | { ok: false; error: "quota_exceeded" | "network_error"; status?: number; message?: string };
+
+async function resolveFreshFileMetadata(
+  token: string,
+  courseId: number,
+  fileId: number,
+): Promise<CanvasFile | null> {
+  const client = createCanvasClient(token);
+  try {
+    return await client.getCourseFile(courseId, fileId);
+  } catch {
+    try {
+      return await client.getFile(fileId);
+    } catch {
+      return null;
+    }
+  }
+}
 
 export async function downloadAndCacheFile(
   token: string,
@@ -60,29 +77,58 @@ export async function downloadAndCacheFile(
   file: CanvasFile,
 ): Promise<DownloadFileResult> {
   const client = createCanvasClient(token);
-  try {
-    const { blob, contentType } = await client.downloadFile(file.url);
-    const mimeType = file["content-type"] || contentType || "application/octet-stream";
-    const sizeBytes = file.size > 0 ? file.size : blob.size;
+
+  async function attemptDownload(targetFile: CanvasFile) {
+    const { blob, contentType } = await client.downloadFile(targetFile.url);
+    const mimeType = targetFile["content-type"] || contentType || "application/octet-stream";
+    const sizeBytes = targetFile.size > 0 ? targetFile.size : blob.size;
     const saveResult = await saveFileBlob({
-      fileId: file.id,
+      fileId: targetFile.id,
       courseId,
       blob,
       sizeBytes,
       mimeType,
-      displayName: file.display_name,
-      filename: file.filename,
-      updatedAt: file.updated_at ?? (Reflect.construct(Date, []) as Date).toISOString(),
+      displayName: targetFile.display_name,
+      filename: targetFile.filename,
+      updatedAt: targetFile.updated_at ?? (Reflect.construct(Date, []) as Date).toISOString(),
     });
     if (!saveResult.ok) {
       return {
-        ok: false,
-        error: saveResult.error === "quota_exceeded" ? "quota_exceeded" : "network_error",
+        ok: false as const,
+        error:
+          saveResult.error === "quota_exceeded"
+            ? ("quota_exceeded" as const)
+            : ("network_error" as const),
       };
     }
-    return { ok: true, blob, contentType: mimeType };
-  } catch {
-    return { ok: false, error: "network_error" };
+    return { ok: true as const, blob, contentType: mimeType };
+  }
+
+  try {
+    return await attemptDownload(file);
+  } catch (error) {
+    const status = isCanvasApiError(error) ? error.status : undefined;
+    if (status === 401 || status === 403 || status === 404) {
+      const refreshed = await resolveFreshFileMetadata(token, courseId, file.id);
+      if (refreshed?.url && refreshed.url !== file.url) {
+        try {
+          return await attemptDownload(refreshed);
+        } catch (retryError) {
+          return {
+            ok: false,
+            error: "network_error",
+            status: isCanvasApiError(retryError) ? retryError.status : undefined,
+            message: isCanvasApiError(retryError) ? retryError.message : undefined,
+          };
+        }
+      }
+    }
+    return {
+      ok: false,
+      error: "network_error",
+      status,
+      message: isCanvasApiError(error) ? error.message : undefined,
+    };
   }
 }
 
@@ -170,16 +216,36 @@ async function syncSingleFavoriteCourse(
   );
 
   // Persist files and auto-download those within the configured size limit.
+  const linkedIds = collectLinkedFileIds(modules);
+  let filesToAutoDownload: CanvasFile[] = [];
+
   if (filesResult.status === "fulfilled") {
     if (expectedEpoch !== syncEpoch) {
       return;
     }
-    const linkedIds = collectLinkedFileIds(modules);
     await setCourseFilesForbidden(courseId, false);
     await saveCourseFiles(courseId, filesResult.value, linkedIds);
+    filesToAutoDownload = filesResult.value;
+  } else if (isCanvasApiError(filesResult.reason) && filesResult.reason.status === 403) {
+    await setCourseFilesForbidden(courseId, true);
+    const linkedFileIdList = Object.keys(linkedIds).map(Number);
+    if (linkedFileIdList.length > 0 && expectedEpoch === syncEpoch) {
+      const resolvedLinked = await Promise.all(
+        linkedFileIdList.map((fileId) => resolveFreshFileMetadata(token, courseId, fileId)),
+      );
+      const validLinkedFiles = resolvedLinked.filter(
+        (file): file is CanvasFile => file !== null && Boolean(file.url),
+      );
+      if (validLinkedFiles.length > 0) {
+        await saveCourseFiles(courseId, validLinkedFiles, linkedIds);
+        filesToAutoDownload = validLinkedFiles;
+      }
+    }
+  }
 
+  if (filesToAutoDownload.length > 0 && expectedEpoch === syncEpoch) {
     const autoDownloadLimitBytes = getStoredAutoDownloadLimitMb() * BYTES_PER_MEGABYTE;
-    const autoDownloadCandidates = filesResult.value.filter(
+    const autoDownloadCandidates = filesToAutoDownload.filter(
       (file) => file.size <= autoDownloadLimitBytes,
     );
     await Promise.allSettled(
@@ -198,8 +264,6 @@ async function syncSingleFavoriteCourse(
         await downloadAndCacheFile(token, courseId, file);
       }),
     );
-  } else if (isCanvasApiError(filesResult.reason) && filesResult.reason.status === 403) {
-    await setCourseFilesForbidden(courseId, true);
   }
 }
 

@@ -515,7 +515,7 @@ export function CourseDetailPage() {
                 <ul className="space-y-2">
                   {unlinkedFiles.map((file) => {
                     const isCached = Boolean(cachedFileIds[file.id]);
-                    const needsManualDownload = !isCached && file.size > autoDownloadLimitBytes;
+                    const needsManualDownload = !isCached;
                     const isDownloading = downloadingFileId === file.id;
 
                     return (

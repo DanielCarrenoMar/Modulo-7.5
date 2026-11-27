@@ -69,6 +69,7 @@ describe("worker /canvas/download anti-SSRF proxy", () => {
       "https://modulo7.ucab.edu.ve/files/8001/download?download_frd=1",
       "https://ucab.instructure.com/files/8001/download",
       "https://cluster99.canvas-user-content.com/courses/101/files/8001/download",
+      "https://inst-fs-iad-prod.inscloudgate.net/files/8001/guia.pdf?token=ok",
       "https://instructure-uploads.s3.amazonaws.com/account_1/attachments/8001/guia.pdf",
       "https://instructure-uploads-iad.s3.us-east-1.amazonaws.com/account_1/attachments/8001/guia.pdf",
     ];

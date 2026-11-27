@@ -12,8 +12,10 @@ import {
   useActivePaletteId,
   useCoursesViewPreference,
   useCustomPalettes,
+  usePat,
   useThemePreference,
 } from "../../lib/storage/preferences.ts";
+import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import {
   DEFAULT_CUSTOM_PALETTE_TOKENS,
   PREDEFINED_PALETTES,
@@ -74,6 +76,7 @@ interface PaletteEditorState {
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
+  const token = usePat() ?? "";
   const currentTheme = useThemePreference();
   const currentCoursesView = useCoursesViewPreference();
   const activePaletteId = useActivePaletteId();
@@ -83,6 +86,7 @@ export function SettingsPage() {
     String(getStoredAutoDownloadLimitMb()),
   );
   const [editorState, setEditorState] = useState<PaletteEditorState | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   const storageUsageQuery = useQuery(storageUsageQueryOptions());
   const storageUsage = storageUsageQuery.data ?? [];
@@ -176,6 +180,19 @@ export function SettingsPage() {
   async function handleClearAllDownloads() {
     await clearAllFileDownloads();
     await queryClient.invalidateQueries({ queryKey: ["offline"] });
+  }
+
+  async function handleSyncNow() {
+    if (!token || isSyncing) {
+      return;
+    }
+    setIsSyncing(true);
+    try {
+      await syncFavoriteCoursesOffline(token);
+      await queryClient.invalidateQueries({ queryKey: ["offline"] });
+    } finally {
+      setIsSyncing(false);
+    }
   }
 
   const previewCssVars = editorState
@@ -477,24 +494,36 @@ export function SettingsPage() {
           </p>
         </div>
 
-        <div className="space-y-1">
-          <label
-            htmlFor="auto-download-limit-input"
-            className="block text-xs font-semibold text-[var(--text-primary)]"
-          >
-            Límite de descarga automática (MB)
-          </label>
-          <input
-            id="auto-download-limit-input"
-            type="number"
-            min={0}
-            step={1}
-            value={limitDraft}
-            onChange={(event) => {
-              handleLimitChange(event.target.value);
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div className="space-y-1">
+            <label
+              htmlFor="auto-download-limit-input"
+              className="block text-xs font-semibold text-[var(--text-primary)]"
+            >
+              Límite de descarga automática (MB)
+            </label>
+            <input
+              id="auto-download-limit-input"
+              type="number"
+              min={0}
+              step={1}
+              value={limitDraft}
+              onChange={(event) => {
+                handleLimitChange(event.target.value);
+              }}
+              className="w-28 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-sm text-[var(--text-primary)]"
+            />
+          </div>
+          <button
+            type="button"
+            disabled={isSyncing}
+            onClick={() => {
+              void handleSyncNow();
             }}
-            className="w-28 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-sm text-[var(--text-primary)]"
-          />
+            className="rounded-xl border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-3 py-2 text-xs font-semibold text-[var(--brand-secondary)] transition hover:border-[var(--brand-secondary)] disabled:opacity-60"
+          >
+            {isSyncing ? "Sincronizando..." : "Sincronizar ahora"}
+          </button>
         </div>
 
         {storageUsage.length === 0 ? (

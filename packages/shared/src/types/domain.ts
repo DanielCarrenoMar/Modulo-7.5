@@ -8,8 +8,9 @@ export const MODULO7_SETTINGS_URL = `${MODULO7_ORIGIN}/profile/settings` as cons
 
 export const ALLOWED_DOWNLOAD_HOST_PATTERNS = [
   /^modulo7\.ucab\.edu\.ve$/i,
-  /^[a-z0-9-]+\.instructure\.com$/i,
-  /^[a-z0-9-]+\.canvas-user-content\.com$/i,
+  /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.instructure\.com$/i,
+  /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.canvas-user-content\.com$/i,
+  /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.inscloudgate\.net$/i,
   /^instructure-uploads[a-z0-9-]*\.s3[a-z0-9.-]*\.amazonaws\.com$/i,
 ] as const;
 
