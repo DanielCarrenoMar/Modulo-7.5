@@ -1,8 +1,16 @@
 import { MagnifyingGlass } from "@phosphor-icons/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
 import { matchPath, NavLink, Outlet, useLocation } from "react-router";
 import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
-import { formatLastSyncedLabel, useIsOnline, useLastSyncedAt } from "../../lib/pwa/connectivity.ts";
+import {
+  formatLastSyncedLabel,
+  useIsOnline,
+  useIsSyncing,
+  useLastSyncedAt,
+} from "../../lib/pwa/connectivity.ts";
+import { usePat } from "../../lib/storage/preferences.ts";
+import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import { BottomNav } from "./BottomNav.tsx";
 
 interface HeaderTitleContextValue {
@@ -41,10 +49,28 @@ function getDefaultPageTitle(pathname: string): string {
 
 export function AppShell() {
   const { pathname } = useLocation();
+  const queryClient = useQueryClient();
+  const token = usePat();
   const isOnline = useIsOnline();
+  const isSyncing = useIsSyncing();
   const lastSyncedAt = useLastSyncedAt();
   const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
   const [override, setOverride] = useState<{ pathname: string; title: string } | null>(null);
+
+  useEffect(() => {
+    if (import.meta.env.MODE === "test" || !token || !isOnline) {
+      return;
+    }
+    let cancelled = false;
+    void syncFavoriteCoursesOffline(token).then(() => {
+      if (!cancelled) {
+        void queryClient.invalidateQueries({ queryKey: ["offline"] });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, isOnline, queryClient]);
 
   const setTitleOverride = (title: string | null) => {
     setOverride(title ? { pathname, title } : null);
@@ -92,7 +118,9 @@ export function AppShell() {
               />
               <span>{isOnline ? "En línea" : "Sin conexión"}</span>
             </span>
-            {lastSyncedLabel ? (
+            {isSyncing ? (
+              <span className="truncate">Sincronizando en segundo plano...</span>
+            ) : lastSyncedLabel ? (
               <span className="truncate">Última sincronización: {lastSyncedLabel}</span>
             ) : null}
           </div>

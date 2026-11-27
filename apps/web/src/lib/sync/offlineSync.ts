@@ -6,7 +6,7 @@ import {
 } from "@modulo7/shared";
 import { createCanvasClient } from "../canvas/client.ts";
 import { isCanvasApiError } from "../canvas/errors.ts";
-import { getNavigatorOnline, setLastSyncedAt } from "../pwa/connectivity.ts";
+import { getNavigatorOnline, setLastSyncedAt, setSyncInProgress } from "../pwa/connectivity.ts";
 import {
   getStoredCourseAssignments,
   getStoredFileBlob,
@@ -14,6 +14,7 @@ import {
   saveAssignmentDiffs,
   saveCourseAnnouncements,
   saveCourseAssignments,
+  saveCourseConferences,
   saveCourseDetail,
   saveCourseFiles,
   saveCourseFrontPage,
@@ -151,6 +152,7 @@ async function syncSingleFavoriteCourse(
     announcementsResult,
     filesResult,
     peopleResult,
+    conferencesResult,
   ] = await Promise.allSettled([
     client.getCourse(courseId),
     client.getCourseTabs(courseId),
@@ -160,6 +162,7 @@ async function syncSingleFavoriteCourse(
     client.getCourseAnnouncements(courseId),
     client.getCourseFiles(courseId),
     client.getCoursePeople(courseId),
+    client.getCourseConferences(courseId),
   ]);
 
   if (courseResult.status === "fulfilled") {
@@ -197,6 +200,10 @@ async function syncSingleFavoriteCourse(
 
   if (peopleResult.status === "fulfilled") {
     await saveCoursePeople(courseId, peopleResult.value);
+  }
+
+  if (conferencesResult.status === "fulfilled") {
+    await saveCourseConferences(courseId, conferencesResult.value);
   }
 
   // Fetch pages referenced in modules so they are available offline and searchable.
@@ -267,6 +274,58 @@ async function syncSingleFavoriteCourse(
   }
 }
 
+export function syncFavoriteCourseDetailsInBackground(
+  token: string,
+  favoriteCourses: readonly CanvasCourse[],
+): Promise<void> {
+  if (!token || !getNavigatorOnline() || favoriteCourses.length === 0) {
+    return Promise.resolve();
+  }
+  if (inFlightSync && inFlightSync.token === token) {
+    return inFlightSync.promise.then(() => undefined);
+  }
+
+  const currentEpoch = syncEpoch;
+  setSyncInProgress(true);
+
+  const promise = (async (): Promise<CanvasCourse[]> => {
+    const client = createCanvasClient(token);
+    const [profileResult, colorsResult] = await Promise.allSettled([
+      client.getProfile(),
+      client.getUserColors(),
+    ]);
+
+    if (currentEpoch !== syncEpoch) {
+      return [...favoriteCourses];
+    }
+
+    if (profileResult.status === "fulfilled") {
+      await saveMetaValue("profile", profileResult.value);
+    }
+    if (colorsResult.status === "fulfilled") {
+      await saveMetaValue("userColors", colorsResult.value);
+    }
+
+    await Promise.allSettled(
+      favoriteCourses.map((course) => syncSingleFavoriteCourse(token, course.id, currentEpoch)),
+    );
+
+    if (currentEpoch === syncEpoch) {
+      setLastSyncedAt();
+    }
+
+    return [...favoriteCourses];
+  })().finally(() => {
+    setSyncInProgress(false);
+    if (inFlightSync && inFlightSync.promise === promise) {
+      inFlightSync = null;
+    }
+  });
+
+  inFlightSync = { token, promise };
+  return promise.then(() => undefined);
+}
+
 export function syncFavoriteCoursesOffline(token: string): Promise<CanvasCourse[]> {
   if (!token || !getNavigatorOnline()) {
     return Promise.resolve([]);
@@ -276,6 +335,8 @@ export function syncFavoriteCoursesOffline(token: string): Promise<CanvasCourse[
   }
 
   const currentEpoch = syncEpoch;
+  setSyncInProgress(true);
+
   const promise = (async (): Promise<CanvasCourse[]> => {
     const client = createCanvasClient(token);
 
@@ -312,6 +373,7 @@ export function syncFavoriteCoursesOffline(token: string): Promise<CanvasCourse[
 
     return favoriteCourses;
   })().finally(() => {
+    setSyncInProgress(false);
     if (inFlightSync && inFlightSync.promise === promise) {
       inFlightSync = null;
     }

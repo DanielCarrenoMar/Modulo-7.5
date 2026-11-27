@@ -5,11 +5,42 @@ const LAST_SYNCED_AT_STORAGE_KEY = "modulo7:last-synced-at";
 type ConnectivityListener = () => void;
 
 let syncListeners: ConnectivityListener[] = [];
+let syncInProgress = false;
+let syncStatusListeners: ConnectivityListener[] = [];
 
 function notifySyncListeners(): void {
   for (const listener of syncListeners) {
     listener();
   }
+}
+
+function notifySyncStatusListeners(): void {
+  for (const listener of syncStatusListeners) {
+    listener();
+  }
+}
+
+export function getSyncInProgress(): boolean {
+  return syncInProgress;
+}
+
+export function setSyncInProgress(active: boolean): void {
+  if (syncInProgress === active) {
+    return;
+  }
+  syncInProgress = active;
+  notifySyncStatusListeners();
+}
+
+function subscribeSyncStatus(listener: ConnectivityListener): () => void {
+  syncStatusListeners = [...syncStatusListeners, listener];
+  return () => {
+    syncStatusListeners = syncStatusListeners.filter((item) => item !== listener);
+  };
+}
+
+export function useIsSyncing(): boolean {
+  return useSyncExternalStore(subscribeSyncStatus, getSyncInProgress, () => false);
 }
 
 export function getNavigatorOnline(): boolean {

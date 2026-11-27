@@ -31,9 +31,9 @@ describe("local predefined and custom color palettes without server persistence"
     const firstRender = await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
 
+    expect(screen.queryByRole("heading", { name: /modo visual/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^claro$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^oscuro$/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^sistema$/i })).toBeInTheDocument();
 
     const paletteSection = getPaletteContainer();
     const presetButtons = within(paletteSection)
@@ -292,14 +292,10 @@ describe("local predefined and custom color palettes without server persistence"
       expect(rootStyle.getPropertyValue("--surface-bg").trim()).toBe("");
       expect(rootStyle.getPropertyValue("--danger").trim()).toBe("");
 
-      await user.click(screen.getByRole("button", { name: /^oscuro$/i }));
-      expect(document.documentElement.classList.contains("dark")).toBe(true);
-
       firstRender.unmount();
       render(<App />);
       await screen.findByText("Ingeniería de Software II");
       expect(document.documentElement.style.getPropertyValue("--brand-primary").trim()).toBe("");
-      expect(document.documentElement.classList.contains("dark")).toBe(true);
       expect(tracker.getRequests()).toHaveLength(0);
     } finally {
       tracker.stop();

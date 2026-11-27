@@ -48,6 +48,34 @@ export const DEFAULT_CUSTOM_PALETTE_TOKENS: PaletteCoreTokens = {
 
 export const PREDEFINED_PALETTES: readonly LocalPalette[] = [
   {
+    id: "preset-claro",
+    name: "Claro",
+    isCustom: false,
+    isDark: false,
+    tokens: {
+      surfaceBg: "#f5f6f7",
+      surfaceCard: "#ffffff",
+      textPrimary: "#334452",
+      brandPrimary: "#3463a7",
+      brandSecondary: "#1b77ad",
+      danger: "#d62927",
+    },
+  },
+  {
+    id: "preset-oscuro",
+    name: "Oscuro",
+    isCustom: false,
+    isDark: true,
+    tokens: {
+      surfaceBg: "#0f141a",
+      surfaceCard: "#161e26",
+      textPrimary: "#f1f5f9",
+      brandPrimary: "#5282c6",
+      brandSecondary: "#3b9ad1",
+      danger: "#ea5452",
+    },
+  },
+  {
     id: "preset-ucab-oro",
     name: "UCAB Dorado",
     isCustom: false,
@@ -144,6 +172,13 @@ function relativeLuminance(hex: string): number {
     return 0.5;
   }
   return (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+}
+
+export function isPaletteDark(palette: LocalPalette): boolean {
+  if (typeof palette.isDark === "boolean") {
+    return palette.isDark;
+  }
+  return relativeLuminance(palette.tokens.surfaceBg) < 0.45;
 }
 
 export function derivePaletteCssVariables(

@@ -1,4 +1,4 @@
-import type { CoursesViewMode, ThemePreference } from "@modulo7/shared";
+import type { CoursesViewMode } from "@modulo7/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { storageUsageQueryOptions } from "../../lib/canvas/queries.ts";
@@ -13,7 +13,6 @@ import {
   useCoursesViewPreference,
   useCustomPalettes,
   usePat,
-  useThemePreference,
 } from "../../lib/storage/preferences.ts";
 import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import {
@@ -24,17 +23,8 @@ import {
   type LocalPalette,
   type PaletteCoreTokens,
 } from "../../lib/theme/palettes.ts";
-import {
-  applyActivePalettePreference,
-  applyThemePreference,
-} from "../../lib/theme/ThemeProvider.tsx";
+import { applyActivePalettePreference } from "../../lib/theme/ThemeProvider.tsx";
 import { Card } from "../../ui/Card.tsx";
-
-const THEME_OPTIONS: ReadonlyArray<{ value: ThemePreference; label: string }> = [
-  { value: "light", label: "Claro" },
-  { value: "dark", label: "Oscuro" },
-  { value: "system", label: "Sistema" },
-];
 
 const COURSES_VIEW_OPTIONS: ReadonlyArray<{ value: CoursesViewMode; label: string }> = [
   { value: "blocks", label: "Bloques" },
@@ -77,7 +67,6 @@ interface PaletteEditorState {
 export function SettingsPage() {
   const queryClient = useQueryClient();
   const token = usePat() ?? "";
-  const currentTheme = useThemePreference();
   const currentCoursesView = useCoursesViewPreference();
   const activePaletteId = useActivePaletteId();
   const customPalettes = useCustomPalettes();
@@ -202,38 +191,6 @@ export function SettingsPage() {
   return (
     <section className="space-y-4">
       <Card className="space-y-3">
-        <div>
-          <h3 className="text-sm font-semibold text-[var(--text-primary)]">Modo visual</h3>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Elige cómo se ve Módulo 7 en tu dispositivo.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2">
-          {THEME_OPTIONS.map((option) => {
-            const isSelected = currentTheme === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => {
-                  applyThemePreference(option.value);
-                }}
-                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                  isSelected
-                    ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                    : "border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:border-[var(--brand-secondary)]"
-                }`}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
-      </Card>
-
-      <Card className="space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -245,8 +202,35 @@ export function SettingsPage() {
           </div>
         </div>
 
+        <div className="grid grid-cols-2 gap-2">
+          {PREDEFINED_PALETTES.filter(
+            (palette) => palette.id === "preset-claro" || palette.id === "preset-oscuro",
+          ).map((palette) => {
+            const isSelected = activePaletteId === palette.id;
+            return (
+              <button
+                key={palette.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => {
+                  applyActivePalettePreference(palette.id);
+                }}
+                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                  isSelected
+                    ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                    : "border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:border-[var(--brand-secondary)]"
+                }`}
+              >
+                {palette.name}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="space-y-2">
-          {PREDEFINED_PALETTES.map((palette) => {
+          {PREDEFINED_PALETTES.filter(
+            (palette) => palette.id !== "preset-claro" && palette.id !== "preset-oscuro",
+          ).map((palette) => {
             const isSelected = activePaletteId === palette.id;
             return (
               <div

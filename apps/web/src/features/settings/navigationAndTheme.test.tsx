@@ -50,7 +50,8 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
     expect(screen.getByRole("heading", { level: 1, name: "Novedades" })).toBeInTheDocument();
 
     await user.click(settingsLink);
-    expect((await screen.findAllByText(/tema|apariencia/i)).length).toBeGreaterThan(0);
+    expect(await screen.findByRole("heading", { name: /paletas/i })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /modo visual/i })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
 
@@ -78,7 +79,7 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
     const firstRender = await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
 
-    await selectThemeOption(user, /oscuro/i);
+    await selectThemeOption(user, /^oscuro$/i);
     expect(document.documentElement.classList.contains("dark")).toBe(true);
 
     firstRender.unmount();
@@ -88,7 +89,7 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
     });
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await selectThemeOption(user, /claro/i);
+    await selectThemeOption(user, /^claro$/i);
     expect(document.documentElement.classList.contains("dark")).toBe(false);
 
     secondRender.unmount();
@@ -97,7 +98,7 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
     expect(document.documentElement.classList.contains("dark")).toBe(false);
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await selectThemeOption(user, /^sistema$/i);
+    await user.click(screen.getByRole("button", { name: /restablecer/i }));
     expect(document.documentElement.classList.contains("dark")).toBe(false);
 
     setSystemPrefersDark(true);
