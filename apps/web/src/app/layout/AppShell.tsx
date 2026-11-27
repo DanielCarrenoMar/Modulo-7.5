@@ -3,7 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
 import { matchPath, NavLink, Outlet, useLocation } from "react-router";
 import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
-import { useActiveDownload, useIsOnline } from "../../lib/pwa/connectivity.ts";
+import {
+  formatLastSyncedLabel,
+  useActiveDownload,
+  useIsOnline,
+  useLastSyncedAt,
+} from "../../lib/pwa/connectivity.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import { BottomNav } from "./BottomNav.tsx";
@@ -48,6 +53,8 @@ export function AppShell() {
   const token = usePat();
   const isOnline = useIsOnline();
   const activeDownload = useActiveDownload();
+  const lastSyncedAt = useLastSyncedAt();
+  const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
   const [override, setOverride] = useState<{ pathname: string; title: string } | null>(null);
 
   useEffect(() => {
@@ -103,10 +110,15 @@ export function AppShell() {
               aria-live="polite"
               className="mx-auto flex max-w-md items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 px-4 py-1.5 text-[11px] text-[var(--text-secondary)]"
             >
-              <span className="inline-flex items-center gap-1.5 font-medium">
+              <span className="inline-flex shrink-0 items-center gap-1.5 font-medium">
                 <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--danger)]" />
                 <span>Sin conexión</span>
               </span>
+              {lastSyncedLabel ? (
+                <span className="truncate text-right">
+                  Última sincronización: {lastSyncedLabel}
+                </span>
+              ) : null}
             </div>
           ) : activeDownload ? (
             <div

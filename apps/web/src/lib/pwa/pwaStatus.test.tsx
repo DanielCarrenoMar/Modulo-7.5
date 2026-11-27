@@ -55,7 +55,7 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
     expect(within(header).queryByText(/en línea/i)).not.toBeInTheDocument();
   });
 
-  it("persists the last-sync timestamp in Settings across reload when relaunched offline", async () => {
+  it("persists the last-sync timestamp in Settings and the offline header across reload when relaunched offline", async () => {
     const user = userEvent.setup();
     const firstRender = await authenticateWithPat(user);
     await waitFor(() => {
@@ -70,10 +70,10 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
 
     const header = screen.getByRole("banner");
     expect(await within(header).findByText(/sin conexión/i)).toBeInTheDocument();
-    expect(within(header).queryByText(/última sincronización/i)).not.toBeInTheDocument();
+    expect(within(header).getByText(/última sincronización:/i)).toBeInTheDocument();
 
     await user.click(getLinkOrButton(/ajustes/i));
-    expect(await screen.findByText(/última sincronización:/i)).toBeInTheDocument();
+    expect(await screen.findAllByText(/última sincronización:/i)).toHaveLength(2);
   });
 
   it("shows 'Sincronizando', the file name, and a progress bar in the header while downloading", async () => {
