@@ -7,7 +7,7 @@ import { createCanvasClient } from "../../lib/canvas/client.ts";
 import { canvasQueryKeys } from "../../lib/canvas/queries.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { getStoredFileBlob, getStoredFileById, type StoredFileBlob } from "../../lib/storage/db.ts";
-import { usePat } from "../../lib/storage/preferences.ts";
+import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
 import { downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
 import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
@@ -25,6 +25,15 @@ import {
   shareOrDownloadBlob,
 } from "./fileHelpers.ts";
 
+const BYTES_PER_MEGABYTE = 1024 * 1024;
+
+function formatSizeMb(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return "0.00 MB";
+  }
+  return `${(bytes / BYTES_PER_MEGABYTE).toFixed(2)} MB`;
+}
+
 interface LoadedFileResource {
   displayName: string;
   mimeType: string;
@@ -36,6 +45,8 @@ interface LoadedFileResource {
   quotaExceeded: boolean;
   downloadFailed: boolean;
   downloadErrorDetail?: string;
+  requiresManualDownload?: boolean;
+  fileMeta?: CanvasFile;
 }
 
 async function fetchFreshFileMetadata(
@@ -128,6 +139,7 @@ async function loadFileResource(
   token: string,
   courseId: number,
   fileId: number,
+  autoDownloadLimitBytes: number,
   onBackgroundUpdated?: (resource: LoadedFileResource) => void,
 ): Promise<LoadedFileResource | null> {
   const [storedBlob, storedFile] = await Promise.all([
@@ -181,6 +193,21 @@ async function loadFileResource(
     };
   }
 
+  if (fileMeta.size > autoDownloadLimitBytes) {
+    return {
+      displayName: fileMeta.display_name,
+      mimeType: fileMeta["content-type"],
+      fileType,
+      sizeBytes: fileMeta.size,
+      blob: null,
+      objectUrl: null,
+      quotaExceeded: false,
+      downloadFailed: false,
+      requiresManualDownload: true,
+      fileMeta,
+    };
+  }
+
   const downloadResult = await downloadAndCacheFile(token, courseId, fileMeta);
   if (!downloadResult.ok) {
     return {
@@ -206,24 +233,49 @@ async function loadFileResource(
 
 export function FileViewerPage() {
   const token = usePat() ?? "";
+  const autoDownloadLimitMb = useAutoDownloadLimitMb();
+  const autoDownloadLimitBytes = autoDownloadLimitMb * BYTES_PER_MEGABYTE;
   const queryClient = useQueryClient();
   const params = useParams();
   const courseId = Number(params.courseId);
   const fileId = Number(params.fileId);
   const [shareError, setShareError] = useState<string | null>(null);
+  const [isManualDownloading, setIsManualDownloading] = useState(false);
+  const [manualDownloadResult, setManualDownloadResult] = useState<{
+    quotaExceeded: boolean;
+    downloadFailed: boolean;
+    errorDetail?: string;
+  } | null>(null);
 
-  const fileQueryKey = ["offline", "file-viewer", courseId, fileId, token] as const;
+  useEffect(() => {
+    setManualDownloadResult(null);
+  }, [courseId, fileId]);
+
+  const fileQueryKey = [
+    "offline",
+    "file-viewer",
+    courseId,
+    fileId,
+    token,
+    autoDownloadLimitBytes,
+  ] as const;
 
   const fileQuery = useQuery({
     queryKey: fileQueryKey,
     queryFn: async () => {
-      const resource = await loadFileResource(token, courseId, fileId, (updatedResource) => {
-        queryClient.setQueryData(fileQueryKey, updatedResource);
-        void queryClient.invalidateQueries({
-          queryKey: canvasQueryKeys.courseCachedFileIds(courseId),
-        });
-        void queryClient.invalidateQueries({ queryKey: canvasQueryKeys.storageUsage() });
-      });
+      const resource = await loadFileResource(
+        token,
+        courseId,
+        fileId,
+        autoDownloadLimitBytes,
+        (updatedResource) => {
+          queryClient.setQueryData(fileQueryKey, updatedResource);
+          void queryClient.invalidateQueries({
+            queryKey: canvasQueryKeys.courseCachedFileIds(courseId),
+          });
+          void queryClient.invalidateQueries({ queryKey: canvasQueryKeys.storageUsage() });
+        },
+      );
       if (resource?.blob) {
         void queryClient.invalidateQueries({
           queryKey: canvasQueryKeys.courseCachedFileIds(courseId),
@@ -250,6 +302,34 @@ export function FileViewerPage() {
   const fileKind = resource ? classifyFileKind(resource.mimeType, resource.displayName) : null;
   useHeaderTitle(resource?.displayName);
 
+  async function handleManualDownload() {
+    if (!resource?.fileMeta || !token || isManualDownloading) {
+      return;
+    }
+    setIsManualDownloading(true);
+    setManualDownloadResult(null);
+    try {
+      const result = await downloadAndCacheFile(token, courseId, resource.fileMeta);
+      if (!result.ok) {
+        setManualDownloadResult({
+          quotaExceeded: result.error === "quota_exceeded",
+          downloadFailed: result.error !== "quota_exceeded",
+          errorDetail: result.message,
+        });
+        return;
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: canvasQueryKeys.courseCachedFileIds(courseId),
+        }),
+        queryClient.invalidateQueries({ queryKey: canvasQueryKeys.storageUsage() }),
+        fileQuery.refetch(),
+      ]);
+    } finally {
+      setIsManualDownloading(false);
+    }
+  }
+
   async function handleShareOrOpen() {
     if (!resource?.blob) {
       return;
@@ -261,6 +341,15 @@ export function FileViewerPage() {
       setShareError("No se pudo abrir ni compartir el archivo.");
     }
   }
+
+  const effectiveQuotaExceeded = Boolean(
+    resource?.quotaExceeded || manualDownloadResult?.quotaExceeded,
+  );
+  const effectiveDownloadFailed = Boolean(
+    resource?.downloadFailed || manualDownloadResult?.downloadFailed,
+  );
+  const effectiveErrorDetail =
+    resource?.downloadErrorDetail ?? manualDownloadResult?.errorDetail;
 
   return (
     <section className="space-y-3">
@@ -289,7 +378,7 @@ export function FileViewerPage() {
         <p className="text-sm text-[var(--text-secondary)]">Cargando archivo...</p>
       ) : !resource ? (
         <EmptyState title="No se encontró este archivo" />
-      ) : resource.quotaExceeded ? (
+      ) : effectiveQuotaExceeded ? (
         <Card className="space-y-2 border-[var(--danger-border)] bg-[var(--danger-soft)]">
           <div role="alert" className="space-y-2">
             <p className="text-sm font-semibold text-[var(--danger)]">
@@ -301,7 +390,7 @@ export function FileViewerPage() {
             </p>
           </div>
         </Card>
-      ) : !resource.blob && resource.downloadFailed ? (
+      ) : !resource.blob && effectiveDownloadFailed ? (
         <Card className="space-y-3">
           <div>
             <h2 className="text-base font-semibold text-[var(--text-primary)]">
@@ -309,17 +398,44 @@ export function FileViewerPage() {
             </h2>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
               No se pudo descargar el archivo desde Módulo 7.
-              {resource.downloadErrorDetail ? ` (${resource.downloadErrorDetail})` : ""}
+              {effectiveErrorDetail ? ` (${effectiveErrorDetail})` : ""}
             </p>
           </div>
           <button
             type="button"
+            disabled={isManualDownloading}
             onClick={() => {
-              void fileQuery.refetch();
+              if (resource.requiresManualDownload) {
+                void handleManualDownload();
+              } else {
+                void fileQuery.refetch();
+              }
             }}
-            className="w-full rounded-xl bg-[var(--brand-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+            className="w-full rounded-xl bg-[var(--brand-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
           >
-            Reintentar descarga
+            {isManualDownloading ? "Descargando..." : "Reintentar descarga"}
+          </button>
+        </Card>
+      ) : !resource.blob && resource.requiresManualDownload ? (
+        <Card className="space-y-3">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+              {resource.displayName}
+            </h2>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Peso: {formatSizeMb(resource.sizeBytes)} • Supera el límite de sincronización
+              automática ({autoDownloadLimitMb} MB)
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={isManualDownloading}
+            onClick={() => {
+              void handleManualDownload();
+            }}
+            className="w-full rounded-xl bg-[var(--brand-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
+          >
+            {isManualDownloading ? "Descargando..." : "Descargar"}
           </button>
         </Card>
       ) : !resource.blob ? (

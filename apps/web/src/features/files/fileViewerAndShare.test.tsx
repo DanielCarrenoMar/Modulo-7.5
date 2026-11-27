@@ -317,4 +317,43 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
       }
     }
   });
+
+  it("does not auto-download files exceeding the max sync MB limit on view, showing size in MB and a download button instead", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("modulo7:auto-download-limit-mb", "1");
+
+    const downloadedTargets: string[] = [];
+    mswServer.use(
+      http.get("*/canvas/download", ({ request }) => {
+        const parsed = URL.parse(request.url);
+        downloadedTargets.push(parsed?.searchParams.get("url") ?? "");
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    await authenticateWithPat(user);
+    await openCourse101FirstModule(user);
+
+    await user.click(getLinkOrButton(/Guía de Arquitectura Limpia\.pdf/i));
+
+    const downloadButton = await screen.findByRole("button", { name: /descargar/i });
+    expect(downloadButton).toBeInTheDocument();
+    expect(screen.getByText(/\d+(?:[.,]\d+)?\s*MB/i)).toBeInTheDocument();
+    expect(downloadedTargets.some((url) => url.includes("/files/8001"))).toBe(false);
+
+    await user.click(downloadButton);
+
+    await waitFor(() => {
+      expect(downloadedTargets.some((url) => url.includes("/files/8001"))).toBe(true);
+    });
+    await waitFor(() => {
+      const viewer =
+        screen.queryByRole("region", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i }) ??
+        screen.queryByRole("dialog", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i });
+      expect(viewer).toBeInTheDocument();
+    });
+  });
 });
