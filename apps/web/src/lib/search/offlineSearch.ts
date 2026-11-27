@@ -8,6 +8,7 @@ import {
   getStoredPagesForCourses,
   getStoredPeopleForCourses,
 } from "../storage/db.ts";
+import { getStoredOfflineSyncEnabled } from "../storage/preferences.ts";
 import { syncFavoriteCoursesOffline } from "../sync/offlineSync.ts";
 
 export type OfflineSearchKind =
@@ -50,7 +51,7 @@ function stripHtmlTags(html: string | null | undefined): string {
 export async function loadOfflineSearchDocuments(token: string): Promise<OfflineSearchDocument[]> {
   let favoriteCourses = await getStoredFavoriteCourses();
 
-  if (getNavigatorOnline() && token) {
+  if (getNavigatorOnline() && token && getStoredOfflineSyncEnabled()) {
     await syncFavoriteCoursesOffline(token);
     favoriteCourses = await getStoredFavoriteCourses();
   }

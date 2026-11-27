@@ -10,7 +10,9 @@ export { createMinimalPdfBytes, createMinimalPngBytes } from "./msw.ts";
 type MediaQueryListener = (event: MediaQueryListEvent) => void;
 
 let prefersDark = false;
-let mediaListeners: MediaQueryListener[] = [];
+let standaloneDisplayMode = true;
+let darkMediaListeners: MediaQueryListener[] = [];
+let standaloneMediaListeners: MediaQueryListener[] = [];
 
 export function installMatchMediaMock(): void {
   Object.defineProperty(window, "matchMedia", {
@@ -18,26 +20,47 @@ export function installMatchMediaMock(): void {
     writable: true,
     value: (query: string): MediaQueryList => {
       const isDarkQuery = query.includes("prefers-color-scheme: dark");
+      const isStandaloneQuery = query.includes("display-mode: standalone");
+      const addTargetListener = (listener: MediaQueryListener) => {
+        if (isDarkQuery) {
+          darkMediaListeners = [...darkMediaListeners, listener];
+        } else if (isStandaloneQuery) {
+          standaloneMediaListeners = [...standaloneMediaListeners, listener];
+        }
+      };
+      const removeTargetListener = (listener: MediaQueryListener) => {
+        if (isDarkQuery) {
+          darkMediaListeners = darkMediaListeners.filter((item) => item !== listener);
+        } else if (isStandaloneQuery) {
+          standaloneMediaListeners = standaloneMediaListeners.filter((item) => item !== listener);
+        }
+      };
       const list = {
         media: query,
         get matches() {
-          return isDarkQuery ? prefersDark : false;
+          if (isDarkQuery) {
+            return prefersDark;
+          }
+          if (isStandaloneQuery) {
+            return standaloneDisplayMode;
+          }
+          return false;
         },
         onchange: null,
         addListener: (listener: MediaQueryListener) => {
-          mediaListeners = [...mediaListeners, listener];
+          addTargetListener(listener);
         },
         removeListener: (listener: MediaQueryListener) => {
-          mediaListeners = mediaListeners.filter((item) => item !== listener);
+          removeTargetListener(listener);
         },
         addEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
           if (typeof listener === "function") {
-            mediaListeners = [...mediaListeners, listener as MediaQueryListener];
+            addTargetListener(listener as MediaQueryListener);
           }
         },
         removeEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
           if (typeof listener === "function") {
-            mediaListeners = mediaListeners.filter((item) => item !== listener);
+            removeTargetListener(listener as MediaQueryListener);
           }
         },
         dispatchEvent: () => true,
@@ -53,14 +76,30 @@ export function setSystemPrefersDark(matches: boolean): void {
     matches,
     media: "(prefers-color-scheme: dark)",
   } as MediaQueryListEvent;
-  for (const listener of mediaListeners) {
+  for (const listener of darkMediaListeners) {
     listener(event);
   }
 }
 
 export function resetSystemPrefersDark(): void {
   prefersDark = false;
-  mediaListeners = [];
+  darkMediaListeners = [];
+}
+
+export function setStandaloneDisplayMode(matches: boolean): void {
+  standaloneDisplayMode = matches;
+  const event = {
+    matches,
+    media: "(display-mode: standalone)",
+  } as MediaQueryListEvent;
+  for (const listener of standaloneMediaListeners) {
+    listener(event);
+  }
+}
+
+export function resetStandaloneDisplayMode(): void {
+  standaloneDisplayMode = true;
+  standaloneMediaListeners = [];
 }
 
 export interface Deferred<T> {

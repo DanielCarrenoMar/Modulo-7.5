@@ -1,6 +1,10 @@
 import { useSyncExternalStore } from "react";
 
 const LAST_SYNCED_AT_STORAGE_KEY = "modulo7:last-synced-at";
+const STANDALONE_DISPLAY_MEDIA_QUERIES = [
+  "(display-mode: standalone)",
+  "(display-mode: window-controls-overlay)",
+] as const;
 
 type ConnectivityListener = () => void;
 
@@ -160,6 +164,66 @@ function subscribeOnlineStatus(listener: ConnectivityListener): () => void {
 
 export function useIsOnline(): boolean {
   return useSyncExternalStore(subscribeOnlineStatus, getNavigatorOnline, () => true);
+}
+
+export function isInstalledWebApp(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  if (typeof window.matchMedia === "function") {
+    for (const query of STANDALONE_DISPLAY_MEDIA_QUERIES) {
+      if (window.matchMedia(query).matches) {
+        return true;
+      }
+    }
+  }
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  if (nav?.standalone === true) {
+    return true;
+  }
+  if (typeof document !== "undefined" && document.referrer.startsWith("android-app://")) {
+    return true;
+  }
+  return false;
+}
+
+export function subscribeInstalledWebApp(listener: ConnectivityListener): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+  const cleanups: Array<() => void> = [];
+  if (typeof window.matchMedia === "function") {
+    for (const query of STANDALONE_DISPLAY_MEDIA_QUERIES) {
+      const mediaQueryList = window.matchMedia(query);
+      const onChange = () => {
+        listener();
+      };
+      if (typeof mediaQueryList.addEventListener === "function") {
+        mediaQueryList.addEventListener("change", onChange);
+        cleanups.push(() => {
+          mediaQueryList.removeEventListener("change", onChange);
+        });
+      } else if (typeof mediaQueryList.addListener === "function") {
+        mediaQueryList.addListener(onChange);
+        cleanups.push(() => {
+          mediaQueryList.removeListener(onChange);
+        });
+      }
+    }
+  }
+  window.addEventListener("appinstalled", listener);
+  cleanups.push(() => {
+    window.removeEventListener("appinstalled", listener);
+  });
+  return () => {
+    for (const cleanup of cleanups) {
+      cleanup();
+    }
+  };
+}
+
+export function useIsInstalledWebApp(): boolean {
+  return useSyncExternalStore(subscribeInstalledWebApp, isInstalledWebApp, () => false);
 }
 
 export function getLastSyncedAt(): string | null {

@@ -9,7 +9,7 @@ import {
   useIsOnline,
   useLastSyncedAt,
 } from "../../lib/pwa/connectivity.ts";
-import { usePat } from "../../lib/storage/preferences.ts";
+import { useOfflineSyncEnabled, usePat } from "../../lib/storage/preferences.ts";
 import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import { BottomNav } from "./BottomNav.tsx";
 
@@ -52,13 +52,14 @@ export function AppShell() {
   const queryClient = useQueryClient();
   const token = usePat();
   const isOnline = useIsOnline();
+  const offlineSyncEnabled = useOfflineSyncEnabled();
   const activeDownload = useActiveDownload();
   const lastSyncedAt = useLastSyncedAt();
   const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
   const [override, setOverride] = useState<{ pathname: string; title: string } | null>(null);
 
   useEffect(() => {
-    if (import.meta.env.MODE === "test" || !token || !isOnline) {
+    if (import.meta.env.MODE === "test" || !token || !isOnline || !offlineSyncEnabled) {
       return;
     }
     let cancelled = false;
@@ -70,7 +71,7 @@ export function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [token, isOnline, queryClient]);
+  }, [token, isOnline, offlineSyncEnabled, queryClient]);
 
   const setTitleOverride = (title: string | null) => {
     setOverride(title ? { pathname, title } : null);

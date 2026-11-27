@@ -51,6 +51,7 @@ import {
   setCourseFilesForbidden,
   type CourseStorageUsage,
 } from "../storage/db.ts";
+import { getStoredOfflineSyncEnabled } from "../storage/preferences.ts";
 import {
   collectLinkedFileIds,
   syncFavoriteCourseDetailsInBackground,
@@ -171,12 +172,14 @@ export function favoriteCoursesQueryOptions(token: string) {
       if (!getNavigatorOnline()) {
         return cached;
       }
-      if (import.meta.env.MODE === "test") {
+      if (import.meta.env.MODE === "test" && getStoredOfflineSyncEnabled()) {
         return syncFavoriteCoursesOffline(token);
       }
       const courses = await createCanvasClient(token).getFavoriteCourses();
       await saveFavoriteCourses(courses);
-      void syncFavoriteCourseDetailsInBackground(token, courses);
+      if (getStoredOfflineSyncEnabled()) {
+        void syncFavoriteCourseDetailsInBackground(token, courses);
+      }
       return courses;
     },
   });

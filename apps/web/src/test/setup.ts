@@ -6,6 +6,7 @@ import {
   clearIndexedDbDatabases,
   installMatchMediaMock,
   resetNavigatorOnline,
+  resetStandaloneDisplayMode,
   resetSystemPrefersDark,
 } from "./helpers.ts";
 import { mswServer } from "./msw.ts";
@@ -26,6 +27,7 @@ afterEach(async () => {
   document.documentElement.removeAttribute("data-palette");
   window.history.replaceState({}, "", "/");
   resetSystemPrefersDark();
+  resetStandaloneDisplayMode();
   resetNavigatorOnline();
 });
 

@@ -16,6 +16,7 @@ import {
   getLinkOrButton,
   installQuotaExceededOnBlobWrites,
   setNavigatorOnline,
+  setStandaloneDisplayMode,
 } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
@@ -476,5 +477,95 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
       URL.createObjectURL = originalCreateObjectUrl;
       URL.revokeObjectURL = originalRevokeObjectUrl;
     }
+  });
+
+  it("allows disabling offline sync in Settings, persists the preference, and skips background sync and auto-downloads", async () => {
+    const user = userEvent.setup();
+    const firstRender = await authenticateWithPat(user, "pat-disable-sync");
+
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    const syncSwitch = await screen.findByRole("switch", { name: /sincronización offline/i });
+    expect(syncSwitch).toHaveAttribute("aria-checked", "true");
+
+    await user.click(syncSwitch);
+    expect(syncSwitch).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("button", { name: /sincronizar ahora/i })).toBeDisabled();
+    expect(
+      screen.getByLabelText(/límite.*descarga|tamaño máximo.*descarga|descarga automática/i),
+    ).toBeDisabled();
+
+    firstRender.unmount();
+    await clearIndexedDbDatabases();
+    localStorage.removeItem("modulo7:last-synced-at");
+
+    const downloadUrls: string[] = [];
+    mswServer.use(
+      http.get("*/canvas/download", ({ request }) => {
+        const parsed = URL.parse(request.url);
+        downloadUrls.push(parsed?.searchParams.get("url") ?? "");
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    render(<App />);
+    expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();
+    expect(downloadUrls).toHaveLength(0);
+    expect(localStorage.getItem("modulo7:last-synced-at")).toBeNull();
+
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    const persistedSwitch = await screen.findByRole("switch", {
+      name: /sincronización offline/i,
+    });
+    expect(persistedSwitch).toHaveAttribute("aria-checked", "false");
+
+    await user.click(persistedSwitch);
+    expect(persistedSwitch).toHaveAttribute("aria-checked", "true");
+    const syncNowButton = screen.getByRole("button", { name: /sincronizar ahora/i });
+    expect(syncNowButton).toBeEnabled();
+
+    await user.click(syncNowButton);
+    await waitFor(() => {
+      expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
+    });
+  });
+
+  it("disables offline sync automatically when not running as an installed web app and enables it once opened as standalone", async () => {
+    const user = userEvent.setup();
+    setStandaloneDisplayMode(false);
+
+    const downloadUrls: string[] = [];
+    mswServer.use(
+      http.get("*/canvas/download", ({ request }) => {
+        const parsed = URL.parse(request.url);
+        downloadUrls.push(parsed?.searchParams.get("url") ?? "");
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    const browserRender = await authenticateWithPat(user, "pat-browser-mode");
+    expect(downloadUrls).toHaveLength(0);
+    expect(localStorage.getItem("modulo7:last-synced-at")).toBeNull();
+
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    const browserSwitch = await screen.findByRole("switch", { name: /sincronización offline/i });
+    expect(browserSwitch).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText(/no estás usando la web app instalada/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /sincronizar ahora/i })).toBeDisabled();
+
+    browserRender.unmount();
+    await clearIndexedDbDatabases();
+    setStandaloneDisplayMode(true);
+
+    render(<App />);
+    expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
+    });
   });
 });

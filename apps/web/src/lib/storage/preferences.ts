@@ -1,11 +1,13 @@
 import type { CoursesViewMode, ThemePreference } from "@modulo7/shared";
 import { useSyncExternalStore } from "react";
+import { isInstalledWebApp, subscribeInstalledWebApp } from "../pwa/connectivity.ts";
 import type { LocalPalette } from "../theme/palettes.ts";
 
 const PAT_STORAGE_KEY = "modulo7:pat";
 const THEME_STORAGE_KEY = "modulo7:theme";
 const COURSES_VIEW_STORAGE_KEY = "modulo7:courses-view";
 const AUTO_DOWNLOAD_LIMIT_MB_KEY = "modulo7:auto-download-limit-mb";
+const OFFLINE_SYNC_ENABLED_KEY = "modulo7:offline-sync-enabled";
 const ACTIVE_PALETTE_ID_KEY = "modulo7:active-palette-id";
 const CUSTOM_PALETTES_KEY = "modulo7:custom-palettes";
 
@@ -29,9 +31,11 @@ export function subscribePreferences(listener: StoreListener): () => void {
     listener();
   };
   window.addEventListener("storage", onStorage);
+  const unsubscribeInstallState = subscribeInstalledWebApp(listener);
   return () => {
     listeners = listeners.filter((item) => item !== listener);
     window.removeEventListener("storage", onStorage);
+    unsubscribeInstallState();
   };
 }
 
@@ -92,6 +96,22 @@ export function setStoredAutoDownloadLimitMb(limitMb: number): void {
   const normalized =
     Number.isFinite(limitMb) && limitMb >= 0 ? limitMb : DEFAULT_AUTO_DOWNLOAD_LIMIT_MB;
   localStorage.setItem(AUTO_DOWNLOAD_LIMIT_MB_KEY, String(normalized));
+  notifyListeners();
+}
+
+export function getStoredOfflineSyncEnabled(): boolean {
+  const raw = localStorage.getItem(OFFLINE_SYNC_ENABLED_KEY);
+  if (raw === "true") {
+    return true;
+  }
+  if (raw === "false") {
+    return false;
+  }
+  return isInstalledWebApp();
+}
+
+export function setStoredOfflineSyncEnabled(enabled: boolean): void {
+  localStorage.setItem(OFFLINE_SYNC_ENABLED_KEY, enabled ? "true" : "false");
   notifyListeners();
 }
 
@@ -166,6 +186,10 @@ export function useAutoDownloadLimitMb(): number {
     getStoredAutoDownloadLimitMb,
     () => DEFAULT_AUTO_DOWNLOAD_LIMIT_MB,
   );
+}
+
+export function useOfflineSyncEnabled(): boolean {
+  return useSyncExternalStore(subscribePreferences, getStoredOfflineSyncEnabled, () => false);
 }
 
 export function useActivePaletteId(): string | null {

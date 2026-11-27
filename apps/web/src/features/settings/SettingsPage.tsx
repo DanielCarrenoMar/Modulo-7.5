@@ -4,6 +4,7 @@ import { useState, type CSSProperties, type FormEvent } from "react";
 import { storageUsageQueryOptions } from "../../lib/canvas/queries.ts";
 import {
   formatLastSyncedLabel,
+  useIsInstalledWebApp,
   useIsSyncing,
   useLastSyncedAt,
 } from "../../lib/pwa/connectivity.ts";
@@ -13,13 +14,18 @@ import {
   setStoredAutoDownloadLimitMb,
   setStoredCoursesView,
   setStoredCustomPalettes,
+  setStoredOfflineSyncEnabled,
   setStoredPat,
   useActivePaletteId,
   useCoursesViewPreference,
   useCustomPalettes,
+  useOfflineSyncEnabled,
   usePat,
 } from "../../lib/storage/preferences.ts";
-import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
+import {
+  cancelInFlightOfflineSync,
+  syncFavoriteCoursesOffline,
+} from "../../lib/sync/offlineSync.ts";
 import {
   DEFAULT_CUSTOM_PALETTE_TOKENS,
   PREDEFINED_PALETTES,
@@ -82,6 +88,8 @@ export function SettingsPage() {
   const [editorState, setEditorState] = useState<PaletteEditorState | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const isGlobalSyncing = useIsSyncing();
+  const isInstalledWebApp = useIsInstalledWebApp();
+  const offlineSyncEnabled = useOfflineSyncEnabled();
   const lastSyncedAt = useLastSyncedAt();
   const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
   const syncing = isSyncing || isGlobalSyncing;
@@ -180,8 +188,16 @@ export function SettingsPage() {
     await queryClient.invalidateQueries({ queryKey: ["offline"] });
   }
 
+  function handleToggleOfflineSync() {
+    const nextEnabled = !offlineSyncEnabled;
+    setStoredOfflineSyncEnabled(nextEnabled);
+    if (!nextEnabled) {
+      cancelInFlightOfflineSync();
+    }
+  }
+
   async function handleSyncNow() {
-    if (!token || isSyncing) {
+    if (!token || isSyncing || !offlineSyncEnabled) {
       return;
     }
     setIsSyncing(true);
@@ -483,8 +499,46 @@ export function SettingsPage() {
             Almacenamiento offline
           </h3>
           <p className="text-xs text-[var(--text-secondary)]">
-            Configura el límite de descarga automática y gestiona el espacio usado por materia.
+            Configura la sincronización automática, el límite de descarga y el espacio usado por
+            materia.
           </p>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)]/60 px-3 py-2.5">
+          <div className="min-w-0 space-y-0.5">
+            <span
+              id="offline-sync-label"
+              className="block text-xs font-semibold text-[var(--text-primary)]"
+            >
+              Sincronización offline
+            </span>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              {!isInstalledWebApp && !offlineSyncEnabled
+                ? "Desactivada automáticamente porque no estás usando la web app instalada."
+                : "Sincroniza tus materias favoritas y archivos en segundo plano para usarlos sin conexión."}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={offlineSyncEnabled}
+            aria-labelledby="offline-sync-label"
+            onClick={handleToggleOfflineSync}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition ${
+              offlineSyncEnabled
+                ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]"
+                : "border-[var(--surface-border)] bg-[var(--surface-card)]"
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`inline-block h-4 w-4 rounded-full transition-transform ${
+                offlineSyncEnabled
+                  ? "translate-x-5 bg-[var(--brand-primary-fg)]"
+                  : "translate-x-1 bg-[var(--text-secondary)]"
+              }`}
+            />
+          </button>
         </div>
 
         <div className="flex flex-wrap items-end justify-between gap-2">
@@ -500,16 +554,17 @@ export function SettingsPage() {
               type="number"
               min={0}
               step={1}
+              disabled={!offlineSyncEnabled}
               value={limitDraft}
               onChange={(event) => {
                 handleLimitChange(event.target.value);
               }}
-              className="w-28 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-sm text-[var(--text-primary)]"
+              className="w-28 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-sm text-[var(--text-primary)] disabled:opacity-60"
             />
           </div>
           <button
             type="button"
-            disabled={syncing}
+            disabled={syncing || !offlineSyncEnabled}
             onClick={() => {
               void handleSyncNow();
             }}
