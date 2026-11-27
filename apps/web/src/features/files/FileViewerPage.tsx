@@ -285,6 +285,8 @@ export function FileViewerPage() {
     },
     gcTime: 0,
     staleTime: 0,
+    // Prevent recreating objectUrl on window focus/restore, which resets react-doc-viewer's PDF numPages to 0.
+    refetchOnWindowFocus: false,
   });
 
   const resource = fileQuery.data;

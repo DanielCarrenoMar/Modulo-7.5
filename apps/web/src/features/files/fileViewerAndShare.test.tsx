@@ -361,4 +361,60 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
       expect(viewer).toBeInTheDocument();
     });
   });
+
+  it("keeps the PDF viewer intact without recreating the object URL when the window regains focus", async () => {
+    const user = userEvent.setup();
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL");
+
+    mswServer.use(
+      http.get("*/canvas/download", () => {
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    try {
+      await authenticateWithPat(user);
+      await openCourse101FirstModule(user);
+      await user.click(getLinkOrButton(/Guía de Arquitectura Limpia\.pdf/i));
+
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole("region", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i }),
+          ).toBeInTheDocument();
+          expect(screen.getByTestId("react-doc-viewer")).toBeInTheDocument();
+        },
+        { timeout: 5000 },
+      );
+
+      const countBeforeBlur = createObjectUrlSpy.mock.calls.length;
+      expect(countBeforeBlur).toBeGreaterThanOrEqual(1);
+
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "hidden",
+      });
+      window.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("blur"));
+
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
+      window.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+
+      await new Promise((resolve) => {
+        setTimeout(resolve, 150);
+      });
+
+      expect(createObjectUrlSpy).toHaveBeenCalledTimes(countBeforeBlur);
+    } finally {
+      createObjectUrlSpy.mockRestore();
+      Reflect.deleteProperty(document, "visibilityState");
+    }
+  });
 });
