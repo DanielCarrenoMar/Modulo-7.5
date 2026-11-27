@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
+import { getStoredAllCourses, saveAllCourses } from "../../lib/storage/db.ts";
 import { authenticateWithPat, createDeferred, getLinkOrButton } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
@@ -183,5 +184,50 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     await user.click(screen.getByRole("button", { name: /bloques/i }));
     await user.click(screen.getByRole("link", { name: /inicio|materias/i }));
     expect(await screen.findByTestId("courses-blocks-view")).toBeInTheDocument();
+  });
+
+  it("preserves Canvas course order in db.meta across cached loads and updates when Canvas order changes", async () => {
+    const user = userEvent.setup();
+    const byId = new Map(fixtureCourses.map((course) => [course.id, course]));
+    const initialOrder = [byId.get(102)!, byId.get(99)!, byId.get(101)!];
+    const updatedOrder = [byId.get(101)!, byId.get(102)!, byId.get(99)!];
+
+    await saveAllCourses(initialOrder);
+    const storedInitial = await getStoredAllCourses();
+    expect(storedInitial.map((course) => course.id)).toEqual([102, 99, 101]);
+
+    const deferredRefresh = createDeferred<Response>();
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses", () => deferredRefresh.promise),
+    );
+
+    await authenticateWithPat(user, "pat-course-order");
+    await user.click(getLinkOrButton(/todas las materias/i));
+
+    await screen.findByText("Sistemas Distribuidos");
+    const getRenderedCourseNames = () =>
+      screen
+        .getAllByRole("link")
+        .filter((link) => /\/courses\/\d+$/.test(link.getAttribute("href") ?? ""))
+        .map((link) => link.querySelector("p")?.textContent);
+
+    expect(getRenderedCourseNames()).toEqual([
+      "Sistemas Distribuidos",
+      "Bases de Datos I (Semestre Pasado)",
+      "Ingeniería de Software II",
+    ]);
+
+    deferredRefresh.resolve(HttpResponse.json(updatedOrder));
+
+    await waitFor(() => {
+      expect(getRenderedCourseNames()).toEqual([
+        "Ingeniería de Software II",
+        "Sistemas Distribuidos",
+        "Bases de Datos I (Semestre Pasado)",
+      ]);
+    });
+
+    const storedUpdated = await getStoredAllCourses();
+    expect(storedUpdated.map((course) => course.id)).toEqual([101, 102, 99]);
   });
 });

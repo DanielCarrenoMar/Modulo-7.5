@@ -128,6 +128,7 @@ export interface Modulo7DbTables {
 type Modulo7Database = Dexie & Modulo7DbTables;
 
 const DB_NAME = "Modulo7DB";
+const ALL_COURSES_ORDER_META_KEY = "allCoursesOrder";
 
 let activeDb: Modulo7Database | null = null;
 let dbResetListeners: Array<() => void> = [];
@@ -296,6 +297,10 @@ export async function saveAllCourses(courses: readonly CanvasCourse[]): Promise<
     if (records.length > 0) {
       await db.courses.bulkPut(records);
     }
+    await db.meta.put({
+      key: ALL_COURSES_ORDER_META_KEY,
+      value: courses.map((course) => course.id),
+    });
   });
 }
 
@@ -349,7 +354,37 @@ export async function getStoredFavoriteCourses(): Promise<StoredCourse[]> {
 }
 
 export async function getStoredAllCourses(): Promise<StoredCourse[]> {
-  return withDbRecovery((db) => db.courses.toArray());
+  return withDbRecovery(async (db) => {
+    const [courses, orderEntry] = await Promise.all([
+      db.courses.toArray(),
+      db.meta.get(ALL_COURSES_ORDER_META_KEY),
+    ]);
+    const orderedIds = Array.isArray(orderEntry?.value) ? (orderEntry.value as number[]) : null;
+    if (!orderedIds || orderedIds.length === 0) {
+      return courses;
+    }
+
+    const courseById = new Map<number, StoredCourse>();
+    for (const course of courses) {
+      courseById.set(course.id, course);
+    }
+
+    const ordered: StoredCourse[] = [];
+    const seen = new Set<number>();
+    for (const id of orderedIds) {
+      const course = courseById.get(id);
+      if (course && !seen.has(id)) {
+        ordered.push(course);
+        seen.add(id);
+      }
+    }
+    for (const course of courses) {
+      if (!seen.has(course.id)) {
+        ordered.push(course);
+      }
+    }
+    return ordered;
+  });
 }
 
 export async function getStoredCourse(courseId: number): Promise<StoredCourse | null> {
