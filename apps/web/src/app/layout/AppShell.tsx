@@ -106,7 +106,6 @@ export function AppShell() {
   const pageTitle =
     override && override.pathname === pathname ? override.title : getDefaultPageTitle(pathname);
   const isRootTab = ROOT_TAB_PATHS.has(pathname);
-  const isHome = pathname === "/";
   const isSearchPage = pathname === "/search";
 
   function handleBack() {
@@ -129,16 +128,8 @@ export function AppShell() {
           <div className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 py-3">
             {isRootTab ? (
               <div className="flex min-w-0 items-center gap-2.5">
-                <Modulo7Logo
-                  className={`h-7 w-7 shrink-0 ${
-                    isHome ? "text-[var(--brand-primary)]" : "text-[var(--text-primary)]"
-                  }`}
-                />
-                <h1
-                  className={`truncate text-xl font-bold tracking-tight ${
-                    isHome ? "text-[var(--brand-primary)]" : "text-[var(--text-primary)]"
-                  }`}
-                >
+                <Modulo7Logo className="h-7 w-7 shrink-0 text-[var(--text-primary)]" />
+                <h1 className="truncate text-xl font-bold tracking-tight text-[var(--text-primary)]">
                   {pageTitle}
                 </h1>
               </div>
