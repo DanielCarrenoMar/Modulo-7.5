@@ -1,21 +1,153 @@
-export type FileViewerKind = "pdf" | "image" | "shareable";
+export type FileViewerKind = "pdf" | "image" | "document" | "shareable";
+
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"]);
+const INLINE_DOC_EXTENSIONS = new Set([
+  "docx",
+  "xlsx",
+  "csv",
+  "txt",
+  "md",
+  "markdown",
+  "htm",
+  "html",
+  "rtf",
+  "tif",
+  "tiff",
+  "mp4",
+]);
+const ARRAY_BUFFER_FILE_TYPES = new Set([
+  "docx",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "xlsx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "tif",
+  "tiff",
+  "image/tif",
+  "image/tiff",
+]);
+const TEXT_FILE_TYPES = new Set([
+  "txt",
+  "text/plain",
+  "csv",
+  "text/csv",
+  "md",
+  "markdown",
+  "text/markdown",
+  "text/x-markdown",
+  "rtf",
+  "application/rtf",
+  "text/rtf",
+]);
+const DATA_URL_FILE_TYPES = new Set([
+  "pdf",
+  "application/pdf",
+  "htm",
+  "html",
+  "text/htm",
+  "text/html",
+]);
+
+export function getFileExtension(filename: string): string {
+  const cleanName = filename.trim().split(/[?#]/)[0] ?? "";
+  const dotIndex = cleanName.lastIndexOf(".");
+  if (dotIndex <= 0 || dotIndex === cleanName.length - 1) {
+    return "";
+  }
+  return cleanName.slice(dotIndex + 1).toLowerCase();
+}
+
+export function resolveDocViewerFileType(mimeType: string, filename: string): string {
+  const ext = getFileExtension(filename);
+  if (ext) {
+    return ext === "markdown" ? "md" : ext;
+  }
+
+  const normalizedMime = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (normalizedMime && normalizedMime !== "application/octet-stream") {
+    return normalizedMime;
+  }
+
+  return "unknown";
+}
 
 export function classifyFileKind(mimeType: string, filename: string): FileViewerKind {
-  const normalizedMime = mimeType.toLowerCase();
-  const normalizedName = filename.toLowerCase();
+  const normalizedMime = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
+  const ext = getFileExtension(filename);
 
-  if (normalizedMime === "application/pdf" || normalizedName.endsWith(".pdf")) {
+  if (normalizedMime === "application/pdf" || ext === "pdf") {
     return "pdf";
   }
 
   if (
-    normalizedMime.startsWith("image/") ||
-    /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(normalizedName)
+    (normalizedMime.startsWith("image/") &&
+      normalizedMime !== "image/tiff" &&
+      normalizedMime !== "image/tif") ||
+    IMAGE_EXTENSIONS.has(ext)
   ) {
     return "image";
   }
 
+  if (
+    INLINE_DOC_EXTENSIONS.has(ext) ||
+    ARRAY_BUFFER_FILE_TYPES.has(normalizedMime) ||
+    TEXT_FILE_TYPES.has(normalizedMime) ||
+    DATA_URL_FILE_TYPES.has(normalizedMime) ||
+    normalizedMime === "video/mp4"
+  ) {
+    return "document";
+  }
+
   return "shareable";
+}
+
+export function safeCreateObjectUrl(blob: Blob): string | null {
+  if (typeof URL.createObjectURL !== "function") {
+    return null;
+  }
+  try {
+    return URL.createObjectURL(blob);
+  } catch {
+    return null;
+  }
+}
+
+async function readBlobAsDataUrl(blob: Blob, mimeType: string): Promise<string> {
+  const buffer = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  const type = mimeType || blob.type || "application/octet-stream";
+  return `data:${type};base64,${btoa(binary)}`;
+}
+
+export async function readBlobForDocViewer(
+  blob: Blob,
+  fileType: string,
+  mimeType: string,
+  objectUrl: string | null,
+): Promise<string | ArrayBuffer | undefined> {
+  const normalizedType = fileType.toLowerCase();
+
+  try {
+    if (ARRAY_BUFFER_FILE_TYPES.has(normalizedType)) {
+      return await blob.arrayBuffer();
+    }
+
+    if (TEXT_FILE_TYPES.has(normalizedType)) {
+      return await blob.text();
+    }
+
+    if (DATA_URL_FILE_TYPES.has(normalizedType)) {
+      return await readBlobAsDataUrl(blob, mimeType);
+    }
+  } catch {
+    return objectUrl ?? undefined;
+  }
+
+  return objectUrl ?? undefined;
 }
 
 export function formatBytes(bytes: number): string {

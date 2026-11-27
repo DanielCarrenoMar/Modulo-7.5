@@ -125,12 +125,20 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
     await openCourse101FirstModule(user);
     await user.click(getLinkOrButton(/Guía de Arquitectura Limpia\.pdf/i));
 
-    await waitFor(() => {
-      const viewer =
-        screen.queryByRole("region", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i }) ??
-        screen.queryByRole("dialog", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i });
-      expect(viewer).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        const viewer =
+          screen.queryByRole("region", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i }) ??
+          screen.queryByRole("dialog", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i });
+        expect(viewer).toBeInTheDocument();
+        expect(screen.getByTestId("react-doc-viewer")).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
+    expect(screen.getByRole("link", { name: /volver al curso/i })).toHaveAttribute(
+      "href",
+      "/courses/101/modules",
+    );
     expect(screen.getByText(/página\s*1|pdf/i)).toBeInTheDocument();
 
     firstRender.unmount();
@@ -142,12 +150,15 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
     await openCourse101FirstModule(user);
     await user.click(getLinkOrButton(/Guía de Arquitectura Limpia\.pdf/i));
 
-    await waitFor(() => {
-      const offlineViewer =
-        screen.queryByRole("region", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i }) ??
-        screen.queryByRole("dialog", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i });
-      expect(offlineViewer).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        const offlineViewer =
+          screen.queryByRole("region", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i }) ??
+          screen.queryByRole("dialog", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i });
+        expect(offlineViewer).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
   });
 
   it("opens cached image files in an integrated in-app image viewer", async () => {

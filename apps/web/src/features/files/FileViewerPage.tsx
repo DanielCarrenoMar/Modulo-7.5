@@ -1,6 +1,6 @@
 import type { CanvasFile } from "@modulo7/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { createCanvasClient } from "../../lib/canvas/client.ts";
@@ -12,15 +12,27 @@ import { downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
 import { BackLink } from "../../ui/BackLink.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
-import { PdfCanvasPreview } from "./component/PdfCanvasPreview.tsx";
-import { classifyFileKind, formatBytes, shareOrDownloadBlob } from "./fileHelpers.ts";
+const LazyDocumentFileViewer = lazy(async () => {
+  const module = await import("./component/DocumentFileViewer.tsx");
+  return { default: module.DocumentFileViewer };
+});
+import {
+  classifyFileKind,
+  formatBytes,
+  readBlobForDocViewer,
+  resolveDocViewerFileType,
+  safeCreateObjectUrl,
+  shareOrDownloadBlob,
+} from "./fileHelpers.ts";
 
 interface LoadedFileResource {
   displayName: string;
   mimeType: string;
+  fileType: string;
   sizeBytes: number;
   blob: Blob | null;
   objectUrl: string | null;
+  fileData?: string | ArrayBuffer;
   quotaExceeded: boolean;
   downloadFailed: boolean;
   downloadErrorDetail?: string;
@@ -43,24 +55,28 @@ async function fetchFreshFileMetadata(
   }
 }
 
-function buildResourceFromBlob(
+async function buildResourceFromBlob(
   blob: Blob,
   displayName: string,
   mimeType: string,
   sizeBytes: number,
-): LoadedFileResource {
+): Promise<LoadedFileResource> {
+  const fileType = resolveDocViewerFileType(mimeType, displayName);
+  const objectUrl = safeCreateObjectUrl(blob);
   const kind = classifyFileKind(mimeType, displayName);
-  const objectUrl =
-    kind === "image" && typeof URL.createObjectURL === "function"
-      ? URL.createObjectURL(blob)
-      : null;
+  const fileData =
+    kind === "shareable"
+      ? undefined
+      : await readBlobForDocViewer(blob, fileType, mimeType, objectUrl);
 
   return {
     displayName,
     mimeType,
+    fileType,
     sizeBytes,
     blob,
     objectUrl,
+    fileData,
     quotaExceeded: false,
     downloadFailed: false,
   };
@@ -96,7 +112,7 @@ async function revalidateCachedFileInBackground(
     if (!downloadResult.ok) {
       return;
     }
-    const nextResource = buildResourceFromBlob(
+    const nextResource = await buildResourceFromBlob(
       downloadResult.blob,
       freshMeta.display_name,
       downloadResult.contentType,
@@ -133,7 +149,12 @@ async function loadFileResource(
       );
     }
 
-    return buildResourceFromBlob(storedBlob.blob, displayName, mimeType, storedBlob.sizeBytes);
+    return await buildResourceFromBlob(
+      storedBlob.blob,
+      displayName,
+      mimeType,
+      storedBlob.sizeBytes,
+    );
   }
 
   let fileMeta: CanvasFile | null = storedFile;
@@ -145,10 +166,13 @@ async function loadFileResource(
     return null;
   }
 
+  const fileType = resolveDocViewerFileType(fileMeta["content-type"], fileMeta.display_name);
+
   if (!getNavigatorOnline() || !token) {
     return {
       displayName: fileMeta.display_name,
       mimeType: fileMeta["content-type"],
+      fileType,
       sizeBytes: fileMeta.size,
       blob: null,
       objectUrl: null,
@@ -162,6 +186,7 @@ async function loadFileResource(
     return {
       displayName: fileMeta.display_name,
       mimeType: fileMeta["content-type"],
+      fileType,
       sizeBytes: fileMeta.size,
       blob: null,
       objectUrl: null,
@@ -171,7 +196,7 @@ async function loadFileResource(
     };
   }
 
-  return buildResourceFromBlob(
+  return await buildResourceFromBlob(
     downloadResult.blob,
     fileMeta.display_name,
     downloadResult.contentType,
@@ -223,7 +248,7 @@ export function FileViewerPage() {
   }, [objectUrl]);
 
   const fileKind = resource ? classifyFileKind(resource.mimeType, resource.displayName) : null;
-  useHeaderTitle(fileKind === "pdf" ? undefined : resource?.displayName);
+  useHeaderTitle(resource?.displayName);
 
   async function handleShareOrOpen() {
     if (!resource?.blob) {
@@ -238,8 +263,27 @@ export function FileViewerPage() {
   }
 
   return (
-    <section className="space-y-4">
-      <BackLink to={`/courses/${courseId}`} label="Volver al curso" />
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <BackLink to={`/courses/${courseId}/modules`} label="Volver al curso" />
+        {resource?.blob ? (
+          <button
+            type="button"
+            onClick={() => {
+              void handleShareOrOpen();
+            }}
+            className="inline-flex shrink-0 items-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
+          >
+            Abrir / Compartir
+          </button>
+        ) : null}
+      </div>
+
+      {shareError ? (
+        <p role="alert" className="text-xs text-[var(--danger)]">
+          {shareError}
+        </p>
+      ) : null}
 
       {fileQuery.isPending ? (
         <p className="text-sm text-[var(--text-secondary)]">Cargando archivo...</p>
@@ -283,68 +327,31 @@ export function FileViewerPage() {
           title="Archivo no disponible sin conexión"
           description="Conéctate a internet para descargar este archivo y consultarlo offline."
         />
-      ) : (
-        <div className="space-y-4">
-          {fileKind === "pdf" ? (
-            <PdfCanvasPreview blob={resource.blob} displayName={resource.displayName} />
-          ) : null}
-
-          {fileKind === "image" && resource.objectUrl ? (
-            <section
-              aria-label={`Visor de imagen: ${resource.displayName}`}
-              className="space-y-3 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 shadow-xs"
-            >
-              <p className="text-sm font-semibold text-[var(--text-primary)]">
-                {resource.displayName}
-              </p>
-              <img
-                src={resource.objectUrl}
-                alt={resource.displayName}
-                className="mx-auto max-h-[65vh] w-auto rounded-xl object-contain"
-              />
-            </section>
-          ) : null}
-
-          {fileKind === "shareable" ? (
-            <Card className="space-y-3">
-              <div>
-                <h2 className="text-base font-semibold text-[var(--text-primary)]">
-                  {resource.displayName}
-                </h2>
-                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                  {formatBytes(resource.sizeBytes)} • Disponible sin conexión
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  void handleShareOrOpen();
-                }}
-                className="w-full rounded-xl bg-[var(--brand-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
-              >
-                Abrir / Compartir
-              </button>
-              {shareError ? (
-                <p role="alert" className="text-xs text-[var(--danger)]">
-                  {shareError}
-                </p>
-              ) : null}
-            </Card>
-          ) : (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  void handleShareOrOpen();
-                }}
-                className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
-              >
-                Abrir / Compartir
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+      ) : fileKind === "shareable" ? (
+        <Card className="space-y-2">
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">
+            {resource.displayName}
+          </h2>
+          <p className="text-xs text-[var(--text-secondary)]">
+            {formatBytes(resource.sizeBytes)} • Disponible sin conexión
+          </p>
+        </Card>
+      ) : fileKind ? (
+        <Suspense
+          fallback={<p className="text-sm text-[var(--text-secondary)]">Cargando visor...</p>}
+        >
+          <LazyDocumentFileViewer
+            uri={
+              resource.objectUrl ??
+              `offline://${fileId}/${encodeURIComponent(resource.displayName)}`
+            }
+            fileType={resource.fileType}
+            fileData={resource.fileData}
+            displayName={resource.displayName}
+            fileKind={fileKind}
+          />
+        </Suspense>
+      ) : null}
     </section>
   );
 }
