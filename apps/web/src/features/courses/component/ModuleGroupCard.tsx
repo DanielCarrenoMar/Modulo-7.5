@@ -1,0 +1,81 @@
+import type { CanvasFile, CanvasModule } from "@modulo7/shared";
+import { Card } from "../../../ui/Card.tsx";
+import { ChevronDownIcon } from "./ModuleItemIcon.tsx";
+import { ModuleItemRow } from "./ModuleItemRow.tsx";
+
+interface ModuleGroupCardProps {
+  courseId: number;
+  courseModule: CanvasModule;
+  isExpanded: boolean;
+  onToggle: (moduleId: number) => void;
+  filesById: Readonly<Record<number, CanvasFile>>;
+  cachedFileIds: Readonly<Record<number, true>>;
+  autoDownloadLimitBytes: number;
+  downloadingFileId: number | null;
+  onDownloadFile: (file: CanvasFile) => void;
+}
+
+export function ModuleGroupCard({
+  courseId,
+  courseModule,
+  isExpanded,
+  onToggle,
+  filesById,
+  cachedFileIds,
+  autoDownloadLimitBytes,
+  downloadingFileId,
+  onDownloadFile,
+}: ModuleGroupCardProps) {
+  const sortedItems = [...(courseModule.items ?? [])].sort((a, b) => a.position - b.position);
+  const panelId = `course-module-panel-${courseModule.id}`;
+  const itemsLabel = sortedItems.length === 1 ? "1 elemento" : `${sortedItems.length} elementos`;
+
+  return (
+    <Card>
+      <button
+        type="button"
+        aria-expanded={isExpanded}
+        aria-controls={panelId}
+        onClick={() => {
+          onToggle(courseModule.id);
+        }}
+        className="flex w-full items-center justify-between gap-3 text-left"
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <ChevronDownIcon
+            className={`h-4 w-4 shrink-0 text-[var(--text-secondary)] transition-transform duration-200 ${
+              isExpanded ? "rotate-0" : "-rotate-90"
+            }`}
+          />
+          <span className="text-sm font-semibold text-[var(--text-primary)]">
+            {courseModule.name}
+          </span>
+        </span>
+        <span className="shrink-0 text-xs text-[var(--text-secondary)]">{itemsLabel}</span>
+      </button>
+
+      {isExpanded ? (
+        <div id={panelId} className="mt-3">
+          {sortedItems.length === 0 ? (
+            <p className="text-xs text-[var(--text-secondary)]">Sin contenidos.</p>
+          ) : (
+            <ul className="space-y-2">
+              {sortedItems.map((item) => (
+                <ModuleItemRow
+                  key={item.id}
+                  courseId={courseId}
+                  item={item}
+                  filesById={filesById}
+                  cachedFileIds={cachedFileIds}
+                  autoDownloadLimitBytes={autoDownloadLimitBytes}
+                  downloadingFileId={downloadingFileId}
+                  onDownloadFile={onDownloadFile}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+    </Card>
+  );
+}
