@@ -43,7 +43,7 @@ function getDefaultPageTitle(pathname: string): string {
   if (matchPath("/courses/:courseId/pages/:pageUrl", pathname)) return "Página";
   if (matchPath("/courses/:courseId/assignments/:assignmentId", pathname)) return "Tarea";
   if (matchPath("/courses/:courseId/files/:fileId", pathname)) return "Archivo";
-  if (matchPath("/courses/:courseId", pathname)) return "Materia";
+  if (matchPath("/courses/:courseId/:section?", pathname)) return "Materia";
   return "Módulo 7";
 }
 

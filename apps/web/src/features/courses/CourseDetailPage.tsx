@@ -11,8 +11,8 @@ import {
 } from "@modulo7/shared";
 import { ArrowUpRight } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import {
   canvasQueryKeys,
@@ -50,6 +50,24 @@ const CONDITIONAL_COURSE_SECTIONS: ReadonlyArray<{
   { id: "people", label: "Personas" },
   { id: "conferences", label: "Conferencias" },
 ];
+
+function parseCourseSection(value: string | undefined): CourseSection | null {
+  if (!value || value === "home") {
+    return "home";
+  }
+  const normalized = value.toLowerCase();
+  if (normalized === "home") {
+    return "home";
+  }
+  if (CONDITIONAL_COURSE_SECTIONS.some((section) => section.id === normalized)) {
+    return normalized as ConditionalCourseSection;
+  }
+  return null;
+}
+
+function getCourseSectionPath(courseId: number, section: CourseSection): string {
+  return section === "home" ? `/courses/${courseId}` : `/courses/${courseId}/${section}`;
+}
 
 const ENROLLMENT_ROLE_PRIORITY: ReadonlyArray<{ type: string; label: string }> = [
   { type: "TeacherEnrollment", label: "Docente" },
@@ -346,8 +364,10 @@ export function CourseDetailPage() {
   const autoDownloadLimitMb = useAutoDownloadLimitMb();
   const autoDownloadLimitBytes = autoDownloadLimitMb * BYTES_PER_MEGABYTE;
   const params = useParams();
+  const navigate = useNavigate();
   const courseId = Number(params.courseId);
-  const [activeSection, setActiveSection] = useState<CourseSection>("home");
+  const rawSection = params.section;
+  const requestedSection = parseCourseSection(rawSection);
   const [expandedModuleIds, setExpandedModuleIds] = useState<Readonly<Record<number, true>>>({});
   const [downloadingFileId, setDownloadingFileId] = useState<number | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -382,11 +402,37 @@ export function CourseDetailPage() {
     ),
   ];
 
-  const currentSection: CourseSection = visibleSections.some(
-    (section) => section.id === activeSection,
-  )
-    ? activeSection
-    : "home";
+  const isRequestedSectionVisible =
+    requestedSection !== null && visibleSections.some((section) => section.id === requestedSection);
+
+  const currentSection: CourseSection = isRequestedSectionVisible ? requestedSection : "home";
+
+  useEffect(() => {
+    if (!Number.isFinite(courseId) || rawSection === undefined) {
+      return;
+    }
+
+    if (requestedSection === null || requestedSection === "home") {
+      void navigate(getCourseSectionPath(courseId, "home"), { replace: true });
+      return;
+    }
+
+    if (!tabsQuery.isPending && !isRequestedSectionVisible) {
+      void navigate(getCourseSectionPath(courseId, "home"), { replace: true });
+      return;
+    }
+
+    if (rawSection !== requestedSection) {
+      void navigate(getCourseSectionPath(courseId, requestedSection), { replace: true });
+    }
+  }, [
+    courseId,
+    isRequestedSectionVisible,
+    navigate,
+    rawSection,
+    requestedSection,
+    tabsQuery.isPending,
+  ]);
 
   const peopleTab = findAvailableTab(tabsQuery.data, "people");
   const conferencesTab = findAvailableTab(tabsQuery.data, "conferences");
@@ -472,14 +518,11 @@ export function CourseDetailPage() {
         {visibleSections.map((tab) => {
           const isSelected = currentSection === tab.id;
           return (
-            <button
+            <Link
               key={tab.id}
-              type="button"
+              to={getCourseSectionPath(courseId, tab.id)}
               role="tab"
               aria-selected={isSelected}
-              onClick={() => {
-                setActiveSection(tab.id);
-              }}
               className={`rounded-xl px-3.5 py-2 text-xs font-medium transition ${
                 isSelected
                   ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
@@ -487,7 +530,7 @@ export function CourseDetailPage() {
               }`}
             >
               {tab.label}
-            </button>
+            </Link>
           );
         })}
       </div>

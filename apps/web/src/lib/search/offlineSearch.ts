@@ -147,7 +147,7 @@ export async function loadOfflineSearchDocuments(token: string): Promise<Offline
       body: (courseModule.items ?? []).map((item) => item.title).join(" "),
       courseId: courseModule.courseId,
       courseName,
-      href: `/courses/${courseModule.courseId}`,
+      href: `/courses/${courseModule.courseId}/modules`,
     });
 
     for (const item of courseModule.items ?? []) {
@@ -178,7 +178,7 @@ export async function loadOfflineSearchDocuments(token: string): Promise<Offline
             body: courseModule.name,
             courseId: courseModule.courseId,
             courseName,
-            href: `/courses/${courseModule.courseId}`,
+            href: `/courses/${courseModule.courseId}/modules`,
           });
         }
       }
@@ -195,7 +195,7 @@ export async function loadOfflineSearchDocuments(token: string): Promise<Offline
       body: `${person.short_name ?? ""} ${person.email ?? ""}`.trim(),
       courseId: person.courseId,
       courseName,
-      href: `/courses/${person.courseId}`,
+      href: `/courses/${person.courseId}/people`,
     });
   }
 

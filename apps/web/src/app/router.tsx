@@ -29,7 +29,7 @@ export function AppRoutes() {
       <Route element={<AppShell />}>
         <Route path="/" element={<CoursesDashboardPage />} />
         <Route path="/courses/all" element={<AllCoursesPage />} />
-        <Route path="/courses/:courseId" element={<CourseDetailPage />} />
+        <Route path="/courses/:courseId/:section?" element={<CourseDetailPage />} />
         <Route path="/courses/:courseId/pages/:pageUrl" element={<CoursePageView />} />
         <Route
           path="/courses/:courseId/assignments/:assignmentId"

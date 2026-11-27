@@ -4,10 +4,12 @@ import {
   fixtureModulesByCourse,
   fixturePagesByCourse,
 } from "@modulo7/shared/fixtures";
-import { screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
+import { App } from "../../App.tsx";
+import { setStoredPat } from "../../lib/storage/preferences.ts";
 import { authenticateWithPat, getLinkOrButton, queryLinkOrButton } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
@@ -535,5 +537,63 @@ describe("course detail view, in-app sanitized content, and external redirects",
     );
     expect(externalFileIcon).toHaveAttribute("data-file-kind", "pdf");
     expect(externalFileIcon).toHaveClass("text-[var(--brand-secondary)]");
+  });
+
+  it("links course section tabs to section URLs and loads sections directly from the URL", async () => {
+    const user = userEvent.setup();
+    await openCourseDetail(user);
+
+    await screen.findByRole("tab", { name: /^conferencias$/i });
+    expect(screen.getByRole("tab", { name: /^inicio$/i })).toHaveAttribute("href", "/courses/101");
+    expect(screen.getByRole("tab", { name: /^módulos$/i })).toHaveAttribute(
+      "href",
+      "/courses/101/modules",
+    );
+    expect(screen.getByRole("tab", { name: /^anuncios$/i })).toHaveAttribute(
+      "href",
+      "/courses/101/announcements",
+    );
+    expect(screen.getByRole("tab", { name: /^personas$/i })).toHaveAttribute(
+      "href",
+      "/courses/101/people",
+    );
+    expect(screen.getByRole("tab", { name: /^conferencias$/i })).toHaveAttribute(
+      "href",
+      "/courses/101/conferences",
+    );
+
+    await user.click(screen.getByRole("tab", { name: /^módulos$/i }));
+    expect(await screen.findByText("Unidad 1: Arquitectura y Requisitos")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^módulos$/i })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("opens directly on the requested course section when navigating to its URL", async () => {
+    setStoredPat("pat-ucab-valid-token");
+    window.history.replaceState({}, "", "/courses/101/announcements");
+
+    render(<App />);
+
+    expect(await screen.findByText("Cambio de horario laboratorio")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^anuncios$/i })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Ingeniería de Software II",
+    );
+  });
+
+  it("falls back to Inicio when the URL section is disabled or unknown for the course", async () => {
+    setStoredPat("pat-ucab-valid-token");
+    window.history.replaceState({}, "", "/courses/102/announcements");
+
+    render(<App />);
+
+    expect(await screen.findByText(/no tiene una página principal publicada/i)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^inicio$/i })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: /^anuncios$/i })).not.toBeInTheDocument();
   });
 });
