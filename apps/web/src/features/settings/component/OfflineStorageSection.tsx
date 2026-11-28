@@ -7,7 +7,9 @@ import {
 import {
   formatLastSyncedLabel,
   setLastSyncedAt,
+  useIsCellularConnection,
   useIsInstalledWebApp,
+  useIsNetworkTypeSupported,
   useIsSyncing,
   useLastSyncedAt,
 } from "../../../lib/pwa/connectivity.ts";
@@ -20,10 +22,13 @@ import {
   getStoredAutoDownloadLimitMb,
   setStoredAutoDownloadLimitMb,
   setStoredOfflineSyncEnabled,
+  setStoredOfflineSyncOnCellular,
   useOfflineSyncEnabled,
+  useOfflineSyncOnCellular,
   usePat,
 } from "../../../lib/storage/preferences.ts";
 import {
+  cancelInFlightAutoOfflineSync,
   cancelInFlightOfflineSync,
   syncFavoriteCoursesOffline,
 } from "../../../lib/sync/offlineSync.ts";
@@ -52,7 +57,10 @@ export function OfflineStorageSection() {
   const [isSyncing, setIsSyncing] = useState(false);
   const isGlobalSyncing = useIsSyncing();
   const isInstalledWebApp = useIsInstalledWebApp();
+  const isCellular = useIsCellularConnection();
+  const isNetworkTypeSupported = useIsNetworkTypeSupported();
   const offlineSyncEnabled = useOfflineSyncEnabled();
+  const offlineSyncOnCellular = useOfflineSyncOnCellular();
   const lastSyncedAt = useLastSyncedAt();
   const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
   const syncing = isSyncing || isGlobalSyncing;
@@ -113,13 +121,24 @@ export function OfflineStorageSection() {
     }
   }
 
+  function handleToggleCellularSync() {
+    if (!offlineSyncEnabled) {
+      return;
+    }
+    const nextEnabled = !offlineSyncOnCellular;
+    setStoredOfflineSyncOnCellular(nextEnabled);
+    if (!nextEnabled && isCellular) {
+      cancelInFlightAutoOfflineSync();
+    }
+  }
+
   async function handleSyncNow() {
     if (!token || isSyncing || !offlineSyncEnabled) {
       return;
     }
     setIsSyncing(true);
     try {
-      await syncFavoriteCoursesOffline(token);
+      await syncFavoriteCoursesOffline(token, { trigger: "manual" });
       await queryClient.invalidateQueries({ queryKey: ["offline"] });
     } finally {
       setIsSyncing(false);
@@ -129,9 +148,7 @@ export function OfflineStorageSection() {
   return (
     <Card className="space-y-3">
       <div>
-        <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-          Almacenamiento offline
-        </h3>
+        <h3 className="text-sm font-semibold text-[var(--text-primary)]">Almacenamiento offline</h3>
         <p className="text-xs text-[var(--text-secondary)]">
           Configura la sincronización automática, el límite de descarga y los datos guardados en
           este dispositivo.
@@ -168,6 +185,48 @@ export function OfflineStorageSection() {
             aria-hidden="true"
             className={`inline-block h-4 w-4 rounded-full transition-transform ${
               offlineSyncEnabled
+                ? "translate-x-5 bg-[var(--brand-primary-fg)]"
+                : "translate-x-1 bg-[var(--text-secondary)]"
+            }`}
+          />
+        </button>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)]/60 px-3 py-2.5">
+        <div className="min-w-0 space-y-0.5">
+          <span
+            id="offline-sync-cellular-label"
+            className="block text-xs font-semibold text-[var(--text-primary)]"
+          >
+            Sincronización automática con datos móviles
+          </span>
+          <p className="text-[11px] text-[var(--text-secondary)]">
+            {!offlineSyncEnabled
+              ? "Activa primero la sincronización offline para configurar el uso de datos móviles."
+              : isCellular && !offlineSyncOnCellular
+                ? "Pausada automáticamente porque estás usando datos móviles."
+                : !isNetworkTypeSupported
+                  ? "Permite sincronizar en segundo plano usando datos móviles (tu navegador no informa el tipo de red actual)."
+                  : "Permite sincronizar materias y archivos automáticamente cuando uses datos móviles."}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={offlineSyncOnCellular}
+          aria-labelledby="offline-sync-cellular-label"
+          disabled={!offlineSyncEnabled}
+          onClick={handleToggleCellularSync}
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition disabled:opacity-60 ${
+            offlineSyncOnCellular && offlineSyncEnabled
+              ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]"
+              : "border-[var(--surface-border)] bg-[var(--surface-card)]"
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`inline-block h-4 w-4 rounded-full transition-transform ${
+              offlineSyncOnCellular && offlineSyncEnabled
                 ? "translate-x-5 bg-[var(--brand-primary-fg)]"
                 : "translate-x-1 bg-[var(--text-secondary)]"
             }`}
@@ -255,9 +314,7 @@ export function OfflineStorageSection() {
                 className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)]/60 px-3 py-2"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                    Otros
-                  </p>
+                  <p className="truncate text-xs font-semibold text-[var(--text-primary)]">Otros</p>
                   <p className="text-[11px] text-[var(--text-secondary)]">
                     Peticiones cacheadas (cursos, pantallas de inicio, etc.) ·{" "}
                     {formatStorageBytes(cachedRequestsUsage.totalBytes)}
