@@ -1,3 +1,4 @@
+import { PencilSimple } from "@phosphor-icons/react";
 import { useState, type CSSProperties, type FormEvent } from "react";
 import {
   setStoredCustomPalettes,
@@ -14,6 +15,7 @@ import {
 } from "../../lib/theme/palettes.ts";
 import { applyActivePalettePreference } from "../../lib/theme/ThemeProvider.tsx";
 import { Card } from "../../ui/Card.tsx";
+import { PaletteColorPickerModal } from "./component/PaletteColorPickerModal.tsx";
 
 const PALETTE_TOKEN_FIELDS: ReadonlyArray<{
   key: keyof PaletteCoreTokens;
@@ -28,22 +30,29 @@ const PALETTE_TOKEN_FIELDS: ReadonlyArray<{
   { key: "danger", label: "Peligro", cssVar: "--danger" },
 ];
 
+const LIGHT_PALETTE_TOKENS: PaletteCoreTokens =
+  PREDEFINED_PALETTES.find((palette) => palette.id === "preset-claro")?.tokens ??
+  DEFAULT_CUSTOM_PALETTE_TOKENS;
+
 interface PaletteEditorState {
   editingId: string | null;
   name: string;
   tokens: PaletteCoreTokens;
+  defaultTokens: PaletteCoreTokens;
 }
 
 export function AppearanceSettingsPage() {
   const activePaletteId = useActivePaletteId();
   const customPalettes = useCustomPalettes();
   const [editorState, setEditorState] = useState<PaletteEditorState | null>(null);
+  const [activeColorField, setActiveColorField] = useState<keyof PaletteCoreTokens | null>(null);
 
   function handleOpenCreatePalette() {
     setEditorState({
       editingId: null,
       name: "",
-      tokens: { ...DEFAULT_CUSTOM_PALETTE_TOKENS },
+      tokens: { ...LIGHT_PALETTE_TOKENS },
+      defaultTokens: { ...LIGHT_PALETTE_TOKENS },
     });
   }
 
@@ -52,14 +61,16 @@ export function AppearanceSettingsPage() {
       editingId: palette.id,
       name: palette.name,
       tokens: { ...palette.tokens },
+      defaultTokens: { ...palette.tokens },
     });
   }
 
-  function handleDuplicatePalette(palette: LocalPalette) {
+  function handleOpenTemplatePalette(palette: LocalPalette) {
     setEditorState({
       editingId: null,
       name: `${palette.name} (copia)`,
       tokens: { ...palette.tokens },
+      defaultTokens: { ...palette.tokens },
     });
   }
 
@@ -118,35 +129,8 @@ export function AppearanceSettingsPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          {PREDEFINED_PALETTES.filter(
-            (palette) => palette.id === "preset-claro" || palette.id === "preset-oscuro",
-          ).map((palette) => {
-            const isSelected = activePaletteId === palette.id;
-            return (
-              <button
-                key={palette.id}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => {
-                  applyActivePalettePreference(palette.id);
-                }}
-                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                  isSelected
-                    ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                    : "border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:border-[var(--brand-secondary)]"
-                }`}
-              >
-                {palette.name}
-              </button>
-            );
-          })}
-        </div>
-
         <div className="space-y-2">
-          {PREDEFINED_PALETTES.filter(
-            (palette) => palette.id !== "preset-claro" && palette.id !== "preset-oscuro",
-          ).map((palette) => {
+          {PREDEFINED_PALETTES.map((palette) => {
             const isSelected = activePaletteId === palette.id;
             return (
               <div
@@ -174,13 +158,14 @@ export function AppearanceSettingsPage() {
                 </button>
                 <button
                   type="button"
-                  aria-label={`Duplicar ${palette.name}`}
+                  aria-label={`Personalizar plantilla ${palette.name}`}
+                  title={`Personalizar plantilla ${palette.name}`}
                   onClick={() => {
-                    handleDuplicatePalette(palette);
+                    handleOpenTemplatePalette(palette);
                   }}
-                  className="shrink-0 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--brand-secondary)] hover:text-[var(--text-primary)]"
+                  className="shrink-0 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] p-1.5 text-[var(--text-secondary)] transition hover:border-[var(--brand-secondary)] hover:text-[var(--text-primary)]"
                 >
-                  Duplicar
+                  <PencilSimple className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             );
@@ -221,22 +206,13 @@ export function AppearanceSettingsPage() {
                   <button
                     type="button"
                     aria-label={`Editar ${palette.name}`}
+                    title={`Editar ${palette.name}`}
                     onClick={() => {
                       handleOpenEditPalette(palette);
                     }}
-                    className="shrink-0 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--brand-secondary)]"
+                    className="shrink-0 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] p-1.5 text-[var(--text-secondary)] transition hover:border-[var(--brand-secondary)] hover:text-[var(--text-primary)]"
                   >
-                    Editar
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Duplicar ${palette.name}`}
-                    onClick={() => {
-                      handleDuplicatePalette(palette);
-                    }}
-                    className="shrink-0 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--brand-secondary)]"
-                  >
-                    Duplicar
+                    <PencilSimple className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -299,12 +275,28 @@ export function AppearanceSettingsPage() {
 
             <div className="grid grid-cols-2 gap-2.5">
               {PALETTE_TOKEN_FIELDS.map((field) => (
-                <label
+                <div
                   key={field.key}
-                  htmlFor={`palette-token-${field.key}`}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
+                  className="relative flex items-center justify-between gap-2 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
                 >
-                  <span className="truncate">{field.label}</span>
+                  <button
+                    type="button"
+                    aria-label={`Selector visual (${field.key})`}
+                    onClick={() => {
+                      setActiveColorField(field.key);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 text-left"
+                  >
+                    <span className="truncate">{field.label}</span>
+                    <span
+                      aria-hidden="true"
+                      className="h-6 w-8 shrink-0 rounded border border-black/15"
+                      style={{ backgroundColor: editorState.tokens[field.key] }}
+                    />
+                  </button>
+                  <label htmlFor={`palette-token-${field.key}`} className="sr-only">
+                    {field.label}
+                  </label>
                   <input
                     id={`palette-token-${field.key}`}
                     type="color"
@@ -318,9 +310,9 @@ export function AppearanceSettingsPage() {
                         },
                       });
                     }}
-                    className="h-6 w-8 cursor-pointer rounded border-0 bg-transparent p-0"
+                    className="sr-only"
                   />
-                </label>
+                </div>
               ))}
             </div>
 
@@ -383,6 +375,35 @@ export function AppearanceSettingsPage() {
           </form>
         ) : null}
       </Card>
+
+      {editorState && activeColorField ? (
+        <PaletteColorPickerModal
+          key={activeColorField}
+          isOpen
+          label={
+            PALETTE_TOKEN_FIELDS.find((field) => field.key === activeColorField)?.label ?? ""
+          }
+          initialColor={editorState.tokens[activeColorField]}
+          defaultColor={editorState.defaultTokens[activeColorField]}
+          onCancel={() => {
+            setActiveColorField(null);
+          }}
+          onSave={(hexColor) => {
+            setEditorState((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    tokens: {
+                      ...prev.tokens,
+                      [activeColorField]: hexColor,
+                    },
+                  }
+                : prev,
+            );
+            setActiveColorField(null);
+          }}
+        />
+      ) : null}
     </section>
   );
 }

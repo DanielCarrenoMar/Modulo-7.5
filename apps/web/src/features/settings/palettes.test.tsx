@@ -223,12 +223,15 @@ describe("local predefined and custom color palettes without server persistence"
 
     const tracker = createNetworkRequestTracker();
     try {
-      const duplicateButtons = screen.getAllByRole("button", { name: /duplicar/i });
-      const firstDuplicate = duplicateButtons[0];
-      if (!firstDuplicate) {
-        throw Error("Expected at least one duplicate palette button");
+      expect(screen.getByRole("button", { name: /personalizar plantilla claro/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /personalizar plantilla oscuro/i })).toBeInTheDocument();
+
+      const templateEditButtons = screen.getAllByRole("button", { name: /personalizar plantilla/i });
+      const firstTemplateEdit = templateEditButtons[0];
+      if (!firstTemplateEdit) {
+        throw Error("Expected at least one template edit palette button");
       }
-      await user.click(firstDuplicate);
+      await user.click(firstTemplateEdit);
 
       const nameInput = await screen.findByLabelText(/nombre.*paleta|nombre/i);
       await user.clear(nameInput);
@@ -334,5 +337,60 @@ describe("local predefined and custom color palettes without server persistence"
     } finally {
       tracker.stop();
     }
+  });
+
+  it("opens the @uiw/react-color picker modal with RGBA inputs, Por defecto, Cancelar, and Guardar actions", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+    await openAppearanceSettings(user);
+
+    await user.click(screen.getByRole("button", { name: /crear paleta|nueva paleta/i }));
+    await user.click(screen.getByRole("button", { name: /selector visual \(brandPrimary\)/i }));
+
+    const dialog = await screen.findByRole("dialog", { name: /selector de color/i });
+    const rInput = within(dialog).getByLabelText("Rojo (R)");
+    const gInput = within(dialog).getByLabelText("Verde (G)");
+    const bInput = within(dialog).getByLabelText("Azul (B)");
+    const aInput = within(dialog).getByLabelText("Alfa (A)");
+
+    expect(aInput).toHaveValue(255);
+
+    fireEvent.change(rInput, { target: { value: "14" } });
+    fireEvent.change(gInput, { target: { value: "22" } });
+    fireEvent.change(bInput, { target: { value: "26" } });
+    await user.click(within(dialog).getByRole("button", { name: /guardar/i }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("palette-live-preview")).toHaveStyle({
+      "--brand-primary": "#0e161a",
+    });
+
+    await user.click(screen.getByRole("button", { name: /selector visual \(brandPrimary\)/i }));
+    const reopened = await screen.findByRole("dialog", { name: /selector de color/i });
+    await user.click(within(reopened).getByRole("button", { name: /por defecto/i }));
+    await user.click(within(reopened).getByRole("button", { name: /guardar/i }));
+
+    expect(screen.getByTestId("palette-live-preview")).toHaveStyle({
+      "--brand-primary": "#3463a7",
+    });
+
+    await user.type(await screen.findByLabelText(/nombre.*paleta|nombre/i), "Mi Verde");
+    setColorInputValue(
+      screen.getByLabelText(/^primario$|color primario|marca principal|--brand-primary/i),
+      "#1f6f50",
+    );
+    await user.click(screen.getByRole("button", { name: /guardar paleta|guardar/i }));
+    await screen.findByText("Mi Verde");
+
+    await user.click(screen.getByRole("button", { name: /^editar mi verde$/i }));
+    await user.click(screen.getByRole("button", { name: /selector visual \(brandPrimary\)/i }));
+    const editDialog = await screen.findByRole("dialog", { name: /selector de color/i });
+    fireEvent.change(within(editDialog).getByLabelText("Rojo (R)"), { target: { value: "10" } });
+    await user.click(within(editDialog).getByRole("button", { name: /por defecto/i }));
+    await user.click(within(editDialog).getByRole("button", { name: /guardar/i }));
+
+    expect(screen.getByTestId("palette-live-preview")).toHaveStyle({
+      "--brand-primary": "#1f6f50",
+    });
   });
 });

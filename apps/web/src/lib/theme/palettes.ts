@@ -136,7 +136,7 @@ function parseHexColor(hex: string): RgbColor | null {
     }
     return { r, g, b };
   }
-  if (cleaned.length === 6) {
+  if (cleaned.length === 6 || cleaned.length === 8) {
     const r = Number.parseInt(cleaned.slice(0, 2), 16);
     const g = Number.parseInt(cleaned.slice(2, 4), 16);
     const b = Number.parseInt(cleaned.slice(4, 6), 16);
