@@ -4,6 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
+import {
+  getStoredAllCourses,
+  getStoredFavoriteCourses,
+  saveAllCourses,
+  saveFavoriteCourses,
+} from "../../lib/storage/db.ts";
 import { authenticateWithPat, createDeferred, getLinkOrButton } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
@@ -181,5 +187,44 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     await user.click(screen.getByRole("button", { name: /^bloques$/i }));
     await user.click(screen.getByRole("link", { name: /inicio|materias/i }));
     expect(await screen.findByTestId("courses-blocks-view")).toBeInTheDocument();
+  });
+
+  it("preserves Canvas course order in IndexedDB across reloads for favorites and all courses", async () => {
+    const favoritesReversed = [...fixtureCourses.filter((c) => c.is_favorite)].reverse();
+    const allReversed = [...fixtureCourses].reverse();
+
+    await saveFavoriteCourses(favoritesReversed);
+    await saveAllCourses(allReversed);
+
+    const storedFavorites = await getStoredFavoriteCourses();
+    const storedAll = await getStoredAllCourses();
+
+    expect(storedFavorites.map((c) => c.id)).toEqual(favoritesReversed.map((c) => c.id));
+    expect(storedAll.map((c) => c.id)).toEqual(allReversed.map((c) => c.id));
+
+    const user = userEvent.setup();
+    mswServer.use(
+      http.get("*/canvas/api/v1/users/self/favorites/courses", () =>
+        HttpResponse.json(favoritesReversed),
+      ),
+    );
+
+    const firstRender = await authenticateWithPat(user, "pat-course-order");
+    const listBeforeReload = await screen.findByTestId("courses-blocks-view");
+    const itemsBefore = Array.from(listBeforeReload.querySelectorAll("li")).map(
+      (li) => li.textContent ?? "",
+    );
+    expect(itemsBefore[0]).toContain(favoritesReversed[0]?.name);
+    expect(itemsBefore[1]).toContain(favoritesReversed[1]?.name);
+
+    firstRender.unmount();
+    render(<App />);
+
+    const listAfterReload = await screen.findByTestId("courses-blocks-view");
+    const itemsAfter = Array.from(listAfterReload.querySelectorAll("li")).map(
+      (li) => li.textContent ?? "",
+    );
+    expect(itemsAfter[0]).toContain(favoritesReversed[0]?.name);
+    expect(itemsAfter[1]).toContain(favoritesReversed[1]?.name);
   });
 });
