@@ -1,3 +1,4 @@
+import { Star } from "@phosphor-icons/react";
 import type { CanvasCourse } from "@modulo7/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -7,12 +8,13 @@ import {
   allCoursesQueryOptions,
   canvasQueryKeys,
   favoriteCoursesQueryOptions,
+  userColorsQueryOptions,
 } from "../../lib/canvas/queries.ts";
 import { setCourseFavoriteStatus } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { BackLink } from "../../ui/BackLink.tsx";
-import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
+import { resolveCourseColor } from "./courseVisuals.ts";
 
 interface ToggleFavoriteVariables {
   course: CanvasCourse;
@@ -26,6 +28,8 @@ export function AllCoursesPage() {
 
   const allCoursesQuery = useQuery(allCoursesQueryOptions(token));
   const favoriteCoursesQuery = useQuery(favoriteCoursesQueryOptions(token));
+  const colorsQuery = useQuery(userColorsQueryOptions(token));
+  const customColors = colorsQuery.data?.custom_colors;
 
   const favoriteIds = favoriteCoursesQuery.data
     ? favoriteCoursesQuery.data.map((course) => course.id)
@@ -120,38 +124,45 @@ export function AllCoursesPage() {
         <ul className="space-y-3">
           {allCoursesQuery.data.map((course) => {
             const favorite = isCourseFavorite(course);
+            const color = resolveCourseColor(course.id, customColors);
             return (
               <li key={course.id}>
-                <Card className="flex items-center justify-between gap-3">
-                  <Link to={`/courses/${course.id}`} className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                <article className="flex min-h-[3.75rem] items-stretch overflow-hidden rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] shadow-sm transition duration-150 hover:border-[var(--brand-secondary)] hover:shadow-md">
+                  <span
+                    aria-hidden="true"
+                    className="w-1.5 shrink-0"
+                    style={{ backgroundColor: color }}
+                  />
+                  <Link
+                    to={`/courses/${course.id}`}
+                    className="flex min-w-0 flex-1 items-center px-4 py-3.5 transition hover:bg-[var(--surface-elevated)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-secondary)]"
+                  >
+                    <p className="w-full truncate text-sm font-semibold leading-snug text-[var(--text-primary)]">
                       {course.name}
                     </p>
-                    <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                      {course.course_code}
-                      {course.term?.name ? ` • ${course.term.name}` : ""}
-                    </p>
                   </Link>
-                  <button
-                    type="button"
-                    aria-pressed={favorite}
-                    aria-label={
-                      favorite
-                        ? `Quitar ${course.name} de favoritos`
-                        : `Marcar ${course.name} como favorita`
-                    }
-                    onClick={() => {
-                      toggleFavoriteMutation.mutate({ course, nextFavorite: !favorite });
-                    }}
-                    className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
-                      favorite
-                        ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                        : "border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:border-[var(--brand-secondary)]"
-                    }`}
-                  >
-                    {favorite ? "★" : "☆"}
-                  </button>
-                </Card>
+                  <div className="flex shrink-0 items-center pl-2 pr-3">
+                    <button
+                      type="button"
+                      aria-pressed={favorite}
+                      aria-label={
+                        favorite
+                          ? `Quitar ${course.name} de favoritos`
+                          : `Marcar ${course.name} como favorita`
+                      }
+                      onClick={() => {
+                        toggleFavoriteMutation.mutate({ course, nextFavorite: !favorite });
+                      }}
+                      className={`flex min-h-11 min-w-11 items-center justify-center rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-secondary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-card)] ${
+                        favorite
+                          ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)] hover:bg-[var(--brand-primary-hover)]"
+                          : "border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:border-[var(--brand-secondary)] hover:text-[var(--brand-secondary)]"
+                      }`}
+                    >
+                      <Star size={18} weight={favorite ? "fill" : "regular"} aria-hidden="true" />
+                    </button>
+                  </div>
+                </article>
               </li>
             );
           })}
