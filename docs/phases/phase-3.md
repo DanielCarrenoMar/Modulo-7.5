@@ -16,10 +16,16 @@ Incorporar notificaciones Web Push en segundo plano mediante Cloudflare Workers 
 3. **Recordatorios de Entrega (Opt-in):**
    - Desactivados por defecto.
    - Configurables por ventana de anticipación (ej. 24h, 6h, 2h antes de `due_at`).
-4. **Feed `.ics` Suscribible (`webcal://`):**
-   - Endpoint `GET /calendar/:feedToken.ics` compatible con suscripción automática en Google Calendar y Apple Calendar.
+4. **Feed `.ics` Suscribible (`webcal://`, Opt-in) y Gestión del Calendario:**
+   - Opción configurable (desactivada por defecto) para sincronizar el calendario mediante el endpoint `GET /calendar/:feedToken.ics`, compatible con suscripción automática en Google Calendar y Apple Calendar.
+   - Cuando está activa, sincroniza **todas las fechas** del calendario: tanto las entregas con fecha límite de Canvas (`due_at`) como las evaluaciones/fechas generadas localmente por el flujo de extracción con IA (Fase 4).
+   - **Botón de eliminar en la sección Calendario:** cada evento o evaluación en la pestaña **Calendario** incluye un botón de eliminar que lo quita del calendario sincronizado (D1 / feed `.ics`) y deja de mostrarlo en la sección **Calendario**.
+   - **Regla de antigüedad máxima (1 semana):** el calendario no muestra ni sincroniza en el feed `.ics` evaluaciones o entregas cuya fecha tenga más de **1 semana** de antigüedad.
+   - **Mapper de colores para `.ics`:** mapea los colores de cada materia en Módulo 7 hacia la propiedad `COLOR` (RFC 7986) de cada evento en el `.ics` (compatible con la paleta de 24 colores predeterminados y hasta 200 colores personalizados de Google Calendar).
+   - **Botón individual "Agregar al calendario" con `.ics` temporal:** el botón individual para agregar un evento al calendario predeterminado genera un `.ics` temporal en todas las plataformas (incluyendo Android) para poder especificar el `COLOR` del evento, en lugar de enlaces web sin soporte de color.
+   - **Campo de porcentaje opcional (`weightPercent`):** el calendario soporta mostrar y sincronizar el porcentaje de la evaluación (no extraído de la API de Canvas/Módulo 7, sino poblado por la extracción con IA de la Fase 4).
 
 ## Criterio de Aceptación (TDD)
 
-- Tests de cifrado/descifrado AES-256-GCM, detección idempotente de notas nuevas (sin duplicar alertas), conversión de `score_statistics`, recordatorios opt-in y feed `.ics` dinámico.
+- Tests de cifrado/descifrado AES-256-GCM, detección idempotente de notas nuevas (sin duplicar alertas), conversión de `score_statistics`, recordatorios opt-in, feed `.ics` dinámico (opt-in, incluyendo fechas de Canvas y fechas generadas por el flujo de extracción cuando la sincronización esté activa), mapper de colores de Módulo 7 en `.ics`, botón individual con `.ics` temporal con color, visualización/sincronización de `weightPercent`, eliminación de eventos del calendario local y sincronizado, y exclusión de evaluaciones con más de 1 semana de antigüedad (tanto en UI como en sincronización).
 - `pnpm verify` termina con código de salida `0`.

@@ -185,15 +185,15 @@ En todo el código fuente del repositorio (`apps/web`, `apps/worker` y `packages
 
 ### 3.1 Rutas del Worker (`apps/worker`)
 
-| Ruta                                              | Método(s)                 | Propósito                                                                                                                                                                            |
-| ------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/health`                                         | `GET`                     | Healthcheck del Worker (`{ ok: true, service: "modulo7-worker" }`)                                                                                                                   |
-| `/canvas/api/v1/*`                                | `GET`                     | Proxy CORS estricto hacia `https://modulo7.ucab.edu.ve/api/v1/*`                                                                                                                     |
-| `/canvas/api/v1/users/self/favorites/courses/:id` | `POST`, `DELETE`          | Marcar o quitar curso de favoritos en Canvas (única escritura permitida)                                                                                                             |
-| `/canvas/download`                                | `GET`                     | Proxy controlado de descargas de archivos (PDFs, guías) siguiendo redirecciones únicamente hacia dominios permitidos de Canvas/Instructure/S3                                        |
-| `/push/*`                                         | `POST`, `DELETE`, `PATCH` | (Fase 3) Gestión de suscripciones Web Push (VAPID), preferencias de recordatorios opt-in y token cifrado con AES-256-GCM                                                             |
-| `/calendar/:feedToken.ics`                        | `GET`                     | (Fase 3) Feed suscribible `webcal://` generado desde D1/Canvas                                                                                                                       |
-| `/ai/proxy`                                       | `POST`                    | (Fase 4) Pass-through _stateless_ opcional para proveedores BYOK sin CORS en navegador (Anthropic/Claude, endpoints OpenAI-compatible); cero persistencia y cero logging de API keys |
+| Ruta                                              | Método(s)                 | Propósito                                                                                                                                                                                                                                       |
+| ------------------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/health`                                         | `GET`                     | Healthcheck del Worker (`{ ok: true, service: "modulo7-worker" }`)                                                                                                                                                                              |
+| `/canvas/api/v1/*`                                | `GET`                     | Proxy CORS estricto hacia `https://modulo7.ucab.edu.ve/api/v1/*`                                                                                                                                                                                |
+| `/canvas/api/v1/users/self/favorites/courses/:id` | `POST`, `DELETE`          | Marcar o quitar curso de favoritos en Canvas (única escritura permitida)                                                                                                                                                                        |
+| `/canvas/download`                                | `GET`                     | Proxy controlado de descargas de archivos (PDFs, guías) siguiendo redirecciones únicamente hacia dominios permitidos de Canvas/Instructure/S3                                                                                                   |
+| `/push/*`                                         | `POST`, `DELETE`, `PATCH` | (Fase 3) Gestión de suscripciones Web Push (VAPID), preferencias de recordatorios opt-in y token cifrado con AES-256-GCM                                                                                                                        |
+| `/calendar/:feedToken.ics`                        | `GET`                     | (Fase 3) Feed suscribible `webcal://` opt-in generado desde D1/Canvas (incluye entregas de Canvas y evaluaciones de `aiEvaluations` sincronizadas cuando la opción está activa; excluye eventos eliminados o con más de 1 semana de antigüedad) |
+| `/ai/proxy`                                       | `POST`                    | (Fase 4) Pass-through _stateless_ opcional para proveedores BYOK sin CORS en navegador (Anthropic/Claude, endpoints OpenAI-compatible); cero persistencia y cero logging de API keys                                                            |
 
 ### 3.2 Invariantes de Seguridad del Proxy
 
@@ -280,7 +280,7 @@ Flujo en 4 pasos:
 1. Descubrimiento económico de candidatos: heurística por nombre (_plan de evaluación, cronograma, sílabo, programa_) + texto de Syllabus/Páginas + PDFs ya descargados (con opción de escanear PDFs restantes bajo demanda).
 2. Selección explícita por el estudiante de qué documentos analizar.
 3. Extracción estructurada validada con esquema JSON estricto (`{ title, date, weightPercent, notes? }[]`).
-4. Vista previa editable y exportación a Google Calendar, Apple Calendar o `.ics` (y adición al calendario interno).
+4. Vista previa editable, guardado en almacenamiento local (`aiEvaluations` en `IndexedDB`, incluyendo `weightPercent`) para mostrarlas en la pestaña de **Calendario** junto a las entregas de Canvas, sincronización con el feed suscribible de Fase 3 si la opción está activa, y acción directa **"Agregar al calendario"** mediante un `.ics` temporal con el color de la materia hacia el calendario predeterminado del dispositivo (sin exportación manual a `.ics`).
 
 ---
 
