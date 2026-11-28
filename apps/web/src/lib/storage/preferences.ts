@@ -8,6 +8,7 @@ const THEME_STORAGE_KEY = "modulo7:theme";
 const COURSES_VIEW_STORAGE_KEY = "modulo7:courses-view";
 const AUTO_DOWNLOAD_LIMIT_MB_KEY = "modulo7:auto-download-limit-mb";
 const OFFLINE_SYNC_ENABLED_KEY = "modulo7:offline-sync-enabled";
+const OFFLINE_SYNC_ON_CELLULAR_KEY = "modulo7:offline-sync-on-cellular";
 const ACTIVE_PALETTE_ID_KEY = "modulo7:active-palette-id";
 const CUSTOM_PALETTES_KEY = "modulo7:custom-palettes";
 
@@ -115,6 +116,15 @@ export function setStoredOfflineSyncEnabled(enabled: boolean): void {
   notifyListeners();
 }
 
+export function getStoredOfflineSyncOnCellular(): boolean {
+  return localStorage.getItem(OFFLINE_SYNC_ON_CELLULAR_KEY) === "true";
+}
+
+export function setStoredOfflineSyncOnCellular(enabled: boolean): void {
+  localStorage.setItem(OFFLINE_SYNC_ON_CELLULAR_KEY, enabled ? "true" : "false");
+  notifyListeners();
+}
+
 export function getStoredActivePaletteId(): string | null {
   const value = localStorage.getItem(ACTIVE_PALETTE_ID_KEY)?.trim();
   return value && value.length > 0 ? value : null;
@@ -190,6 +200,10 @@ export function useAutoDownloadLimitMb(): number {
 
 export function useOfflineSyncEnabled(): boolean {
   return useSyncExternalStore(subscribePreferences, getStoredOfflineSyncEnabled, () => false);
+}
+
+export function useOfflineSyncOnCellular(): boolean {
+  return useSyncExternalStore(subscribePreferences, getStoredOfflineSyncOnCellular, () => false);
 }
 
 export function useActivePaletteId(): string | null {

@@ -10,6 +10,7 @@ import {
   clearDownloadProgress,
   finishDownloadProgress,
   getNavigatorOnline,
+  isCellularConnection,
   setLastSyncedAt,
   setSyncInProgress,
   startDownloadProgress,
@@ -40,6 +41,7 @@ import {
 import {
   getStoredAutoDownloadLimitMb,
   getStoredOfflineSyncEnabled,
+  getStoredOfflineSyncOnCellular,
 } from "../storage/preferences.ts";
 import {
   extractImageUrlsFromHtml,
@@ -49,9 +51,29 @@ import {
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
-let inFlightSync: { token: string; promise: Promise<CanvasCourse[]> } | null = null;
+export type OfflineSyncTrigger = "auto" | "manual";
+
+export interface OfflineSyncOptions {
+  trigger?: OfflineSyncTrigger;
+}
+
+let inFlightSync: {
+  token: string;
+  trigger: OfflineSyncTrigger;
+  promise: Promise<CanvasCourse[]>;
+} | null = null;
 let inFlightImageDownloads: Record<string, Promise<void>> = {};
 let syncEpoch = 0;
+
+export function canRunOfflineSync(trigger: OfflineSyncTrigger = "auto"): boolean {
+  if (!getNavigatorOnline() || !getStoredOfflineSyncEnabled()) {
+    return false;
+  }
+  if (trigger === "auto" && isCellularConnection() && !getStoredOfflineSyncOnCellular()) {
+    return false;
+  }
+  return true;
+}
 
 export function cancelInFlightOfflineSync(): void {
   inFlightSync = null;
@@ -59,6 +81,12 @@ export function cancelInFlightOfflineSync(): void {
   syncEpoch += 1;
   clearDownloadProgress();
   setSyncInProgress(false);
+}
+
+export function cancelInFlightAutoOfflineSync(): void {
+  if (inFlightSync?.trigger === "auto") {
+    cancelInFlightOfflineSync();
+  }
 }
 
 onDatabaseReset(() => {
@@ -185,9 +213,10 @@ async function downloadAndCacheImage(
   courseId: number,
   imageUrl: string,
   expectedEpoch: number,
-  options?: { isCourseCover?: boolean },
+  options?: { isCourseCover?: boolean; trigger?: OfflineSyncTrigger },
 ): Promise<void> {
-  if (expectedEpoch !== syncEpoch || !getNavigatorOnline() || !getStoredOfflineSyncEnabled()) {
+  const trigger = options?.trigger ?? "auto";
+  if (expectedEpoch !== syncEpoch || !canRunOfflineSync(trigger)) {
     return;
   }
 
@@ -263,8 +292,9 @@ async function cacheCourseCoverImages(
   token: string,
   courses: readonly CanvasCourse[],
   expectedEpoch: number,
+  trigger: OfflineSyncTrigger = "auto",
 ): Promise<void> {
-  if (expectedEpoch !== syncEpoch || !getNavigatorOnline() || !getStoredOfflineSyncEnabled()) {
+  if (expectedEpoch !== syncEpoch || !canRunOfflineSync(trigger)) {
     return;
   }
   await Promise.allSettled(
@@ -275,6 +305,7 @@ async function cacheCourseCoverImages(
       }
       return downloadAndCacheImage(token, course.id, normalized, expectedEpoch, {
         isCourseCover: true,
+        trigger,
       });
     }),
   );
@@ -285,8 +316,9 @@ async function syncSingleFavoriteCourse(
   courseId: number,
   expectedEpoch: number,
   fallbackCourse?: CanvasCourse,
+  trigger: OfflineSyncTrigger = "auto",
 ): Promise<void> {
-  if (expectedEpoch !== syncEpoch || !getNavigatorOnline() || !getStoredOfflineSyncEnabled()) {
+  if (expectedEpoch !== syncEpoch || !canRunOfflineSync(trigger)) {
     return;
   }
   const client = createCanvasClient(token);
@@ -318,7 +350,7 @@ async function syncSingleFavoriteCourse(
   }
 
   // Prioritize course cover image before heavy file downloads so course cards work offline quickly.
-  if (expectedEpoch === syncEpoch && getNavigatorOnline()) {
+  if (expectedEpoch === syncEpoch && canRunOfflineSync(trigger)) {
     const coverUrls = [
       courseResult.status === "fulfilled" ? courseResult.value.image_download_url : null,
       fallbackCourse?.image_download_url,
@@ -331,6 +363,7 @@ async function syncSingleFavoriteCourse(
         uniqueCoverUrls.map((coverUrl) =>
           downloadAndCacheImage(token, courseId, coverUrl, expectedEpoch, {
             isCourseCover: true,
+            trigger,
           }),
         ),
       );
@@ -418,14 +451,14 @@ async function syncSingleFavoriteCourse(
     }
   }
 
-  if (filesToAutoDownload.length > 0 && expectedEpoch === syncEpoch) {
+  if (filesToAutoDownload.length > 0 && expectedEpoch === syncEpoch && canRunOfflineSync(trigger)) {
     const autoDownloadLimitBytes = getStoredAutoDownloadLimitMb() * BYTES_PER_MEGABYTE;
     const autoDownloadCandidates = filesToAutoDownload.filter(
       (file) => file.size <= autoDownloadLimitBytes,
     );
     await Promise.allSettled(
       autoDownloadCandidates.map(async (file) => {
-        if (expectedEpoch !== syncEpoch || !getNavigatorOnline()) {
+        if (expectedEpoch !== syncEpoch || !canRunOfflineSync(trigger)) {
           return;
         }
         const currentLimitBytes = getStoredAutoDownloadLimitMb() * BYTES_PER_MEGABYTE;
@@ -442,7 +475,7 @@ async function syncSingleFavoriteCourse(
   }
 
   // Auto-download course cover image, front page images, and people avatars.
-  if (expectedEpoch === syncEpoch && getNavigatorOnline()) {
+  if (expectedEpoch === syncEpoch && canRunOfflineSync(trigger)) {
     const rawImageUrls: Array<string | null | undefined> = [
       courseResult.status === "fulfilled" ? courseResult.value.image_download_url : null,
       fallbackCourse?.image_download_url,
@@ -467,7 +500,7 @@ async function syncSingleFavoriteCourse(
     if (uniqueImageUrls.length > 0) {
       await Promise.allSettled(
         uniqueImageUrls.map((imageUrl) =>
-          downloadAndCacheImage(token, courseId, imageUrl, expectedEpoch),
+          downloadAndCacheImage(token, courseId, imageUrl, expectedEpoch, { trigger }),
         ),
       );
     }
@@ -477,16 +510,16 @@ async function syncSingleFavoriteCourse(
 export function syncFavoriteCourseDetailsInBackground(
   token: string,
   favoriteCourses: readonly CanvasCourse[],
+  options?: OfflineSyncOptions,
 ): Promise<void> {
-  if (
-    !token ||
-    !getNavigatorOnline() ||
-    !getStoredOfflineSyncEnabled() ||
-    favoriteCourses.length === 0
-  ) {
+  const trigger = options?.trigger ?? "auto";
+  if (!token || !canRunOfflineSync(trigger) || favoriteCourses.length === 0) {
     return Promise.resolve();
   }
   if (inFlightSync && inFlightSync.token === token) {
+    if (trigger === "manual") {
+      inFlightSync.trigger = "manual";
+    }
     return inFlightSync.promise.then(() => undefined);
   }
 
@@ -511,11 +544,11 @@ export function syncFavoriteCourseDetailsInBackground(
       await saveMetaValue("userColors", colorsResult.value);
     }
 
-    await cacheCourseCoverImages(token, favoriteCourses, currentEpoch);
+    await cacheCourseCoverImages(token, favoriteCourses, currentEpoch, trigger);
 
     await Promise.allSettled(
       favoriteCourses.map((course) =>
-        syncSingleFavoriteCourse(token, course.id, currentEpoch, course),
+        syncSingleFavoriteCourse(token, course.id, currentEpoch, course, trigger),
       ),
     );
 
@@ -531,15 +564,22 @@ export function syncFavoriteCourseDetailsInBackground(
     }
   });
 
-  inFlightSync = { token, promise };
+  inFlightSync = { token, trigger, promise };
   return promise.then(() => undefined);
 }
 
-export function syncFavoriteCoursesOffline(token: string): Promise<CanvasCourse[]> {
-  if (!token || !getNavigatorOnline() || !getStoredOfflineSyncEnabled()) {
+export function syncFavoriteCoursesOffline(
+  token: string,
+  options?: OfflineSyncOptions,
+): Promise<CanvasCourse[]> {
+  const trigger = options?.trigger ?? "auto";
+  if (!token || !canRunOfflineSync(trigger)) {
     return Promise.resolve([]);
   }
   if (inFlightSync && inFlightSync.token === token) {
+    if (trigger === "manual") {
+      inFlightSync.trigger = "manual";
+    }
     return inFlightSync.promise;
   }
 
@@ -572,11 +612,11 @@ export function syncFavoriteCoursesOffline(token: string): Promise<CanvasCourse[
 
     await saveFavoriteCourses(favoriteCourses);
 
-    await cacheCourseCoverImages(token, favoriteCourses, currentEpoch);
+    await cacheCourseCoverImages(token, favoriteCourses, currentEpoch, trigger);
 
     await Promise.allSettled(
       favoriteCourses.map((course) =>
-        syncSingleFavoriteCourse(token, course.id, currentEpoch, course),
+        syncSingleFavoriteCourse(token, course.id, currentEpoch, course, trigger),
       ),
     );
 
@@ -592,6 +632,6 @@ export function syncFavoriteCoursesOffline(token: string): Promise<CanvasCourse[
     }
   });
 
-  inFlightSync = { token, promise };
+  inFlightSync = { token, trigger, promise };
   return promise;
 }

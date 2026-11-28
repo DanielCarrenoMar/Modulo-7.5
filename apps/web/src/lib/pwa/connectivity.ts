@@ -16,6 +16,16 @@ export interface ActiveDownloadProgress {
   percent: number | null;
 }
 
+interface NetworkInformationLike {
+  type?: string;
+  effectiveType?: string;
+  saveData?: boolean;
+  addEventListener?: (type: string, listener: EventListenerOrEventListenerObject) => void;
+  removeEventListener?: (type: string, listener: EventListenerOrEventListenerObject) => void;
+  addListener?: (listener: () => void) => void;
+  removeListener?: (listener: () => void) => void;
+}
+
 let syncListeners: ConnectivityListener[] = [];
 let syncInProgress = false;
 let syncStatusListeners: ConnectivityListener[] = [];
@@ -164,6 +174,75 @@ function subscribeOnlineStatus(listener: ConnectivityListener): () => void {
 
 export function useIsOnline(): boolean {
   return useSyncExternalStore(subscribeOnlineStatus, getNavigatorOnline, () => true);
+}
+
+function getNetworkConnection(): NetworkInformationLike | null {
+  if (typeof window === "undefined" || typeof window.navigator === "undefined") {
+    return null;
+  }
+  const nav = window.navigator as Navigator & {
+    connection?: NetworkInformationLike;
+    mozConnection?: NetworkInformationLike;
+    webkitConnection?: NetworkInformationLike;
+  };
+  return nav.connection ?? nav.mozConnection ?? nav.webkitConnection ?? null;
+}
+
+export function isCellularConnection(): boolean {
+  return getNetworkConnection()?.type === "cellular";
+}
+
+export function isNetworkTypeSupported(): boolean {
+  const connectionType = getNetworkConnection()?.type;
+  return (
+    typeof connectionType === "string" && connectionType.length > 0 && connectionType !== "unknown"
+  );
+}
+
+export function subscribeNetworkConnection(listener: ConnectivityListener): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+  const cleanups: Array<() => void> = [];
+  const onChange = () => {
+    listener();
+  };
+
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  cleanups.push(() => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  });
+
+  const connection = getNetworkConnection();
+  if (connection) {
+    if (typeof connection.addEventListener === "function") {
+      connection.addEventListener("change", onChange);
+      cleanups.push(() => {
+        connection.removeEventListener?.("change", onChange);
+      });
+    } else if (typeof connection.addListener === "function") {
+      connection.addListener(onChange);
+      cleanups.push(() => {
+        connection.removeListener?.(onChange);
+      });
+    }
+  }
+
+  return () => {
+    for (const cleanup of cleanups) {
+      cleanup();
+    }
+  };
+}
+
+export function useIsCellularConnection(): boolean {
+  return useSyncExternalStore(subscribeNetworkConnection, isCellularConnection, () => false);
+}
+
+export function useIsNetworkTypeSupported(): boolean {
+  return useSyncExternalStore(subscribeNetworkConnection, isNetworkTypeSupported, () => false);
 }
 
 export function isInstalledWebApp(): boolean {
