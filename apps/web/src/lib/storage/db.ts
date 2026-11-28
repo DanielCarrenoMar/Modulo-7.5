@@ -16,6 +16,8 @@ export interface StoredCourse extends CanvasCourse {
   isFavorite: boolean;
   filesAccessForbidden?: boolean;
   lastSyncedAt?: string;
+  favoriteOrder?: number;
+  allCoursesOrder?: number;
 }
 
 export interface StoredCourseTabs {
@@ -88,6 +90,16 @@ export interface CourseStorageUsage {
   courseName: string;
   totalBytes: number;
   fileCount: number;
+}
+
+export interface CachedRequestsStorageUsage {
+  totalBytes: number;
+  entryCount: number;
+}
+
+export interface OfflineStorageUsage {
+  courses: CourseStorageUsage[];
+  cachedRequests: CachedRequestsStorageUsage;
 }
 
 export type SaveFileBlobResult = { ok: true } | { ok: false; error: "quota_exceeded" | "unknown" };
@@ -233,7 +245,7 @@ export async function saveFavoriteCourses(courses: readonly CanvasCourse[]): Pro
       existingById[item.id] = item;
     }
 
-    const updates: StoredCourse[] = courses.map((course) => {
+    const updates: StoredCourse[] = courses.map((course, index) => {
       const prev = existingById[course.id];
       return {
         ...prev,
@@ -242,6 +254,7 @@ export async function saveFavoriteCourses(courses: readonly CanvasCourse[]): Pro
         is_favorite: true,
         isFavorite: true,
         lastSyncedAt: now,
+        favoriteOrder: index,
       };
     });
 
@@ -251,6 +264,7 @@ export async function saveFavoriteCourses(courses: readonly CanvasCourse[]): Pro
           ...prev,
           is_favorite: false,
           isFavorite: false,
+          favoriteOrder: undefined,
         });
       }
     }
@@ -268,13 +282,14 @@ export async function saveAllCourses(courses: readonly CanvasCourse[]): Promise<
     for (const item of existing) {
       existingById[item.id] = item;
     }
-    const records: StoredCourse[] = courses.map((course) => {
+    const records: StoredCourse[] = courses.map((course, index) => {
       const prev = existingById[course.id];
       return {
         ...prev,
         ...course,
         image_download_url: course.image_download_url ?? prev?.image_download_url ?? null,
         isFavorite: course.is_favorite ?? prev?.isFavorite ?? false,
+        allCoursesOrder: index,
       };
     });
     if (records.length > 0) {
@@ -321,19 +336,32 @@ export async function setCourseFavoriteStatus(
       image_download_url: course.image_download_url ?? existing?.image_download_url ?? null,
       is_favorite: isFavorite,
       isFavorite,
+      favoriteOrder: isFavorite ? existing?.favoriteOrder : undefined,
     });
   });
+}
+
+function compareCourseOrder(aOrder: number | undefined, bOrder: number | undefined, aId: number, bId: number): number {
+  const orderDiff = (aOrder ?? Number.MAX_SAFE_INTEGER) - (bOrder ?? Number.MAX_SAFE_INTEGER);
+  return orderDiff !== 0 ? orderDiff : aId - bId;
 }
 
 export async function getStoredFavoriteCourses(): Promise<StoredCourse[]> {
   return withDbRecovery(async (db) => {
     const all = await db.courses.toArray();
-    return all.filter((course) => course.isFavorite);
+    return all
+      .filter((course) => course.isFavorite)
+      .sort((a, b) => compareCourseOrder(a.favoriteOrder, b.favoriteOrder, a.id, b.id));
   });
 }
 
 export async function getStoredAllCourses(): Promise<StoredCourse[]> {
-  return withDbRecovery((db) => db.courses.toArray());
+  return withDbRecovery(async (db) => {
+    const all = await db.courses.toArray();
+    return all.sort((a, b) =>
+      compareCourseOrder(a.allCoursesOrder, b.allCoursesOrder, a.id, b.id),
+    );
+  });
 }
 
 export async function getStoredCourse(courseId: number): Promise<StoredCourse | null> {
@@ -527,13 +555,62 @@ export async function getCachedFileIdsForCourse(courseId: number): Promise<numbe
   return blobs.map((item) => item.fileId);
 }
 
-export async function getStorageUsageByCourse(): Promise<CourseStorageUsage[]> {
+let cachedTextEncoder: TextEncoder | null | undefined;
+
+function estimateSerializedBytes(records: readonly unknown[]): number {
+  if (records.length === 0) {
+    return 0;
+  }
+  try {
+    const serialized = JSON.stringify(records);
+    if (cachedTextEncoder === undefined) {
+      cachedTextEncoder =
+        typeof TextEncoder === "function"
+          ? (Reflect.construct(TextEncoder, []) as TextEncoder)
+          : null;
+    }
+    return cachedTextEncoder
+      ? cachedTextEncoder.encode(serialized).byteLength
+      : serialized.length * 2;
+  } catch {
+    return 0;
+  }
+}
+
+export async function getOfflineStorageUsage(): Promise<OfflineStorageUsage> {
   return withDbRecovery(async (db) => {
-    const [blobs, imageBlobs, courses] = await Promise.all([
+    const [
+      blobs,
+      imageBlobs,
+      courses,
+      courseTabs,
+      courseFrontPages,
+      modules,
+      files,
+      assignments,
+      assignmentDiffs,
+      announcements,
+      pages,
+      people,
+      conferences,
+      meta,
+    ] = await Promise.all([
       db.fileBlobs.toArray(),
       db.imageBlobs.toArray(),
       db.courses.toArray(),
+      db.courseTabs.toArray(),
+      db.courseFrontPages.toArray(),
+      db.modules.toArray(),
+      db.files.toArray(),
+      db.assignments.toArray(),
+      db.assignmentDiffs.toArray(),
+      db.announcements.toArray(),
+      db.pages.toArray(),
+      db.people.toArray(),
+      db.conferences.toArray(),
+      db.meta.toArray(),
     ]);
+
     const courseNameById: Record<number, string> = {};
     for (const course of courses) {
       courseNameById[course.id] = course.name;
@@ -562,8 +639,41 @@ export async function getStorageUsageByCourse(): Promise<CourseStorageUsage[]> {
       addEntry(imageBlob.courseId, imageBlob.sizeBytes);
     }
 
-    return Object.values(usageMap).sort((a, b) => b.totalBytes - a.totalBytes);
+    const cachedRequestTables: ReadonlyArray<readonly unknown[]> = [
+      courses,
+      courseTabs,
+      courseFrontPages,
+      modules,
+      files,
+      assignments,
+      assignmentDiffs,
+      announcements,
+      pages,
+      people,
+      conferences,
+      meta,
+    ];
+
+    let cachedRequestBytes = 0;
+    let cachedRequestCount = 0;
+    for (const rows of cachedRequestTables) {
+      cachedRequestCount += rows.length;
+      cachedRequestBytes += estimateSerializedBytes(rows);
+    }
+
+    return {
+      courses: Object.values(usageMap).sort((a, b) => b.totalBytes - a.totalBytes),
+      cachedRequests: {
+        totalBytes: cachedRequestBytes,
+        entryCount: cachedRequestCount,
+      },
+    };
   });
+}
+
+export async function getStorageUsageByCourse(): Promise<CourseStorageUsage[]> {
+  const usage = await getOfflineStorageUsage();
+  return usage.courses;
 }
 
 export async function clearCourseFileDownloads(courseId: number): Promise<void> {
@@ -585,6 +695,46 @@ export async function clearAllFileDownloads(): Promise<void> {
     if (files.length > 0) {
       await db.files.bulkPut(files.map((file) => ({ ...file, cachedOffline: false })));
     }
+  });
+}
+
+export async function clearCachedRequests(): Promise<void> {
+  await withDbRecovery(async (db) => {
+    await Promise.all([
+      db.courses.clear(),
+      db.courseTabs.clear(),
+      db.courseFrontPages.clear(),
+      db.modules.clear(),
+      db.files.clear(),
+      db.assignments.clear(),
+      db.assignmentDiffs.clear(),
+      db.announcements.clear(),
+      db.pages.clear(),
+      db.people.clear(),
+      db.conferences.clear(),
+      db.meta.clear(),
+    ]);
+  });
+}
+
+export async function clearAllOfflineStorage(): Promise<void> {
+  await withDbRecovery(async (db) => {
+    await Promise.all([
+      db.fileBlobs.clear(),
+      db.imageBlobs.clear(),
+      db.courses.clear(),
+      db.courseTabs.clear(),
+      db.courseFrontPages.clear(),
+      db.modules.clear(),
+      db.files.clear(),
+      db.assignments.clear(),
+      db.assignmentDiffs.clear(),
+      db.announcements.clear(),
+      db.pages.clear(),
+      db.people.clear(),
+      db.conferences.clear(),
+      db.meta.clear(),
+    ]);
   });
 }
 

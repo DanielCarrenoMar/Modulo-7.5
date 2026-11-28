@@ -19,7 +19,7 @@ import {
   getAllStoredAssignmentDiffs,
   getCachedFileIdsForCourse,
   getMetaValue,
-  getStorageUsageByCourse,
+  getOfflineStorageUsage,
   getStoredAllCourses,
   getStoredAssignmentDiffsByAssignment,
   getStoredAssignmentsForCourses,
@@ -50,7 +50,7 @@ import {
   saveFavoriteCourses,
   saveMetaValue,
   setCourseFilesForbidden,
-  type CourseStorageUsage,
+  type OfflineStorageUsage,
 } from "../storage/db.ts";
 import { getStoredOfflineSyncEnabled } from "../storage/preferences.ts";
 import {
@@ -113,14 +113,20 @@ const LOCAL_ONLY_COMPARISON_KEYS = new Set([
   "cachedOffline",
   "key",
   "courseId",
+  "favoriteOrder",
+  "allCoursesOrder",
 ]);
 
 let inFlightRevalidations = new WeakMap<QueryClient, Record<string, Promise<void>>>();
 let revalidationEpoch = 0;
 
-onDatabaseReset(() => {
+export function cancelInFlightRevalidations(): void {
   inFlightRevalidations = new WeakMap<QueryClient, Record<string, Promise<void>>>();
   revalidationEpoch += 1;
+}
+
+onDatabaseReset(() => {
+  cancelInFlightRevalidations();
 });
 
 function getClientRevalidationMap(client: QueryClient): Record<string, Promise<void>> {
@@ -660,6 +666,6 @@ export function assignmentDiffsByAssignmentQueryOptions(courseId: number, assign
 export function storageUsageQueryOptions() {
   return queryOptions({
     queryKey: canvasQueryKeys.storageUsage(),
-    queryFn: (): Promise<CourseStorageUsage[]> => getStorageUsageByCourse(),
+    queryFn: (): Promise<OfflineStorageUsage> => getOfflineStorageUsage(),
   });
 }
