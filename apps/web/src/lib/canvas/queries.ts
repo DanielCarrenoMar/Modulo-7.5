@@ -52,8 +52,8 @@ import {
   setCourseFilesForbidden,
   type OfflineStorageUsage,
 } from "../storage/db.ts";
-import { getStoredOfflineSyncEnabled } from "../storage/preferences.ts";
 import {
+  canRunOfflineSync,
   collectLinkedFileIds,
   syncFavoriteCourseDetailsInBackground,
   syncFavoriteCoursesOffline,
@@ -317,14 +317,14 @@ export function favoriteCoursesQueryOptions(token: string) {
           if (
             existingCached.length === 0 &&
             import.meta.env.MODE === "test" &&
-            getStoredOfflineSyncEnabled()
+            canRunOfflineSync("auto")
           ) {
-            return syncFavoriteCoursesOffline(token);
+            return syncFavoriteCoursesOffline(token, { trigger: "auto" });
           }
           const courses = await createCanvasClient(token).getFavoriteCourses();
           await saveFavoriteCourses(courses);
-          if (getStoredOfflineSyncEnabled()) {
-            void syncFavoriteCourseDetailsInBackground(token, courses);
+          if (canRunOfflineSync("auto")) {
+            void syncFavoriteCourseDetailsInBackground(token, courses, { trigger: "auto" });
           }
           return courses;
         },
