@@ -19,6 +19,7 @@ import {
   getLinkOrButton,
   installQuotaExceededOnBlobWrites,
   setNavigatorOnline,
+  setNetworkConnection,
   setStandaloneDisplayMode,
 } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
@@ -693,5 +694,102 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     );
 
     expect(await screen.findByText("Ingeniería de Software II (Actualizado)")).toBeInTheDocument();
+  });
+
+  it("disables automatic sync on cellular data by default, allows manual sync, and persists opting in via Settings", async () => {
+    const user = userEvent.setup();
+    setNetworkConnection({ type: "cellular" });
+
+    const downloadUrls: string[] = [];
+    mswServer.use(
+      http.get("*/canvas/download", ({ request }) => {
+        const parsed = URL.parse(request.url);
+        downloadUrls.push(parsed?.searchParams.get("url") ?? "");
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    const firstRender = await authenticateWithPat(user, "pat-cellular-default-off");
+    expect(downloadUrls).toHaveLength(0);
+    expect(localStorage.getItem("modulo7:last-synced-at")).toBeNull();
+
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    const cellularSwitch = await screen.findByRole("switch", {
+      name: /sincronización automática con datos móviles/i,
+    });
+    expect(cellularSwitch).toHaveAttribute("aria-checked", "false");
+    expect(cellularSwitch).toBeEnabled();
+    expect(
+      screen.getByText(/pausada automáticamente porque estás usando datos móviles/i),
+    ).toBeInTheDocument();
+
+    // Turning off main offline sync disables the cellular switch too.
+    const offlineSwitch = screen.getByRole("switch", { name: /^sincronización offline$/i });
+    await user.click(offlineSwitch);
+    expect(cellularSwitch).toBeDisabled();
+    await user.click(offlineSwitch);
+    expect(cellularSwitch).toBeEnabled();
+
+    // Manual sync still works on cellular even when automatic cellular sync is off.
+    const syncNowButton = screen.getByRole("button", { name: /sincronizar ahora/i });
+    expect(syncNowButton).toBeEnabled();
+    await user.click(syncNowButton);
+    await waitFor(() => {
+      expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
+    });
+
+    // Enable automatic cellular sync, clear storage, and verify it persists and auto-syncs on cellular.
+    await user.click(cellularSwitch);
+    expect(cellularSwitch).toHaveAttribute("aria-checked", "true");
+
+    firstRender.unmount();
+    await clearIndexedDbDatabases();
+    localStorage.removeItem("modulo7:last-synced-at");
+    downloadUrls.length = 0;
+
+    render(<App />);
+    expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
+    });
+
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    const persistedCellularSwitch = await screen.findByRole("switch", {
+      name: /sincronización automática con datos móviles/i,
+    });
+    expect(persistedCellularSwitch).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("resumes automatic sync when switching from cellular to wifi with cellular sync disabled", async () => {
+    const user = userEvent.setup();
+    setNetworkConnection({ type: "cellular" });
+
+    const downloadUrls: string[] = [];
+    mswServer.use(
+      http.get("*/canvas/download", ({ request }) => {
+        const parsed = URL.parse(request.url);
+        downloadUrls.push(parsed?.searchParams.get("url") ?? "");
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    const firstRender = await authenticateWithPat(user, "pat-cellular-to-wifi");
+    expect(downloadUrls).toHaveLength(0);
+
+    firstRender.unmount();
+    await clearIndexedDbDatabases();
+    setNetworkConnection({ type: "wifi" });
+
+    render(<App />);
+    expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
+    });
   });
 });

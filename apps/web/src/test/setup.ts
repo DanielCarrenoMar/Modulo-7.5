@@ -6,6 +6,7 @@ import {
   clearIndexedDbDatabases,
   installMatchMediaMock,
   resetNavigatorOnline,
+  resetNetworkConnection,
   resetStandaloneDisplayMode,
   resetSystemPrefersDark,
 } from "./helpers.ts";
@@ -29,6 +30,7 @@ afterEach(async () => {
   resetSystemPrefersDark();
   resetStandaloneDisplayMode();
   resetNavigatorOnline();
+  resetNetworkConnection();
 });
 
 afterAll(() => {

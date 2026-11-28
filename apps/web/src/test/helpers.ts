@@ -279,6 +279,56 @@ export function resetNavigatorOnline(): void {
   });
 }
 
+type ConnectionListener = () => void;
+let connectionListeners: ConnectionListener[] = [];
+let mockConnectionConfig: { type?: string; saveData?: boolean } | null = null;
+
+const mockConnectionObject = {
+  get type() {
+    return mockConnectionConfig?.type;
+  },
+  get saveData() {
+    return mockConnectionConfig?.saveData ?? false;
+  },
+  addEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+    if (typeof listener === "function") {
+      connectionListeners = [...connectionListeners, listener as ConnectionListener];
+    }
+  },
+  removeEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+    if (typeof listener === "function") {
+      connectionListeners = connectionListeners.filter((item) => item !== listener);
+    }
+  },
+  addListener: (listener: ConnectionListener) => {
+    connectionListeners = [...connectionListeners, listener];
+  },
+  removeListener: (listener: ConnectionListener) => {
+    connectionListeners = connectionListeners.filter((item) => item !== listener);
+  },
+};
+
+export function setNetworkConnection(config: { type?: string; saveData?: boolean } | null): void {
+  mockConnectionConfig = config;
+  Object.defineProperty(window.navigator, "connection", {
+    configurable: true,
+    value: config ? mockConnectionObject : undefined,
+  });
+  for (const listener of connectionListeners) {
+    listener();
+  }
+  window.dispatchEvent(Reflect.construct(Event, ["online"]) as Event);
+}
+
+export function resetNetworkConnection(): void {
+  mockConnectionConfig = null;
+  connectionListeners = [];
+  Object.defineProperty(window.navigator, "connection", {
+    configurable: true,
+    value: undefined,
+  });
+}
+
 function deleteDatabaseAsync(name: string): Promise<void> {
   return Reflect.construct(Promise, [
     (resolve: () => void) => {
