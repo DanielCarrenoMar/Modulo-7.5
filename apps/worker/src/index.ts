@@ -1,10 +1,10 @@
-import type { WorkerEnv, WorkerHandlerDeps } from "./env.ts";
+import type { WebPushDispatchMessage, WorkerEnv, WorkerHandlerDeps } from "./env.ts";
 import { handleCanvasDownload } from "./routes/canvasDownload.ts";
 import { handleCanvasProxy } from "./routes/canvasProxy.ts";
 import { handleHealth } from "./routes/health.ts";
 import { applyCorsHeaders, handleCorsPreflight, resolveAllowedOrigin } from "./security/cors.ts";
 
-export type { WorkerEnv, WorkerHandlerDeps };
+export type { WebPushDispatchMessage, WorkerEnv, WorkerHandlerDeps };
 
 export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
   const fetchImpl = deps.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
@@ -34,6 +34,9 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
       }
 
       return applyCorsHeaders(response, allowedOrigin);
+    },
+    async scheduled(_controller: ScheduledController, _env: WorkerEnv = {}): Promise<void> {
+      throw Error("Not implemented");
     },
   };
 }

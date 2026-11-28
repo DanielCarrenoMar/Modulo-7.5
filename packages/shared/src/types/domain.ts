@@ -63,6 +63,32 @@ export interface CalendarDeadlineEvent {
   url?: string;
   source: "canvas_assignment" | "ai_evaluation";
   weightPercent?: number;
+  color?: string;
+}
+
+export interface LocalAiEvaluation {
+  id: string;
+  courseId: number;
+  courseName: string;
+  title: string;
+  date: string;
+  weightPercent: number | null;
+  notes?: string;
+}
+
+export interface PushPreferences {
+  gradeNotificationsEnabled: boolean;
+  remindersEnabled: boolean;
+  reminderWindowsHours: number[];
+  calendarFeedEnabled: boolean;
+}
+
+export interface WebPushSubscriptionPayload {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
 }
 
 export type AiProviderKind = "gemini" | "openrouter" | "openai" | "anthropic" | "openai_compatible";

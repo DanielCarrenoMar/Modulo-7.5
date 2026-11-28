@@ -241,9 +241,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     expect(storedInitial.map((course) => course.id)).toEqual([102, 99, 101]);
 
     const deferredRefresh = createDeferred<Response>();
-    mswServer.use(
-      http.get("*/canvas/api/v1/courses", () => deferredRefresh.promise),
-    );
+    mswServer.use(http.get("*/canvas/api/v1/courses", () => deferredRefresh.promise));
 
     await authenticateWithPat(user, "pat-course-order");
     await user.click(getLinkOrButton(/todas las materias/i));

@@ -223,10 +223,16 @@ describe("local predefined and custom color palettes without server persistence"
 
     const tracker = createNetworkRequestTracker();
     try {
-      expect(screen.getByRole("button", { name: /personalizar plantilla claro/i })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /personalizar plantilla oscuro/i })).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /personalizar plantilla claro/i }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /personalizar plantilla oscuro/i }),
+      ).toBeInTheDocument();
 
-      const templateEditButtons = screen.getAllByRole("button", { name: /personalizar plantilla/i });
+      const templateEditButtons = screen.getAllByRole("button", {
+        name: /personalizar plantilla/i,
+      });
       const firstTemplateEdit = templateEditButtons[0];
       if (!firstTemplateEdit) {
         throw Error("Expected at least one template edit palette button");

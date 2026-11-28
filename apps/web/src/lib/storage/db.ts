@@ -9,6 +9,7 @@ import type {
   CanvasFile,
   CanvasModule,
   CanvasPage,
+  LocalAiEvaluation,
 } from "@modulo7/shared";
 import Dexie, { type Table } from "dexie";
 
@@ -362,7 +363,12 @@ export async function setCourseFavoriteStatus(
   });
 }
 
-function compareCourseOrder(aOrder: number | undefined, bOrder: number | undefined, aId: number, bId: number): number {
+function compareCourseOrder(
+  aOrder: number | undefined,
+  bOrder: number | undefined,
+  aId: number,
+  bId: number,
+): number {
   const orderDiff = (aOrder ?? Number.MAX_SAFE_INTEGER) - (bOrder ?? Number.MAX_SAFE_INTEGER);
   return orderDiff !== 0 ? orderDiff : aId - bId;
 }
@@ -1015,4 +1021,12 @@ export async function saveCourseConferences(
 
 export async function getStoredCourseConferences(courseId: number): Promise<StoredConference[]> {
   return withDbRecovery((db) => db.conferences.where("courseId").equals(courseId).toArray());
+}
+
+export async function saveAiEvaluations(_evaluations: readonly LocalAiEvaluation[]): Promise<void> {
+  throw Error("Not implemented");
+}
+
+export async function getStoredAiEvaluations(): Promise<LocalAiEvaluation[]> {
+  throw Error("Not implemented");
 }

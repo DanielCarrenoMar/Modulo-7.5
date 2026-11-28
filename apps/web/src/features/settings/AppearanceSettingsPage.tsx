@@ -380,9 +380,7 @@ export function AppearanceSettingsPage() {
         <PaletteColorPickerModal
           key={activeColorField}
           isOpen
-          label={
-            PALETTE_TOKEN_FIELDS.find((field) => field.key === activeColorField)?.label ?? ""
-          }
+          label={PALETTE_TOKEN_FIELDS.find((field) => field.key === activeColorField)?.label ?? ""}
           initialColor={editorState.tokens[activeColorField]}
           defaultColor={editorState.defaultTokens[activeColorField]}
           onCancel={() => {

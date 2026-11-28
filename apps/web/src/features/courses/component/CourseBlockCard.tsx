@@ -19,7 +19,10 @@ export function CourseBlockCard({ course, color }: CourseBlockCardProps) {
   const imageUrl = !imageFailed && resolvedImageUrl ? resolvedImageUrl : null;
 
   return (
-    <Link to={`/courses/${course.id}`} className="group block rounded-2xl focus-visible:outline-none">
+    <Link
+      to={`/courses/${course.id}`}
+      className="group block rounded-2xl focus-visible:outline-none"
+    >
       <article className="flex h-[10.25rem] flex-col overflow-hidden rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] shadow-sm transition duration-150 group-hover:-translate-y-0.5 group-hover:border-[var(--brand-secondary)] group-hover:shadow-md group-focus-visible:border-[var(--brand-secondary)] group-focus-visible:ring-2 group-focus-visible:ring-[var(--brand-secondary)] group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-[var(--surface-bg)] group-active:translate-y-0">
         <div
           data-testid={`course-block-header-${course.id}`}

@@ -1,7 +1,19 @@
 import type { CanvasAssignment } from "./types/canvas.ts";
-import type { CalendarDeadlineEvent } from "./types/domain.ts";
+import type { CalendarDeadlineEvent, LocalAiEvaluation } from "./types/domain.ts";
 
 export interface AssignmentsToCalendarEventsOptions {
+  now?: number;
+  maxOverdueMs?: number;
+  courseColorById?: Readonly<Record<number, string>>;
+}
+
+export interface AiEvaluationsToCalendarEventsOptions {
+  now?: number;
+  maxOverdueMs?: number;
+  courseColorById?: Readonly<Record<number, string>>;
+}
+
+export interface FilterCalendarEventsOptions {
   now?: number;
   maxOverdueMs?: number;
 }
@@ -10,6 +22,8 @@ export interface GenerateIcsOptions {
   calendarName?: string;
   prodId?: string;
   dtStamp?: string;
+  now?: number;
+  maxOverdueMs?: number;
 }
 
 const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -195,4 +209,22 @@ export function buildIcsDataUrl(
 ): string {
   const icsContent = generateIcsCalendar(events, options);
   return `data:text/calendar;charset=utf-8,${encodeURIComponent(icsContent)}`;
+}
+
+export function mapCourseColorToIcsColor(_hexColor: string | null | undefined): string | null {
+  throw Error("Not implemented");
+}
+
+export function filterCalendarEventsByAge(
+  _events: readonly CalendarDeadlineEvent[],
+  _options?: FilterCalendarEventsOptions,
+): CalendarDeadlineEvent[] {
+  throw Error("Not implemented");
+}
+
+export function aiEvaluationsToCalendarEvents(
+  _evaluations: readonly LocalAiEvaluation[],
+  _options?: AiEvaluationsToCalendarEventsOptions,
+): CalendarDeadlineEvent[] {
+  throw Error("Not implemented");
 }

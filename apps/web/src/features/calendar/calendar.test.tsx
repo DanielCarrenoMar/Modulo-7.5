@@ -140,8 +140,9 @@ describe("deadlines calendar and default calendar integration", () => {
     }
   });
 
-  it("uses the direct Google Calendar link on Android devices so App Links opens the calendar app", async () => {
+  it("generates a temporary .ics file with RFC 7986 COLOR on Android instead of a plain Google Calendar web link", async () => {
     const user = userEvent.setup();
+    const capture = setupIcsDownloadCapture();
     const restoreUserAgent = mockUserAgent(
       "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
     );
@@ -152,18 +153,19 @@ describe("deadlines calendar and default calendar integration", () => {
       await screen.findByText("Entrega 1: Documento de Requisitos");
 
       const action = findAddToCalendarActionForEvent("Entrega 1: Documento de Requisitos");
-      expect(action.tagName).toBe("A");
-      expect(action.getAttribute("target")).toBe("_blank");
-      expect(action.getAttribute("rel")).toBe("noopener noreferrer");
+      const href = action.getAttribute("href") ?? "";
+      expect(href).not.toContain("calendar.google.com");
 
-      const parsedUrl = URL.parse(action.getAttribute("href") ?? "");
-      expect(parsedUrl?.origin).toBe("https://calendar.google.com");
-      expect(parsedUrl?.searchParams.get("action")).toBe("TEMPLATE");
-      expect(parsedUrl?.searchParams.get("text")).toContain("Entrega 1: Documento de Requisitos");
-      expect(parsedUrl?.searchParams.get("dates")).toMatch(/^\d{8}\/\d{8}$/);
-      expect(parsedUrl?.searchParams.get("details")).not.toContain("Abrir en Módulo 7");
+      await user.click(action);
+      const icsExport = await capture.getDownloadedIcs();
+      expect(icsExport.content).toContain("BEGIN:VCALENDAR");
+      expect(icsExport.content).toContain("Entrega 1: Documento de Requisitos");
+      expect(icsExport.content).toMatch(/COLOR:[a-z]+/);
+      expect(icsExport.content).toMatch(/DTSTART;VALUE=DATE:\d{8}/);
+      expect(icsExport.content).not.toContain("Abrir en Módulo 7");
     } finally {
       restoreUserAgent();
+      capture.restore();
     }
   });
 

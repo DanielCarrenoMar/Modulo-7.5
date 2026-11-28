@@ -1,13 +1,33 @@
-import { MODULO7_ORIGIN } from "@modulo7/shared";
+import { MODULO7_ORIGIN, type WebPushSubscriptionPayload } from "@modulo7/shared";
+import type { Phase3Store } from "./db/repositories.ts";
 
 export interface WorkerEnv {
   ALLOWED_ORIGINS?: string;
   CANVAS_ORIGIN?: string;
+  DB?: D1Database;
+  ENCRYPTION_KEY?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+}
+
+export interface WebPushDispatchMessage {
+  subscription: WebPushSubscriptionPayload;
+  payload: {
+    kind: "grade_update" | "due_reminder";
+    title: string;
+    body: string;
+    tag: string;
+    url?: string;
+    data?: Record<string, unknown>;
+  };
 }
 
 export interface WorkerHandlerDeps {
   fetchImpl?: typeof fetch;
   now?: () => number;
+  store?: Phase3Store;
+  sendWebPush?: (message: WebPushDispatchMessage) => Promise<void>;
 }
 
 export function resolveCanvasOrigin(env: WorkerEnv): string {
