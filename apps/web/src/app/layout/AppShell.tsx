@@ -1,7 +1,7 @@
-import { MagnifyingGlass } from "@phosphor-icons/react";
+import { ArrowLeft, MagnifyingGlass } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
-import { matchPath, NavLink, Outlet, useLocation } from "react-router";
+import { matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
 import {
   formatLastSyncedLabel,
@@ -41,12 +41,19 @@ export function useHeaderTitle(title: string | undefined) {
   }, [context, title]);
 }
 
+const ROOT_TAB_PATHS = new Set(["/", "/calendar", "/activity", "/settings"]);
+
 function getDefaultPageTitle(pathname: string): string {
   if (pathname === "/") return "Mis materias";
   if (pathname === "/courses/all") return "Todas las materias";
   if (pathname === "/calendar") return "Calendario de entregas";
   if (pathname === "/activity") return "Novedades";
   if (pathname === "/settings") return "Ajustes";
+  if (pathname === "/settings/appearance") return "Apariencia";
+  if (pathname === "/settings/storage") return "Datos y almacenamiento";
+  if (pathname === "/settings/storage/usage") return "Uso de almacenamiento";
+  if (pathname === "/settings/courses") return "Vista de materias";
+  if (pathname === "/settings/privacy") return "Sesión y privacidad";
   if (pathname === "/search") return "Buscar";
   if (matchPath("/courses/:courseId/pages/:pageUrl", pathname)) return "Página";
   if (matchPath("/courses/:courseId/assignments/:assignmentId", pathname)) return "Tarea";
@@ -55,8 +62,27 @@ function getDefaultPageTitle(pathname: string): string {
   return "Módulo 7";
 }
 
+function getParentBackPath(pathname: string): string | null {
+  if (pathname === "/settings/storage/usage") return "/settings/storage";
+  if (pathname.startsWith("/settings/")) return "/settings";
+  if (pathname === "/courses/all") return "/";
+
+  const fileMatch = matchPath("/courses/:courseId/files/:fileId", pathname);
+  if (fileMatch?.params.courseId) return `/courses/${fileMatch.params.courseId}/modules`;
+
+  const pageMatch = matchPath("/courses/:courseId/pages/:pageUrl", pathname);
+  if (pageMatch?.params.courseId) return `/courses/${pageMatch.params.courseId}`;
+
+  const assignmentMatch = matchPath("/courses/:courseId/assignments/:assignmentId", pathname);
+  if (assignmentMatch?.params.courseId) return `/courses/${assignmentMatch.params.courseId}`;
+
+  if (matchPath("/courses/:courseId/:section?", pathname)) return "/";
+  return null;
+}
+
 export function AppShell() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const token = usePat();
   const isOnline = useIsOnline();
@@ -96,37 +122,74 @@ export function AppShell() {
 
   const pageTitle =
     override && override.pathname === pathname ? override.title : getDefaultPageTitle(pathname);
+  const isRootTab = ROOT_TAB_PATHS.has(pathname);
+  const isSearchPage = pathname === "/search";
+
+  function handleBack() {
+    const parentPath = getParentBackPath(pathname);
+    if (parentPath) {
+      void navigate(parentPath);
+      return;
+    }
+    if (window.history.length > 1) {
+      void navigate(-1);
+      return;
+    }
+    void navigate("/");
+  }
 
   return (
     <HeaderTitleContext value={{ setTitleOverride }}>
       <div className="min-h-dvh bg-[var(--surface-bg)] pb-20 text-[var(--text-primary)]">
-        <header className="sticky top-0 z-10 border-b border-[var(--surface-border)] bg-[var(--surface-card)]/95 backdrop-blur-sm">
-          <div className="mx-auto flex max-w-md items-center justify-between gap-2.5 px-4 py-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <Modulo7Logo className="h-8 w-8 shrink-0" />
-              <h1 className="truncate text-base font-bold tracking-tight">{pageTitle}</h1>
-            </div>
+        <header className="sticky top-0 z-10 border-b border-[var(--surface-border)]/60 bg-[var(--surface-bg)]/90 backdrop-blur-md">
+          <div className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 py-3">
+            {isRootTab ? (
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Modulo7Logo className="h-7 w-7 shrink-0 text-[var(--text-primary)]" />
+                <h1 className="truncate text-xl font-bold tracking-tight text-[var(--text-primary)]">
+                  {pageTitle}
+                </h1>
+              </div>
+            ) : (
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <button
+                  type="button"
+                  aria-label="Volver"
+                  onClick={handleBack}
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--surface-border)]/80 bg-[var(--surface-card)] text-[var(--text-primary)] shadow-xs transition hover:bg-[var(--surface-elevated)] active:scale-95"
+                >
+                  <ArrowLeft weight="bold" aria-hidden="true" className="h-4 w-4" />
+                </button>
+                <h1 className="truncate text-lg font-bold tracking-tight text-[var(--text-primary)]">
+                  {pageTitle}
+                </h1>
+              </div>
+            )}
 
-            <NavLink
-              to="/search"
-              aria-label="Buscar"
-              title="Buscar"
-              className={({ isActive }) =>
-                `shrink-0 rounded-xl p-2 transition ${
-                  isActive
-                    ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text-primary)]"
-                }`
-              }
-            >
-              <MagnifyingGlass weight="regular" aria-hidden="true" className="h-5 w-5" />
-            </NavLink>
+            {!isSearchPage ? (
+              <NavLink
+                to="/search"
+                aria-label="Buscar"
+                title="Buscar"
+                className={({ isActive }) =>
+                  `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                    isActive
+                      ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
+                      : "text-[var(--text-primary)] hover:bg-[var(--surface-card)]"
+                  }`
+                }
+              >
+                <MagnifyingGlass weight="bold" aria-hidden="true" className="h-5 w-5" />
+              </NavLink>
+            ) : (
+              <span aria-hidden="true" className="h-10 w-10 shrink-0" />
+            )}
           </div>
 
           {!isOnline ? (
             <div
               aria-live="polite"
-              className="mx-auto flex max-w-md items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 px-4 py-1.5 text-[11px] text-[var(--text-secondary)]"
+              className="mx-auto flex max-w-md items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)]"
             >
               <span className="inline-flex shrink-0 items-center gap-1.5 font-medium">
                 <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--danger)]" />
@@ -141,7 +204,7 @@ export function AppShell() {
           ) : activeDownload ? (
             <div
               aria-live="polite"
-              className="mx-auto max-w-md space-y-1 border-t border-[var(--surface-border)]/70 px-4 py-1.5 text-[11px] text-[var(--text-secondary)]"
+              className="mx-auto max-w-md space-y-1 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)]"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[var(--text-primary)]">

@@ -1,5 +1,5 @@
 import { fixtureFilesByCourse, fixtureModulesByCourse } from "@modulo7/shared/fixtures";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -135,11 +135,16 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
       },
       { timeout: 5000 },
     );
-    expect(screen.getByRole("link", { name: /volver al curso/i })).toHaveAttribute(
-      "href",
-      "/courses/101/modules",
-    );
+    expect(screen.queryByRole("link", { name: /volver al curso/i })).not.toBeInTheDocument();
+    const backButton = within(screen.getByRole("banner")).getByRole("button", { name: /volver/i });
+    expect(backButton).toBeInTheDocument();
     expect(screen.getByText(/página\s*1|pdf/i)).toBeInTheDocument();
+
+    await user.click(backButton);
+    expect(await screen.findByRole("tab", { name: /módulos/i })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
 
     firstRender.unmount();
     setNavigatorOnline(false);
@@ -315,6 +320,101 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
       } else {
         Reflect.deleteProperty(navigator, "canShare");
       }
+    }
+  });
+
+  it("does not auto-download files exceeding the max sync MB limit on view, showing size in MB and a download button instead", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("modulo7:auto-download-limit-mb", "1");
+
+    const downloadedTargets: string[] = [];
+    mswServer.use(
+      http.get("*/canvas/download", ({ request }) => {
+        const parsed = URL.parse(request.url);
+        downloadedTargets.push(parsed?.searchParams.get("url") ?? "");
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    await authenticateWithPat(user);
+    await openCourse101FirstModule(user);
+
+    await user.click(getLinkOrButton(/Guía de Arquitectura Limpia\.pdf/i));
+
+    const downloadButton = await screen.findByRole("button", { name: /descargar/i });
+    expect(downloadButton).toBeInTheDocument();
+    expect(screen.getByText(/\d+(?:[.,]\d+)?\s*MB/i)).toBeInTheDocument();
+    expect(downloadedTargets.some((url) => url.includes("/files/8001"))).toBe(false);
+
+    await user.click(downloadButton);
+
+    await waitFor(() => {
+      expect(downloadedTargets.some((url) => url.includes("/files/8001"))).toBe(true);
+    });
+    await waitFor(() => {
+      const viewer =
+        screen.queryByRole("region", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i }) ??
+        screen.queryByRole("dialog", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i });
+      expect(viewer).toBeInTheDocument();
+    });
+  });
+
+  it("keeps the PDF viewer intact without recreating the object URL when the window regains focus", async () => {
+    const user = userEvent.setup();
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL");
+
+    mswServer.use(
+      http.get("*/canvas/download", () => {
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    try {
+      await authenticateWithPat(user);
+      await openCourse101FirstModule(user);
+      await user.click(getLinkOrButton(/Guía de Arquitectura Limpia\.pdf/i));
+
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole("region", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i }),
+          ).toBeInTheDocument();
+          expect(screen.getByTestId("react-doc-viewer")).toBeInTheDocument();
+        },
+        { timeout: 5000 },
+      );
+
+      const countBeforeBlur = createObjectUrlSpy.mock.calls.length;
+      expect(countBeforeBlur).toBeGreaterThanOrEqual(1);
+
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "hidden",
+      });
+      window.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("blur"));
+
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
+      window.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+
+      await new Promise((resolve) => {
+        setTimeout(resolve, 150);
+      });
+
+      expect(createObjectUrlSpy).toHaveBeenCalledTimes(countBeforeBlur);
+    } finally {
+      createObjectUrlSpy.mockRestore();
+      Reflect.deleteProperty(document, "visibilityState");
     }
   });
 });

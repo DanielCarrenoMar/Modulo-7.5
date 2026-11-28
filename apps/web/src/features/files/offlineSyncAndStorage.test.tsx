@@ -78,6 +78,16 @@ function installCourse101OversizedFixtureHandlers() {
   );
 }
 
+async function openStorageSettings(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("link", { name: /ajustes/i }));
+  await user.click(await screen.findByRole("link", { name: /datos y almacenamiento/i }));
+}
+
+async function openStorageUsage(user: ReturnType<typeof userEvent.setup>) {
+  await openStorageSettings(user);
+  await user.click(await screen.findByRole("link", { name: /uso de almacenamiento/i }));
+}
+
 async function openCourse101FirstModule(user: ReturnType<typeof userEvent.setup>) {
   await user.click(getLinkOrButton(/Ingeniería de Software II/i));
   await user.click(await screen.findByRole("tab", { name: /módulos/i }));
@@ -85,21 +95,6 @@ async function openCourse101FirstModule(user: ReturnType<typeof userEvent.setup>
     name: /Unidad 1: Arquitectura y Requisitos/i,
   });
   await user.click(moduleToggle);
-}
-
-function findEnclosingCardOrSection(heading: HTMLElement): HTMLElement {
-  let current: HTMLElement | null = heading;
-  while (current && current !== document.body) {
-    if (
-      current.tagName === "SECTION" ||
-      current.tagName === "ARTICLE" ||
-      current.className.includes("rounded-2xl")
-    ) {
-      return current;
-    }
-    current = current.parentElement;
-  }
-  return document.body;
 }
 
 describe("offline IndexedDB persistence, auto-download size limits, and storage manager", () => {
@@ -111,7 +106,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     await user.click(getLinkOrButton(/Introducción a la unidad/i));
     await screen.findByText(/Bienvenidos a la/i);
 
-    await user.click(getLinkOrButton(/volver al curso/i));
+    await user.click(within(screen.getByRole("banner")).getByRole("button", { name: /volver/i }));
     await user.click(await screen.findByRole("tab", { name: /anuncios/i }));
     await screen.findByText("Cambio de horario laboratorio");
 
@@ -137,7 +132,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     await user.click(getLinkOrButton(/Introducción a la unidad/i));
     expect(await screen.findByText(/Bienvenidos a la/i)).toBeInTheDocument();
 
-    await user.click(getLinkOrButton(/volver al curso/i));
+    await user.click(within(screen.getByRole("banner")).getByRole("button", { name: /volver/i }));
     await user.click(await screen.findByRole("tab", { name: /anuncios/i }));
     expect(await screen.findByText("Cambio de horario laboratorio")).toBeInTheDocument();
 
@@ -249,7 +244,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     const user = userEvent.setup();
     const firstRender = await authenticateWithPat(user);
 
-    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await openStorageSettings(user);
     const limitControl = await screen.findByLabelText(
       /límite.*descarga|tamaño máximo.*descarga|descarga automática/i,
     );
@@ -262,7 +257,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     firstRender.unmount();
 
     const secondRender = render(<App />);
-    await user.click(await screen.findByRole("link", { name: /ajustes/i }));
+    await openStorageSettings(user);
     const persistedControl = await screen.findByLabelText(
       /límite.*descarga|tamaño máximo.*descarga|descarga automática/i,
     );
@@ -304,52 +299,45 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     const user = userEvent.setup();
     const firstRender = await authenticateWithPat(user);
 
-    await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    const storageHeading = await screen.findByRole("heading", {
-      name: /almacenamiento|espacio usado/i,
-    });
-    const storageSection = findEnclosingCardOrSection(storageHeading);
+    await openStorageUsage(user);
+    const storageSection = screen.getByRole("main");
 
     expect(
-      await within(storageSection as HTMLElement).findByText("Ingeniería de Software II"),
+      await within(storageSection).findByText("Ingeniería de Software II"),
     ).toBeInTheDocument();
+    expect(within(storageSection).getByText("Sistemas Distribuidos")).toBeInTheDocument();
     expect(
-      within(storageSection as HTMLElement).getByText("Sistemas Distribuidos"),
-    ).toBeInTheDocument();
-    expect(
-      within(storageSection as HTMLElement).getAllByText(/\d+(?:[.,]\d+)?\s*(?:KB|MB)/i).length,
+      within(storageSection).getAllByText(/\d+(?:[.,]\d+)?\s*(?:KB|MB)/i).length,
     ).toBeGreaterThan(0);
 
-    const course101ClearButton = within(storageSection as HTMLElement).getByRole("button", {
+    const course101ClearButton = within(storageSection).getByRole("button", {
       name: /borrar.*Ingeniería de Software II|eliminar.*Ingeniería de Software II|limpiar.*Ingeniería de Software II/i,
     });
     await user.click(course101ClearButton);
 
     await waitFor(() => {
       expect(
-        within(storageSection as HTMLElement).queryByRole("button", {
+        within(storageSection).queryByRole("button", {
           name: /borrar.*Ingeniería de Software II|eliminar.*Ingeniería de Software II|limpiar.*Ingeniería de Software II/i,
         }),
       ).not.toBeInTheDocument();
     });
-    expect(
-      within(storageSection as HTMLElement).getByText("Sistemas Distribuidos"),
-    ).toBeInTheDocument();
+    expect(within(storageSection).getByText("Sistemas Distribuidos")).toBeInTheDocument();
 
-    const clearAllButton = within(storageSection as HTMLElement).getByRole("button", {
+    const clearAllButton = within(storageSection).getByRole("button", {
       name: /borrar todas|limpiar todo|eliminar todas/i,
     });
     await user.click(clearAllButton);
 
     await waitFor(() => {
       expect(
-        within(storageSection as HTMLElement).getByText(/0\s*(?:B|KB|MB)|sin descargas/i),
+        within(storageSection).getByText(/0\s*(?:B|KB|MB)|sin descargas/i),
       ).toBeInTheDocument();
     });
 
     firstRender.unmount();
     render(<App />);
-    await user.click(await screen.findByRole("link", { name: /ajustes/i }));
+    await openStorageUsage(user);
     expect(await screen.findByText(/0\s*(?:B|KB|MB)|sin descargas/i)).toBeInTheDocument();
   });
 
@@ -487,7 +475,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     const user = userEvent.setup();
     const firstRender = await authenticateWithPat(user, "pat-disable-sync");
 
-    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await openStorageSettings(user);
     const syncSwitch = await screen.findByRole("switch", { name: /sincronización offline/i });
     expect(syncSwitch).toHaveAttribute("aria-checked", "true");
 
@@ -519,7 +507,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     expect(downloadUrls).toHaveLength(0);
     expect(localStorage.getItem("modulo7:last-synced-at")).toBeNull();
 
-    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await openStorageSettings(user);
     const persistedSwitch = await screen.findByRole("switch", {
       name: /sincronización offline/i,
     });
@@ -556,7 +544,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     expect(downloadUrls).toHaveLength(0);
     expect(localStorage.getItem("modulo7:last-synced-at")).toBeNull();
 
-    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await openStorageSettings(user);
     const browserSwitch = await screen.findByRole("switch", { name: /sincronización offline/i });
     expect(browserSwitch).toHaveAttribute("aria-checked", "false");
     expect(screen.getByText(/no estás usando la web app instalada/i)).toBeInTheDocument();
@@ -717,6 +705,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     expect(localStorage.getItem("modulo7:last-synced-at")).toBeNull();
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(await screen.findByRole("link", { name: /datos y almacenamiento/i }));
     const cellularSwitch = await screen.findByRole("switch", {
       name: /sincronización automática con datos móviles/i,
     });
@@ -757,6 +746,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     });
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(await screen.findByRole("link", { name: /datos y almacenamiento/i }));
     const persistedCellularSwitch = await screen.findByRole("switch", {
       name: /sincronización automática con datos móviles/i,
     });
