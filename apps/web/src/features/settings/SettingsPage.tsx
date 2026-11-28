@@ -1,14 +1,22 @@
 import type { CoursesViewMode } from "@modulo7/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type CSSProperties, type FormEvent } from "react";
-import { storageUsageQueryOptions } from "../../lib/canvas/queries.ts";
+import {
+  cancelInFlightRevalidations,
+  storageUsageQueryOptions,
+} from "../../lib/canvas/queries.ts";
 import {
   formatLastSyncedLabel,
+  setLastSyncedAt,
   useIsInstalledWebApp,
   useIsSyncing,
   useLastSyncedAt,
 } from "../../lib/pwa/connectivity.ts";
-import { clearAllFileDownloads, clearCourseFileDownloads } from "../../lib/storage/db.ts";
+import {
+  clearAllOfflineStorage,
+  clearCachedRequests,
+  clearCourseFileDownloads,
+} from "../../lib/storage/db.ts";
 import {
   getStoredAutoDownloadLimitMb,
   setStoredAutoDownloadLimitMb,
@@ -95,8 +103,17 @@ export function SettingsPage() {
   const syncing = isSyncing || isGlobalSyncing;
 
   const storageUsageQuery = useQuery(storageUsageQueryOptions());
-  const storageUsage = storageUsageQuery.data ?? [];
-  const totalStorageBytes = storageUsage.reduce((acc, item) => acc + item.totalBytes, 0);
+  const courseStorageUsage = storageUsageQuery.data?.courses ?? [];
+  const cachedRequestsUsage = storageUsageQuery.data?.cachedRequests ?? {
+    totalBytes: 0,
+    entryCount: 0,
+  };
+  const hasCachedRequests =
+    cachedRequestsUsage.entryCount > 0 || cachedRequestsUsage.totalBytes > 0;
+  const hasStoredData = courseStorageUsage.length > 0 || hasCachedRequests;
+  const totalStorageBytes =
+    courseStorageUsage.reduce((acc, item) => acc + item.totalBytes, 0) +
+    cachedRequestsUsage.totalBytes;
 
   function handleLogout() {
     setStoredPat(null);
@@ -183,8 +200,21 @@ export function SettingsPage() {
     await queryClient.invalidateQueries({ queryKey: ["offline"] });
   }
 
+  async function handleClearCachedRequests() {
+    cancelInFlightOfflineSync();
+    cancelInFlightRevalidations();
+    await clearCachedRequests();
+    setLastSyncedAt(null);
+    queryClient.removeQueries({ queryKey: ["canvas"] });
+    await queryClient.invalidateQueries({ queryKey: ["offline"] });
+  }
+
   async function handleClearAllDownloads() {
-    await clearAllFileDownloads();
+    cancelInFlightOfflineSync();
+    cancelInFlightRevalidations();
+    await clearAllOfflineStorage();
+    setLastSyncedAt(null);
+    queryClient.removeQueries({ queryKey: ["canvas"] });
     await queryClient.invalidateQueries({ queryKey: ["offline"] });
   }
 
@@ -499,8 +529,8 @@ export function SettingsPage() {
             Almacenamiento offline
           </h3>
           <p className="text-xs text-[var(--text-secondary)]">
-            Configura la sincronización automática, el límite de descarga y el espacio usado por
-            materia.
+            Configura la sincronización automática, el límite de descarga y los datos guardados en
+            este dispositivo.
           </p>
         </div>
 
@@ -580,9 +610,9 @@ export function SettingsPage() {
           </p>
         ) : null}
 
-        {storageUsage.length === 0 ? (
+        {!hasStoredData ? (
           <p className="text-xs text-[var(--text-secondary)]">
-            0 B — Sin descargas guardadas en este dispositivo.
+            0 B — Sin descargas ni datos cacheados en este dispositivo.
           </p>
         ) : (
           <div className="space-y-2.5">
@@ -590,7 +620,7 @@ export function SettingsPage() {
               Espacio total usado: {formatStorageBytes(totalStorageBytes)}
             </p>
             <ul className="space-y-2">
-              {storageUsage.map((entry) => (
+              {courseStorageUsage.map((entry) => (
                 <li
                   key={entry.courseId}
                   className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)]/60 px-3 py-2"
@@ -615,6 +645,32 @@ export function SettingsPage() {
                   </button>
                 </li>
               ))}
+              {hasCachedRequests ? (
+                <li
+                  key="cached-requests"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)]/60 px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                      Otros
+                    </p>
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      Peticiones cacheadas (cursos, pantallas de inicio, etc.) ·{" "}
+                      {formatStorageBytes(cachedRequestsUsage.totalBytes)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Borrar otros datos cacheados"
+                    onClick={() => {
+                      void handleClearCachedRequests();
+                    }}
+                    className="shrink-0 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--danger)]"
+                  >
+                    Borrar
+                  </button>
+                </li>
+              ) : null}
             </ul>
             <button
               type="button"
@@ -623,7 +679,7 @@ export function SettingsPage() {
               }}
               className="w-full rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--danger)] transition hover:brightness-95"
             >
-              Borrar todas las descargas
+              Limpiar todo
             </button>
           </div>
         )}
