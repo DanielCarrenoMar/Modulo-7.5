@@ -244,6 +244,16 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
     expect(parsed?.searchParams.get("details")).toBe("Subir el documento SRS en formato PDF.");
     expect(parsed?.searchParams.get("details")).not.toContain("Abrir en Módulo 7");
     expect(parsed?.searchParams.get("details")).not.toContain("modulo7.ucab.edu.ve");
+
+    const weightedUrl = URL.parse(
+      buildGoogleCalendarUrl({
+        ...event,
+        weightPercent: 25,
+      }),
+    );
+    expect(weightedUrl?.searchParams.get("text")).toBe(
+      "Entrega 1: Documento de Requisitos — Ingeniería de Software II [25%]",
+    );
   });
 
   it("builds a valid data:text/calendar URI for native calendar apps", () => {

@@ -137,6 +137,12 @@ export function assignmentsToCalendarEvents(
   return items.map((item) => item.event);
 }
 
+function formatWeightSuffix(weightPercent: number | undefined): string {
+  return typeof weightPercent === "number" && Number.isFinite(weightPercent)
+    ? ` [${weightPercent}%]`
+    : "";
+}
+
 export function generateIcsCalendar(
   events: readonly CalendarDeadlineEvent[],
   options?: GenerateIcsOptions,
@@ -167,11 +173,7 @@ export function generateIcsCalendar(
     }
 
     const { start, end } = formatAllDayDateRange(startMs);
-    const weightLabel =
-      typeof event.weightPercent === "number" && Number.isFinite(event.weightPercent)
-        ? ` [${event.weightPercent}%]`
-        : "";
-    const summary = `${event.title}${weightLabel} (${event.courseName})`;
+    const summary = `${event.title} (${event.courseName})${formatWeightSuffix(event.weightPercent)}`;
     const icsColor = mapCourseColorToIcsColor(event.color);
 
     lines.push("BEGIN:VEVENT");
@@ -203,7 +205,10 @@ export function buildGoogleCalendarUrl(event: CalendarDeadlineEvent): string {
   }
 
   calendarUrl.searchParams.set("action", "TEMPLATE");
-  calendarUrl.searchParams.set("text", `${event.title} — ${event.courseName}`);
+  calendarUrl.searchParams.set(
+    "text",
+    `${event.title} — ${event.courseName}${formatWeightSuffix(event.weightPercent)}`,
+  );
 
   const startMs = parseTimestamp(event.dueAt);
   if (startMs !== null) {
