@@ -1,13 +1,34 @@
+import { createD1Phase3Store, type Phase3Store } from "./db/repositories.ts";
 import type { WebPushDispatchMessage, WorkerEnv, WorkerHandlerDeps } from "./env.ts";
 import { handleCanvasDownload } from "./routes/canvasDownload.ts";
 import { handleCanvasProxy } from "./routes/canvasProxy.ts";
 import { handleHealth } from "./routes/health.ts";
+import {
+  handleCalendarEventDelete,
+  handleCalendarEventsSync,
+  handleCalendarFeedIcs,
+  handlePushPreferences,
+  handlePushSubscribe,
+  runScheduledNotifications,
+} from "./routes/pushAndCalendar.ts";
 import { applyCorsHeaders, handleCorsPreflight, resolveAllowedOrigin } from "./security/cors.ts";
+import { dispatchWebPush } from "./services/webPush.ts";
 
 export type { WebPushDispatchMessage, WorkerEnv, WorkerHandlerDeps };
 
+function resolveStore(deps: WorkerHandlerDeps, env: WorkerEnv): Phase3Store | null {
+  if (deps.store) {
+    return deps.store;
+  }
+  if (env.DB) {
+    return createD1Phase3Store(env.DB);
+  }
+  return null;
+}
+
 export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
   const fetchImpl = deps.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+  const getNowMs = deps.now ?? (() => Date.now());
 
   return {
     async fetch(request: Request, env: WorkerEnv = {}): Promise<Response> {
@@ -20,23 +41,57 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
         return handleCorsPreflight(request, env);
       }
 
+      const method = request.method.toUpperCase();
       const allowedOrigin = resolveAllowedOrigin(request, env);
+      const store = resolveStore(deps, env);
+      const nowMs = getNowMs();
       let response: Response;
 
-      if (url.pathname === "/health" && request.method.toUpperCase() === "GET") {
+      const feedMatch = url.pathname.match(/^\/calendar\/([^/]+)\.ics$/);
+
+      if (url.pathname === "/health" && method === "GET") {
         response = handleHealth();
       } else if (url.pathname === "/canvas/download") {
         response = await handleCanvasDownload(request, url, env, fetchImpl);
       } else if (url.pathname.startsWith("/canvas/api/v1/")) {
         response = await handleCanvasProxy(request, url, env, fetchImpl);
+      } else if (url.pathname === "/push/subscribe" && method === "POST") {
+        response = store
+          ? await handlePushSubscribe(request, env, store, fetchImpl, nowMs)
+          : Response.json({ error: "D1 store not configured" }, { status: 503 });
+      } else if (url.pathname === "/push/preferences" && method === "PATCH") {
+        response = store
+          ? await handlePushPreferences(request, env, store, fetchImpl, nowMs)
+          : Response.json({ error: "D1 store not configured" }, { status: 503 });
+      } else if (url.pathname === "/calendar/events" && method === "PUT") {
+        response = store
+          ? await handleCalendarEventsSync(request, env, store, fetchImpl, nowMs)
+          : Response.json({ error: "D1 store not configured" }, { status: 503 });
+      } else if (url.pathname.startsWith("/calendar/events/") && method === "DELETE") {
+        const uid = decodeURIComponent(url.pathname.slice("/calendar/events/".length));
+        response = store
+          ? await handleCalendarEventDelete(request, uid, env, store, fetchImpl, nowMs)
+          : Response.json({ error: "D1 store not configured" }, { status: 503 });
+      } else if (feedMatch && method === "GET") {
+        const feedToken = decodeURIComponent(feedMatch[1] ?? "");
+        response = store
+          ? await handleCalendarFeedIcs(feedToken, env, store, fetchImpl, nowMs)
+          : Response.json({ error: "D1 store not configured" }, { status: 503 });
       } else {
         response = Response.json({ error: "Not Found" }, { status: 404 });
       }
 
       return applyCorsHeaders(response, allowedOrigin);
     },
-    async scheduled(_controller: ScheduledController, _env: WorkerEnv = {}): Promise<void> {
-      throw Error("Not implemented");
+    async scheduled(_controller: ScheduledController, env: WorkerEnv = {}): Promise<void> {
+      const store = resolveStore(deps, env);
+      if (!store) {
+        return;
+      }
+      const sendWebPush =
+        deps.sendWebPush ??
+        ((message: WebPushDispatchMessage) => dispatchWebPush(message, env, fetchImpl));
+      await runScheduledNotifications(env, store, fetchImpl, sendWebPush, getNowMs());
     },
   };
 }

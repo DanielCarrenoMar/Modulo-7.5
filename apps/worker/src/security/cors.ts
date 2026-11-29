@@ -1,7 +1,7 @@
 import type { WorkerEnv } from "../env.ts";
 import { createHeaders, createResponse } from "../httpUtils.ts";
 
-const ALLOWED_METHODS = "GET, POST, DELETE, OPTIONS";
+const ALLOWED_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
 const ALLOWED_HEADERS = "Authorization, Content-Type";
 const EXPOSED_HEADERS = "Link";
 
