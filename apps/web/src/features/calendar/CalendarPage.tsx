@@ -1,5 +1,6 @@
 import { aiEvaluationsToCalendarEvents, assignmentsToCalendarEvents } from "@modulo7/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import {
   favoriteAssignmentsQueryOptions,
   userColorsQueryOptions,
@@ -10,7 +11,8 @@ import {
   getDeletedCalendarEventUids,
   getStoredAiEvaluations,
 } from "../../lib/storage/db.ts";
-import { usePat, usePushPreferences } from "../../lib/storage/preferences.ts";
+import { usePat } from "../../lib/storage/preferences.ts";
+import { syncDeletedCalendarEventsWithWorker } from "../../lib/sync/offlineSync.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import {
@@ -78,8 +80,22 @@ function buildCourseColorMap(
 
 export function CalendarPage() {
   const token = usePat() ?? "";
-  const pushPreferences = usePushPreferences();
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+    let cancelled = false;
+    void syncDeletedCalendarEventsWithWorker(token).then((mergedUids) => {
+      if (!cancelled) {
+        queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], mergedUids);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, queryClient]);
   const assignmentsQuery = useQuery(favoriteAssignmentsQueryOptions(token));
   const userColorsQuery = useQuery(userColorsQueryOptions(token));
   const aiEvaluationsQuery = useQuery({
@@ -124,11 +140,11 @@ export function CalendarPage() {
     queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], (previous = []) =>
       previous.includes(uid) ? previous : [...previous, uid],
     );
-    if (pushPreferences.calendarFeedEnabled && token) {
+    if (token) {
       try {
         await deleteCalendarEventOnWorker(token, uid);
       } catch {
-        // Keep local deletion even if network sync fails.
+        // Keep local deletion even if network sync fails; it reconciles on reconnect.
       }
     }
   }

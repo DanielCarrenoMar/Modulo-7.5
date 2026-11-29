@@ -1049,3 +1049,23 @@ export async function addDeletedCalendarEventUid(uid: string): Promise<string[]>
   await saveMetaValue(DELETED_CALENDAR_EVENT_UIDS_META_KEY, next);
   return next;
 }
+
+export async function mergeDeletedCalendarEventUids(uids: readonly string[]): Promise<string[]> {
+  const existing = await getDeletedCalendarEventUids();
+  const seen = new Set(existing);
+  const next = [...existing];
+  let changed = false;
+
+  for (const uid of uids) {
+    if (typeof uid === "string" && uid.trim().length > 0 && !seen.has(uid)) {
+      seen.add(uid);
+      next.push(uid);
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    await saveMetaValue(DELETED_CALENDAR_EVENT_UIDS_META_KEY, next);
+  }
+  return next;
+}

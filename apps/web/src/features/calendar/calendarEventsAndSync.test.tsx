@@ -4,8 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
-import { saveAiEvaluations } from "../../lib/storage/db.ts";
-import { authenticateWithPat, setupIcsDownloadCapture } from "../../test/helpers.ts";
+import { addDeletedCalendarEventUid, saveAiEvaluations } from "../../lib/storage/db.ts";
+import {
+  authenticateWithPat,
+  setNavigatorOnline,
+  setupIcsDownloadCapture,
+} from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
 function findActionWithinEventCard(titleText: string, labelPattern: RegExp): HTMLElement {
@@ -103,24 +107,11 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     }
   });
 
-  it("deletes an event from Calendar UI, persists deletion across reload, and calls DELETE /calendar/events/:uid when sync is active", async () => {
+  it("deletes an event from Calendar UI, persists deletion across reload, and calls DELETE /calendar/events/:uid regardless of notification preferences", async () => {
     const user = userEvent.setup();
     const deletedUids: string[] = [];
 
     mswServer.use(
-      http.post("*/push/subscribe", () =>
-        HttpResponse.json({
-          ok: true,
-          feedToken: "feed-token-ucab-1234567890",
-          preferences: {
-            gradeNotificationsEnabled: false,
-            remindersEnabled: false,
-            reminderWindowsHours: [],
-            calendarFeedEnabled: true,
-          },
-        }),
-      ),
-      http.put("*/calendar/events", () => HttpResponse.json({ ok: true })),
       http.delete("*/calendar/events/:uid", ({ params }) => {
         deletedUids.push(decodeURIComponent(String(params.uid)));
         return HttpResponse.json({ ok: true });
@@ -129,15 +120,7 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
 
     const firstRender = await authenticateWithPat(user);
 
-    // Enable subscribable calendar feed in settings so deletion also syncs to Worker/D1
-    await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(screen.getByRole("link", { name: /notificaciones/i }));
-    const feedToggle = await screen.findByRole("switch", {
-      name: /feed|suscrib|sincronizar calendario|\.ics/i,
-    });
-    await user.click(feedToggle);
-
-    // Navigate to Calendar and delete "Laboratorio Raft"
+    // Navigate to Calendar (with all notification/feed preferences disabled) and delete "Laboratorio Raft"
     await user.click(screen.getByRole("link", { name: /calendario/i }));
     await screen.findByText("Laboratorio Raft");
 
@@ -155,5 +138,50 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     await user.click(await screen.findByRole("link", { name: /calendario/i }));
     await screen.findByText("Entrega 1: Documento de Requisitos");
     expect(screen.queryByText("Laboratorio Raft")).not.toBeInTheDocument();
+  });
+
+  it("reconciles deleted calendar events bidirectionally with D1 when connection is restored", async () => {
+    const user = userEvent.setup();
+    const syncedPayloads: Array<Record<string, unknown>> = [];
+
+    mswServer.use(
+      http.get("*/calendar/events", () =>
+        HttpResponse.json({
+          ok: true,
+          synced: true,
+          deletedEventUids: ["assignment-9002@modulo7.ucab.edu.ve"],
+        }),
+      ),
+      http.put("*/calendar/events", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        syncedPayloads.push(body);
+        return HttpResponse.json({
+          ok: true,
+          deletedEventUids: body.deletedEventUids ?? [],
+        });
+      }),
+    );
+
+    // Simulate authenticating, then going offline, deleting an event, and reconnecting
+    await authenticateWithPat(user);
+    setNavigatorOnline(false);
+    await addDeletedCalendarEventUid("assignment-9101@modulo7.ucab.edu.ve");
+
+    setNavigatorOnline(true);
+
+    await waitFor(() => {
+      expect(syncedPayloads.length).toBeGreaterThanOrEqual(1);
+    });
+    expect(syncedPayloads[0]?.deletedEventUids).toEqual(
+      expect.arrayContaining([
+        "assignment-9101@modulo7.ucab.edu.ve",
+        "assignment-9002@modulo7.ucab.edu.ve",
+      ]),
+    );
+
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+    await screen.findByText("Entrega 1: Documento de Requisitos");
+    expect(screen.queryByText("Laboratorio Raft")).not.toBeInTheDocument();
+    expect(screen.queryByText("Parcial 1 (Supervisado)")).not.toBeInTheDocument();
   });
 });

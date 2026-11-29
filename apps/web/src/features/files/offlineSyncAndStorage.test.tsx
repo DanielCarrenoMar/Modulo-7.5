@@ -80,7 +80,7 @@ function installCourse101OversizedFixtureHandlers() {
 
 async function openStorageSettings(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("link", { name: /ajustes/i }));
-  await user.click(await screen.findByRole("link", { name: /datos y almacenamiento/i }));
+  await user.click(await screen.findByRole("link", { name: /almacenamiento local/i }));
 }
 
 async function openStorageUsage(user: ReturnType<typeof userEvent.setup>) {
@@ -483,8 +483,8 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     expect(syncSwitch).toHaveAttribute("aria-checked", "false");
     expect(screen.getByRole("button", { name: /sincronizar ahora/i })).toBeDisabled();
     expect(
-      screen.getByLabelText(/límite.*descarga|tamaño máximo.*descarga|descarga automática/i),
-    ).toBeDisabled();
+      screen.queryByLabelText(/límite.*descarga|tamaño máximo.*descarga|descarga automática/i),
+    ).not.toBeInTheDocument();
 
     firstRender.unmount();
     await clearIndexedDbDatabases();
@@ -705,7 +705,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     expect(localStorage.getItem("modulo7:last-synced-at")).toBeNull();
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(await screen.findByRole("link", { name: /datos y almacenamiento/i }));
+    await user.click(await screen.findByRole("link", { name: /almacenamiento local/i }));
     const cellularSwitch = await screen.findByRole("switch", {
       name: /sincronización automática con datos móviles/i,
     });
@@ -746,7 +746,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     });
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(await screen.findByRole("link", { name: /datos y almacenamiento/i }));
+    await user.click(await screen.findByRole("link", { name: /almacenamiento local/i }));
     const persistedCellularSwitch = await screen.findByRole("switch", {
       name: /sincronización automática con datos móviles/i,
     });

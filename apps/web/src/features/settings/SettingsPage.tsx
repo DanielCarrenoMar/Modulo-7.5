@@ -1,23 +1,177 @@
-import { Bell, HardDrives, Palette, ShieldCheck, SquaresFour } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
+import {
+  Bell,
+  CloudCheck,
+  HardDrives,
+  Palette,
+  ShieldCheck,
+  SquaresFour,
+} from "@phosphor-icons/react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { storageUsageQueryOptions } from "../../lib/canvas/queries.ts";
+import {
+  deleteServerSyncOnWorker,
+  getServerSyncStatusFromWorker,
+  subscribePushOnWorker,
+} from "../../lib/push/pushApi.ts";
 import { formatLastSyncedLabel, useLastSyncedAt } from "../../lib/pwa/connectivity.ts";
 import {
+  getDeletedCalendarEventUids,
+  getStoredAiEvaluations,
+  mergeDeletedCalendarEventUids,
+} from "../../lib/storage/db.ts";
+import {
+  DEFAULT_PUSH_PREFERENCES,
+  getStoredPushPreferences,
+  setStoredFeedToken,
+  setStoredPushPreferences,
+  setStoredServerSyncEnabled,
   useActivePaletteId,
   useCoursesViewPreference,
   useCustomPalettes,
   useOfflineSyncEnabled,
+  usePat,
+  useServerSyncEnabled,
 } from "../../lib/storage/preferences.ts";
 import { PREDEFINED_PALETTES } from "../../lib/theme/palettes.ts";
-import { formatStorageBytes, SettingsGroup, SettingsNavRow } from "./component/SettingsShared.tsx";
+import { Card } from "../../ui/Card.tsx";
+import {
+  formatStorageBytes,
+  SettingsGroup,
+  SettingsIconBadge,
+  SettingsNavRow,
+} from "./component/SettingsShared.tsx";
+
+const SHARED_DATA_ITEMS = [
+  "Tu token personal de Módulo 7 (almacenado cifrado con AES-256-GCM en el servidor).",
+  "Lista de eventos del calendario eliminados para mantenerlos ocultos entre sesiones.",
+  "Evaluaciones locales y colores de materias si activas el feed suscribible (.ics).",
+  "Preferencias de alertas y suscripción Web Push si activas notificaciones o recordatorios.",
+  "Estados de calificaciones y recordatorios enviados para evitar alertas duplicadas.",
+] as const;
 
 export function SettingsPage() {
+  const token = usePat() ?? "";
+  const queryClient = useQueryClient();
   const activePaletteId = useActivePaletteId();
   const customPalettes = useCustomPalettes();
   const currentCoursesView = useCoursesViewPreference();
   const offlineSyncEnabled = useOfflineSyncEnabled();
+  const serverSyncEnabled = useServerSyncEnabled();
   const lastSyncedAt = useLastSyncedAt();
   const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
+
+  const [serverUpdatedAt, setServerUpdatedAt] = useState<string | null>(null);
+  const [isSubmittingServerSync, setIsSubmittingServerSync] = useState(false);
+  const [showConsentModal, setShowConsentModal] = useState(false);
+  const [serverSyncError, setServerSyncError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+
+    let cancelled = false;
+    void getServerSyncStatusFromWorker(token)
+      .then((response) => {
+        if (cancelled) {
+          return;
+        }
+        setServerUpdatedAt(response.updatedAt ?? null);
+        setStoredServerSyncEnabled(response.enabled);
+        if (response.enabled) {
+          setStoredPushPreferences(response.preferences);
+          setStoredFeedToken(response.preferences.calendarFeedEnabled ? response.feedToken : null);
+        }
+      })
+      .catch(() => {
+        // Keep local state usable offline.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  async function refreshStatusFromServer() {
+    if (!token) {
+      return;
+    }
+    const refreshed = await getServerSyncStatusFromWorker(token);
+    setServerUpdatedAt(refreshed.updatedAt ?? null);
+    setStoredServerSyncEnabled(refreshed.enabled);
+  }
+
+  async function handleConfirmEnableServerSync() {
+    if (!token || isSubmittingServerSync) {
+      return;
+    }
+    setIsSubmittingServerSync(true);
+    setServerSyncError(null);
+    try {
+      const [aiEvaluations, deletedEventUids] = await Promise.all([
+        getStoredAiEvaluations(),
+        getDeletedCalendarEventUids(),
+      ]);
+      const preferences = getStoredPushPreferences();
+      const response = await subscribePushOnWorker(token, {
+        subscription: null,
+        preferences,
+        aiEvaluations: preferences.calendarFeedEnabled ? aiEvaluations : undefined,
+        deletedEventUids,
+      });
+
+      if (Array.isArray(response.deletedEventUids)) {
+        const merged = await mergeDeletedCalendarEventUids(response.deletedEventUids);
+        queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], merged);
+      }
+
+      setStoredServerSyncEnabled(true);
+      if (response.preferences) {
+        setStoredPushPreferences(response.preferences);
+      }
+      if (response.preferences?.calendarFeedEnabled && response.feedToken) {
+        setStoredFeedToken(response.feedToken);
+      }
+      setShowConsentModal(false);
+      await refreshStatusFromServer();
+    } catch {
+      setServerSyncError("No se pudo activar la sincronización con el servidor privado.");
+    } finally {
+      setIsSubmittingServerSync(false);
+    }
+  }
+
+  async function handleDisableServerSync() {
+    if (!token || isSubmittingServerSync) {
+      return;
+    }
+    setIsSubmittingServerSync(true);
+    setServerSyncError(null);
+    try {
+      await deleteServerSyncOnWorker(token);
+      setStoredServerSyncEnabled(false);
+      setStoredFeedToken(null);
+      setStoredPushPreferences({ ...DEFAULT_PUSH_PREFERENCES });
+      setServerUpdatedAt(null);
+    } catch {
+      setServerSyncError("No se pudieron eliminar los registros del servidor.");
+    } finally {
+      setIsSubmittingServerSync(false);
+    }
+  }
+
+  function handleToggleServerSync() {
+    if (isSubmittingServerSync) {
+      return;
+    }
+    if (!serverSyncEnabled) {
+      setServerSyncError(null);
+      setShowConsentModal(true);
+      return;
+    }
+    void handleDisableServerSync();
+  }
 
   const storageUsageQuery = useQuery(storageUsageQueryOptions());
   const courseStorageUsage = storageUsageQuery.data?.courses ?? [];
@@ -30,9 +184,15 @@ export function SettingsPage() {
       ?.name ?? "Sistema";
 
   const coursesViewLabel = currentCoursesView === "blocks" ? "Bloques" : "Lista";
-  const storageSubtitle = offlineSyncEnabled
-    ? "Sincronización offline activa"
-    : "Sincronización offline pausada";
+  const localStorageSubtitle =
+    offlineSyncEnabled && lastSyncedLabel ? `Última sincronización: ${lastSyncedLabel}` : undefined;
+  const formattedServerUpdatedAt = serverUpdatedAt
+    ? (Reflect.construct(Date, [serverUpdatedAt]) as Date).toLocaleString("es-VE")
+    : null;
+  const serverStorageSubtitle =
+    serverSyncEnabled && formattedServerUpdatedAt
+      ? `Última actualización: ${formattedServerUpdatedAt}`
+      : undefined;
 
   return (
     <div className="space-y-4">
@@ -42,7 +202,6 @@ export function SettingsPage() {
           icon={Palette}
           iconColorClassName="bg-violet-500"
           title="Apariencia"
-          subtitle="Paletas de colores locales"
           value={activePaletteName}
         />
         <SettingsNavRow
@@ -50,7 +209,6 @@ export function SettingsPage() {
           icon={SquaresFour}
           iconColorClassName="bg-sky-500"
           title="Vista de materias"
-          subtitle="Bloques con portada o lista compacta"
           value={coursesViewLabel}
         />
         <SettingsNavRow
@@ -58,23 +216,56 @@ export function SettingsPage() {
           icon={Bell}
           iconColorClassName="bg-amber-500"
           title="Notificaciones y calendario"
-          subtitle="Alertas push, recordatorios y feed .ics"
         />
       </SettingsGroup>
 
-      <SettingsGroup
-        title="Almacenamiento y sincronización"
-        footer={lastSyncedLabel ? `Última sincronización: ${lastSyncedLabel}` : undefined}
-      >
+      <SettingsGroup title="Almacenamiento y sincronización">
         <SettingsNavRow
           to="/settings/storage"
           icon={HardDrives}
           iconColorClassName="bg-emerald-500"
-          title="Datos y almacenamiento"
-          subtitle={storageSubtitle}
+          title="Almacenamiento local"
+          subtitle={localStorageSubtitle}
           value={formatStorageBytes(totalStorageBytes)}
         />
+        <div className="flex items-center gap-3.5 px-4 py-3">
+          <SettingsIconBadge icon={CloudCheck} colorClassName="bg-indigo-500" />
+          <label htmlFor="server-sync-switch" className="min-w-0 flex-1 cursor-pointer">
+            <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">
+              Almacenamiento en servidor
+            </span>
+            {serverStorageSubtitle ? (
+              <span className="block truncate text-xs text-[var(--text-secondary)]">
+                {serverStorageSubtitle}
+              </span>
+            ) : null}
+          </label>
+          <button
+            id="server-sync-switch"
+            type="button"
+            role="switch"
+            aria-checked={serverSyncEnabled}
+            aria-label="Almacenamiento en servidor"
+            disabled={isSubmittingServerSync}
+            onClick={handleToggleServerSync}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:opacity-60 ${
+              serverSyncEnabled ? "bg-[var(--brand-primary)]" : "bg-[var(--surface-border)]"
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                serverSyncEnabled ? "translate-x-5" : "translate-x-0.5"
+              }`}
+            />
+          </button>
+        </div>
       </SettingsGroup>
+
+      {serverSyncError ? (
+        <p role="alert" className="px-2 text-xs text-red-600">
+          {serverSyncError}
+        </p>
+      ) : null}
 
       <SettingsGroup title="Cuenta">
         <SettingsNavRow
@@ -82,9 +273,61 @@ export function SettingsPage() {
           icon={ShieldCheck}
           iconColorClassName="bg-rose-500"
           title="Sesión y privacidad"
-          subtitle="Token local y cierre de sesión"
         />
       </SettingsGroup>
+
+      {showConsentModal ? (
+        <dialog
+          open
+          aria-modal="true"
+          aria-labelledby="server-sync-consent-title"
+          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
+        >
+          <Card className="w-full max-w-md space-y-4">
+            <div className="space-y-1.5">
+              <h2
+                id="server-sync-consent-title"
+                className="text-lg font-bold text-[var(--text-primary)]"
+              >
+                Activar sincronización con servidor privado
+              </h2>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                Para sincronizar entre dispositivos, habilitar notificaciones y generar tu feed
+                .ics, el servidor privado almacenará los siguientes datos:
+              </p>
+            </div>
+
+            <ul className="list-disc space-y-1.5 pl-5 text-xs text-[var(--text-primary)]">
+              {SHARED_DATA_ITEMS.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+
+            <div className="flex items-center justify-end gap-2 border-t border-[var(--surface-border)]/70 pt-3">
+              <button
+                type="button"
+                disabled={isSubmittingServerSync}
+                onClick={() => {
+                  setShowConsentModal(false);
+                }}
+                className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isSubmittingServerSync}
+                onClick={() => {
+                  void handleConfirmEnableServerSync();
+                }}
+                className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
+              >
+                {isSubmittingServerSync ? "Activando..." : "Aceptar y activar"}
+              </button>
+            </div>
+          </Card>
+        </dialog>
+      ) : null}
     </div>
   );
 }

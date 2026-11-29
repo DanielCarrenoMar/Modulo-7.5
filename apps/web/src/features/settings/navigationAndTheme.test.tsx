@@ -53,7 +53,7 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
     expect(screen.getByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /apariencia/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /datos y almacenamiento/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /almacenamiento local/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole("link", { name: /apariencia/i }));
     expect(await screen.findByRole("heading", { name: /paletas/i })).toBeInTheDocument();

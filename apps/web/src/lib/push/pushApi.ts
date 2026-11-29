@@ -73,9 +73,32 @@ export async function obtainWebPushSubscription(): Promise<WebPushSubscriptionPa
 
 export interface PushSyncResponse {
   ok: boolean;
+  enabled?: boolean;
   subscribed?: boolean;
   feedToken?: string | null;
   preferences?: PushPreferences;
+  deletedEventUids?: string[];
+}
+
+export interface ServerSyncStatusResponse {
+  ok: boolean;
+  enabled: boolean;
+  updatedAt: string | null;
+  subscribed: boolean;
+  feedToken: string | null;
+  preferences: PushPreferences;
+  stats: {
+    deletedEventUidsCount: number;
+    aiEvaluationsCount: number;
+    gradeStatesCount: number;
+    sentRemindersCount: number;
+  };
+}
+
+export interface CalendarEventsSyncResponse {
+  ok: boolean;
+  synced?: boolean;
+  deletedEventUids?: string[];
 }
 
 async function workerJsonRequest<T>(
@@ -108,9 +131,22 @@ export async function subscribePushOnWorker(
     preferences: PushPreferences;
     courseColors?: Record<number, string>;
     aiEvaluations?: LocalAiEvaluation[];
+    deletedEventUids?: string[];
   },
 ): Promise<PushSyncResponse> {
   return workerJsonRequest<PushSyncResponse>("/push/subscribe", token, "POST", payload);
+}
+
+export async function getServerSyncStatusFromWorker(
+  token: string,
+): Promise<ServerSyncStatusResponse> {
+  return workerJsonRequest<ServerSyncStatusResponse>("/server-sync", token, "GET");
+}
+
+export async function deleteServerSyncOnWorker(
+  token: string,
+): Promise<{ ok: boolean; deleted?: boolean }> {
+  return workerJsonRequest<{ ok: boolean; deleted?: boolean }>("/server-sync", token, "DELETE");
 }
 
 export async function getPushPreferencesFromWorker(token: string): Promise<PushSyncResponse> {
@@ -124,15 +160,21 @@ export async function updatePushPreferencesOnWorker(
   return workerJsonRequest<PushSyncResponse>("/push/preferences", token, "PATCH", preferences);
 }
 
+export async function getCalendarEventsFromWorker(
+  token: string,
+): Promise<CalendarEventsSyncResponse> {
+  return workerJsonRequest<CalendarEventsSyncResponse>("/calendar/events", token, "GET");
+}
+
 export async function syncCalendarEventsOnWorker(
   token: string,
   payload: {
-    aiEvaluations: LocalAiEvaluation[];
-    courseColors: Record<number, string>;
+    aiEvaluations?: LocalAiEvaluation[];
+    courseColors?: Record<number, string>;
     deletedEventUids?: string[];
   },
-): Promise<{ ok: boolean }> {
-  return workerJsonRequest<{ ok: boolean }>("/calendar/events", token, "PUT", payload);
+): Promise<CalendarEventsSyncResponse> {
+  return workerJsonRequest<CalendarEventsSyncResponse>("/calendar/events", token, "PUT", payload);
 }
 
 export async function deleteCalendarEventOnWorker(

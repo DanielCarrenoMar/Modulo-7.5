@@ -48,6 +48,7 @@ export function AppRoutes() {
         <Route path="/settings/appearance" element={<AppearanceSettingsPage />} />
         <Route path="/settings/storage" element={<StorageSettingsPage />} />
         <Route path="/settings/storage/usage" element={<StorageUsagePage />} />
+        <Route path="/settings/server-storage" element={<Navigate to="/settings" replace />} />
         <Route path="/settings/courses" element={<CoursesViewSettingsPage />} />
         <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
         <Route path="/settings/privacy" element={<PrivacySettingsPage />} />

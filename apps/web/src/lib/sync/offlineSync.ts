@@ -16,10 +16,13 @@ import {
   startDownloadProgress,
   updateDownloadProgress,
 } from "../pwa/connectivity.ts";
+import { getCalendarEventsFromWorker, syncCalendarEventsOnWorker } from "../push/pushApi.ts";
 import {
+  getDeletedCalendarEventUids,
   getStoredCourseAssignments,
   getStoredFileBlob,
   getStoredImageBlob,
+  mergeDeletedCalendarEventUids,
   onDatabaseReset,
   saveAssignmentDiffs,
   saveCourseAnnouncements,
@@ -42,6 +45,7 @@ import {
   getStoredAutoDownloadLimitMb,
   getStoredOfflineSyncEnabled,
   getStoredOfflineSyncOnCellular,
+  setStoredServerSyncEnabled,
 } from "../storage/preferences.ts";
 import {
   extractImageUrlsFromHtml,
@@ -507,6 +511,39 @@ async function syncSingleFavoriteCourse(
   }
 }
 
+export async function syncDeletedCalendarEventsWithWorker(token: string): Promise<string[]> {
+  const localDeleted = await getDeletedCalendarEventUids();
+  if (!token || !getNavigatorOnline()) {
+    return localDeleted;
+  }
+
+  try {
+    const remote = await getCalendarEventsFromWorker(token);
+    if (!remote.synced) {
+      return localDeleted;
+    }
+
+    setStoredServerSyncEnabled(true);
+    const remoteDeleted = Array.isArray(remote.deletedEventUids) ? remote.deletedEventUids : [];
+    const merged = await mergeDeletedCalendarEventUids(remoteDeleted);
+    const remoteSet = new Set(remoteDeleted);
+    const hasPendingLocalDeletions = localDeleted.some((uid) => !remoteSet.has(uid));
+
+    if (hasPendingLocalDeletions) {
+      const updated = await syncCalendarEventsOnWorker(token, {
+        deletedEventUids: merged,
+      });
+      if (Array.isArray(updated.deletedEventUids) && updated.deletedEventUids.length > 0) {
+        return mergeDeletedCalendarEventUids(updated.deletedEventUids);
+      }
+    }
+
+    return merged;
+  } catch {
+    return localDeleted;
+  }
+}
+
 export function syncFavoriteCourseDetailsInBackground(
   token: string,
   favoriteCourses: readonly CanvasCourse[],
@@ -554,6 +591,7 @@ export function syncFavoriteCourseDetailsInBackground(
 
     if (currentEpoch === syncEpoch) {
       setLastSyncedAt();
+      void syncDeletedCalendarEventsWithWorker(token);
     }
 
     return [...favoriteCourses];
@@ -622,6 +660,7 @@ export function syncFavoriteCoursesOffline(
 
     if (currentEpoch === syncEpoch) {
       setLastSyncedAt();
+      void syncDeletedCalendarEventsWithWorker(token);
     }
 
     return favoriteCourses;

@@ -14,10 +14,11 @@ const ACTIVE_PALETTE_ID_KEY = "modulo7:active-palette-id";
 const CUSTOM_PALETTES_KEY = "modulo7:custom-palettes";
 const PUSH_PREFERENCES_KEY = "modulo7:push-preferences";
 const CALENDAR_FEED_TOKEN_KEY = "modulo7:calendar-feed-token";
+const SERVER_SYNC_ENABLED_KEY = "modulo7:server-sync-enabled";
 
 export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   gradeNotificationsEnabled: false,
-  remindersEnabled: true,
+  remindersEnabled: false,
   reminderWindowsHours: [24, 6, 2],
   calendarFeedEnabled: false,
 };
@@ -316,4 +317,21 @@ export function setStoredFeedToken(token: string | null): void {
 
 export function useFeedToken(): string | null {
   return useSyncExternalStore(subscribePreferences, getStoredFeedToken, () => null);
+}
+
+export function getStoredServerSyncEnabled(): boolean {
+  return localStorage.getItem(SERVER_SYNC_ENABLED_KEY) === "1";
+}
+
+export function setStoredServerSyncEnabled(enabled: boolean): void {
+  if (enabled) {
+    localStorage.setItem(SERVER_SYNC_ENABLED_KEY, "1");
+  } else {
+    localStorage.removeItem(SERVER_SYNC_ENABLED_KEY);
+  }
+  notifyListeners();
+}
+
+export function useServerSyncEnabled(): boolean {
+  return useSyncExternalStore(subscribePreferences, getStoredServerSyncEnabled, () => false);
 }

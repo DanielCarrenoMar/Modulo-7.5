@@ -1,5 +1,6 @@
 import type { PushPreferences } from "@modulo7/shared";
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import {
   buildWebcalFeedUrl,
   getPushPreferencesFromWorker,
@@ -8,16 +9,23 @@ import {
   syncCalendarEventsOnWorker,
   updatePushPreferencesOnWorker,
 } from "../../lib/push/pushApi.ts";
-import { getDeletedCalendarEventUids, getStoredAiEvaluations } from "../../lib/storage/db.ts";
+import {
+  getDeletedCalendarEventUids,
+  getStoredAiEvaluations,
+  mergeDeletedCalendarEventUids,
+} from "../../lib/storage/db.ts";
 import {
   getStoredFeedToken,
   getStoredPushPreferences,
   setStoredFeedToken,
   setStoredPushPreferences,
+  setStoredServerSyncEnabled,
   useFeedToken,
   usePat,
   usePushPreferences,
+  useServerSyncEnabled,
 } from "../../lib/storage/preferences.ts";
+import { Card } from "../../ui/Card.tsx";
 import { SettingsGroup } from "./component/SettingsShared.tsx";
 
 const REMINDER_WINDOWS = [
@@ -65,11 +73,14 @@ function SwitchRow({ id, label, description, checked, onToggle }: SwitchRowProps
 }
 
 export function NotificationSettingsPage() {
+  const navigate = useNavigate();
   const token = usePat() ?? "";
   const preferences = usePushPreferences();
   const feedToken = useFeedToken();
+  const serverSyncEnabled = useServerSyncEnabled();
   const [syncError, setSyncError] = useState<string | null>(null);
   const [hasSubscribedPush, setHasSubscribedPush] = useState(false);
+  const [showServerSyncRequiredModal, setShowServerSyncRequiredModal] = useState(false);
   const hasLocalEditRef = useRef(false);
 
   useEffect(() => {
@@ -84,6 +95,9 @@ export function NotificationSettingsPage() {
       .then((response) => {
         if (cancelled || hasLocalEditRef.current) {
           return;
+        }
+        if (typeof response.enabled === "boolean") {
+          setStoredServerSyncEnabled(response.enabled);
         }
         if (response.preferences) {
           setStoredPushPreferences(response.preferences);
@@ -107,7 +121,6 @@ export function NotificationSettingsPage() {
   }, [token]);
 
   async function syncPreferencesToWorker(
-    previous: PushPreferences,
     next: PushPreferences,
     options?: { needsPushSubscription?: boolean; syncCalendarEvents?: boolean },
   ) {
@@ -117,26 +130,10 @@ export function NotificationSettingsPage() {
     hasLocalEditRef.current = true;
     setSyncError(null);
 
-    const allDisabled =
-      !next.gradeNotificationsEnabled && !next.remindersEnabled && !next.calendarFeedEnabled;
-
     try {
-      if (allDisabled) {
-        await updatePushPreferencesOnWorker(token, next);
-        setStoredFeedToken(null);
-        setHasSubscribedPush(false);
-        return;
-      }
-
-      const wasAllDisabled =
-        !previous.gradeNotificationsEnabled &&
-        !previous.remindersEnabled &&
-        !previous.calendarFeedEnabled;
-
       let response;
       if (
         options?.needsPushSubscription ||
-        wasAllDisabled ||
         (!hasSubscribedPush && next.calendarFeedEnabled && !getStoredFeedToken())
       ) {
         const subscription = options?.needsPushSubscription
@@ -150,7 +147,11 @@ export function NotificationSettingsPage() {
           subscription,
           preferences: next,
           aiEvaluations: next.calendarFeedEnabled ? aiEvaluations : undefined,
+          deletedEventUids,
         });
+        if (Array.isArray(response.deletedEventUids)) {
+          await mergeDeletedCalendarEventUids(response.deletedEventUids);
+        }
         if (options?.needsPushSubscription && subscription) {
           setHasSubscribedPush(true);
         }
@@ -168,11 +169,14 @@ export function NotificationSettingsPage() {
             getStoredAiEvaluations(),
             getDeletedCalendarEventUids(),
           ]);
-          await syncCalendarEventsOnWorker(token, {
+          const syncResponse = await syncCalendarEventsOnWorker(token, {
             aiEvaluations,
             courseColors: {},
             deletedEventUids,
           });
+          if (Array.isArray(syncResponse.deletedEventUids)) {
+            await mergeDeletedCalendarEventUids(syncResponse.deletedEventUids);
+          }
         }
       }
 
@@ -186,15 +190,26 @@ export function NotificationSettingsPage() {
     }
   }
 
+  function ensureServerSyncEnabled(nextEnabled: boolean): boolean {
+    if (nextEnabled && !serverSyncEnabled) {
+      setShowServerSyncRequiredModal(true);
+      return false;
+    }
+    return true;
+  }
+
   function handleToggleGrades() {
     const previous = getStoredPushPreferences();
     const nextEnabled = !previous.gradeNotificationsEnabled;
+    if (!ensureServerSyncEnabled(nextEnabled)) {
+      return;
+    }
     const next: PushPreferences = {
       ...previous,
       gradeNotificationsEnabled: nextEnabled,
     };
     setStoredPushPreferences(next);
-    void syncPreferencesToWorker(previous, next, {
+    void syncPreferencesToWorker(next, {
       needsPushSubscription: nextEnabled && !hasSubscribedPush,
     });
   }
@@ -202,12 +217,15 @@ export function NotificationSettingsPage() {
   function handleToggleReminders() {
     const previous = getStoredPushPreferences();
     const nextEnabled = !previous.remindersEnabled;
+    if (!ensureServerSyncEnabled(nextEnabled)) {
+      return;
+    }
     const next: PushPreferences = {
       ...previous,
       remindersEnabled: nextEnabled,
     };
     setStoredPushPreferences(next);
-    void syncPreferencesToWorker(previous, next, {
+    void syncPreferencesToWorker(next, {
       needsPushSubscription: nextEnabled && !hasSubscribedPush,
     });
   }
@@ -223,12 +241,15 @@ export function NotificationSettingsPage() {
       reminderWindowsHours: nextWindows,
     };
     setStoredPushPreferences(next);
-    void syncPreferencesToWorker(previous, next);
+    void syncPreferencesToWorker(next);
   }
 
   function handleToggleCalendarFeed() {
     const previous = getStoredPushPreferences();
     const nextEnabled = !previous.calendarFeedEnabled;
+    if (!ensureServerSyncEnabled(nextEnabled)) {
+      return;
+    }
     const next: PushPreferences = {
       ...previous,
       calendarFeedEnabled: nextEnabled,
@@ -237,7 +258,7 @@ export function NotificationSettingsPage() {
     if (!nextEnabled) {
       setStoredFeedToken(null);
     }
-    void syncPreferencesToWorker(previous, next, {
+    void syncPreferencesToWorker(next, {
       syncCalendarEvents: nextEnabled,
     });
   }
@@ -249,7 +270,7 @@ export function NotificationSettingsPage() {
     <div className="space-y-4">
       <SettingsGroup
         title="Notificaciones Push"
-        footer="Todas las alertas son opcionales. Si desactivas las notificaciones y el feed, tus datos se eliminan del servidor."
+        footer="Todas las alertas requieren tener activa la sincronización con servidor privado. Puedes activarla o desactivarla desde Ajustes > Almacenamiento en servidor."
       >
         <SwitchRow
           id="push-grades-switch"
@@ -321,6 +342,52 @@ export function NotificationSettingsPage() {
         <p role="alert" className="px-2 text-xs text-red-600">
           {syncError}
         </p>
+      ) : null}
+
+      {showServerSyncRequiredModal ? (
+        <dialog
+          open
+          aria-modal="true"
+          aria-labelledby="server-sync-required-title"
+          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
+        >
+          <Card className="w-full max-w-md space-y-4">
+            <div className="space-y-1.5">
+              <h2
+                id="server-sync-required-title"
+                className="text-lg font-bold text-[var(--text-primary)]"
+              >
+                Requiere almacenamiento en servidor
+              </h2>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                Para activar notificaciones push, recordatorios o el feed de calendario suscribible
+                necesitas activar primero Almacenamiento en servidor en Ajustes.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-[var(--surface-border)]/70 pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowServerSyncRequiredModal(false);
+                }}
+                className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowServerSyncRequiredModal(false);
+                  void navigate("/settings");
+                }}
+                className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+              >
+                Ir a Ajustes
+              </button>
+            </div>
+          </Card>
+        </dialog>
       ) : null}
     </div>
   );

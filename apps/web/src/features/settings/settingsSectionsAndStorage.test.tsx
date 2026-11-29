@@ -13,18 +13,25 @@ describe("Telegram-inspired Settings sections, detailed storage viewer, and head
     expect(screen.getByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
 
     const appearanceLink = screen.getByRole("link", { name: /apariencia/i });
-    const storageLink = screen.getByRole("link", { name: /datos y almacenamiento/i });
+    const storageLink = screen.getByRole("link", { name: /almacenamiento local/i });
+    const serverStorageSwitch = screen.getByRole("switch", { name: /almacenamiento en servidor/i });
     const coursesViewLink = screen.getByRole("link", { name: /vista de materias/i });
     const privacyLink = screen.getByRole("link", { name: /sesión y privacidad/i });
+
+    expect(screen.queryByText(/paletas de colores locales/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/bloques con portada/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/token local y cierre/i)).not.toBeInTheDocument();
 
     for (const sectionLink of [appearanceLink, storageLink, coursesViewLink, privacyLink]) {
       expect(sectionLink).toBeInTheDocument();
       expect(sectionLink.querySelector("svg")).not.toBeNull();
     }
+    expect(serverStorageSwitch).toBeInTheDocument();
+    expect(serverStorageSwitch).toHaveAttribute("aria-checked", "false");
 
     await user.click(storageLink);
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Datos y almacenamiento" }),
+      await screen.findByRole("heading", { level: 1, name: "Almacenamiento local" }),
     ).toBeInTheDocument();
 
     const header = screen.getByRole("banner");
@@ -95,7 +102,7 @@ describe("Telegram-inspired Settings sections, detailed storage viewer, and head
     });
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(screen.getByRole("link", { name: /datos y almacenamiento/i }));
+    await user.click(screen.getByRole("link", { name: /almacenamiento local/i }));
     await user.click(await screen.findByRole("link", { name: /uso de almacenamiento/i }));
 
     expect(

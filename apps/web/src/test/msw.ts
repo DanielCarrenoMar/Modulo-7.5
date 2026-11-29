@@ -194,14 +194,44 @@ export const defaultCanvasHandlers = [
   http.get("*/push/preferences", () =>
     HttpResponse.json({
       ok: true,
+      enabled: false,
       subscribed: false,
       feedToken: null,
       preferences: {
         gradeNotificationsEnabled: false,
-        remindersEnabled: true,
+        remindersEnabled: false,
         reminderWindowsHours: [24, 6, 2],
         calendarFeedEnabled: false,
       },
+    }),
+  ),
+  http.get("*/server-sync", () =>
+    HttpResponse.json({
+      ok: true,
+      enabled: false,
+      updatedAt: null,
+      subscribed: false,
+      feedToken: null,
+      preferences: {
+        gradeNotificationsEnabled: false,
+        remindersEnabled: false,
+        reminderWindowsHours: [24, 6, 2],
+        calendarFeedEnabled: false,
+      },
+      stats: {
+        deletedEventUidsCount: 0,
+        aiEvaluationsCount: 0,
+        gradeStatesCount: 0,
+        sentRemindersCount: 0,
+      },
+    }),
+  ),
+  http.delete("*/server-sync", () => HttpResponse.json({ ok: true, deleted: true })),
+  http.get("*/calendar/events", () =>
+    HttpResponse.json({
+      ok: true,
+      synced: false,
+      deletedEventUids: [],
     }),
   ),
 ];

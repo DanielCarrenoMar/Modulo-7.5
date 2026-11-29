@@ -64,7 +64,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
     vi.restoreAllMocks();
   });
 
-  it("enables delivery reminders by default while keeping grade push notifications and subscribable .ics feed disabled", async () => {
+  it("keeps all notifications and calendar feed disabled by default and redirects to server storage when trying to enable without server sync", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
 
@@ -82,28 +82,77 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
     });
 
     expect(gradeSwitch).toHaveAttribute("aria-checked", "false");
-    expect(reminderSwitch).toHaveAttribute("aria-checked", "true");
+    expect(reminderSwitch).toHaveAttribute("aria-checked", "false");
     expect(feedSwitch).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByRole("checkbox", { name: /24\s*h/i })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /6\s*h/i })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /2\s*h/i })).toBeChecked();
     expect(screen.queryByText(/webcal:\/\//i)).not.toBeInTheDocument();
+
+    // Trying to enable any option without server sync explains why and redirects to /settings
+    await user.click(gradeSwitch);
+    expect(
+      await screen.findByRole("heading", { name: /requiere almacenamiento en servidor/i }),
+    ).toBeInTheDocument();
+    expect(gradeSwitch).toHaveAttribute("aria-checked", "false");
+
+    await user.click(screen.getByRole("button", { name: /ir a ajustes/i }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: /almacenamiento en servidor/i })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
   });
 
-  it("allows enabling push notifications, configuring 24h/6h/2h reminder windows, enabling webcal:// feed, and deleting D1 record when all are disabled", async () => {
+  it("requires consent to enable private server sync, allows enabling notifications and webcal:// feed, and deletes all D1 records when server sync is disabled", async () => {
     const user = userEvent.setup();
     const restorePush = installMockPushSupport();
 
     const subscribePayloads: Array<Record<string, unknown>> = [];
     const patchPayloads: Array<Record<string, unknown>> = [];
-    let deleteCount = 0;
+    let deleteServerSyncCount = 0;
+    let serverSyncActive = false;
 
     mswServer.use(
+      http.get("*/push/preferences", () =>
+        HttpResponse.json({
+          ok: true,
+          enabled: serverSyncActive,
+          subscribed: false,
+          feedToken: null,
+          preferences: {
+            gradeNotificationsEnabled: false,
+            remindersEnabled: false,
+            reminderWindowsHours: [24, 6, 2],
+            calendarFeedEnabled: false,
+          },
+        }),
+      ),
+      http.get("*/server-sync", () =>
+        HttpResponse.json({
+          ok: true,
+          enabled: serverSyncActive,
+          updatedAt: serverSyncActive ? "2026-11-29T12:00:00Z" : null,
+          subscribed: false,
+          feedToken: null,
+          preferences: {
+            gradeNotificationsEnabled: false,
+            remindersEnabled: false,
+            reminderWindowsHours: [24, 6, 2],
+            calendarFeedEnabled: false,
+          },
+          stats: {
+            deletedEventUidsCount: 0,
+            aiEvaluationsCount: 0,
+            gradeStatesCount: 0,
+            sentRemindersCount: 0,
+          },
+        }),
+      ),
       http.post("*/push/subscribe", async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
         subscribePayloads.push(body);
+        serverSyncActive = true;
         return HttpResponse.json({
           ok: true,
+          enabled: true,
           feedToken: "feed-token-ucab-9876543210",
           preferences: body.preferences,
         });
@@ -113,13 +162,15 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
         patchPayloads.push(body);
         return HttpResponse.json({
           ok: true,
+          enabled: true,
           feedToken: body.calendarFeedEnabled ? "feed-token-ucab-9876543210" : null,
           preferences: body,
         });
       }),
-      http.delete("*/push/subscribe", () => {
-        deleteCount += 1;
-        return HttpResponse.json({ ok: true });
+      http.delete("*/server-sync", () => {
+        deleteServerSyncCount += 1;
+        serverSyncActive = false;
+        return HttpResponse.json({ ok: true, deleted: true });
       }),
       http.put("*/calendar/events", () => HttpResponse.json({ ok: true })),
     );
@@ -127,19 +178,42 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
     try {
       await authenticateWithPat(user);
       await user.click(screen.getByRole("link", { name: /ajustes/i }));
+
+      const serverSyncSwitch = await screen.findByRole("switch", {
+        name: /almacenamiento en servidor/i,
+      });
+      expect(serverSyncSwitch).toHaveAttribute("aria-checked", "false");
+      expect(screen.queryByText(/última actualización:/i)).not.toBeInTheDocument();
+
+      // 1. Activate private server sync -> shows consent modal listing shared data
+      await user.click(serverSyncSwitch);
+      expect(
+        await screen.findByRole("heading", {
+          name: /activar sincronización con servidor privado/i,
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/cifrado con AES-256-GCM/i)).toBeInTheDocument();
+      expect(screen.getByText(/eventos del calendario eliminados/i)).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: /aceptar y activar/i }));
+      await waitFor(() => {
+        expect(serverSyncSwitch).toHaveAttribute("aria-checked", "true");
+      });
+      expect(await screen.findByText(/última actualización:/i)).toBeInTheDocument();
+
+      // 2. Navigate to Notifications & calendar and enable notifications + windows + .ics feed
       await user.click(screen.getByRole("link", { name: /notificaciones/i }));
 
-      // 1. Enable grade push notifications
       const gradeSwitch = await screen.findByRole("switch", {
         name: /calificaciones|notas|push/i,
       });
       await user.click(gradeSwitch);
       await waitFor(() => {
-        expect(subscribePayloads.length).toBeGreaterThanOrEqual(1);
+        expect(subscribePayloads.length).toBeGreaterThanOrEqual(2);
       });
 
-      // 2. Delivery reminders are enabled by default; adjust reminder windows (toggle 6h off, keep 24h and 2h)
       const reminderSwitch = screen.getByRole("switch", { name: /recordatorios/i });
+      await user.click(reminderSwitch);
       expect(reminderSwitch).toHaveAttribute("aria-checked", "true");
 
       const window24h = await screen.findByRole("checkbox", { name: /24\s*h/i });
@@ -155,7 +229,6 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
         expect(patchPayloads.length).toBeGreaterThanOrEqual(1);
       });
 
-      // 3. Enable subscribable .ics feed and verify webcal:// link appears
       const feedSwitch = screen.getByRole("switch", {
         name: /feed|suscrib|calendario|\.ics/i,
       });
@@ -165,21 +238,18 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
         await screen.findByText(/webcal:\/\/.*feed-token-ucab-9876543210\.ics/i),
       ).toBeInTheDocument();
 
-      // 4. Disable all toggles -> triggers server cleanup so D1 record + encrypted PAT are deleted
-      await user.click(gradeSwitch);
-      await user.click(reminderSwitch);
-      await user.click(feedSwitch);
+      // 3. Disable private server sync -> deletes all user records from D1
+      await user.click(screen.getByRole("button", { name: /volver/i }));
+      const syncSwitchAgain = await screen.findByRole("switch", {
+        name: /almacenamiento en servidor/i,
+      });
+      await user.click(syncSwitchAgain);
 
       await waitFor(() => {
-        const lastPatch = patchPayloads.at(-1);
-        const disabledAllViaPatch =
-          lastPatch !== undefined &&
-          lastPatch.gradeNotificationsEnabled === false &&
-          lastPatch.remindersEnabled === false &&
-          lastPatch.calendarFeedEnabled === false;
-        expect(deleteCount > 0 || disabledAllViaPatch).toBe(true);
+        expect(deleteServerSyncCount).toBe(1);
+        expect(syncSwitchAgain).toHaveAttribute("aria-checked", "false");
       });
-      expect(screen.queryByText(/webcal:\/\//i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/última actualización:/i)).not.toBeInTheDocument();
     } finally {
       restorePush();
     }
@@ -192,6 +262,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
       http.get("*/push/preferences", () =>
         HttpResponse.json({
           ok: true,
+          enabled: true,
           subscribed: true,
           feedToken: "synced-feed-token-1234",
           preferences: {
@@ -209,9 +280,10 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
     await user.click(screen.getByRole("link", { name: /notificaciones/i }));
 
     await waitFor(() => {
-      expect(
-        screen.getByRole("switch", { name: /calificaciones|notas|push/i }),
-      ).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByRole("switch", { name: /calificaciones|notas|push/i })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
       expect(screen.getByRole("switch", { name: /recordatorios/i })).toHaveAttribute(
         "aria-checked",
         "false",

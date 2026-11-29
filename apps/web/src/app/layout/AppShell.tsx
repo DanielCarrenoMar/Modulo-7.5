@@ -1,6 +1,6 @@
 import { ArrowLeft, MagnifyingGlass } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
 import {
@@ -20,6 +20,7 @@ import {
 } from "../../lib/storage/preferences.ts";
 import {
   cancelInFlightAutoOfflineSync,
+  syncDeletedCalendarEventsWithWorker,
   syncFavoriteCoursesOffline,
 } from "../../lib/sync/offlineSync.ts";
 import { BottomNav } from "./BottomNav.tsx";
@@ -53,7 +54,7 @@ function getDefaultPageTitle(pathname: string): string {
   if (pathname === "/activity") return "Novedades";
   if (pathname === "/settings") return "Ajustes";
   if (pathname === "/settings/appearance") return "Apariencia";
-  if (pathname === "/settings/storage") return "Datos y almacenamiento";
+  if (pathname === "/settings/storage") return "Almacenamiento local";
   if (pathname === "/settings/storage/usage") return "Uso de almacenamiento";
   if (pathname === "/settings/courses") return "Vista de materias";
   if (pathname === "/settings/notifications") return "Notificaciones y calendario";
@@ -100,12 +101,33 @@ export function AppShell() {
   const lastSyncedAt = useLastSyncedAt();
   const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
   const [override, setOverride] = useState<{ pathname: string; title: string } | null>(null);
+  const wasOnlineRef = useRef(isOnline);
 
   useEffect(() => {
     if (!patExpired) {
       setRenewModalDismissed(false);
     }
   }, [patExpired]);
+
+  useEffect(() => {
+    const wasOnline = wasOnlineRef.current;
+    wasOnlineRef.current = isOnline;
+    if (!token || !isOnline) {
+      return;
+    }
+    if (import.meta.env.MODE === "test" && wasOnline) {
+      return;
+    }
+    let cancelled = false;
+    void syncDeletedCalendarEventsWithWorker(token).then((mergedUids) => {
+      if (!cancelled) {
+        queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], mergedUids);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, isOnline, queryClient]);
 
   useEffect(() => {
     if (!canAutoSync) {
@@ -121,6 +143,7 @@ export function AppShell() {
     void syncFavoriteCoursesOffline(token, { trigger: "auto" }).then(() => {
       if (!cancelled) {
         void queryClient.invalidateQueries({ queryKey: ["offline"] });
+        void queryClient.invalidateQueries({ queryKey: ["calendar", "deleted-uids"] });
       }
     });
     return () => {
