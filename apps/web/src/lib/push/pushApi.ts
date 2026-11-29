@@ -73,6 +73,7 @@ export async function obtainWebPushSubscription(): Promise<WebPushSubscriptionPa
 
 export interface PushSyncResponse {
   ok: boolean;
+  subscribed?: boolean;
   feedToken?: string | null;
   preferences?: PushPreferences;
 }
@@ -80,7 +81,7 @@ export interface PushSyncResponse {
 async function workerJsonRequest<T>(
   path: string,
   token: string,
-  method: "POST" | "PATCH" | "PUT" | "DELETE",
+  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
   body?: unknown,
 ): Promise<T> {
   const response = await fetch(`${getWorkerBaseUrl()}${path}`, {
@@ -110,6 +111,10 @@ export async function subscribePushOnWorker(
   },
 ): Promise<PushSyncResponse> {
   return workerJsonRequest<PushSyncResponse>("/push/subscribe", token, "POST", payload);
+}
+
+export async function getPushPreferencesFromWorker(token: string): Promise<PushSyncResponse> {
+  return workerJsonRequest<PushSyncResponse>("/push/preferences", token, "GET");
 }
 
 export async function updatePushPreferencesOnWorker(

@@ -184,4 +184,45 @@ describe("Phase 3 settings: opt-in push notifications, delivery reminders, subsc
       restorePush();
     }
   });
+
+  it("loads push preferences and feed token in the background when entering NotificationSettingsPage", async () => {
+    const user = userEvent.setup();
+
+    mswServer.use(
+      http.get("*/push/preferences", () =>
+        HttpResponse.json({
+          ok: true,
+          subscribed: true,
+          feedToken: "synced-feed-token-1234",
+          preferences: {
+            gradeNotificationsEnabled: true,
+            remindersEnabled: false,
+            reminderWindowsHours: [6],
+            calendarFeedEnabled: true,
+          },
+        }),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(screen.getByRole("link", { name: /notificaciones/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("switch", { name: /calificaciones|notas|push/i }),
+      ).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByRole("switch", { name: /recordatorios/i })).toHaveAttribute(
+        "aria-checked",
+        "false",
+      );
+      expect(
+        screen.getByRole("switch", { name: /feed|suscrib|calendario|\.ics/i }),
+      ).toHaveAttribute("aria-checked", "true");
+    });
+
+    expect(
+      await screen.findByText(/webcal:\/\/.*synced-feed-token-1234\.ics/i),
+    ).toBeInTheDocument();
+  });
 });

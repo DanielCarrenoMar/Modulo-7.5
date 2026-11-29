@@ -191,6 +191,19 @@ export const defaultCanvasHandlers = [
     });
     return HttpResponse.json(announcements);
   }),
+  http.get("*/push/preferences", () =>
+    HttpResponse.json({
+      ok: true,
+      subscribed: false,
+      feedToken: null,
+      preferences: {
+        gradeNotificationsEnabled: false,
+        remindersEnabled: true,
+        reminderWindowsHours: [24, 6, 2],
+        calendarFeedEnabled: false,
+      },
+    }),
+  ),
 ];
 
 export const mswServer = setupServer(...defaultCanvasHandlers);

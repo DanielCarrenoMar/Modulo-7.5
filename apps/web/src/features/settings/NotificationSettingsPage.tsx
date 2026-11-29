@@ -1,7 +1,8 @@
 import type { PushPreferences } from "@modulo7/shared";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   buildWebcalFeedUrl,
+  getPushPreferencesFromWorker,
   obtainWebPushSubscription,
   subscribePushOnWorker,
   syncCalendarEventsOnWorker,
@@ -69,6 +70,41 @@ export function NotificationSettingsPage() {
   const feedToken = useFeedToken();
   const [syncError, setSyncError] = useState<string | null>(null);
   const [hasSubscribedPush, setHasSubscribedPush] = useState(false);
+  const hasLocalEditRef = useRef(false);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+
+    let cancelled = false;
+    hasLocalEditRef.current = false;
+
+    void getPushPreferencesFromWorker(token)
+      .then((response) => {
+        if (cancelled || hasLocalEditRef.current) {
+          return;
+        }
+        if (response.preferences) {
+          setStoredPushPreferences(response.preferences);
+        }
+        if (response.preferences?.calendarFeedEnabled && response.feedToken) {
+          setStoredFeedToken(response.feedToken);
+        } else if (response.preferences && !response.preferences.calendarFeedEnabled) {
+          setStoredFeedToken(null);
+        }
+        if (typeof response.subscribed === "boolean") {
+          setHasSubscribedPush(response.subscribed);
+        }
+      })
+      .catch(() => {
+        // Background sync fails silently so local settings remain usable offline.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   async function syncPreferencesToWorker(
     previous: PushPreferences,
@@ -78,6 +114,7 @@ export function NotificationSettingsPage() {
     if (!token) {
       return;
     }
+    hasLocalEditRef.current = true;
     setSyncError(null);
 
     const allDisabled =
