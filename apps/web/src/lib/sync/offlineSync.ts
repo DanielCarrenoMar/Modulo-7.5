@@ -3,6 +3,7 @@ import {
   type CanvasCourse,
   type CanvasFile,
   type CanvasModule,
+  type LocalAiEvaluation,
 } from "@modulo7/shared";
 import { createCanvasClient } from "../canvas/client.ts";
 import { isCanvasApiError } from "../canvas/errors.ts";
@@ -19,9 +20,11 @@ import {
 import { getCalendarEventsFromWorker, syncCalendarEventsOnWorker } from "../push/pushApi.ts";
 import {
   getDeletedCalendarEventUids,
+  getStoredAiEvaluations,
   getStoredCourseAssignments,
   getStoredFileBlob,
   getStoredImageBlob,
+  mergeAiEvaluations,
   mergeDeletedCalendarEventUids,
   onDatabaseReset,
   saveAssignmentDiffs,
@@ -511,37 +514,86 @@ async function syncSingleFavoriteCourse(
   }
 }
 
-export async function syncDeletedCalendarEventsWithWorker(token: string): Promise<string[]> {
-  const localDeleted = await getDeletedCalendarEventUids();
+export interface CalendarEventsSyncResult {
+  deletedEventUids: string[];
+  aiEvaluations: LocalAiEvaluation[];
+}
+
+export async function syncCalendarEventsWithWorker(
+  token: string,
+): Promise<CalendarEventsSyncResult> {
+  const [localDeleted, localAiEvaluations] = await Promise.all([
+    getDeletedCalendarEventUids(),
+    getStoredAiEvaluations(),
+  ]);
   if (!token || !getNavigatorOnline()) {
-    return localDeleted;
+    return {
+      deletedEventUids: localDeleted,
+      aiEvaluations: localAiEvaluations,
+    };
   }
 
   try {
     const remote = await getCalendarEventsFromWorker(token);
     if (!remote.synced) {
-      return localDeleted;
+      return {
+        deletedEventUids: localDeleted,
+        aiEvaluations: localAiEvaluations,
+      };
     }
 
     setStoredServerSyncEnabled(true);
     const remoteDeleted = Array.isArray(remote.deletedEventUids) ? remote.deletedEventUids : [];
-    const merged = await mergeDeletedCalendarEventUids(remoteDeleted);
-    const remoteSet = new Set(remoteDeleted);
-    const hasPendingLocalDeletions = localDeleted.some((uid) => !remoteSet.has(uid));
+    const remoteAiEvaluations = Array.isArray(remote.aiEvaluations) ? remote.aiEvaluations : [];
 
-    if (hasPendingLocalDeletions) {
+    const [mergedDeleted, mergedAiEvaluations] = await Promise.all([
+      mergeDeletedCalendarEventUids(remoteDeleted),
+      mergeAiEvaluations(remoteAiEvaluations),
+    ]);
+
+    const remoteDeletedSet = new Set(remoteDeleted);
+    const hasPendingLocalDeletions = localDeleted.some((uid) => !remoteDeletedSet.has(uid));
+
+    const remoteAiIdSet = new Set(remoteAiEvaluations.map((evaluation) => evaluation.id));
+    const hasPendingLocalAiEvaluations = localAiEvaluations.some(
+      (evaluation) => !remoteAiIdSet.has(evaluation.id),
+    );
+
+    if (hasPendingLocalDeletions || hasPendingLocalAiEvaluations) {
       const updated = await syncCalendarEventsOnWorker(token, {
-        deletedEventUids: merged,
+        ...(hasPendingLocalDeletions ? { deletedEventUids: mergedDeleted } : {}),
+        ...(hasPendingLocalAiEvaluations ? { aiEvaluations: mergedAiEvaluations } : {}),
       });
-      if (Array.isArray(updated.deletedEventUids) && updated.deletedEventUids.length > 0) {
-        return mergeDeletedCalendarEventUids(updated.deletedEventUids);
-      }
+      const finalDeleted =
+        Array.isArray(updated.deletedEventUids) && updated.deletedEventUids.length > 0
+          ? await mergeDeletedCalendarEventUids(updated.deletedEventUids)
+          : mergedDeleted;
+      const finalAiEvaluations =
+        Array.isArray(updated.aiEvaluations) && updated.aiEvaluations.length > 0
+          ? await mergeAiEvaluations(updated.aiEvaluations)
+          : mergedAiEvaluations;
+
+      return {
+        deletedEventUids: finalDeleted,
+        aiEvaluations: finalAiEvaluations,
+      };
     }
 
-    return merged;
+    return {
+      deletedEventUids: mergedDeleted,
+      aiEvaluations: mergedAiEvaluations,
+    };
   } catch {
-    return localDeleted;
+    return {
+      deletedEventUids: localDeleted,
+      aiEvaluations: localAiEvaluations,
+    };
   }
+}
+
+export async function syncDeletedCalendarEventsWithWorker(token: string): Promise<string[]> {
+  const result = await syncCalendarEventsWithWorker(token);
+  return result.deletedEventUids;
 }
 
 export function syncFavoriteCourseDetailsInBackground(
@@ -591,7 +643,7 @@ export function syncFavoriteCourseDetailsInBackground(
 
     if (currentEpoch === syncEpoch) {
       setLastSyncedAt();
-      void syncDeletedCalendarEventsWithWorker(token);
+      void syncCalendarEventsWithWorker(token);
     }
 
     return [...favoriteCourses];
@@ -660,7 +712,7 @@ export function syncFavoriteCoursesOffline(
 
     if (currentEpoch === syncEpoch) {
       setLastSyncedAt();
-      void syncDeletedCalendarEventsWithWorker(token);
+      void syncCalendarEventsWithWorker(token);
     }
 
     return favoriteCourses;

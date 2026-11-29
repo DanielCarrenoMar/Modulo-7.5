@@ -232,6 +232,7 @@ export const defaultCanvasHandlers = [
       ok: true,
       synced: false,
       deletedEventUids: [],
+      aiEvaluations: [],
     }),
   ),
 ];

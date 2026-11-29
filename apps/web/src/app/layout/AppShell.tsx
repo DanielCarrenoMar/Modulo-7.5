@@ -1,3 +1,4 @@
+import type { LocalAiEvaluation } from "@modulo7/shared";
 import { ArrowLeft, MagnifyingGlass } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
@@ -20,7 +21,7 @@ import {
 } from "../../lib/storage/preferences.ts";
 import {
   cancelInFlightAutoOfflineSync,
-  syncDeletedCalendarEventsWithWorker,
+  syncCalendarEventsWithWorker,
   syncFavoriteCoursesOffline,
 } from "../../lib/sync/offlineSync.ts";
 import { BottomNav } from "./BottomNav.tsx";
@@ -119,9 +120,13 @@ export function AppShell() {
       return;
     }
     let cancelled = false;
-    void syncDeletedCalendarEventsWithWorker(token).then((mergedUids) => {
+    void syncCalendarEventsWithWorker(token).then(({ deletedEventUids, aiEvaluations }) => {
       if (!cancelled) {
-        queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], mergedUids);
+        queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], deletedEventUids);
+        queryClient.setQueryData<LocalAiEvaluation[]>(
+          ["calendar", "ai-evaluations"],
+          aiEvaluations,
+        );
       }
     });
     return () => {
@@ -144,6 +149,7 @@ export function AppShell() {
       if (!cancelled) {
         void queryClient.invalidateQueries({ queryKey: ["offline"] });
         void queryClient.invalidateQueries({ queryKey: ["calendar", "deleted-uids"] });
+        void queryClient.invalidateQueries({ queryKey: ["calendar", "ai-evaluations"] });
       }
     });
     return () => {

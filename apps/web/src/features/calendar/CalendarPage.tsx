@@ -1,4 +1,8 @@
-import { aiEvaluationsToCalendarEvents, assignmentsToCalendarEvents } from "@modulo7/shared";
+import {
+  aiEvaluationsToCalendarEvents,
+  assignmentsToCalendarEvents,
+  type LocalAiEvaluation,
+} from "@modulo7/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import {
@@ -12,7 +16,7 @@ import {
   getStoredAiEvaluations,
 } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
-import { syncDeletedCalendarEventsWithWorker } from "../../lib/sync/offlineSync.ts";
+import { syncCalendarEventsWithWorker } from "../../lib/sync/offlineSync.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import {
@@ -87,9 +91,13 @@ export function CalendarPage() {
       return;
     }
     let cancelled = false;
-    void syncDeletedCalendarEventsWithWorker(token).then((mergedUids) => {
+    void syncCalendarEventsWithWorker(token).then(({ deletedEventUids, aiEvaluations }) => {
       if (!cancelled) {
-        queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], mergedUids);
+        queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], deletedEventUids);
+        queryClient.setQueryData<LocalAiEvaluation[]>(
+          ["calendar", "ai-evaluations"],
+          aiEvaluations,
+        );
       }
     });
     return () => {

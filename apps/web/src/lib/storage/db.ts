@@ -1035,6 +1035,36 @@ export async function getStoredAiEvaluations(): Promise<LocalAiEvaluation[]> {
   return Array.isArray(stored) ? stored : [];
 }
 
+export async function mergeAiEvaluations(
+  evaluations: readonly LocalAiEvaluation[],
+): Promise<LocalAiEvaluation[]> {
+  const existing = await getStoredAiEvaluations();
+  const byId = new Map<string, LocalAiEvaluation>();
+  for (const item of existing) {
+    if (item && typeof item.id === "string" && item.id.trim().length > 0) {
+      byId.set(item.id, item);
+    }
+  }
+
+  let changed = false;
+  for (const incoming of evaluations) {
+    if (!incoming || typeof incoming.id !== "string" || incoming.id.trim().length === 0) {
+      continue;
+    }
+    const previous = byId.get(incoming.id);
+    if (!previous || JSON.stringify(previous) !== JSON.stringify(incoming)) {
+      byId.set(incoming.id, incoming);
+      changed = true;
+    }
+  }
+
+  const next = Array.from(byId.values());
+  if (changed) {
+    await saveAiEvaluations(next);
+  }
+  return next;
+}
+
 export async function getDeletedCalendarEventUids(): Promise<string[]> {
   const stored = await getMetaValue<string[]>(DELETED_CALENDAR_EVENT_UIDS_META_KEY);
   return Array.isArray(stored) ? stored : [];

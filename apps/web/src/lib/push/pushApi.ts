@@ -78,6 +78,7 @@ export interface PushSyncResponse {
   feedToken?: string | null;
   preferences?: PushPreferences;
   deletedEventUids?: string[];
+  aiEvaluations?: LocalAiEvaluation[];
 }
 
 export interface ServerSyncStatusResponse {
@@ -99,6 +100,7 @@ export interface CalendarEventsSyncResponse {
   ok: boolean;
   synced?: boolean;
   deletedEventUids?: string[];
+  aiEvaluations?: LocalAiEvaluation[];
 }
 
 async function workerJsonRequest<T>(

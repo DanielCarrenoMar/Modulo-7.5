@@ -184,4 +184,68 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     expect(screen.queryByText("Laboratorio Raft")).not.toBeInTheDocument();
     expect(screen.queryByText("Parcial 1 (Supervisado)")).not.toBeInTheDocument();
   });
+
+  it("pulls remote AI evaluations from D1 into Calendar UI and merges local AI evaluations bidirectionally", async () => {
+    const user = userEvent.setup();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    const remoteDueIso = (Reflect.construct(Date, [now + 2 * dayMs]) as Date).toISOString();
+    const localDueIso = (Reflect.construct(Date, [now + 5 * dayMs]) as Date).toISOString();
+
+    const remoteEval: LocalAiEvaluation = {
+      id: "ai-d1-remote-1",
+      courseId: 101,
+      courseName: "Ingeniería de Software II",
+      title: "Parcial I (Desde D1)",
+      date: remoteDueIso,
+      weightPercent: 25,
+    };
+    const localEval: LocalAiEvaluation = {
+      id: "ai-local-only-2",
+      courseId: 102,
+      courseName: "Sistemas Distribuidos",
+      title: "Quiz Local (IA)",
+      date: localDueIso,
+      weightPercent: 15,
+    };
+
+    const syncedPayloads: Array<Record<string, unknown>> = [];
+
+    mswServer.use(
+      http.get("*/calendar/events", () =>
+        HttpResponse.json({
+          ok: true,
+          synced: true,
+          deletedEventUids: [],
+          aiEvaluations: [remoteEval],
+        }),
+      ),
+      http.put("*/calendar/events", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        syncedPayloads.push(body);
+        return HttpResponse.json({
+          ok: true,
+          deletedEventUids: body.deletedEventUids ?? [],
+          aiEvaluations: body.aiEvaluations ?? [remoteEval],
+        });
+      }),
+    );
+
+    await saveAiEvaluations([localEval]);
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+
+    expect(await screen.findByText("Parcial I (Desde D1)")).toBeInTheDocument();
+    expect(await screen.findByText("Quiz Local (IA)")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(syncedPayloads.length).toBeGreaterThanOrEqual(1);
+    });
+    expect(syncedPayloads[0]?.aiEvaluations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "ai-d1-remote-1" }),
+        expect.objectContaining({ id: "ai-local-only-2" }),
+      ]),
+    );
+  });
 });
