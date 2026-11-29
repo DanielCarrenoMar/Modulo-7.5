@@ -23,7 +23,7 @@ function requireDefined<T>(value: T | undefined, message: string): T {
   return value;
 }
 
-describe("Phase 3 shared calendar: RFC 7986 color mapper, AI evaluations, weightPercent, and 1-week rule", () => {
+describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evaluations, weightPercent, and 1-week rule", () => {
   const courseNameById = Object.fromEntries(
     fixtureCourses.map((course) => [course.id, course.name]),
   );

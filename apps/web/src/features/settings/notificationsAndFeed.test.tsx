@@ -59,7 +59,7 @@ function installMockPushSupport(): () => void {
   };
 }
 
-describe("Phase 3 settings: opt-in push notifications, delivery reminders, subscribable .ics feed, and D1 cleanup", () => {
+describe("Notifications & calendar feed settings: opt-in push notifications, delivery reminders, subscribable .ics feed, and D1 cleanup", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

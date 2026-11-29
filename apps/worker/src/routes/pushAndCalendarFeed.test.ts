@@ -68,7 +68,7 @@ function createCanvasFetchMock() {
   });
 }
 
-describe("Phase 3 worker: push subscriptions, D1 encryption/deletion, dynamic .ics feed, and cron trigger", () => {
+describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletion, dynamic .ics feed, and cron trigger", () => {
   const baseEnv: WorkerEnv = {
     ALLOWED_ORIGINS: "http://localhost:5173",
     ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
