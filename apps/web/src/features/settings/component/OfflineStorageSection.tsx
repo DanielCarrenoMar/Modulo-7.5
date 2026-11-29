@@ -192,69 +192,70 @@ export function OfflineStorageSection() {
         </button>
       </div>
 
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)]/60 px-3 py-2.5">
-        <div className="min-w-0 space-y-0.5">
-          <span
-            id="offline-sync-cellular-label"
-            className="block text-xs font-semibold text-[var(--text-primary)]"
-          >
-            Sincronización automática con datos móviles
-          </span>
-          <p className="text-[11px] text-[var(--text-secondary)]">
-            {!offlineSyncEnabled
-              ? "Activa primero la sincronización offline para configurar el uso de datos móviles."
-              : isCellular && !offlineSyncOnCellular
-                ? "Pausada automáticamente porque estás usando datos móviles."
-                : !isNetworkTypeSupported
-                  ? "Permite sincronizar en segundo plano usando datos móviles (tu navegador no informa el tipo de red actual)."
+      {isNetworkTypeSupported ? (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)]/60 px-3 py-2.5">
+          <div className="min-w-0 space-y-0.5">
+            <span
+              id="offline-sync-cellular-label"
+              className="block text-xs font-semibold text-[var(--text-primary)]"
+            >
+              Sincronización automática con datos móviles
+            </span>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              {!offlineSyncEnabled
+                ? "Activa primero la sincronización offline para configurar el uso de datos móviles."
+                : isCellular && !offlineSyncOnCellular
+                  ? "Pausada automáticamente porque estás usando datos móviles."
                   : "Permite sincronizar materias y archivos automáticamente cuando uses datos móviles."}
-          </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={offlineSyncOnCellular}
-          aria-labelledby="offline-sync-cellular-label"
-          disabled={!offlineSyncEnabled}
-          onClick={handleToggleCellularSync}
-          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition disabled:opacity-60 ${
-            offlineSyncOnCellular && offlineSyncEnabled
-              ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]"
-              : "border-[var(--surface-border)] bg-[var(--surface-card)]"
-          }`}
-        >
-          <span
-            aria-hidden="true"
-            className={`inline-block h-4 w-4 rounded-full transition-transform ${
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={offlineSyncOnCellular}
+            aria-labelledby="offline-sync-cellular-label"
+            disabled={!offlineSyncEnabled}
+            onClick={handleToggleCellularSync}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition disabled:opacity-60 ${
               offlineSyncOnCellular && offlineSyncEnabled
-                ? "translate-x-5 bg-[var(--brand-primary-fg)]"
-                : "translate-x-1 bg-[var(--text-secondary)]"
+                ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]"
+                : "border-[var(--surface-border)] bg-[var(--surface-card)]"
             }`}
-          />
-        </button>
-      </div>
+          >
+            <span
+              aria-hidden="true"
+              className={`inline-block h-4 w-4 rounded-full transition-transform ${
+                offlineSyncOnCellular && offlineSyncEnabled
+                  ? "translate-x-5 bg-[var(--brand-primary-fg)]"
+                  : "translate-x-1 bg-[var(--text-secondary)]"
+              }`}
+            />
+          </button>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <div className="space-y-1">
-          <label
-            htmlFor="auto-download-limit-input"
-            className="block text-xs font-semibold text-[var(--text-primary)]"
-          >
-            Límite de descarga automática (MB)
-          </label>
-          <input
-            id="auto-download-limit-input"
-            type="number"
-            min={0}
-            step={1}
-            disabled={!offlineSyncEnabled}
-            value={limitDraft}
-            onChange={(event) => {
-              handleLimitChange(event.target.value);
-            }}
-            className="w-28 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-sm text-[var(--text-primary)] disabled:opacity-60"
-          />
-        </div>
+        {offlineSyncEnabled ? (
+          <div className="space-y-1">
+            <label
+              htmlFor="auto-download-limit-input"
+              className="block text-xs font-semibold text-[var(--text-primary)]"
+            >
+              Límite de descarga automática (MB)
+            </label>
+            <input
+              id="auto-download-limit-input"
+              type="number"
+              min={0}
+              step={1}
+              value={limitDraft}
+              onChange={(event) => {
+                handleLimitChange(event.target.value);
+              }}
+              className="w-28 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-sm text-[var(--text-primary)]"
+            />
+          </div>
+        ) : null}
         <button
           type="button"
           disabled={syncing || !offlineSyncEnabled}

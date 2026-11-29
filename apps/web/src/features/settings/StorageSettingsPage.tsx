@@ -156,73 +156,74 @@ export function StorageSettingsPage() {
           </button>
         </div>
 
-        <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-          <div className="min-w-0 space-y-0.5">
-            <span
-              id="offline-sync-cellular-label"
-              className="block text-sm font-semibold text-[var(--text-primary)]"
-            >
-              Sincronización automática con datos móviles
-            </span>
-            <p className="text-xs text-[var(--text-secondary)]">
-              {!offlineSyncEnabled
-                ? "Activa primero la sincronización offline para configurar el uso de datos móviles."
-                : isCellular && !offlineSyncOnCellular
-                  ? "Pausada automáticamente porque estás usando datos móviles."
-                  : !isNetworkTypeSupported
-                    ? "Permite sincronizar en segundo plano usando datos móviles (tu navegador no informa el tipo de red actual)."
+        {isNetworkTypeSupported ? (
+          <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+            <div className="min-w-0 space-y-0.5">
+              <span
+                id="offline-sync-cellular-label"
+                className="block text-sm font-semibold text-[var(--text-primary)]"
+              >
+                Sincronización automática con datos móviles
+              </span>
+              <p className="text-xs text-[var(--text-secondary)]">
+                {!offlineSyncEnabled
+                  ? "Activa primero la sincronización offline para configurar el uso de datos móviles."
+                  : isCellular && !offlineSyncOnCellular
+                    ? "Pausada automáticamente porque estás usando datos móviles."
                     : "Permite sincronizar materias y archivos automáticamente cuando uses datos móviles."}
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={offlineSyncOnCellular}
-            aria-labelledby="offline-sync-cellular-label"
-            disabled={!offlineSyncEnabled}
-            onClick={handleToggleCellularSync}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition disabled:opacity-60 ${
-              offlineSyncOnCellular && offlineSyncEnabled
-                ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]"
-                : "border-[var(--surface-border)] bg-[var(--surface-elevated)]"
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`inline-block h-4 w-4 rounded-full transition-transform ${
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={offlineSyncOnCellular}
+              aria-labelledby="offline-sync-cellular-label"
+              disabled={!offlineSyncEnabled}
+              onClick={handleToggleCellularSync}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition disabled:opacity-60 ${
                 offlineSyncOnCellular && offlineSyncEnabled
-                  ? "translate-x-5 bg-[var(--brand-primary-fg)]"
-                  : "translate-x-1 bg-[var(--text-secondary)]"
+                  ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]"
+                  : "border-[var(--surface-border)] bg-[var(--surface-elevated)]"
               }`}
-            />
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-          <div className="min-w-0">
-            <label
-              htmlFor="auto-download-limit-input"
-              className="block text-sm font-semibold text-[var(--text-primary)]"
             >
-              Límite de descarga automática (MB)
-            </label>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Archivos mayores se descargan solo bajo demanda.
-            </p>
+              <span
+                aria-hidden="true"
+                className={`inline-block h-4 w-4 rounded-full transition-transform ${
+                  offlineSyncOnCellular && offlineSyncEnabled
+                    ? "translate-x-5 bg-[var(--brand-primary-fg)]"
+                    : "translate-x-1 bg-[var(--text-secondary)]"
+                }`}
+              />
+            </button>
           </div>
-          <input
-            id="auto-download-limit-input"
-            type="number"
-            min={0}
-            step={1}
-            disabled={!offlineSyncEnabled}
-            value={limitDraft}
-            onChange={(event) => {
-              handleLimitChange(event.target.value);
-            }}
-            className="w-20 shrink-0 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-right text-sm font-semibold text-[var(--text-primary)] disabled:opacity-60"
-          />
-        </div>
+        ) : null}
+
+        {offlineSyncEnabled ? (
+          <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+            <div className="min-w-0">
+              <label
+                htmlFor="auto-download-limit-input"
+                className="block text-sm font-semibold text-[var(--text-primary)]"
+              >
+                Límite de descarga automática (MB)
+              </label>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Archivos mayores se descargan solo bajo demanda.
+              </p>
+            </div>
+            <input
+              id="auto-download-limit-input"
+              type="number"
+              min={0}
+              step={1}
+              value={limitDraft}
+              onChange={(event) => {
+                handleLimitChange(event.target.value);
+              }}
+              className="w-20 shrink-0 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-right text-sm font-semibold text-[var(--text-primary)]"
+            />
+          </div>
+        ) : null}
 
         <div className="px-4 py-3">
           <button
