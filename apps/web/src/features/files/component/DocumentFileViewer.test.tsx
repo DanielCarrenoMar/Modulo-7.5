@@ -1,0 +1,120 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { DocumentFileViewer } from "./DocumentFileViewer.tsx";
+
+vi.mock("@iamjariwala/react-doc-viewer", () => ({
+  __esModule: true,
+  DocViewerRenderers: [],
+  default: ({ documents }: { documents: Array<{ fileType?: string }> }) => {
+    const fileType = documents[0]?.fileType ?? "pdf";
+    if (fileType !== "pdf") {
+      return <div data-testid="mock-other-viewer" />;
+    }
+
+    return (
+      <div className="rdv-pdf-container">
+        <div className="rdv-pdf-controls">
+          <input
+            id="pdf-pagination-input"
+            className="rdv-toolbar-page-input"
+            defaultValue="1"
+            aria-label="Go to page"
+          />
+        </div>
+        <div className="rdv-pdf-main-content" data-testid="pdf-scroll-container">
+          <div className="rdv-pdf-document">
+            <div className="react-pdf__Page" data-page-number="1">
+              Page 1
+            </div>
+            <div className="react-pdf__Page" data-page-number="2">
+              Page 2
+            </div>
+            <div className="react-pdf__Page" data-page-number="3">
+              Page 3
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  },
+}));
+
+function mockRect(top: number, height: number): DOMRect {
+  return {
+    x: 0,
+    y: top,
+    top,
+    left: 0,
+    right: 400,
+    bottom: top + height,
+    width: 400,
+    height,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
+describe("DocumentFileViewer visible page tracking", () => {
+  it("updates the visible page indicator and toolbar page input when scrolling PDF pages", async () => {
+    render(
+      <DocumentFileViewer
+        uri="blob:test-pdf"
+        fileType="pdf"
+        displayName="Apuntes.pdf"
+        fileKind="pdf"
+      />,
+    );
+
+    const scroller = screen.getByTestId("pdf-scroll-container");
+    const page1 = scroller.querySelector<HTMLElement>('[data-page-number="1"]');
+    const page2 = scroller.querySelector<HTMLElement>('[data-page-number="2"]');
+    const page3 = scroller.querySelector<HTMLElement>('[data-page-number="3"]');
+    const input = document.querySelector<HTMLInputElement>("#pdf-pagination-input");
+
+    expect(page1).not.toBeNull();
+    expect(page2).not.toBeNull();
+    expect(page3).not.toBeNull();
+    expect(input).not.toBeNull();
+
+    let scrollOffset = 0;
+    scroller.getBoundingClientRect = () => mockRect(0, 600);
+    page1!.getBoundingClientRect = () => mockRect(0 - scrollOffset, 600);
+    page2!.getBoundingClientRect = () => mockRect(600 - scrollOffset, 600);
+    page3!.getBoundingClientRect = () => mockRect(1200 - scrollOffset, 600);
+
+    fireEvent.scroll(scroller);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("pdf-page-indicator")).toHaveTextContent("Pág. 1 / 3");
+    });
+    expect(input!.value).toBe("1");
+
+    scrollOffset = 620;
+    fireEvent.scroll(scroller);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("pdf-page-indicator")).toHaveTextContent("Pág. 2 / 3");
+    });
+    expect(input!.value).toBe("2");
+
+    scrollOffset = 1210;
+    fireEvent.scroll(scroller);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("pdf-page-indicator")).toHaveTextContent("Pág. 3 / 3");
+    });
+    expect(input!.value).toBe("3");
+  });
+
+  it("does not render the PDF page indicator for non-PDF files", () => {
+    render(
+      <DocumentFileViewer
+        uri="blob:test-img"
+        fileType="image/png"
+        displayName="Foto.png"
+        fileKind="image"
+      />,
+    );
+
+    expect(screen.queryByTestId("pdf-page-indicator")).not.toBeInTheDocument();
+  });
+});

@@ -66,6 +66,74 @@ function getPinchScrollContainer(container: HTMLElement): HTMLElement | null {
   );
 }
 
+interface PdfPageEntry {
+  element: HTMLElement;
+  pageNumber: number;
+}
+
+function collectPdfPages(scroller: HTMLElement): PdfPageEntry[] {
+  const numbered = Array.from(scroller.querySelectorAll<HTMLElement>("[data-page-number]"));
+  if (numbered.length > 0) {
+    const pages: PdfPageEntry[] = [];
+    for (const element of numbered) {
+      const parsed = Number.parseInt(element.getAttribute("data-page-number") ?? "", 10);
+      if (Number.isInteger(parsed) && parsed > 0) {
+        pages.push({ element, pageNumber: parsed });
+      }
+    }
+    if (pages.length > 0) {
+      return pages;
+    }
+  }
+
+  return Array.from(scroller.querySelectorAll<HTMLElement>(".rdv-pdf-page-wrapper")).map(
+    (element, index) => ({
+      element,
+      pageNumber: index + 1,
+    }),
+  );
+}
+
+function findMostVisiblePdfPage(scroller: HTMLElement, pages: PdfPageEntry[]): number | null {
+  if (pages.length === 0) {
+    return null;
+  }
+
+  const scrollerRect = scroller.getBoundingClientRect();
+  if (scrollerRect.height <= 0) {
+    return null;
+  }
+
+  const viewTop = scrollerRect.top;
+  const viewBottom = scrollerRect.bottom;
+  const viewCenter = (viewTop + viewBottom) / 2;
+
+  let bestPage = pages[0]!.pageNumber;
+  let bestVisibleHeight = -1;
+  let bestCenterDistance = Number.POSITIVE_INFINITY;
+
+  for (const { element, pageNumber } of pages) {
+    const rect = element.getBoundingClientRect();
+    const visibleHeight = Math.max(
+      0,
+      Math.min(rect.bottom, viewBottom) - Math.max(rect.top, viewTop),
+    );
+    const pageCenter = (rect.top + rect.bottom) / 2;
+    const centerDistance = Math.abs(pageCenter - viewCenter);
+
+    if (
+      visibleHeight > bestVisibleHeight ||
+      (visibleHeight === bestVisibleHeight && centerDistance < bestCenterDistance)
+    ) {
+      bestVisibleHeight = visibleHeight;
+      bestCenterDistance = centerDistance;
+      bestPage = pageNumber;
+    }
+  }
+
+  return bestPage;
+}
+
 function readCurrentViewerZoom(container: HTMLElement, fallback: number): number {
   const label = container.querySelector<HTMLElement>(".rdv-toolbar-zoom-label");
   const parsed = label ? Number.parseFloat(label.textContent ?? "") : Number.NaN;
@@ -175,6 +243,13 @@ export function DocumentFileViewer({
     value: 1,
   });
   const imageZoom = imageZoomState.uri === uri ? imageZoomState.value : 1;
+  const [pdfPageState, setPdfPageState] = useState<{
+    uri: string;
+    current: number;
+    total: number;
+  }>({ uri, current: 1, total: 0 });
+  const visiblePdfPage = pdfPageState.uri === uri ? pdfPageState.current : 1;
+  const totalPdfPages = pdfPageState.uri === uri ? pdfPageState.total : 0;
   const defaultPdfZoom = useMemo(() => computeDefaultPdfZoom(), []);
 
   useEffect(() => {
@@ -283,6 +358,99 @@ export function DocumentFileViewer({
       observer.disconnect();
     };
   }, [fileType, uri]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || fileKind !== "pdf") {
+      return;
+    }
+
+    let activeScroller: HTMLElement | null = null;
+    let intersectionObserver: IntersectionObserver | null = null;
+    let rafId: number | null = null;
+    let observedPageCount = 0;
+
+    const updateVisiblePage = () => {
+      if (!activeScroller) {
+        return;
+      }
+      const pages = collectPdfPages(activeScroller);
+      const total = pages.length;
+      if (total === 0) {
+        return;
+      }
+
+      const nextPage = findMostVisiblePdfPage(activeScroller, pages) ?? 1;
+
+      // Sync toolbar input display without dispatching react-doc-viewer's page action,
+      // which calls scrollIntoView({ block: "start" }) and would hijack user scrolling.
+      const toolbarInput = container.querySelector<HTMLInputElement>("#pdf-pagination-input");
+      if (toolbarInput && document.activeElement !== toolbarInput) {
+        toolbarInput.value = String(nextPage);
+      }
+
+      setPdfPageState((prev) => {
+        if (prev.uri === uri && prev.current === nextPage && prev.total === total) {
+          return prev;
+        }
+        return { uri, current: nextPage, total };
+      });
+    };
+
+    const scheduleUpdate = () => {
+      if (rafId !== null) {
+        return;
+      }
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        updateVisiblePage();
+      });
+    };
+
+    const bindScrollAndObservers = () => {
+      const scroller = container.querySelector<HTMLElement>(".rdv-pdf-main-content");
+      if (!scroller) {
+        return;
+      }
+
+      if (activeScroller !== scroller) {
+        activeScroller?.removeEventListener("scroll", scheduleUpdate);
+        activeScroller = scroller;
+        activeScroller.addEventListener("scroll", scheduleUpdate, { passive: true });
+      }
+
+      const pages = collectPdfPages(scroller);
+      if (pages.length !== observedPageCount) {
+        observedPageCount = pages.length;
+        intersectionObserver?.disconnect();
+        if (typeof IntersectionObserver !== "undefined" && pages.length > 0) {
+          intersectionObserver = new IntersectionObserver(scheduleUpdate, {
+            root: scroller,
+            threshold: [0, 0.25, 0.5, 0.75, 1],
+          });
+          for (const { element } of pages) {
+            intersectionObserver.observe(element);
+          }
+        }
+        updateVisiblePage();
+      }
+    };
+
+    const mutationObserver = new MutationObserver(() => {
+      bindScrollAndObservers();
+    });
+    mutationObserver.observe(container, { childList: true, subtree: true });
+    bindScrollAndObservers();
+
+    return () => {
+      mutationObserver.disconnect();
+      intersectionObserver?.disconnect();
+      activeScroller?.removeEventListener("scroll", scheduleUpdate);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [fileKind, uri]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -510,7 +678,7 @@ export function DocumentFileViewer({
       ref={containerRef}
       aria-label={getRegionLabel(fileKind, displayName)}
       data-fullscreen-fallback={fallbackFullscreen ? "true" : undefined}
-      className="modulo7-viewer-shell w-full max-w-full overflow-hidden rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] shadow-xs"
+      className="modulo7-viewer-shell relative w-full max-w-full overflow-hidden rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] shadow-xs"
       style={
         fileKind === "image"
           ? ({ "--modulo7-image-zoom": String(imageZoom) } as CSSProperties)
@@ -561,6 +729,16 @@ export function DocumentFileViewer({
           },
         }}
       />
+      {fileKind === "pdf" && totalPdfPages > 1 ? (
+        <output
+          aria-live="polite"
+          aria-label={`Página ${visiblePdfPage} de ${totalPdfPages}`}
+          data-testid="pdf-page-indicator"
+          className="pointer-events-none absolute right-3 bottom-3 z-20 rounded-full border border-[var(--surface-border)] bg-[var(--surface-card)]/90 px-3 py-1 text-xs font-medium text-[var(--text-primary)] shadow-sm backdrop-blur-xs"
+        >
+          Pág. {visiblePdfPage} / {totalPdfPages}
+        </output>
+      ) : null}
     </section>
   );
 }
