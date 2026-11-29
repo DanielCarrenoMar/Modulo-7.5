@@ -390,4 +390,63 @@ describe("Phase 3 worker: push subscriptions, D1 encryption/deletion, dynamic .i
     const allLogs = [...logSpy.mock.calls.flat(), ...errorSpy.mock.calls.flat()].join(" ");
     expect(allLogs).not.toContain(TEST_PAT);
   });
+
+  it("sends Modulo7-PWA/1.0 User-Agent and distinguishes Canvas 401 from upstream 403/network errors", async () => {
+    const store = createInMemoryWorkerStore();
+    const observedHeaders: Headers[] = [];
+    const fetchImpl = vi.fn<typeof fetch>(async (_input, init) => {
+      observedHeaders.push(new Headers(init?.headers));
+      const callIndex = observedHeaders.length;
+      if (callIndex === 1) {
+        return createResponse(JSON.stringify({ errors: [{ message: "Invalid access token" }] }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (callIndex === 2) {
+        return createResponse("Forbidden", { status: 403 });
+      }
+      throw new Error("Upstream connection reset");
+    });
+
+    const worker = createWorkerHandler({ fetchImpl, store });
+    const makePatchRequest = () =>
+      createRequest("https://worker.test/push/preferences", {
+        method: "PATCH",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          gradeNotificationsEnabled: true,
+          remindersEnabled: true,
+          reminderWindowsHours: [24],
+          calendarFeedEnabled: false,
+        }),
+      });
+
+    const unauthorizedRes = await worker.fetch(makePatchRequest(), baseEnv);
+    expect(unauthorizedRes.status).toBe(401);
+    expect(await unauthorizedRes.json()).toEqual({ error: "Invalid Canvas token" });
+
+    const forbiddenRes = await worker.fetch(makePatchRequest(), baseEnv);
+    expect(forbiddenRes.status).toBe(502);
+    expect(await forbiddenRes.json()).toEqual({
+      error: "Upstream Canvas request failed",
+      upstreamStatus: 403,
+    });
+
+    const networkErrorRes = await worker.fetch(makePatchRequest(), baseEnv);
+    expect(networkErrorRes.status).toBe(502);
+    expect(await networkErrorRes.json()).toEqual({
+      error: "Upstream Canvas request failed",
+    });
+
+    for (const headers of observedHeaders) {
+      expect(headers.get("User-Agent")).toBe("Modulo7-PWA/1.0");
+      expect(headers.get("Authorization")).toBe(`Bearer ${TEST_PAT}`);
+      expect(headers.get("Accept")).toBe("application/json");
+    }
+  });
 });

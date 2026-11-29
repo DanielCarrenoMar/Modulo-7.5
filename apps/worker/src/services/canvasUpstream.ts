@@ -1,30 +1,87 @@
 import { createHeaders } from "../httpUtils.ts";
 
-const CANVAS_USER_AGENT = "Modulo7-PWA/1.0";
+export const CANVAS_USER_AGENT = "Modulo7-PWA/1.0";
+
+export type CanvasJsonResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; kind: "unauthorized" | "upstream_error" | "network_error"; status?: number };
+
+function buildCanvasHeaders(options: {
+  authorization?: string | null;
+  accept?: string | null;
+  contentType?: string | null;
+}): Headers {
+  const headers = createHeaders();
+  headers.set("User-Agent", CANVAS_USER_AGENT);
+  if (options.authorization) {
+    headers.set("Authorization", options.authorization);
+  }
+  headers.set("Accept", options.accept ?? "application/json");
+  if (options.contentType) {
+    headers.set("Content-Type", options.contentType);
+  }
+  return headers;
+}
 
 export async function forwardCanvasApiRequest(
   request: Request,
   targetUrl: URL,
   fetchImpl: typeof fetch,
 ): Promise<Response> {
-  const upstreamHeaders = createHeaders();
-  upstreamHeaders.set("User-Agent", CANVAS_USER_AGENT);
-  const authorization = request.headers.get("Authorization");
-  if (authorization) {
-    upstreamHeaders.set("Authorization", authorization);
-  }
-
-  const accept = request.headers.get("Accept");
-  upstreamHeaders.set("Accept", accept ?? "application/json");
-
-  const contentType = request.headers.get("Content-Type");
-  if (contentType) {
-    upstreamHeaders.set("Content-Type", contentType);
-  }
+  const upstreamHeaders = buildCanvasHeaders({
+    authorization: request.headers.get("Authorization"),
+    accept: request.headers.get("Accept"),
+    contentType: request.headers.get("Content-Type"),
+  });
 
   return fetchImpl(targetUrl.toString(), {
     method: request.method,
     headers: upstreamHeaders,
     redirect: "manual",
   });
+}
+
+export async function fetchCanvasJsonResult<T>(
+  canvasOrigin: string,
+  path: string,
+  pat: string,
+  fetchImpl: typeof fetch,
+): Promise<CanvasJsonResult<T>> {
+  let response: Response;
+  try {
+    response = await fetchImpl(`${canvasOrigin}${path}`, {
+      method: "GET",
+      headers: buildCanvasHeaders({
+        authorization: `Bearer ${pat}`,
+        accept: "application/json",
+      }),
+    });
+  } catch {
+    return { ok: false, kind: "network_error" };
+  }
+
+  if (response.status === 401) {
+    return { ok: false, kind: "unauthorized", status: 401 };
+  }
+
+  if (!response.ok) {
+    return { ok: false, kind: "upstream_error", status: response.status };
+  }
+
+  try {
+    const data = (await response.json()) as T;
+    return { ok: true, data };
+  } catch {
+    return { ok: false, kind: "upstream_error", status: response.status };
+  }
+}
+
+export async function fetchCanvasJson<T>(
+  canvasOrigin: string,
+  path: string,
+  pat: string,
+  fetchImpl: typeof fetch,
+): Promise<T | null> {
+  const result = await fetchCanvasJsonResult<T>(canvasOrigin, path, pat, fetchImpl);
+  return result.ok ? result.data : null;
 }

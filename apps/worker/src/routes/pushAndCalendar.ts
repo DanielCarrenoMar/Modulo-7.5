@@ -19,6 +19,7 @@ interface CanvasSelfColors {
 import type { WorkerStore, StoredUserRecord } from "../db/repositories.ts";
 import { resolveCanvasOrigin, type WebPushDispatchMessage, type WorkerEnv } from "../env.ts";
 import { createResponse } from "../httpUtils.ts";
+import { fetchCanvasJson, fetchCanvasJsonResult } from "../services/canvasUpstream.ts";
 import { decryptPat, encryptPat } from "../services/crypto.ts";
 import { detectDueReminders, detectGradeUpdates } from "../services/gradeMonitor.ts";
 
@@ -72,25 +73,6 @@ function extractBearerPat(request: Request): string | null {
   return token && token.length > 0 ? token : null;
 }
 
-async function fetchCanvasJson<T>(
-  canvasOrigin: string,
-  path: string,
-  pat: string,
-  fetchImpl: typeof fetch,
-): Promise<T | null> {
-  const response = await fetchImpl(`${canvasOrigin}${path}`, {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${pat}`,
-      Accept: "application/json",
-    },
-  });
-  if (!response.ok) {
-    return null;
-  }
-  return (await response.json()) as T;
-}
-
 async function authenticateCanvasUser(
   request: Request,
   env: WorkerEnv,
@@ -105,17 +87,29 @@ async function authenticateCanvasUser(
   }
 
   const canvasOrigin = resolveCanvasOrigin(env);
-  const profile = await fetchCanvasJson<CanvasSelfProfile>(
+  const profileResult = await fetchCanvasJsonResult<CanvasSelfProfile>(
     canvasOrigin,
     "/api/v1/users/self/profile",
     pat,
     fetchImpl,
   );
-  if (!profile?.id) {
+  if (!profileResult.ok) {
+    if (profileResult.kind === "unauthorized") {
+      return Response.json({ error: "Invalid Canvas token" }, { status: 401 });
+    }
+    return Response.json(
+      {
+        error: "Upstream Canvas request failed",
+        ...(profileResult.status !== undefined ? { upstreamStatus: profileResult.status } : {}),
+      },
+      { status: 502 },
+    );
+  }
+  if (!profileResult.data?.id) {
     return Response.json({ error: "Invalid Canvas token" }, { status: 401 });
   }
 
-  return { pat, userId: String(profile.id) };
+  return { pat, userId: String(profileResult.data.id) };
 }
 
 function parseCanvasCourseColors(
