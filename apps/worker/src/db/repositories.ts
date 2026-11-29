@@ -26,7 +26,7 @@ export interface StoredUserRecord {
   updatedAt: string;
 }
 
-export interface Phase3Store {
+export interface WorkerStore {
   getUserById(userId: string): Promise<StoredUserRecord | null>;
   getUserByFeedToken(feedToken: string): Promise<StoredUserRecord | null>;
   listActiveUsers(): Promise<StoredUserRecord[]>;
@@ -80,7 +80,7 @@ function mapUserRow(row: D1UserRow): StoredUserRecord {
   };
 }
 
-export function createD1Phase3Store(db: D1Database): Phase3Store {
+export function createD1WorkerStore(db: D1Database): WorkerStore {
   return {
     async getUserById(userId) {
       const row = await db

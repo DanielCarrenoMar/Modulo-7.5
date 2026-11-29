@@ -1,4 +1,4 @@
-import { createD1Phase3Store, type Phase3Store } from "./db/repositories.ts";
+import { createD1WorkerStore, type WorkerStore } from "./db/repositories.ts";
 import type { WebPushDispatchMessage, WorkerEnv, WorkerHandlerDeps } from "./env.ts";
 import { handleCanvasDownload } from "./routes/canvasDownload.ts";
 import { handleCanvasProxy } from "./routes/canvasProxy.ts";
@@ -16,12 +16,12 @@ import { dispatchWebPush } from "./services/webPush.ts";
 
 export type { WebPushDispatchMessage, WorkerEnv, WorkerHandlerDeps };
 
-function resolveStore(deps: WorkerHandlerDeps, env: WorkerEnv): Phase3Store | null {
+function resolveStore(deps: WorkerHandlerDeps, env: WorkerEnv): WorkerStore | null {
   if (deps.store) {
     return deps.store;
   }
   if (env.DB) {
-    return createD1Phase3Store(env.DB);
+    return createD1WorkerStore(env.DB);
   }
   return null;
 }

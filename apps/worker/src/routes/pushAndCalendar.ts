@@ -16,7 +16,7 @@ interface CanvasSelfProfile {
 interface CanvasSelfColors {
   custom_colors?: Record<string, string>;
 }
-import type { Phase3Store, StoredUserRecord } from "../db/repositories.ts";
+import type { WorkerStore, StoredUserRecord } from "../db/repositories.ts";
 import { resolveCanvasOrigin, type WebPushDispatchMessage, type WorkerEnv } from "../env.ts";
 import { createResponse } from "../httpUtils.ts";
 import { decryptPat, encryptPat } from "../services/crypto.ts";
@@ -190,7 +190,7 @@ async function fetchUserCoursesAndAssignments(
 export async function handlePushSubscribe(
   request: Request,
   env: WorkerEnv,
-  store: Phase3Store,
+  store: WorkerStore,
   fetchImpl: typeof fetch,
   nowMs: number,
 ): Promise<Response> {
@@ -244,7 +244,7 @@ export async function handlePushSubscribe(
 export async function handlePushPreferences(
   request: Request,
   env: WorkerEnv,
-  store: Phase3Store,
+  store: WorkerStore,
   fetchImpl: typeof fetch,
   nowMs: number,
 ): Promise<Response> {
@@ -292,7 +292,7 @@ export async function handlePushPreferences(
 export async function handleCalendarEventsSync(
   request: Request,
   env: WorkerEnv,
-  store: Phase3Store,
+  store: WorkerStore,
   fetchImpl: typeof fetch,
   nowMs: number,
 ): Promise<Response> {
@@ -334,7 +334,7 @@ export async function handleCalendarEventDelete(
   request: Request,
   uid: string,
   env: WorkerEnv,
-  store: Phase3Store,
+  store: WorkerStore,
   fetchImpl: typeof fetch,
   nowMs: number,
 ): Promise<Response> {
@@ -363,7 +363,7 @@ export async function handleCalendarEventDelete(
 export async function handleCalendarFeedIcs(
   feedToken: string,
   env: WorkerEnv,
-  store: Phase3Store,
+  store: WorkerStore,
   fetchImpl: typeof fetch,
   nowMs: number,
 ): Promise<Response> {
@@ -415,7 +415,7 @@ export async function handleCalendarFeedIcs(
 
 export async function runScheduledNotifications(
   env: WorkerEnv,
-  store: Phase3Store,
+  store: WorkerStore,
   fetchImpl: typeof fetch,
   sendWebPush: (message: WebPushDispatchMessage) => Promise<void>,
   nowMs: number,

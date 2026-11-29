@@ -12,7 +12,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createWorkerHandler, type WebPushDispatchMessage, type WorkerEnv } from "../index.ts";
 import { createRequest, createResponse } from "../test/http.ts";
-import { createInMemoryPhase3Store } from "../test/mockStore.ts";
+import { createInMemoryWorkerStore } from "../test/mockStore.ts";
 
 const TEST_ENCRYPTION_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
 const TEST_PAT = "7042~ucabPushSecretToken987654";
@@ -82,7 +82,7 @@ describe("Phase 3 worker: push subscriptions, D1 encryption/deletion, dynamic .i
   });
 
   it("encrypts PAT with AES-256-GCM on POST /push/subscribe and deletes user + encrypted PAT when both notifications and feed are disabled", async () => {
-    const store = createInMemoryPhase3Store();
+    const store = createInMemoryWorkerStore();
     const fetchImpl = createCanvasFetchMock();
     const worker = createWorkerHandler({
       fetchImpl,
@@ -158,7 +158,7 @@ describe("Phase 3 worker: push subscriptions, D1 encryption/deletion, dynamic .i
   });
 
   it("serves dynamic GET /calendar/:feedToken.ics with Canvas + AI events, RFC 7986 COLOR, weightPercent, deletions, and 1-week cutoff", async () => {
-    const store = createInMemoryPhase3Store();
+    const store = createInMemoryWorkerStore();
     const nowMs = Date.parse("2026-11-26T12:00:00Z");
     const baseFetch = createCanvasFetchMock();
 
@@ -307,7 +307,7 @@ describe("Phase 3 worker: push subscriptions, D1 encryption/deletion, dynamic .i
   });
 
   it("cron trigger queries include[]=score_statistics, dispatches idempotent base-20 grade push and opt-in reminders without leaking PAT", async () => {
-    const store = createInMemoryPhase3Store();
+    const store = createInMemoryWorkerStore();
     const fetchImpl = createCanvasFetchMock();
     const dispatchedMessages: WebPushDispatchMessage[] = [];
     const sendWebPush = vi.fn<(message: WebPushDispatchMessage) => Promise<void>>(

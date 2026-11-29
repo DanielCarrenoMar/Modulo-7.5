@@ -1,6 +1,6 @@
-import type { Phase3Store, StoredGradeState, StoredUserRecord } from "../db/repositories.ts";
+import type { WorkerStore, StoredGradeState, StoredUserRecord } from "../db/repositories.ts";
 
-export interface InMemoryPhase3Store extends Phase3Store {
+export interface InMemoryWorkerStore extends WorkerStore {
   snapshot(): {
     users: StoredUserRecord[];
     gradeStatesByUser: Record<string, StoredGradeState[]>;
@@ -8,7 +8,7 @@ export interface InMemoryPhase3Store extends Phase3Store {
   };
 }
 
-export function createInMemoryPhase3Store(): InMemoryPhase3Store {
+export function createInMemoryWorkerStore(): InMemoryWorkerStore {
   const usersById: Record<string, StoredUserRecord> = {};
   const gradeStatesByUser: Record<string, StoredGradeState[]> = {};
   const sentRemindersByUser: Record<string, string[]> = {};

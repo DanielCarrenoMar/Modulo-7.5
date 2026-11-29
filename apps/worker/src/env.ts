@@ -1,5 +1,5 @@
 import { MODULO7_ORIGIN, type WebPushSubscriptionPayload } from "@modulo7/shared";
-import type { Phase3Store } from "./db/repositories.ts";
+import type { WorkerStore } from "./db/repositories.ts";
 
 export interface WorkerEnv {
   ALLOWED_ORIGINS?: string;
@@ -26,7 +26,7 @@ export interface WebPushDispatchMessage {
 export interface WorkerHandlerDeps {
   fetchImpl?: typeof fetch;
   now?: () => number;
-  store?: Phase3Store;
+  store?: WorkerStore;
   sendWebPush?: (message: WebPushDispatchMessage) => Promise<void>;
 }
 
