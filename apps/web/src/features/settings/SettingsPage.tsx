@@ -14,7 +14,7 @@ import {
   getServerSyncStatusFromWorker,
   subscribePushOnWorker,
 } from "../../lib/push/pushApi.ts";
-import { formatLastSyncedLabel, useLastSyncedAt } from "../../lib/pwa/connectivity.ts";
+import { useLastSyncedAt } from "../../lib/pwa/connectivity.ts";
 import {
   getDeletedCalendarEventUids,
   getStoredAiEvaluations,
@@ -50,6 +50,17 @@ const SHARED_DATA_ITEMS = [
   "Estados de calificaciones y recordatorios enviados para evitar alertas duplicadas.",
 ] as const;
 
+function formatSettingsDateTime(isoTimestamp: string | null): string | undefined {
+  if (!isoTimestamp) {
+    return undefined;
+  }
+  const parsed = Date.parse(isoTimestamp);
+  if (Number.isNaN(parsed)) {
+    return undefined;
+  }
+  return (Reflect.construct(Date, [parsed]) as Date).toLocaleString("es-VE");
+}
+
 export function SettingsPage() {
   const token = usePat() ?? "";
   const queryClient = useQueryClient();
@@ -59,11 +70,11 @@ export function SettingsPage() {
   const offlineSyncEnabled = useOfflineSyncEnabled();
   const serverSyncEnabled = useServerSyncEnabled();
   const lastSyncedAt = useLastSyncedAt();
-  const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
 
   const [serverUpdatedAt, setServerUpdatedAt] = useState<string | null>(null);
   const [isSubmittingServerSync, setIsSubmittingServerSync] = useState(false);
   const [showConsentModal, setShowConsentModal] = useState(false);
+  const [showDisableModal, setShowDisableModal] = useState(false);
   const [serverSyncError, setServerSyncError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -142,7 +153,7 @@ export function SettingsPage() {
     }
   }
 
-  async function handleDisableServerSync() {
+  async function handleConfirmDisableServerSync() {
     if (!token || isSubmittingServerSync) {
       return;
     }
@@ -154,6 +165,7 @@ export function SettingsPage() {
       setStoredFeedToken(null);
       setStoredPushPreferences({ ...DEFAULT_PUSH_PREFERENCES });
       setServerUpdatedAt(null);
+      setShowDisableModal(false);
     } catch {
       setServerSyncError("No se pudieron eliminar los registros del servidor.");
     } finally {
@@ -165,12 +177,12 @@ export function SettingsPage() {
     if (isSubmittingServerSync) {
       return;
     }
+    setServerSyncError(null);
     if (!serverSyncEnabled) {
-      setServerSyncError(null);
       setShowConsentModal(true);
       return;
     }
-    void handleDisableServerSync();
+    setShowDisableModal(true);
   }
 
   const storageUsageQuery = useQuery(storageUsageQueryOptions());
@@ -184,15 +196,12 @@ export function SettingsPage() {
       ?.name ?? "Sistema";
 
   const coursesViewLabel = currentCoursesView === "blocks" ? "Bloques" : "Lista";
-  const localStorageSubtitle =
-    offlineSyncEnabled && lastSyncedLabel ? `Última sincronización: ${lastSyncedLabel}` : undefined;
-  const formattedServerUpdatedAt = serverUpdatedAt
-    ? (Reflect.construct(Date, [serverUpdatedAt]) as Date).toLocaleString("es-VE")
-    : null;
-  const serverStorageSubtitle =
-    serverSyncEnabled && formattedServerUpdatedAt
-      ? `Última actualización: ${formattedServerUpdatedAt}`
-      : undefined;
+  const localStorageSubtitle = offlineSyncEnabled
+    ? formatSettingsDateTime(lastSyncedAt)
+    : undefined;
+  const serverStorageSubtitle = serverSyncEnabled
+    ? formatSettingsDateTime(serverUpdatedAt)
+    : undefined;
 
   return (
     <div className="space-y-4">
@@ -232,7 +241,7 @@ export function SettingsPage() {
           <SettingsIconBadge icon={CloudCheck} colorClassName="bg-indigo-500" />
           <label htmlFor="server-sync-switch" className="min-w-0 flex-1 cursor-pointer">
             <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">
-              Almacenamiento en servidor
+              Almacenamiento remoto
             </span>
             {serverStorageSubtitle ? (
               <span className="block truncate text-xs text-[var(--text-secondary)]">
@@ -245,7 +254,7 @@ export function SettingsPage() {
             type="button"
             role="switch"
             aria-checked={serverSyncEnabled}
-            aria-label="Almacenamiento en servidor"
+            aria-label="Almacenamiento remoto"
             disabled={isSubmittingServerSync}
             onClick={handleToggleServerSync}
             className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:opacity-60 ${
@@ -323,6 +332,58 @@ export function SettingsPage() {
                 className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
               >
                 {isSubmittingServerSync ? "Activando..." : "Aceptar y activar"}
+              </button>
+            </div>
+          </Card>
+        </dialog>
+      ) : null}
+
+      {showDisableModal ? (
+        <dialog
+          open
+          aria-modal="true"
+          aria-labelledby="server-sync-disable-title"
+          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
+        >
+          <Card className="w-full max-w-md space-y-4">
+            <div className="space-y-1.5">
+              <h2
+                id="server-sync-disable-title"
+                className="text-lg font-bold text-[var(--text-primary)]"
+              >
+                Desactivar almacenamiento remoto
+              </h2>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                Si desactivas el almacenamiento remoto, se borrarán permanentemente todos los datos
+                de tu usuario almacenados en el servidor (token cifrado, evaluaciones IA
+                sincronizadas, eventos eliminados, preferencias de notificaciones, feed .ics e
+                historial de alertas).
+              </p>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                Tus datos guardados localmente en este dispositivo no se verán afectados.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-[var(--surface-border)]/70 pt-3">
+              <button
+                type="button"
+                disabled={isSubmittingServerSync}
+                onClick={() => {
+                  setShowDisableModal(false);
+                }}
+                className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isSubmittingServerSync}
+                onClick={() => {
+                  void handleConfirmDisableServerSync();
+                }}
+                className="rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
+              >
+                {isSubmittingServerSync ? "Eliminando..." : "Desactivar y borrar datos"}
               </button>
             </div>
           </Card>

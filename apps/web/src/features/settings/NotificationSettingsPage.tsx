@@ -270,7 +270,7 @@ export function NotificationSettingsPage() {
     <div className="space-y-4">
       <SettingsGroup
         title="Notificaciones Push"
-        footer="Todas las alertas requieren tener activa la sincronización con servidor privado. Puedes activarla o desactivarla desde Ajustes > Almacenamiento en servidor."
+        footer="Todas las alertas requieren tener activa la sincronización con servidor privado. Puedes activarla o desactivarla desde Ajustes > Almacenamiento remoto."
       >
         <SwitchRow
           id="push-grades-switch"
@@ -331,9 +331,12 @@ export function NotificationSettingsPage() {
             <p className="text-xs font-medium text-[var(--text-secondary)]">
               Enlace de suscripción
             </p>
-            <p className="break-all rounded-lg bg-[var(--surface-elevated)] px-3 py-2 font-mono text-xs text-[var(--text-primary)]">
+            <a
+              href={webcalUrl}
+              className="block break-all rounded-lg bg-[var(--surface-elevated)] px-3 py-2 font-mono text-xs text-[var(--brand-primary)] underline underline-offset-2 transition hover:opacity-80"
+            >
               {webcalUrl}
-            </p>
+            </a>
           </div>
         ) : null}
       </SettingsGroup>
@@ -357,11 +360,11 @@ export function NotificationSettingsPage() {
                 id="server-sync-required-title"
                 className="text-lg font-bold text-[var(--text-primary)]"
               >
-                Requiere almacenamiento en servidor
+                Requiere almacenamiento remoto
               </h2>
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                 Para activar notificaciones push, recordatorios o el feed de calendario suscribible
-                necesitas activar primero Almacenamiento en servidor en Ajustes.
+                necesitas activar primero Almacenamiento remoto en Ajustes.
               </p>
             </div>
 

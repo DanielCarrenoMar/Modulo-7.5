@@ -89,13 +89,13 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
     // Trying to enable any option without server sync explains why and redirects to /settings
     await user.click(gradeSwitch);
     expect(
-      await screen.findByRole("heading", { name: /requiere almacenamiento en servidor/i }),
+      await screen.findByRole("heading", { name: /requiere almacenamiento remoto/i }),
     ).toBeInTheDocument();
     expect(gradeSwitch).toHaveAttribute("aria-checked", "false");
 
     await user.click(screen.getByRole("button", { name: /ir a ajustes/i }));
     expect(await screen.findByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: /almacenamiento en servidor/i })).toHaveAttribute(
+    expect(screen.getByRole("switch", { name: /almacenamiento remoto/i })).toHaveAttribute(
       "aria-checked",
       "false",
     );
@@ -179,11 +179,14 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
       await authenticateWithPat(user);
       await user.click(screen.getByRole("link", { name: /ajustes/i }));
 
+      const expectedUpdatedAt = (
+        Reflect.construct(Date, ["2026-11-29T12:00:00Z"]) as Date
+      ).toLocaleString("es-VE");
       const serverSyncSwitch = await screen.findByRole("switch", {
-        name: /almacenamiento en servidor/i,
+        name: /almacenamiento remoto/i,
       });
       expect(serverSyncSwitch).toHaveAttribute("aria-checked", "false");
-      expect(screen.queryByText(/última actualización:/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(expectedUpdatedAt)).not.toBeInTheDocument();
 
       // 1. Activate private server sync -> shows consent modal listing shared data
       await user.click(serverSyncSwitch);
@@ -199,7 +202,8 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
       await waitFor(() => {
         expect(serverSyncSwitch).toHaveAttribute("aria-checked", "true");
       });
-      expect(await screen.findByText(/última actualización:/i)).toBeInTheDocument();
+      expect(await screen.findByText(expectedUpdatedAt)).toBeInTheDocument();
+      expect(screen.queryByText(/última actualización:/i)).not.toBeInTheDocument();
 
       // 2. Navigate to Notifications & calendar and enable notifications + windows + .ics feed
       await user.click(screen.getByRole("link", { name: /notificaciones/i }));
@@ -234,16 +238,40 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
       });
       await user.click(feedSwitch);
 
-      expect(
-        await screen.findByText(/webcal:\/\/.*feed-token-ucab-9876543210\.ics/i),
-      ).toBeInTheDocument();
+      const feedLink = await screen.findByRole("link", {
+        name: /webcal:\/\/.*feed-token-ucab-9876543210\.ics/i,
+      });
+      expect(feedLink).toHaveAttribute(
+        "href",
+        expect.stringMatching(/^webcal:\/\/.*feed-token-ucab-9876543210\.ics$/i),
+      );
 
-      // 3. Disable private server sync -> deletes all user records from D1
+      // 3. Disable private server sync -> shows warning modal and deletes all user records from D1 on confirm
       await user.click(screen.getByRole("button", { name: /volver/i }));
       const syncSwitchAgain = await screen.findByRole("switch", {
-        name: /almacenamiento en servidor/i,
+        name: /almacenamiento remoto/i,
       });
       await user.click(syncSwitchAgain);
+
+      expect(
+        await screen.findByRole("heading", {
+          name: /desactivar almacenamiento remoto/i,
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/se borrarán permanentemente todos los datos de tu usuario/i),
+      ).toBeInTheDocument();
+      expect(deleteServerSyncCount).toBe(0);
+      expect(syncSwitchAgain).toHaveAttribute("aria-checked", "true");
+
+      // Canceling keeps server sync active
+      await user.click(screen.getByRole("button", { name: /cancelar/i }));
+      expect(deleteServerSyncCount).toBe(0);
+      expect(syncSwitchAgain).toHaveAttribute("aria-checked", "true");
+
+      // Confirming deletes all user records from D1
+      await user.click(syncSwitchAgain);
+      await user.click(await screen.findByRole("button", { name: /desactivar y borrar datos/i }));
 
       await waitFor(() => {
         expect(deleteServerSyncCount).toBe(1);

@@ -14,7 +14,7 @@ describe("Telegram-inspired Settings sections, detailed storage viewer, and head
 
     const appearanceLink = screen.getByRole("link", { name: /apariencia/i });
     const storageLink = screen.getByRole("link", { name: /almacenamiento local/i });
-    const serverStorageSwitch = screen.getByRole("switch", { name: /almacenamiento en servidor/i });
+    const serverStorageSwitch = screen.getByRole("switch", { name: /almacenamiento remoto/i });
     const coursesViewLink = screen.getByRole("link", { name: /vista de materias/i });
     const privacyLink = screen.getByRole("link", { name: /sesión y privacidad/i });
 
