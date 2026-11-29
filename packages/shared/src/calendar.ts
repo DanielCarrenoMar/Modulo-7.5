@@ -110,6 +110,7 @@ export function assignmentsToCalendarEvents(
 
     const courseName = courseNameById[assignment.course_id] ?? `Curso ${assignment.course_id}`;
     const description = stripHtmlTags(assignment.description);
+    const color = options?.courseColorById?.[assignment.course_id];
 
     const event: CalendarDeadlineEvent = {
       uid: `assignment-${assignment.id}@modulo7.ucab.edu.ve`,
@@ -120,6 +121,7 @@ export function assignmentsToCalendarEvents(
       url: assignment.html_url,
       source: "canvas_assignment",
       ...(description ? { description } : {}),
+      ...(color ? { color } : {}),
     };
 
     items.push({ timestamp, event });
@@ -153,14 +155,24 @@ export function generateIcsCalendar(
     `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
   ];
 
-  for (const event of events) {
+  const visibleEvents = filterCalendarEventsByAge(events, {
+    now: options?.now,
+    maxOverdueMs: options?.maxOverdueMs,
+  });
+
+  for (const event of visibleEvents) {
     const startMs = parseTimestamp(event.dueAt);
     if (startMs === null) {
       continue;
     }
 
     const { start, end } = formatAllDayDateRange(startMs);
-    const summary = `${event.title} (${event.courseName})`;
+    const weightLabel =
+      typeof event.weightPercent === "number" && Number.isFinite(event.weightPercent)
+        ? ` [${event.weightPercent}%]`
+        : "";
+    const summary = `${event.title}${weightLabel} (${event.courseName})`;
+    const icsColor = mapCourseColorToIcsColor(event.color);
 
     lines.push("BEGIN:VEVENT");
     lines.push(`UID:${event.uid}`);
@@ -173,6 +185,9 @@ export function generateIcsCalendar(
     }
     if (event.url) {
       lines.push(`URL:${event.url}`);
+    }
+    if (icsColor) {
+      lines.push(`COLOR:${icsColor}`);
     }
     lines.push("END:VEVENT");
   }
@@ -211,20 +226,157 @@ export function buildIcsDataUrl(
   return `data:text/calendar;charset=utf-8,${encodeURIComponent(icsContent)}`;
 }
 
-export function mapCourseColorToIcsColor(_hexColor: string | null | undefined): string | null {
-  throw Error("Not implemented");
+const CSS3_NAMED_COLORS: ReadonlyArray<readonly [string, number, number, number]> = [
+  ["crimson", 220, 20, 60],
+  ["red", 255, 0, 0],
+  ["firebrick", 178, 34, 34],
+  ["darkred", 139, 0, 0],
+  ["indianred", 205, 92, 92],
+  ["salmon", 250, 128, 114],
+  ["coral", 255, 127, 80],
+  ["tomato", 255, 99, 71],
+  ["orangered", 255, 69, 0],
+  ["darkorange", 255, 140, 0],
+  ["chocolate", 210, 105, 30],
+  ["sienna", 160, 82, 45],
+  ["peru", 205, 133, 63],
+  ["orange", 255, 165, 0],
+  ["gold", 255, 215, 0],
+  ["goldenrod", 218, 165, 32],
+  ["yellow", 255, 255, 0],
+  ["yellowgreen", 154, 205, 50],
+  ["olivedrab", 107, 142, 35],
+  ["limegreen", 50, 205, 50],
+  ["forestgreen", 34, 139, 34],
+  ["green", 0, 128, 0],
+  ["seagreen", 46, 139, 87],
+  ["mediumseagreen", 60, 179, 113],
+  ["teal", 0, 128, 128],
+  ["darkcyan", 0, 139, 139],
+  ["lightseagreen", 32, 178, 170],
+  ["deepskyblue", 0, 191, 255],
+  ["dodgerblue", 30, 144, 255],
+  ["steelblue", 70, 130, 180],
+  ["royalblue", 65, 105, 225],
+  ["mediumslateblue", 123, 104, 238],
+  ["slateblue", 106, 90, 205],
+  ["blue", 0, 0, 255],
+  ["navy", 0, 0, 128],
+  ["indigo", 75, 0, 130],
+  ["rebeccapurple", 102, 51, 153],
+  ["blueviolet", 138, 43, 226],
+  ["darkorchid", 153, 50, 204],
+  ["darkviolet", 148, 0, 211],
+  ["purple", 128, 0, 128],
+  ["mediumorchid", 186, 85, 211],
+  ["mediumvioletred", 199, 21, 133],
+  ["deeppink", 255, 20, 147],
+  ["hotpink", 255, 105, 180],
+  ["dimgray", 105, 105, 105],
+  ["slategray", 112, 128, 144],
+  ["darkslategray", 47, 79, 79],
+];
+
+function parseHexRgb(hexColor: string | null | undefined): [number, number, number] | null {
+  if (!hexColor) {
+    return null;
+  }
+  const trimmed = hexColor.trim().replace(/^#/, "");
+  if (/^[0-9a-fA-F]{3}$/.test(trimmed)) {
+    const r = Number.parseInt(trimmed.charAt(0) + trimmed.charAt(0), 16);
+    const g = Number.parseInt(trimmed.charAt(1) + trimmed.charAt(1), 16);
+    const b = Number.parseInt(trimmed.charAt(2) + trimmed.charAt(2), 16);
+    return [r, g, b];
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(trimmed)) {
+    const r = Number.parseInt(trimmed.slice(0, 2), 16);
+    const g = Number.parseInt(trimmed.slice(2, 4), 16);
+    const b = Number.parseInt(trimmed.slice(4, 6), 16);
+    return [r, g, b];
+  }
+  return null;
+}
+
+export function mapCourseColorToIcsColor(hexColor: string | null | undefined): string | null {
+  const rgb = parseHexRgb(hexColor);
+  if (!rgb) {
+    return null;
+  }
+
+  const [r, g, b] = rgb;
+  let bestName = CSS3_NAMED_COLORS[0]?.[0] ?? "steelblue";
+  let bestDistance = Number.POSITIVE_INFINITY;
+
+  for (const [name, cr, cg, cb] of CSS3_NAMED_COLORS) {
+    const dr = r - cr;
+    const dg = g - cg;
+    const db = b - cb;
+    // Weighted Euclidean distance approximates human color perception.
+    const distance = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestName = name;
+    }
+  }
+
+  return bestName;
 }
 
 export function filterCalendarEventsByAge(
-  _events: readonly CalendarDeadlineEvent[],
-  _options?: FilterCalendarEventsOptions,
+  events: readonly CalendarDeadlineEvent[],
+  options?: FilterCalendarEventsOptions,
 ): CalendarDeadlineEvent[] {
-  throw Error("Not implemented");
+  const nowMs = options?.now ?? Date.now();
+  const maxOverdueMs = options?.maxOverdueMs ?? ONE_WEEK_MS;
+  const minTimestamp = nowMs - maxOverdueMs;
+
+  return events.filter((event) => {
+    const timestamp = parseTimestamp(event.dueAt);
+    return timestamp !== null && timestamp >= minTimestamp;
+  });
 }
 
 export function aiEvaluationsToCalendarEvents(
-  _evaluations: readonly LocalAiEvaluation[],
-  _options?: AiEvaluationsToCalendarEventsOptions,
+  evaluations: readonly LocalAiEvaluation[],
+  options?: AiEvaluationsToCalendarEventsOptions,
 ): CalendarDeadlineEvent[] {
-  throw Error("Not implemented");
+  const nowMs = options?.now ?? Date.now();
+  const maxOverdueMs = options?.maxOverdueMs ?? ONE_WEEK_MS;
+  const minTimestamp = nowMs - maxOverdueMs;
+
+  const items: Array<{ timestamp: number; event: CalendarDeadlineEvent }> = [];
+
+  for (const evaluation of evaluations) {
+    const timestamp = parseTimestamp(evaluation.date);
+    if (timestamp === null || timestamp < minTimestamp) {
+      continue;
+    }
+
+    const color = options?.courseColorById?.[evaluation.courseId];
+    const hasWeight =
+      typeof evaluation.weightPercent === "number" && Number.isFinite(evaluation.weightPercent);
+
+    const event: CalendarDeadlineEvent = {
+      uid: `ai-eval-${evaluation.id}@modulo7.ucab.edu.ve`,
+      courseId: evaluation.courseId,
+      courseName: evaluation.courseName,
+      title: evaluation.title,
+      dueAt: evaluation.date,
+      source: "ai_evaluation",
+      ...(hasWeight ? { weightPercent: evaluation.weightPercent as number } : {}),
+      ...(evaluation.notes ? { description: evaluation.notes } : {}),
+      ...(color ? { color } : {}),
+    };
+
+    items.push({ timestamp, event });
+  }
+
+  items.sort((left, right) => {
+    if (left.timestamp !== right.timestamp) {
+      return left.timestamp - right.timestamp;
+    }
+    return left.event.uid.localeCompare(right.event.uid);
+  });
+
+  return items.map((item) => item.event);
 }
