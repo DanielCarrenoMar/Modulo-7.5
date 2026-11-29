@@ -1,4 +1,4 @@
-name = "modulo7-worker"
+name = "modulo7-5-workers"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
@@ -20,11 +20,10 @@ enabled = false
 ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,https://modulo-7-5-web.danielcm.workers.dev"
 CANVAS_ORIGIN = "https://modulo7.ucab.edu.ve"
 
-# Fase 3: Descomentar al aprovisionar D1 y Cron Triggers en Cloudflare
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "modulo7-db"
-# database_id = ""
-#
-# [triggers]
-# crons = ["*/15 * * * *"]
+[[d1_databases]]
+binding = "DB"
+database_name = "modulo75-db"
+database_id = "3ca3301c-00a3-4378-9faf-f055939b1b25"
+
+[triggers]
+crons = ["*/15 * * * *"]
