@@ -1,10 +1,4 @@
-import {
-  aiEvaluationsToCalendarEvents,
-  assignmentsToCalendarEvents,
-  buildIcsDataUrl,
-  generateIcsCalendar,
-  type CalendarDeadlineEvent,
-} from "@modulo7/shared";
+import { aiEvaluationsToCalendarEvents, assignmentsToCalendarEvents } from "@modulo7/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   favoriteAssignmentsQueryOptions,
@@ -19,6 +13,13 @@ import {
 import { usePat, usePushPreferences } from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
+import {
+  appleCalendarStrategy,
+  googleCalendarStrategy,
+  icsFileCalendarStrategy,
+  resolveCalendarAction,
+  type CalendarIntegrationStrategy,
+} from "./calendarIntegrationStrategy.ts";
 
 type CalendarPlatform = "android" | "ios" | "desktop";
 
@@ -42,18 +43,15 @@ function detectCalendarPlatform(): CalendarPlatform {
   return "desktop";
 }
 
-function triggerIcsDownload(events: readonly CalendarDeadlineEvent[], filename: string): void {
-  const icsContent = generateIcsCalendar(events);
-  const blob = Reflect.construct(Blob, [
-    [icsContent],
-    { type: "text/calendar;charset=utf-8" },
-  ]) as Blob;
-  const blobUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.setAttribute("href", blobUrl);
-  anchor.setAttribute("download", filename);
-  anchor.click();
-  URL.revokeObjectURL(blobUrl);
+function selectCalendarStrategy(platform: CalendarPlatform): CalendarIntegrationStrategy {
+  switch (platform) {
+    case "android":
+      return googleCalendarStrategy;
+    case "ios":
+      return appleCalendarStrategy;
+    case "desktop":
+      return icsFileCalendarStrategy;
+  }
 }
 
 const ACTION_BUTTON_CLASS =
@@ -94,6 +92,7 @@ export function CalendarPage() {
   });
 
   const platform = detectCalendarPlatform();
+  const strategy = selectCalendarStrategy(platform);
   const courseColorById = buildCourseColorMap(userColorsQuery.data?.custom_colors);
   const deletedUidSet = new Set(deletedUidsQuery.data ?? []);
 
@@ -152,6 +151,7 @@ export function CalendarPage() {
             const formattedDueDate = (
               Reflect.construct(Date, [event.dueAt]) as Date
             ).toLocaleString("es-VE");
+            const calendarAction = resolveCalendarAction(event, strategy);
 
             return (
               <li key={event.uid}>
@@ -183,9 +183,11 @@ export function CalendarPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {platform === "ios" ? (
+                    {calendarAction.kind === "link" ? (
                       <a
-                        href={buildIcsDataUrl([event], { dtStamp: event.dueAt })}
+                        href={calendarAction.href}
+                        target={calendarAction.openInNewTab ? "_blank" : undefined}
+                        rel={calendarAction.openInNewTab ? "noopener noreferrer" : undefined}
                         className={ACTION_BUTTON_CLASS}
                       >
                         Agregar al calendario
@@ -194,7 +196,7 @@ export function CalendarPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          triggerIcsDownload([event], `${event.uid}.ics`);
+                          void calendarAction.execute();
                         }}
                         className={ACTION_BUTTON_CLASS}
                       >

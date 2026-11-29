@@ -140,9 +140,8 @@ describe("deadlines calendar and default calendar integration", () => {
     }
   });
 
-  it("generates a temporary .ics file with RFC 7986 COLOR on Android instead of a plain Google Calendar web link", async () => {
+  it("opens an all-day Google Calendar link on Android instead of downloading an .ics file", async () => {
     const user = userEvent.setup();
-    const capture = setupIcsDownloadCapture();
     const restoreUserAgent = mockUserAgent(
       "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
     );
@@ -153,19 +152,19 @@ describe("deadlines calendar and default calendar integration", () => {
       await screen.findByText("Entrega 1: Documento de Requisitos");
 
       const action = findAddToCalendarActionForEvent("Entrega 1: Documento de Requisitos");
-      const href = action.getAttribute("href") ?? "";
-      expect(href).not.toContain("calendar.google.com");
+      expect(action.tagName).toBe("A");
+      expect(action).toHaveAttribute("target", "_blank");
+      expect(action).toHaveAttribute("rel", "noopener noreferrer");
 
-      await user.click(action);
-      const icsExport = await capture.getDownloadedIcs();
-      expect(icsExport.content).toContain("BEGIN:VCALENDAR");
-      expect(icsExport.content).toContain("Entrega 1: Documento de Requisitos");
-      expect(icsExport.content).toMatch(/COLOR:[a-z]+/);
-      expect(icsExport.content).toMatch(/DTSTART;VALUE=DATE:\d{8}/);
-      expect(icsExport.content).not.toContain("Abrir en Módulo 7");
+      const href = action.getAttribute("href") ?? "";
+      const parsed = URL.parse(href);
+      expect(parsed?.origin).toBe("https://calendar.google.com");
+      expect(parsed?.pathname).toBe("/calendar/render");
+      expect(parsed?.searchParams.get("action")).toBe("TEMPLATE");
+      expect(parsed?.searchParams.get("text")).toContain("Entrega 1: Documento de Requisitos");
+      expect(parsed?.searchParams.get("dates")).toMatch(/^\d{8}\/\d{8}$/);
     } finally {
       restoreUserAgent();
-      capture.restore();
     }
   });
 
