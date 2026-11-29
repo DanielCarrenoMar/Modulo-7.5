@@ -356,24 +356,20 @@ async function syncSingleFavoriteCourse(
     await saveCourseDetail(courseResult.value);
   }
 
-  // Prioritize course cover image before heavy file downloads so course cards work offline quickly.
-  if (expectedEpoch === syncEpoch && canRunOfflineSync(trigger)) {
-    const coverUrls = [
+  const preferredCoverUrl =
+    isAutoDownloadableImageUrl(
       courseResult.status === "fulfilled" ? courseResult.value.image_download_url : null,
-      fallbackCourse?.image_download_url,
-    ]
-      .map((rawUrl) => isAutoDownloadableImageUrl(rawUrl))
-      .filter((url): url is string => Boolean(url));
-    const uniqueCoverUrls = Array.from(new Set(coverUrls));
-    if (uniqueCoverUrls.length > 0) {
-      await Promise.allSettled(
-        uniqueCoverUrls.map((coverUrl) =>
-          downloadAndCacheImage(token, courseId, coverUrl, expectedEpoch, {
-            isCourseCover: true,
-            trigger,
-          }),
-        ),
-      );
+    ) ?? isAutoDownloadableImageUrl(fallbackCourse?.image_download_url);
+
+  // Prioritize course cover image before heavy file downloads so course cards work offline quickly.
+  if (expectedEpoch === syncEpoch && canRunOfflineSync(trigger) && preferredCoverUrl) {
+    try {
+      await downloadAndCacheImage(token, courseId, preferredCoverUrl, expectedEpoch, {
+        isCourseCover: true,
+        trigger,
+      });
+    } catch {
+      // Keep syncing course content even if the cover download fails.
     }
   }
 
@@ -484,8 +480,7 @@ async function syncSingleFavoriteCourse(
   // Auto-download course cover image, front page images, and people avatars.
   if (expectedEpoch === syncEpoch && canRunOfflineSync(trigger)) {
     const rawImageUrls: Array<string | null | undefined> = [
-      courseResult.status === "fulfilled" ? courseResult.value.image_download_url : null,
-      fallbackCourse?.image_download_url,
+      preferredCoverUrl,
       ...(frontPageResult.status === "fulfilled"
         ? extractImageUrlsFromHtml(frontPageResult.value?.body)
         : []),

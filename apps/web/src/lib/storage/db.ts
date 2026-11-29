@@ -556,7 +556,24 @@ export async function getStoredFileBlob(fileId: number): Promise<StoredFileBlob 
 
 export async function saveImageBlob(record: StoredImageBlob): Promise<SaveFileBlobResult> {
   try {
-    await withDbRecovery((db) => db.imageBlobs.put(record));
+    await withDbRecovery((db) =>
+      db.transaction("rw", db.imageBlobs, async () => {
+        if (record.isCourseCover) {
+          // Keep only one cover entry per course so rotated signed URLs don't accumulate in storage.
+          const existingForCourse = await db.imageBlobs
+            .where("courseId")
+            .equals(record.courseId)
+            .toArray();
+          const staleCoverUrls = existingForCourse
+            .filter((entry) => entry.isCourseCover && entry.url !== record.url)
+            .map((entry) => entry.url);
+          if (staleCoverUrls.length > 0) {
+            await db.imageBlobs.bulkDelete(staleCoverUrls);
+          }
+        }
+        await db.imageBlobs.put(record);
+      }),
+    );
     return { ok: true };
   } catch (error) {
     if (isQuotaExceededError(error)) {

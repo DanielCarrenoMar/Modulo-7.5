@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
+import { getStorageUsageByCourse } from "../../lib/storage/db.ts";
 import {
   authenticateWithPat,
   blockAllCanvasNetworkRequests,
@@ -642,6 +643,57 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
       URL.createObjectURL = originalCreateObjectUrl;
       URL.revokeObjectURL = originalRevokeObjectUrl;
     }
+  });
+
+  it("does not duplicate 'Portada del curso' in storage when the cover URL rotates", async () => {
+    const user = userEvent.setup();
+    const initialSignedCoverUrl =
+      "https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg?verifier=initial-sig";
+    const rotatedSignedCoverUrl =
+      "https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg?verifier=rotated-sig";
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/users/self/favorites/courses", () =>
+        HttpResponse.json(
+          fixtureCourses
+            .filter((course) => course.is_favorite)
+            .map((course) =>
+              course.id === 101 ? { ...course, image_download_url: initialSignedCoverUrl } : course,
+            ),
+        ),
+      ),
+      http.get("*/canvas/api/v1/courses/101", () =>
+        HttpResponse.json({
+          ...fixtureCourses.find((course) => course.id === 101),
+          image_download_url: rotatedSignedCoverUrl,
+        }),
+      ),
+      http.get("*/canvas/download", ({ request }) => {
+        const parsed = URL.parse(request.url);
+        const targetUrl = parsed?.searchParams.get("url") ?? "";
+        const isImage = /\/images\/|\.(?:png|jpe?g)/i.test(targetUrl);
+        const bytes = isImage ? createMinimalPngBytes() : createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(bytes.slice().buffer, {
+          headers: { "Content-Type": isImage ? "image/png" : "application/pdf" },
+        });
+      }),
+    );
+
+    const firstRender = await authenticateWithPat(user, "pat-dedup-covers");
+    await waitFor(async () => {
+      const usage = await getStorageUsageByCourse();
+      const course101 = usage.find((entry) => entry.courseId === 101);
+      const coverEntries =
+        course101?.files.filter((file) => file.name === "Portada del curso") ?? [];
+      expect(coverEntries.some((entry) => entry.imageUrl === rotatedSignedCoverUrl)).toBe(true);
+    });
+    firstRender.unmount();
+
+    const usage = await getStorageUsageByCourse();
+    const course101 = usage.find((entry) => entry.courseId === 101);
+    const coverEntries = course101?.files.filter((file) => file.name === "Portada del curso") ?? [];
+    expect(coverEntries).toHaveLength(1);
+    expect(coverEntries[0]?.imageUrl).toBe(rotatedSignedCoverUrl);
   });
 
   it("loads cached data immediately while online and updates the view only when background revalidation finds changes", async () => {
