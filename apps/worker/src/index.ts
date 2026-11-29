@@ -7,7 +7,10 @@ import {
   handleCalendarEventDelete,
   handleCalendarEventsSync,
   handleCalendarFeedIcs,
+  handleDeleteServerSync,
+  handleGetCalendarEvents,
   handleGetPushPreferences,
+  handleGetServerSyncStatus,
   handlePushPreferences,
   handlePushSubscribe,
   runScheduledNotifications,
@@ -60,6 +63,17 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
         response = store
           ? await handlePushSubscribe(request, env, store, fetchImpl, nowMs)
           : Response.json({ error: "D1 store not configured" }, { status: 503 });
+      } else if (
+        (url.pathname === "/server-sync" || url.pathname === "/push/subscribe") &&
+        method === "DELETE"
+      ) {
+        response = store
+          ? await handleDeleteServerSync(request, env, store, fetchImpl)
+          : Response.json({ error: "D1 store not configured" }, { status: 503 });
+      } else if (url.pathname === "/server-sync" && method === "GET") {
+        response = store
+          ? await handleGetServerSyncStatus(request, env, store, fetchImpl)
+          : Response.json({ error: "D1 store not configured" }, { status: 503 });
       } else if (url.pathname === "/push/preferences" && method === "GET") {
         response = store
           ? await handleGetPushPreferences(request, env, store, fetchImpl)
@@ -67,6 +81,10 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
       } else if (url.pathname === "/push/preferences" && method === "PATCH") {
         response = store
           ? await handlePushPreferences(request, env, store, fetchImpl, nowMs)
+          : Response.json({ error: "D1 store not configured" }, { status: 503 });
+      } else if (url.pathname === "/calendar/events" && method === "GET") {
+        response = store
+          ? await handleGetCalendarEvents(request, env, store, fetchImpl)
           : Response.json({ error: "D1 store not configured" }, { status: 503 });
       } else if (url.pathname === "/calendar/events" && method === "PUT") {
         response = store

@@ -125,8 +125,8 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(storedAfterSubscribe).toHaveLength(1);
     expect(storedAfterSubscribe[0]?.encryptedPat).not.toContain(TEST_PAT);
 
-    // Disabling both notifications and calendar feed deletes the user record and encrypted PAT
-    const disableResponse = await worker.fetch(
+    // Disabling notifications and feed via PATCH keeps user record in D1; DELETE /server-sync deletes user + encrypted PAT
+    const disablePrefsResponse = await worker.fetch(
       createRequest("https://worker.test/push/preferences", {
         method: "PATCH",
         headers: {
@@ -144,7 +144,21 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       baseEnv,
     );
 
-    expect(disableResponse.status).toBe(200);
+    expect(disablePrefsResponse.status).toBe(200);
+    expect(store.snapshot().users).toHaveLength(1);
+
+    const disableServerSyncResponse = await worker.fetch(
+      createRequest("https://worker.test/server-sync", {
+        method: "DELETE",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+
+    expect(disableServerSyncResponse.status).toBe(200);
     expect(store.snapshot().users).toHaveLength(0);
 
     // Revoked feed token must return 404
@@ -468,11 +482,12 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(initialRes.status).toBe(200);
     expect(await initialRes.json()).toEqual({
       ok: true,
+      enabled: false,
       subscribed: false,
       feedToken: null,
       preferences: {
         gradeNotificationsEnabled: false,
-        remindersEnabled: true,
+        remindersEnabled: false,
         reminderWindowsHours: [24, 6, 2],
         calendarFeedEnabled: false,
       },
@@ -513,6 +528,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(syncedRes.status).toBe(200);
     expect(await syncedRes.json()).toEqual({
       ok: true,
+      enabled: true,
       subscribed: true,
       feedToken,
       preferences: {
@@ -520,6 +536,139 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
         remindersEnabled: false,
         reminderWindowsHours: [6],
         calendarFeedEnabled: true,
+      },
+    });
+  });
+
+  it("supports GET /server-sync, GET /calendar/events, and merges deletedEventUids without overwriting on PUT /calendar/events", async () => {
+    const store = createInMemoryWorkerStore();
+    const fetchImpl = createCanvasFetchMock();
+    const worker = createWorkerHandler({
+      fetchImpl,
+      store,
+      now: () => Date.parse("2026-11-26T12:00:00Z"),
+    });
+
+    const beforeStatus = await worker.fetch(
+      createRequest("https://worker.test/server-sync", {
+        method: "GET",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+    expect(beforeStatus.status).toBe(200);
+    expect(await beforeStatus.json()).toMatchObject({
+      ok: true,
+      enabled: false,
+      stats: {
+        deletedEventUidsCount: 0,
+        aiEvaluationsCount: 0,
+        gradeStatesCount: 0,
+        sentRemindersCount: 0,
+      },
+    });
+
+    const beforeEvents = await worker.fetch(
+      createRequest("https://worker.test/calendar/events", {
+        method: "GET",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+    expect(beforeEvents.status).toBe(200);
+    expect(await beforeEvents.json()).toEqual({
+      ok: true,
+      synced: false,
+      deletedEventUids: [],
+    });
+
+    await worker.fetch(
+      createRequest("https://worker.test/push/subscribe", {
+        method: "POST",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          subscription: null,
+          preferences: {
+            gradeNotificationsEnabled: false,
+            remindersEnabled: false,
+            reminderWindowsHours: [24, 6, 2],
+            calendarFeedEnabled: false,
+          },
+          deletedEventUids: ["assignment-101@modulo7.ucab.edu.ve"],
+        }),
+      }),
+      baseEnv,
+    );
+
+    const mergeRes = await worker.fetch(
+      createRequest("https://worker.test/calendar/events", {
+        method: "PUT",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          deletedEventUids: ["assignment-202@modulo7.ucab.edu.ve"],
+        }),
+      }),
+      baseEnv,
+    );
+    expect(mergeRes.status).toBe(200);
+    expect(await mergeRes.json()).toEqual({
+      ok: true,
+      deletedEventUids: [
+        "assignment-101@modulo7.ucab.edu.ve",
+        "assignment-202@modulo7.ucab.edu.ve",
+      ],
+    });
+
+    const afterEvents = await worker.fetch(
+      createRequest("https://worker.test/calendar/events", {
+        method: "GET",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+    expect(afterEvents.status).toBe(200);
+    expect(await afterEvents.json()).toEqual({
+      ok: true,
+      synced: true,
+      deletedEventUids: [
+        "assignment-101@modulo7.ucab.edu.ve",
+        "assignment-202@modulo7.ucab.edu.ve",
+      ],
+    });
+
+    const afterStatus = await worker.fetch(
+      createRequest("https://worker.test/server-sync", {
+        method: "GET",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+    expect(afterStatus.status).toBe(200);
+    expect(await afterStatus.json()).toMatchObject({
+      ok: true,
+      enabled: true,
+      stats: {
+        deletedEventUidsCount: 2,
       },
     });
   });

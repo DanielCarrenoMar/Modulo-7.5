@@ -25,7 +25,7 @@ import { detectDueReminders, detectGradeUpdates } from "../services/gradeMonitor
 
 const DEFAULT_PREFERENCES: PushPreferences = {
   gradeNotificationsEnabled: false,
-  remindersEnabled: true,
+  remindersEnabled: false,
   reminderWindowsHours: [24, 6, 2],
   calendarFeedEnabled: false,
 };
@@ -39,12 +39,21 @@ function generateOpaqueFeedToken(): string {
   return hex;
 }
 
-function shouldDeleteUser(preferences: PushPreferences): boolean {
-  return (
-    !preferences.gradeNotificationsEnabled &&
-    !preferences.remindersEnabled &&
-    !preferences.calendarFeedEnabled
-  );
+function mergeUniqueEventUids(existing: readonly string[], incoming?: readonly string[]): string[] {
+  const merged = new Set<string>();
+  for (const uid of existing) {
+    if (typeof uid === "string" && uid.trim().length > 0) {
+      merged.add(uid);
+    }
+  }
+  if (Array.isArray(incoming)) {
+    for (const uid of incoming) {
+      if (typeof uid === "string" && uid.trim().length > 0) {
+        merged.add(uid);
+      }
+    }
+  }
+  return Array.from(merged);
 }
 
 function normalizePreferences(
@@ -198,6 +207,7 @@ export async function handlePushSubscribe(
     preferences?: Partial<PushPreferences>;
     courseColors?: Record<number, string>;
     aiEvaluations?: LocalAiEvaluation[];
+    deletedEventUids?: string[];
   };
   try {
     body = (await request.json()) as typeof body;
@@ -208,15 +218,14 @@ export async function handlePushSubscribe(
   const existing = await store.getUserById(auth.userId);
   const preferences = normalizePreferences(body.preferences, existing?.preferences);
 
-  if (shouldDeleteUser(preferences)) {
-    await store.deleteUser(auth.userId);
-    return Response.json({ ok: true, deleted: true, feedToken: null, preferences });
-  }
-
   const encryptedPat = await encryptPat(auth.pat, env.ENCRYPTION_KEY as string);
   const feedToken = preferences.calendarFeedEnabled
     ? (existing?.feedToken ?? generateOpaqueFeedToken())
     : null;
+  const deletedEventUids = mergeUniqueEventUids(
+    existing?.deletedEventUids ?? [],
+    body.deletedEventUids,
+  );
 
   const record: StoredUserRecord = {
     userId: auth.userId,
@@ -227,12 +236,18 @@ export async function handlePushSubscribe(
     feedToken,
     courseColors: body.courseColors ?? existing?.courseColors ?? {},
     aiEvaluations: body.aiEvaluations ?? existing?.aiEvaluations ?? [],
-    deletedEventUids: existing?.deletedEventUids ?? [],
+    deletedEventUids,
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   };
 
   await store.upsertUser(record);
-  return Response.json({ ok: true, feedToken, preferences });
+  return Response.json({
+    ok: true,
+    enabled: true,
+    feedToken,
+    preferences,
+    deletedEventUids,
+  });
 }
 
 export async function handleGetPushPreferences(
@@ -250,6 +265,7 @@ export async function handleGetPushPreferences(
   if (!existing) {
     return Response.json({
       ok: true,
+      enabled: false,
       subscribed: false,
       feedToken: null,
       preferences: DEFAULT_PREFERENCES,
@@ -259,6 +275,7 @@ export async function handleGetPushPreferences(
   const preferences = normalizePreferences(existing.preferences);
   return Response.json({
     ok: true,
+    enabled: true,
     subscribed: Boolean(existing.subscription),
     feedToken: preferences.calendarFeedEnabled ? existing.feedToken : null,
     preferences,
@@ -285,32 +302,123 @@ export async function handlePushPreferences(
   }
 
   const existing = await store.getUserById(auth.userId);
-  const preferences = normalizePreferences(body, existing?.preferences);
-
-  if (shouldDeleteUser(preferences)) {
-    await store.deleteUser(auth.userId);
-    return Response.json({ ok: true, deleted: true, feedToken: null, preferences });
+  if (!existing) {
+    return Response.json({ error: "Server sync is not enabled for this user" }, { status: 404 });
   }
 
+  const preferences = normalizePreferences(body, existing.preferences);
   const encryptedPat = await encryptPat(auth.pat, env.ENCRYPTION_KEY as string);
   const feedToken = preferences.calendarFeedEnabled
-    ? (existing?.feedToken ?? generateOpaqueFeedToken())
+    ? (existing.feedToken ?? generateOpaqueFeedToken())
     : null;
 
   const record: StoredUserRecord = {
     userId: auth.userId,
     encryptedPat,
-    subscription: existing?.subscription ?? null,
+    subscription: existing.subscription,
     preferences,
     feedToken,
-    courseColors: existing?.courseColors ?? {},
-    aiEvaluations: existing?.aiEvaluations ?? [],
-    deletedEventUids: existing?.deletedEventUids ?? [],
+    courseColors: existing.courseColors,
+    aiEvaluations: existing.aiEvaluations,
+    deletedEventUids: existing.deletedEventUids,
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   };
 
   await store.upsertUser(record);
-  return Response.json({ ok: true, feedToken, preferences });
+  return Response.json({ ok: true, enabled: true, feedToken, preferences });
+}
+
+export async function handleGetServerSyncStatus(
+  request: Request,
+  env: WorkerEnv,
+  store: WorkerStore,
+  fetchImpl: typeof fetch,
+): Promise<Response> {
+  const auth = await authenticateCanvasUser(request, env, fetchImpl);
+  if (auth instanceof Response) {
+    return auth;
+  }
+
+  const existing = await store.getUserById(auth.userId);
+  if (!existing) {
+    return Response.json({
+      ok: true,
+      enabled: false,
+      updatedAt: null,
+      subscribed: false,
+      feedToken: null,
+      preferences: DEFAULT_PREFERENCES,
+      stats: {
+        deletedEventUidsCount: 0,
+        aiEvaluationsCount: 0,
+        gradeStatesCount: 0,
+        sentRemindersCount: 0,
+      },
+    });
+  }
+
+  const [gradeStates, sentReminderKeys] = await Promise.all([
+    store.getGradeStates(auth.userId),
+    store.getSentReminderKeys(auth.userId),
+  ]);
+  const preferences = normalizePreferences(existing.preferences);
+
+  return Response.json({
+    ok: true,
+    enabled: true,
+    updatedAt: existing.updatedAt,
+    subscribed: Boolean(existing.subscription),
+    feedToken: preferences.calendarFeedEnabled ? existing.feedToken : null,
+    preferences,
+    stats: {
+      deletedEventUidsCount: existing.deletedEventUids.length,
+      aiEvaluationsCount: existing.aiEvaluations.length,
+      gradeStatesCount: gradeStates.length,
+      sentRemindersCount: sentReminderKeys.length,
+    },
+  });
+}
+
+export async function handleDeleteServerSync(
+  request: Request,
+  env: WorkerEnv,
+  store: WorkerStore,
+  fetchImpl: typeof fetch,
+): Promise<Response> {
+  const auth = await authenticateCanvasUser(request, env, fetchImpl);
+  if (auth instanceof Response) {
+    return auth;
+  }
+
+  await store.deleteUser(auth.userId);
+  return Response.json({ ok: true, deleted: true });
+}
+
+export async function handleGetCalendarEvents(
+  request: Request,
+  env: WorkerEnv,
+  store: WorkerStore,
+  fetchImpl: typeof fetch,
+): Promise<Response> {
+  const auth = await authenticateCanvasUser(request, env, fetchImpl);
+  if (auth instanceof Response) {
+    return auth;
+  }
+
+  const existing = await store.getUserById(auth.userId);
+  if (!existing) {
+    return Response.json({
+      ok: true,
+      synced: false,
+      deletedEventUids: [],
+    });
+  }
+
+  return Response.json({
+    ok: true,
+    synced: true,
+    deletedEventUids: existing.deletedEventUids,
+  });
 }
 
 export async function handleCalendarEventsSync(
@@ -342,16 +450,17 @@ export async function handleCalendarEventsSync(
   }
 
   const encryptedPat = await encryptPat(auth.pat, env.ENCRYPTION_KEY as string);
+  const deletedEventUids = mergeUniqueEventUids(existing.deletedEventUids, body.deletedEventUids);
   await store.upsertUser({
     ...existing,
     encryptedPat,
     aiEvaluations: body.aiEvaluations ?? existing.aiEvaluations,
     courseColors: body.courseColors ?? existing.courseColors,
-    deletedEventUids: body.deletedEventUids ?? existing.deletedEventUids,
+    deletedEventUids,
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   });
 
-  return Response.json({ ok: true });
+  return Response.json({ ok: true, deletedEventUids });
 }
 
 export async function handleCalendarEventDelete(
