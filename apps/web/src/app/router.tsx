@@ -11,6 +11,7 @@ import { FileViewerPage } from "../features/files/FileViewerPage.tsx";
 import { SearchPage } from "../features/search/SearchPage.tsx";
 import { AppearanceSettingsPage } from "../features/settings/AppearanceSettingsPage.tsx";
 import { CoursesViewSettingsPage } from "../features/settings/CoursesViewSettingsPage.tsx";
+import { NotificationSettingsPage } from "../features/settings/NotificationSettingsPage.tsx";
 import { PrivacySettingsPage } from "../features/settings/PrivacySettingsPage.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { StorageSettingsPage } from "../features/settings/StorageSettingsPage.tsx";
@@ -48,6 +49,7 @@ export function AppRoutes() {
         <Route path="/settings/storage" element={<StorageSettingsPage />} />
         <Route path="/settings/storage/usage" element={<StorageUsagePage />} />
         <Route path="/settings/courses" element={<CoursesViewSettingsPage />} />
+        <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
         <Route path="/settings/privacy" element={<PrivacySettingsPage />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

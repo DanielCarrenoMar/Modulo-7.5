@@ -1,4 +1,4 @@
-import { HardDrives, Palette, ShieldCheck, SquaresFour } from "@phosphor-icons/react";
+import { Bell, HardDrives, Palette, ShieldCheck, SquaresFour } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { storageUsageQueryOptions } from "../../lib/canvas/queries.ts";
 import { formatLastSyncedLabel, useLastSyncedAt } from "../../lib/pwa/connectivity.ts";
@@ -52,6 +52,13 @@ export function SettingsPage() {
           title="Vista de materias"
           subtitle="Bloques con portada o lista compacta"
           value={coursesViewLabel}
+        />
+        <SettingsNavRow
+          to="/settings/notifications"
+          icon={Bell}
+          iconColorClassName="bg-amber-500"
+          title="Notificaciones y calendario"
+          subtitle="Alertas push, recordatorios y feed .ics"
         />
       </SettingsGroup>
 

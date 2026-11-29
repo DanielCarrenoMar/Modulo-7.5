@@ -10,10 +10,13 @@ import {
   useIsOnline,
   useLastSyncedAt,
 } from "../../lib/pwa/connectivity.ts";
+import { RenewTokenModal } from "../../features/auth/component/RenewTokenModal.tsx";
 import {
+  setStoredPat,
   useOfflineSyncEnabled,
   useOfflineSyncOnCellular,
   usePat,
+  usePatExpired,
 } from "../../lib/storage/preferences.ts";
 import {
   cancelInFlightAutoOfflineSync,
@@ -53,6 +56,7 @@ function getDefaultPageTitle(pathname: string): string {
   if (pathname === "/settings/storage") return "Datos y almacenamiento";
   if (pathname === "/settings/storage/usage") return "Uso de almacenamiento";
   if (pathname === "/settings/courses") return "Vista de materias";
+  if (pathname === "/settings/notifications") return "Notificaciones y calendario";
   if (pathname === "/settings/privacy") return "Sesión y privacidad";
   if (pathname === "/search") return "Buscar";
   if (matchPath("/courses/:courseId/pages/:pageUrl", pathname)) return "Página";
@@ -85,6 +89,8 @@ export function AppShell() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const token = usePat();
+  const patExpired = usePatExpired();
+  const [renewModalDismissed, setRenewModalDismissed] = useState(false);
   const isOnline = useIsOnline();
   const isCellular = useIsCellularConnection();
   const offlineSyncEnabled = useOfflineSyncEnabled();
@@ -94,6 +100,12 @@ export function AppShell() {
   const lastSyncedAt = useLastSyncedAt();
   const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
   const [override, setOverride] = useState<{ pathname: string; title: string } | null>(null);
+
+  useEffect(() => {
+    if (!patExpired) {
+      setRenewModalDismissed(false);
+    }
+  }, [patExpired]);
 
   useEffect(() => {
     if (!canAutoSync) {
@@ -226,6 +238,23 @@ export function AppShell() {
               />
             </div>
           ) : null}
+
+          {patExpired ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mx-auto flex max-w-md items-center justify-between gap-2 border-t border-[var(--danger-border)]/70 bg-[var(--danger-soft)] px-4 py-1.5 text-[11px] text-[var(--danger)]"
+            >
+              <span className="font-medium">Tu token de Módulo 7 venció</span>
+              <button
+                type="button"
+                onClick={() => setRenewModalDismissed(false)}
+                className="shrink-0 font-semibold underline"
+              >
+                Renovar
+              </button>
+            </div>
+          ) : null}
         </header>
 
         <main className="mx-auto max-w-md px-4 py-4">
@@ -233,6 +262,19 @@ export function AppShell() {
         </main>
 
         <BottomNav />
+
+        <RenewTokenModal
+          open={patExpired && !renewModalDismissed}
+          onDismiss={() => setRenewModalDismissed(true)}
+          onRenewed={() => {
+            setRenewModalDismissed(false);
+            void queryClient.invalidateQueries();
+          }}
+          onLogout={() => {
+            setStoredPat(null);
+            queryClient.clear();
+          }}
+        />
       </div>
     </HeaderTitleContext>
   );

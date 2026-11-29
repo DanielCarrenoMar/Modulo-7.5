@@ -1,10 +1,8 @@
 import { MODULO7_SETTINGS_URL } from "@modulo7/shared";
 import { useState, type FormEvent } from "react";
 import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
-import { createCanvasClient } from "../../lib/canvas/client.ts";
-import { isCanvasApiError } from "../../lib/canvas/errors.ts";
-import { setStoredPat } from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
+import { getPatValidationErrorMessage, validateAndStorePat } from "./patValidation.ts";
 
 export function OnboardingPage() {
   const [tokenInput, setTokenInput] = useState("");
@@ -23,14 +21,9 @@ export function OnboardingPage() {
     setIsValidating(true);
 
     try {
-      await createCanvasClient(trimmedToken).getProfile();
-      setStoredPat(trimmedToken);
+      await validateAndStorePat(trimmedToken);
     } catch (error) {
-      if (isCanvasApiError(error) && error.kind === "unauthorized") {
-        setErrorMessage("PAT inválido o rechazado por Módulo 7. Verifica que esté activo.");
-      } else {
-        setErrorMessage("Error al comprobar la conexión con Módulo 7. Intenta nuevamente.");
-      }
+      setErrorMessage(getPatValidationErrorMessage(error));
     } finally {
       setIsValidating(false);
     }

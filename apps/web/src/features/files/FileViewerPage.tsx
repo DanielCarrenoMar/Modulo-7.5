@@ -240,15 +240,15 @@ export function FileViewerPage() {
   const fileId = Number(params.fileId);
   const [shareError, setShareError] = useState<string | null>(null);
   const [isManualDownloading, setIsManualDownloading] = useState(false);
+  const currentResourceKey = `${courseId}:${fileId}`;
   const [manualDownloadResult, setManualDownloadResult] = useState<{
+    resourceKey: string;
     quotaExceeded: boolean;
     downloadFailed: boolean;
     errorDetail?: string;
   } | null>(null);
-
-  useEffect(() => {
-    setManualDownloadResult(null);
-  }, [courseId, fileId]);
+  const activeManualDownloadResult =
+    manualDownloadResult?.resourceKey === currentResourceKey ? manualDownloadResult : null;
 
   const fileQueryKey = [
     "offline",
@@ -313,6 +313,7 @@ export function FileViewerPage() {
       const result = await downloadAndCacheFile(token, courseId, resource.fileMeta);
       if (!result.ok) {
         setManualDownloadResult({
+          resourceKey: currentResourceKey,
           quotaExceeded: result.error === "quota_exceeded",
           downloadFailed: result.error !== "quota_exceeded",
           errorDetail: result.message,
@@ -344,12 +345,13 @@ export function FileViewerPage() {
   }
 
   const effectiveQuotaExceeded = Boolean(
-    resource?.quotaExceeded || manualDownloadResult?.quotaExceeded,
+    resource?.quotaExceeded || activeManualDownloadResult?.quotaExceeded,
   );
   const effectiveDownloadFailed = Boolean(
-    resource?.downloadFailed || manualDownloadResult?.downloadFailed,
+    resource?.downloadFailed || activeManualDownloadResult?.downloadFailed,
   );
-  const effectiveErrorDetail = resource?.downloadErrorDetail ?? manualDownloadResult?.errorDetail;
+  const effectiveErrorDetail =
+    resource?.downloadErrorDetail ?? activeManualDownloadResult?.errorDetail;
 
   return (
     <section className="space-y-3">

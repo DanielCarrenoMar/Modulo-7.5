@@ -1,13 +1,22 @@
 import {
+  aiEvaluationsToCalendarEvents,
   assignmentsToCalendarEvents,
-  buildGoogleCalendarUrl,
   buildIcsDataUrl,
   generateIcsCalendar,
   type CalendarDeadlineEvent,
 } from "@modulo7/shared";
-import { useQuery } from "@tanstack/react-query";
-import { favoriteAssignmentsQueryOptions } from "../../lib/canvas/queries.ts";
-import { usePat } from "../../lib/storage/preferences.ts";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  favoriteAssignmentsQueryOptions,
+  userColorsQueryOptions,
+} from "../../lib/canvas/queries.ts";
+import { deleteCalendarEventOnWorker } from "../../lib/push/pushApi.ts";
+import {
+  addDeletedCalendarEventUid,
+  getDeletedCalendarEventUids,
+  getStoredAiEvaluations,
+} from "../../lib/storage/db.ts";
+import { usePat, usePushPreferences } from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 
@@ -50,21 +59,87 @@ function triggerIcsDownload(events: readonly CalendarDeadlineEvent[], filename: 
 const ACTION_BUTTON_CLASS =
   "inline-flex items-center justify-center rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]";
 
+const DELETE_BUTTON_CLASS =
+  "inline-flex items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:text-red-600";
+
+function buildCourseColorMap(
+  customColors: Readonly<Record<string, string>> | undefined,
+): Record<number, string> {
+  const map: Record<number, string> = {};
+  if (!customColors) {
+    return map;
+  }
+  for (const [key, value] of Object.entries(customColors)) {
+    const match = key.match(/^course_(\d+)$/);
+    if (match && typeof value === "string" && value.trim().length > 0) {
+      map[Number(match[1])] = value.trim();
+    }
+  }
+  return map;
+}
+
 export function CalendarPage() {
   const token = usePat() ?? "";
+  const pushPreferences = usePushPreferences();
+  const queryClient = useQueryClient();
   const assignmentsQuery = useQuery(favoriteAssignmentsQueryOptions(token));
-  const platform = detectCalendarPlatform();
+  const userColorsQuery = useQuery(userColorsQueryOptions(token));
+  const aiEvaluationsQuery = useQuery({
+    queryKey: ["calendar", "ai-evaluations"],
+    queryFn: getStoredAiEvaluations,
+  });
+  const deletedUidsQuery = useQuery({
+    queryKey: ["calendar", "deleted-uids"],
+    queryFn: getDeletedCalendarEventUids,
+  });
 
-  const events = assignmentsQuery.data
+  const platform = detectCalendarPlatform();
+  const courseColorById = buildCourseColorMap(userColorsQuery.data?.custom_colors);
+  const deletedUidSet = new Set(deletedUidsQuery.data ?? []);
+
+  const canvasEvents = assignmentsQuery.data
     ? assignmentsToCalendarEvents(
         assignmentsQuery.data.assignments,
         assignmentsQuery.data.courseNameById,
+        { courseColorById },
       )
     : [];
 
+  const aiEvents = aiEvaluationsQuery.data
+    ? aiEvaluationsToCalendarEvents(aiEvaluationsQuery.data, { courseColorById })
+    : [];
+
+  const events = [...canvasEvents, ...aiEvents]
+    .filter((event) => !deletedUidSet.has(event.uid))
+    .sort((left, right) => {
+      const leftTime = Date.parse(left.dueAt);
+      const rightTime = Date.parse(right.dueAt);
+      if (leftTime !== rightTime) {
+        return leftTime - rightTime;
+      }
+      return left.uid.localeCompare(right.uid);
+    });
+
+  async function handleDeleteEvent(uid: string) {
+    await addDeletedCalendarEventUid(uid);
+    queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], (previous = []) =>
+      previous.includes(uid) ? previous : [...previous, uid],
+    );
+    if (pushPreferences.calendarFeedEnabled && token) {
+      try {
+        await deleteCalendarEventOnWorker(token, uid);
+      } catch {
+        // Keep local deletion even if network sync fails.
+      }
+    }
+  }
+
+  const isLoading =
+    assignmentsQuery.isPending || aiEvaluationsQuery.isPending || deletedUidsQuery.isPending;
+
   return (
     <section className="space-y-4">
-      {assignmentsQuery.isPending ? (
+      {isLoading ? (
         <p className="text-sm text-[var(--text-secondary)]">Cargando fechas límite...</p>
       ) : events.length === 0 ? (
         <EmptyState
@@ -82,26 +157,33 @@ export function CalendarPage() {
               <li key={event.uid}>
                 <Card className="space-y-2.5">
                   <div>
-                    <p className="text-sm font-semibold text-[var(--text-primary)]">
-                      {event.title}
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-semibold text-[var(--text-primary)]">
+                        {event.title}
+                      </p>
+                      {typeof event.weightPercent === "number" ? (
+                        <span className="shrink-0 rounded-full bg-[var(--surface-elevated)] px-2 py-0.5 text-xs font-semibold text-[var(--brand-secondary)]">
+                          {event.weightPercent}%
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                      {event.color ? (
+                        <span
+                          aria-hidden="true"
+                          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: event.color }}
+                        />
+                      ) : null}
+                      <span>{event.courseName}</span>
                     </p>
-                    <p className="text-xs text-[var(--text-secondary)]">{event.courseName}</p>
                     <p className="mt-1 text-xs font-medium text-[var(--brand-secondary)]">
                       Vence: {formattedDueDate}
                     </p>
                   </div>
 
-                  <div>
-                    {platform === "android" ? (
-                      <a
-                        href={buildGoogleCalendarUrl(event)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={ACTION_BUTTON_CLASS}
-                      >
-                        Agregar al calendario
-                      </a>
-                    ) : platform === "ios" ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {platform === "ios" ? (
                       <a
                         href={buildIcsDataUrl([event], { dtStamp: event.dueAt })}
                         className={ACTION_BUTTON_CLASS}
@@ -119,6 +201,16 @@ export function CalendarPage() {
                         Agregar al calendario
                       </button>
                     )}
+                    <button
+                      type="button"
+                      aria-label={`Eliminar ${event.title}`}
+                      onClick={() => {
+                        void handleDeleteEvent(event.uid);
+                      }}
+                      className={DELETE_BUTTON_CLASS}
+                    >
+                      Eliminar
+                    </button>
                   </div>
                 </Card>
               </li>

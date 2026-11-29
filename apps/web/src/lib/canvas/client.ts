@@ -13,6 +13,7 @@ import {
   type CanvasUserColorsResponse,
   type CanvasUserProfile,
 } from "@modulo7/shared";
+import { getStoredPat, setPatExpired } from "../storage/preferences.ts";
 import { createCanvasApiError, isCanvasApiError } from "./errors.ts";
 
 export interface DownloadFileProgress {
@@ -79,6 +80,12 @@ export function createCanvasClient(token: string) {
       });
 
       if (!response.ok) {
+        if (response.status === 401) {
+          const storedPat = getStoredPat();
+          if (storedPat && token === storedPat) {
+            setPatExpired(true);
+          }
+        }
         throw createCanvasApiError(response.status, `Error de Canvas (${response.status})`);
       }
 

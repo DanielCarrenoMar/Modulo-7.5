@@ -64,7 +64,7 @@ describe("Phase 3 settings: opt-in push notifications, delivery reminders, subsc
     vi.restoreAllMocks();
   });
 
-  it("keeps push notifications, delivery reminders, and subscribable .ics feed disabled by default (opt-in)", async () => {
+  it("enables delivery reminders by default while keeping grade push notifications and subscribable .ics feed disabled", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
 
@@ -82,8 +82,11 @@ describe("Phase 3 settings: opt-in push notifications, delivery reminders, subsc
     });
 
     expect(gradeSwitch).toHaveAttribute("aria-checked", "false");
-    expect(reminderSwitch).toHaveAttribute("aria-checked", "false");
+    expect(reminderSwitch).toHaveAttribute("aria-checked", "true");
     expect(feedSwitch).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("checkbox", { name: /24\s*h/i })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /6\s*h/i })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /2\s*h/i })).toBeChecked();
     expect(screen.queryByText(/webcal:\/\//i)).not.toBeInTheDocument();
   });
 
@@ -135,17 +138,17 @@ describe("Phase 3 settings: opt-in push notifications, delivery reminders, subsc
         expect(subscribePayloads.length).toBeGreaterThanOrEqual(1);
       });
 
-      // 2. Enable opt-in reminders and select 24h and 2h windows
+      // 2. Delivery reminders are enabled by default; adjust reminder windows (toggle 6h off, keep 24h and 2h)
       const reminderSwitch = screen.getByRole("switch", { name: /recordatorios/i });
-      await user.click(reminderSwitch);
+      expect(reminderSwitch).toHaveAttribute("aria-checked", "true");
 
       const window24h = await screen.findByRole("checkbox", { name: /24\s*h/i });
+      const window6h = screen.getByRole("checkbox", { name: /6\s*h/i });
       const window2h = screen.getByRole("checkbox", { name: /2\s*h/i });
-      if (!window24h.hasAttribute("checked")) {
-        await user.click(window24h);
-      }
-      if (!window2h.hasAttribute("checked")) {
-        await user.click(window2h);
+      expect(window24h).toBeChecked();
+      expect(window2h).toBeChecked();
+      if (window6h instanceof HTMLInputElement && window6h.checked) {
+        await user.click(window6h);
       }
 
       await waitFor(() => {

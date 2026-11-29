@@ -131,7 +131,7 @@ describe("Phase 3 calendar: temporary .ics with COLOR, AI evaluations with weigh
 
     // Enable subscribable calendar feed in settings so deletion also syncs to Worker/D1
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(screen.getByRole("link", { name: /notificaciones|calendario/i }));
+    await user.click(screen.getByRole("link", { name: /notificaciones/i }));
     const feedToggle = await screen.findByRole("switch", {
       name: /feed|suscrib|sincronizar calendario|\.ics/i,
     });

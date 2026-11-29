@@ -1023,10 +1023,29 @@ export async function getStoredCourseConferences(courseId: number): Promise<Stor
   return withDbRecovery((db) => db.conferences.where("courseId").equals(courseId).toArray());
 }
 
-export async function saveAiEvaluations(_evaluations: readonly LocalAiEvaluation[]): Promise<void> {
-  throw Error("Not implemented");
+const AI_EVALUATIONS_META_KEY = "aiEvaluations";
+const DELETED_CALENDAR_EVENT_UIDS_META_KEY = "deletedCalendarEventUids";
+
+export async function saveAiEvaluations(evaluations: readonly LocalAiEvaluation[]): Promise<void> {
+  await saveMetaValue(AI_EVALUATIONS_META_KEY, [...evaluations]);
 }
 
 export async function getStoredAiEvaluations(): Promise<LocalAiEvaluation[]> {
-  throw Error("Not implemented");
+  const stored = await getMetaValue<LocalAiEvaluation[]>(AI_EVALUATIONS_META_KEY);
+  return Array.isArray(stored) ? stored : [];
+}
+
+export async function getDeletedCalendarEventUids(): Promise<string[]> {
+  const stored = await getMetaValue<string[]>(DELETED_CALENDAR_EVENT_UIDS_META_KEY);
+  return Array.isArray(stored) ? stored : [];
+}
+
+export async function addDeletedCalendarEventUid(uid: string): Promise<string[]> {
+  const existing = await getDeletedCalendarEventUids();
+  if (existing.includes(uid)) {
+    return existing;
+  }
+  const next = [...existing, uid];
+  await saveMetaValue(DELETED_CALENDAR_EVENT_UIDS_META_KEY, next);
+  return next;
 }
