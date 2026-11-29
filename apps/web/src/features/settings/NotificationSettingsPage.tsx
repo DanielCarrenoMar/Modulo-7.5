@@ -2,6 +2,11 @@ import type { PushPreferences } from "@modulo7/shared";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
+  detectCalendarPlatform,
+  resolveCalendarFeedAction,
+  selectCalendarFeedStrategy,
+} from "../calendar/calendarIntegrationStrategy.ts";
+import {
   buildWebcalFeedUrl,
   getPushPreferencesFromWorker,
   obtainWebPushSubscription,
@@ -265,6 +270,9 @@ export function NotificationSettingsPage() {
 
   const webcalUrl =
     preferences.calendarFeedEnabled && feedToken ? buildWebcalFeedUrl(feedToken) : null;
+  const feedAction = webcalUrl
+    ? resolveCalendarFeedAction(webcalUrl, selectCalendarFeedStrategy(detectCalendarPlatform()))
+    : null;
 
   return (
     <div className="space-y-4">
@@ -326,16 +334,23 @@ export function NotificationSettingsPage() {
           checked={preferences.calendarFeedEnabled}
           onToggle={handleToggleCalendarFeed}
         />
-        {webcalUrl ? (
-          <div className="space-y-1 px-4 py-3">
-            <p className="text-xs font-medium text-[var(--text-secondary)]">
-              Enlace de suscripción
-            </p>
+        {feedAction ? (
+          <div className="flex items-center justify-between gap-3 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-[var(--text-primary)]">
+                Suscripción al calendario
+              </p>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Abre tu calendario para sincronizar entregas automáticamente
+              </p>
+            </div>
             <a
-              href={webcalUrl}
-              className="block break-all rounded-lg bg-[var(--surface-elevated)] px-3 py-2 font-mono text-xs text-[var(--brand-primary)] underline underline-offset-2 transition hover:opacity-80"
+              href={feedAction.href}
+              target={feedAction.openInNewTab ? "_blank" : undefined}
+              rel={feedAction.openInNewTab ? "noopener noreferrer" : undefined}
+              className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
             >
-              {webcalUrl}
+              Suscribir
             </a>
           </div>
         ) : null}

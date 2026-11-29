@@ -238,12 +238,12 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
       });
       await user.click(feedSwitch);
 
-      const feedLink = await screen.findByRole("link", {
-        name: /webcal:\/\/.*feed-token-ucab-9876543210\.ics/i,
+      const subscribeLink = await screen.findByRole("link", {
+        name: /^suscribir$/i,
       });
-      expect(feedLink).toHaveAttribute(
+      expect(subscribeLink).toHaveAttribute(
         "href",
-        expect.stringMatching(/^webcal:\/\/.*feed-token-ucab-9876543210\.ics$/i),
+        expect.stringMatching(/feed-token-ucab-9876543210\.ics/i),
       );
 
       // 3. Disable private server sync -> shows warning modal and deletes all user records from D1 on confirm
@@ -321,8 +321,10 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
       ).toHaveAttribute("aria-checked", "true");
     });
 
-    expect(
-      await screen.findByText(/webcal:\/\/.*synced-feed-token-1234\.ics/i),
-    ).toBeInTheDocument();
+    const subscribeLink = await screen.findByRole("link", { name: /^suscribir$/i });
+    expect(subscribeLink).toHaveAttribute(
+      "href",
+      expect.stringMatching(/synced-feed-token-1234\.ics/i),
+    );
   });
 });
