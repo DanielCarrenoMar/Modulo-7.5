@@ -21,33 +21,13 @@ import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import {
   appleCalendarStrategy,
+  detectCalendarPlatform,
   googleCalendarStrategy,
   icsFileCalendarStrategy,
   resolveCalendarAction,
   type CalendarIntegrationStrategy,
+  type CalendarPlatform,
 } from "./calendarIntegrationStrategy.ts";
-
-type CalendarPlatform = "android" | "ios" | "desktop";
-
-function detectCalendarPlatform(): CalendarPlatform {
-  if (typeof navigator === "undefined") {
-    return "desktop";
-  }
-
-  const userAgent = navigator.userAgent ?? "";
-  if (/android/i.test(userAgent)) {
-    return "android";
-  }
-
-  if (
-    /iPad|iPhone|iPod/i.test(userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-  ) {
-    return "ios";
-  }
-
-  return "desktop";
-}
 
 function selectCalendarStrategy(platform: CalendarPlatform): CalendarIntegrationStrategy {
   switch (platform) {

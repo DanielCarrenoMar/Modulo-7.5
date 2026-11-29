@@ -5,6 +5,28 @@ import {
   type CalendarDeadlineEvent,
 } from "@modulo7/shared";
 
+export type CalendarPlatform = "android" | "ios" | "desktop";
+
+export function detectCalendarPlatform(): CalendarPlatform {
+  if (typeof navigator === "undefined") {
+    return "desktop";
+  }
+
+  const userAgent = navigator.userAgent ?? "";
+  if (/android/i.test(userAgent)) {
+    return "android";
+  }
+
+  if (
+    /iPad|iPhone|iPod/i.test(userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  ) {
+    return "ios";
+  }
+
+  return "desktop";
+}
+
 export interface CalendarLinkAction {
   readonly kind: "link";
   readonly href: string;
@@ -21,6 +43,8 @@ export type CalendarIntegrationAction = CalendarLinkAction | CalendarCallbackAct
 export type CalendarIntegrationStrategy = (
   event: CalendarDeadlineEvent,
 ) => CalendarIntegrationAction;
+
+export type CalendarFeedSubscriptionStrategy = (webcalUrl: string) => CalendarLinkAction;
 
 function triggerIcsDownload(events: readonly CalendarDeadlineEvent[], filename: string): void {
   const icsContent = generateIcsCalendar(events);
@@ -64,4 +88,39 @@ export function resolveCalendarAction(
   strategy: CalendarIntegrationStrategy,
 ): CalendarIntegrationAction {
   return strategy(event);
+}
+
+/** Subscribes to a webcal feed via Google Calendar's add-by-URL endpoint. */
+export const googleCalendarFeedStrategy: CalendarFeedSubscriptionStrategy = (webcalUrl) => ({
+  kind: "link",
+  href: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcalUrl)}`,
+  openInNewTab: true,
+});
+
+/** Subscribes to a webcal feed via Apple Calendar's native webcal:// handler. */
+export const appleCalendarFeedStrategy: CalendarFeedSubscriptionStrategy = (webcalUrl) => ({
+  kind: "link",
+  href: webcalUrl,
+  openInNewTab: false,
+});
+
+/** Selects the feed subscription strategy matching the current device platform. */
+export function selectCalendarFeedStrategy(
+  platform: CalendarPlatform,
+): CalendarFeedSubscriptionStrategy {
+  switch (platform) {
+    case "ios":
+      return appleCalendarFeedStrategy;
+    case "android":
+    case "desktop":
+      return googleCalendarFeedStrategy;
+  }
+}
+
+/** Resolves the calendar feed subscription action by delegating to the provided strategy. */
+export function resolveCalendarFeedAction(
+  webcalUrl: string,
+  strategy: CalendarFeedSubscriptionStrategy,
+): CalendarLinkAction {
+  return strategy(webcalUrl);
 }

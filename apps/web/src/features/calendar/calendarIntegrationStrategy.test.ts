@@ -1,10 +1,15 @@
 import type { CalendarDeadlineEvent } from "@modulo7/shared";
 import { describe, expect, it, vi } from "vitest";
 import {
+  appleCalendarFeedStrategy,
   appleCalendarStrategy,
+  googleCalendarFeedStrategy,
   googleCalendarStrategy,
   icsFileCalendarStrategy,
   resolveCalendarAction,
+  resolveCalendarFeedAction,
+  selectCalendarFeedStrategy,
+  type CalendarFeedSubscriptionStrategy,
   type CalendarIntegrationStrategy,
   type CalendarLinkAction,
 } from "./calendarIntegrationStrategy.ts";
@@ -67,5 +72,49 @@ describe("calendarIntegrationStrategy", () => {
       href: "https://example.com/calendar?uid=assignment-101%40modulo7.ucab.edu.ve",
       openInNewTab: false,
     });
+  });
+
+  it("resolves a Google Calendar subscription URL in googleCalendarFeedStrategy", () => {
+    const webcalUrl = "webcal://modulo7.ucab.edu.ve/calendar/abc123.ics";
+    const action = resolveCalendarFeedAction(webcalUrl, googleCalendarFeedStrategy);
+
+    expect(action).toEqual({
+      kind: "link",
+      href: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcalUrl)}`,
+      openInNewTab: true,
+    });
+  });
+
+  it("resolves a direct webcal:// link in appleCalendarFeedStrategy", () => {
+    const webcalUrl = "webcal://modulo7.ucab.edu.ve/calendar/abc123.ics";
+    const action = resolveCalendarFeedAction(webcalUrl, appleCalendarFeedStrategy);
+
+    expect(action).toEqual({
+      kind: "link",
+      href: webcalUrl,
+      openInNewTab: false,
+    });
+  });
+
+  it("selects feed subscription strategy per platform and delegates via resolveCalendarFeedAction", () => {
+    expect(selectCalendarFeedStrategy("ios")).toBe(appleCalendarFeedStrategy);
+    expect(selectCalendarFeedStrategy("android")).toBe(googleCalendarFeedStrategy);
+    expect(selectCalendarFeedStrategy("desktop")).toBe(googleCalendarFeedStrategy);
+
+    const customFeedStrategy = vi.fn<CalendarFeedSubscriptionStrategy>((url) => ({
+      kind: "link",
+      href: `https://custom.calendar.test/?url=${encodeURIComponent(url)}`,
+      openInNewTab: true,
+    }));
+    const action = resolveCalendarFeedAction(
+      "webcal://modulo7.ucab.edu.ve/calendar/xyz.ics",
+      customFeedStrategy,
+    );
+    expect(customFeedStrategy).toHaveBeenCalledWith(
+      "webcal://modulo7.ucab.edu.ve/calendar/xyz.ics",
+    );
+    expect(action.href).toBe(
+      "https://custom.calendar.test/?url=webcal%3A%2F%2Fmodulo7.ucab.edu.ve%2Fcalendar%2Fxyz.ics",
+    );
   });
 });
