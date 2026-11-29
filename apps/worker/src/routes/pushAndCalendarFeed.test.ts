@@ -586,7 +586,17 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       ok: true,
       synced: false,
       deletedEventUids: [],
+      aiEvaluations: [],
     });
+
+    const initialAiEval: LocalAiEvaluation = {
+      id: "ai-remote-1",
+      courseId: 101,
+      courseName: "Ingeniería de Software II",
+      title: "Parcial I (IA)",
+      date: "2026-12-01T18:00:00Z",
+      weightPercent: 20,
+    };
 
     await worker.fetch(
       createRequest("https://worker.test/push/subscribe", {
@@ -605,10 +615,20 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
             calendarFeedEnabled: false,
           },
           deletedEventUids: ["assignment-101@modulo7.ucab.edu.ve"],
+          aiEvaluations: [initialAiEval],
         }),
       }),
       baseEnv,
     );
+
+    const incomingAiEval: LocalAiEvaluation = {
+      id: "ai-local-2",
+      courseId: 102,
+      courseName: "Sistemas Distribuidos",
+      title: "Quiz II (IA)",
+      date: "2026-12-02T18:00:00Z",
+      weightPercent: 15,
+    };
 
     const mergeRes = await worker.fetch(
       createRequest("https://worker.test/calendar/events", {
@@ -620,6 +640,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
         },
         body: JSON.stringify({
           deletedEventUids: ["assignment-202@modulo7.ucab.edu.ve"],
+          aiEvaluations: [incomingAiEval],
         }),
       }),
       baseEnv,
@@ -631,6 +652,31 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
         "assignment-101@modulo7.ucab.edu.ve",
         "assignment-202@modulo7.ucab.edu.ve",
       ],
+      aiEvaluations: [initialAiEval, incomingAiEval],
+    });
+
+    const emptyPutRes = await worker.fetch(
+      createRequest("https://worker.test/calendar/events", {
+        method: "PUT",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          aiEvaluations: [],
+        }),
+      }),
+      baseEnv,
+    );
+    expect(emptyPutRes.status).toBe(200);
+    expect(await emptyPutRes.json()).toEqual({
+      ok: true,
+      deletedEventUids: [
+        "assignment-101@modulo7.ucab.edu.ve",
+        "assignment-202@modulo7.ucab.edu.ve",
+      ],
+      aiEvaluations: [initialAiEval, incomingAiEval],
     });
 
     const afterEvents = await worker.fetch(
@@ -651,6 +697,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
         "assignment-101@modulo7.ucab.edu.ve",
         "assignment-202@modulo7.ucab.edu.ve",
       ],
+      aiEvaluations: [initialAiEval, incomingAiEval],
     });
 
     const afterStatus = await worker.fetch(
@@ -669,6 +716,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       enabled: true,
       stats: {
         deletedEventUidsCount: 2,
+        aiEvaluationsCount: 2,
       },
     });
   });

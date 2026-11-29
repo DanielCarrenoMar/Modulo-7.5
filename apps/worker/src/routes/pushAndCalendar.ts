@@ -56,6 +56,26 @@ function mergeUniqueEventUids(existing: readonly string[], incoming?: readonly s
   return Array.from(merged);
 }
 
+function mergeUniqueAiEvaluations(
+  existing: readonly LocalAiEvaluation[],
+  incoming?: readonly LocalAiEvaluation[],
+): LocalAiEvaluation[] {
+  const merged = new Map<string, LocalAiEvaluation>();
+  for (const evaluation of existing) {
+    if (evaluation && typeof evaluation.id === "string" && evaluation.id.trim().length > 0) {
+      merged.set(evaluation.id, evaluation);
+    }
+  }
+  if (Array.isArray(incoming)) {
+    for (const evaluation of incoming) {
+      if (evaluation && typeof evaluation.id === "string" && evaluation.id.trim().length > 0) {
+        merged.set(evaluation.id, evaluation);
+      }
+    }
+  }
+  return Array.from(merged.values());
+}
+
 function normalizePreferences(
   input: Partial<PushPreferences> | undefined,
   fallback: PushPreferences = DEFAULT_PREFERENCES,
@@ -226,6 +246,7 @@ export async function handlePushSubscribe(
     existing?.deletedEventUids ?? [],
     body.deletedEventUids,
   );
+  const aiEvaluations = mergeUniqueAiEvaluations(existing?.aiEvaluations ?? [], body.aiEvaluations);
 
   const record: StoredUserRecord = {
     userId: auth.userId,
@@ -235,7 +256,7 @@ export async function handlePushSubscribe(
     preferences,
     feedToken,
     courseColors: body.courseColors ?? existing?.courseColors ?? {},
-    aiEvaluations: body.aiEvaluations ?? existing?.aiEvaluations ?? [],
+    aiEvaluations,
     deletedEventUids,
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   };
@@ -247,6 +268,7 @@ export async function handlePushSubscribe(
     feedToken,
     preferences,
     deletedEventUids,
+    aiEvaluations,
   });
 }
 
@@ -411,6 +433,7 @@ export async function handleGetCalendarEvents(
       ok: true,
       synced: false,
       deletedEventUids: [],
+      aiEvaluations: [],
     });
   }
 
@@ -418,6 +441,7 @@ export async function handleGetCalendarEvents(
     ok: true,
     synced: true,
     deletedEventUids: existing.deletedEventUids,
+    aiEvaluations: existing.aiEvaluations,
   });
 }
 
@@ -451,16 +475,17 @@ export async function handleCalendarEventsSync(
 
   const encryptedPat = await encryptPat(auth.pat, env.ENCRYPTION_KEY as string);
   const deletedEventUids = mergeUniqueEventUids(existing.deletedEventUids, body.deletedEventUids);
+  const aiEvaluations = mergeUniqueAiEvaluations(existing.aiEvaluations, body.aiEvaluations);
   await store.upsertUser({
     ...existing,
     encryptedPat,
-    aiEvaluations: body.aiEvaluations ?? existing.aiEvaluations,
+    aiEvaluations,
     courseColors: body.courseColors ?? existing.courseColors,
     deletedEventUids,
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   });
 
-  return Response.json({ ok: true, deletedEventUids });
+  return Response.json({ ok: true, deletedEventUids, aiEvaluations });
 }
 
 export async function handleCalendarEventDelete(
