@@ -235,6 +235,36 @@ export async function handlePushSubscribe(
   return Response.json({ ok: true, feedToken, preferences });
 }
 
+export async function handleGetPushPreferences(
+  request: Request,
+  env: WorkerEnv,
+  store: WorkerStore,
+  fetchImpl: typeof fetch,
+): Promise<Response> {
+  const auth = await authenticateCanvasUser(request, env, fetchImpl);
+  if (auth instanceof Response) {
+    return auth;
+  }
+
+  const existing = await store.getUserById(auth.userId);
+  if (!existing) {
+    return Response.json({
+      ok: true,
+      subscribed: false,
+      feedToken: null,
+      preferences: DEFAULT_PREFERENCES,
+    });
+  }
+
+  const preferences = normalizePreferences(existing.preferences);
+  return Response.json({
+    ok: true,
+    subscribed: Boolean(existing.subscription),
+    feedToken: preferences.calendarFeedEnabled ? existing.feedToken : null,
+    preferences,
+  });
+}
+
 export async function handlePushPreferences(
   request: Request,
   env: WorkerEnv,

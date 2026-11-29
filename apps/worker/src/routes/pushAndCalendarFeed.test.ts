@@ -449,4 +449,78 @@ describe("Phase 3 worker: push subscriptions, D1 encryption/deletion, dynamic .i
       expect(headers.get("Accept")).toBe("application/json");
     }
   });
+
+  it("returns stored preferences and feedToken on GET /push/preferences and defaults when user is absent", async () => {
+    const store = createInMemoryWorkerStore();
+    const fetchImpl = createCanvasFetchMock();
+    const worker = createWorkerHandler({ fetchImpl, store });
+
+    const initialRes = await worker.fetch(
+      createRequest("https://worker.test/push/preferences", {
+        method: "GET",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+    expect(initialRes.status).toBe(200);
+    expect(await initialRes.json()).toEqual({
+      ok: true,
+      subscribed: false,
+      feedToken: null,
+      preferences: {
+        gradeNotificationsEnabled: false,
+        remindersEnabled: true,
+        reminderWindowsHours: [24, 6, 2],
+        calendarFeedEnabled: false,
+      },
+    });
+
+    const subRes = await worker.fetch(
+      createRequest("https://worker.test/push/subscribe", {
+        method: "POST",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          subscription: SAMPLE_SUBSCRIPTION,
+          preferences: {
+            gradeNotificationsEnabled: true,
+            remindersEnabled: false,
+            reminderWindowsHours: [6],
+            calendarFeedEnabled: true,
+          },
+        }),
+      }),
+      baseEnv,
+    );
+    const { feedToken } = (await subRes.json()) as { feedToken: string };
+
+    const syncedRes = await worker.fetch(
+      createRequest("https://worker.test/push/preferences", {
+        method: "GET",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+    expect(syncedRes.status).toBe(200);
+    expect(await syncedRes.json()).toEqual({
+      ok: true,
+      subscribed: true,
+      feedToken,
+      preferences: {
+        gradeNotificationsEnabled: true,
+        remindersEnabled: false,
+        reminderWindowsHours: [6],
+        calendarFeedEnabled: true,
+      },
+    });
+  });
 });
