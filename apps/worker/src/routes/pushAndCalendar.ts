@@ -559,6 +559,7 @@ export async function handleCalendarFeedIcs(
   );
 
   const icsContent = generateIcsCalendar(combinedEvents, {
+    calendarName: "Modulo 7.5",
     now: nowMs,
   });
 

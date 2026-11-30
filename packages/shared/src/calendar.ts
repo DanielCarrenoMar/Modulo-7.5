@@ -147,7 +147,7 @@ export function generateIcsCalendar(
   events: readonly CalendarDeadlineEvent[],
   options?: GenerateIcsOptions,
 ): string {
-  const calendarName = options?.calendarName ?? "Módulo 7 — Entregas";
+  const calendarName = options?.calendarName ?? "Modulo 7.5";
   const prodId = options?.prodId ?? "-//Módulo 7//Calendario de Entregas//ES";
   const dtStampMs = parseTimestamp(options?.dtStamp) ?? Date.now();
   const dtStamp = formatIcsUtcTimestamp(dtStampMs);
@@ -158,6 +158,7 @@ export function generateIcsCalendar(
     `PRODID:${prodId}`,
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
+    `NAME:${escapeIcsText(calendarName)}`,
     `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
   ];
 

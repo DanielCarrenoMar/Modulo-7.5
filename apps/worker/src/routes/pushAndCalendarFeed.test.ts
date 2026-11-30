@@ -301,6 +301,8 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
 
     const ics = await feedRes.text();
     expect(ics).toContain("BEGIN:VCALENDAR");
+    expect(ics).toContain("NAME:Modulo 7.5\r\n");
+    expect(ics).toContain("X-WR-CALNAME:Modulo 7.5\r\n");
     expect(ics).toContain("END:VCALENDAR");
     // Includes active Canvas assignments
     expect(ics).toContain("Entrega 1: Documento de Requisitos");
