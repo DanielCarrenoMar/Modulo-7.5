@@ -202,6 +202,8 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
   it("handles empty event arrays and skips invalid event timestamps without NaN", () => {
     const emptyIcs = generateIcsCalendar([]);
     expect(emptyIcs).toContain("BEGIN:VCALENDAR\r\n");
+    expect(emptyIcs).toContain("NAME:Modulo 7.5\r\n");
+    expect(emptyIcs).toContain("X-WR-CALNAME:Modulo 7.5\r\n");
     expect(emptyIcs).toContain("END:VCALENDAR");
     expect(emptyIcs).not.toContain("BEGIN:VEVENT");
 

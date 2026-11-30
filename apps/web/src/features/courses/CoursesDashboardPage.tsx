@@ -1,3 +1,4 @@
+import { Star } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { favoriteCoursesQueryOptions, userColorsQueryOptions } from "../../lib/canvas/queries.ts";
@@ -23,9 +24,11 @@ export function CoursesDashboardPage() {
           onClick={() => {
             void navigate("/courses/all");
           }}
-          className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-medium text-[var(--brand-secondary)] transition hover:border-[var(--brand-secondary)] hover:bg-[var(--surface-elevated)]"
+          aria-label="Todas las materias"
+          title="Todas las materias"
+          className="inline-flex items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-2 text-[var(--brand-secondary)] transition hover:border-[var(--brand-secondary)] hover:bg-[var(--surface-elevated)]"
         >
-          Todas las materias
+          <Star size={18} aria-hidden="true" />
         </button>
       </div>
 
@@ -50,7 +53,7 @@ export function CoursesDashboardPage() {
           ))}
         </ul>
       ) : (
-        <ul data-testid="courses-blocks-view" className="grid grid-cols-2 gap-3">
+        <ul data-testid="courses-blocks-view" className="-mx-4 grid grid-cols-2 gap-0">
           {favoritesQuery.data.map((course) => (
             <li key={course.id}>
               <CourseBlockCard

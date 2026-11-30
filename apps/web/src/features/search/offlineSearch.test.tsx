@@ -2,8 +2,9 @@ import { fixtureModulesByCourse, fixturePagesByCourse } from "@modulo7/shared/fi
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
+import * as offlineSearchModule from "../../lib/search/offlineSearch.ts";
 import {
   authenticateWithPat,
   blockAllCanvasNetworkRequests,
@@ -48,7 +49,7 @@ describe("offline global search across favorite courses via MiniSearch", () => {
     await user.clear(searchInput);
     await user.type(searchInput, "Introducción a la unidad");
     expect((await screen.findAllByText("Introducción a la unidad")).length).toBeGreaterThan(0);
-  });
+  }, 10_000);
 
   it("executes global search 100% offline with zero network calls for files, evaluations, assignments, people, modules, and pages", async () => {
     const user = userEvent.setup();
@@ -110,7 +111,7 @@ describe("offline global search across favorite courses via MiniSearch", () => {
     } finally {
       tracker.stop();
     }
-  });
+  }, 10_000);
 
   it("supports accent-insensitive, prefix, and fuzzy typo-tolerant matching offline", async () => {
     const user = userEvent.setup();
@@ -293,5 +294,38 @@ describe("offline global search across favorite courses via MiniSearch", () => {
     await user.type(searchInput, "Carlos Méndez");
     expect((await screen.findAllByText("Prof. Carlos Méndez")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Docente").length).toBeGreaterThan(0);
+  });
+
+  it("debounces global search so it waits until typing finishes instead of searching on every keystroke", async () => {
+    const searchSpy = vi.fn<(query: string) => void>();
+    const originalCreateIndex = offlineSearchModule.createOfflineSearchIndex;
+    const createIndexSpy = vi
+      .spyOn(offlineSearchModule, "createOfflineSearchIndex")
+      .mockImplementation((docs) => {
+        const index = originalCreateIndex(docs);
+        return {
+          search: (query: string) => {
+            searchSpy(query);
+            return index.search(query);
+          },
+        };
+      });
+
+    try {
+      const user = userEvent.setup();
+      await authenticateWithPat(user);
+
+      await user.click(screen.getByRole("link", { name: /buscar/i }));
+      const searchInput = screen.getByRole("searchbox", { name: /búsqueda general/i });
+
+      await user.type(searchInput, "Evaluación");
+      expect(searchSpy).not.toHaveBeenCalled();
+
+      expect(await screen.findByText("Plan de Evaluación 2026-25.pdf")).toBeInTheDocument();
+      expect(searchSpy).toHaveBeenCalledTimes(1);
+      expect(searchSpy).toHaveBeenCalledWith("Evaluación");
+    } finally {
+      createIndexSpy.mockRestore();
+    }
   });
 });

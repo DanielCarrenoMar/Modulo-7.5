@@ -24,9 +24,12 @@ const SECTION_ORDER: ReadonlyArray<{ kind: OfflineSearchKind; label: string }> =
   { kind: "course", label: "Materias" },
 ];
 
+const SEARCH_DEBOUNCE_MS = 300;
+
 export function SearchPage() {
   const token = usePat() ?? "";
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -38,6 +41,20 @@ export function SearchPage() {
     input.select();
   }, []);
 
+  useEffect(() => {
+    if (!query.trim()) {
+      return;
+    }
+
+    const timerId = window.setTimeout(() => {
+      setDebouncedQuery(query);
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [query]);
+
   const documentsQuery = useQuery({
     queryKey: ["offline", "search-index", token],
     queryFn: () => loadOfflineSearchDocuments(token),
@@ -48,8 +65,13 @@ export function SearchPage() {
     [documentsQuery.data],
   );
 
-  const trimmedQuery = query.trim();
-  const matches = trimmedQuery ? searchIndex.search(trimmedQuery) : [];
+  const trimmedInputQuery = query.trim();
+  const trimmedQuery = trimmedInputQuery ? debouncedQuery.trim() : "";
+  const isDebouncing = trimmedInputQuery !== "" && trimmedInputQuery !== trimmedQuery;
+  const matches = useMemo(
+    () => (trimmedQuery ? searchIndex.search(trimmedQuery) : []),
+    [searchIndex, trimmedQuery],
+  );
 
   const groupedResults: Record<OfflineSearchKind, OfflineSearchDocument[]> = {
     course: [],
@@ -66,7 +88,13 @@ export function SearchPage() {
 
   return (
     <section className="space-y-4">
-      <div className="relative">
+      <form
+        className="relative"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setDebouncedQuery(query);
+        }}
+      >
         <label htmlFor="global-search-input" className="sr-only">
           Búsqueda general
         </label>
@@ -76,19 +104,23 @@ export function SearchPage() {
           type="search"
           value={query}
           onChange={(event) => {
-            setQuery(event.target.value);
+            const nextValue = event.target.value;
+            setQuery(nextValue);
+            if (!nextValue.trim()) {
+              setDebouncedQuery("");
+            }
           }}
           placeholder="Buscar archivos, evaluaciones, tareas, personas, módulos o páginas..."
           className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary)]/20 focus:outline-none"
         />
-      </div>
+      </form>
 
-      {!trimmedQuery ? (
+      {!trimmedInputQuery ? (
         <EmptyState
           title="Búsqueda general"
           description="Busca al instante y sin conexión en tus materias favoritas: archivos, evaluaciones, tareas, personas, módulos y páginas."
         />
-      ) : documentsQuery.isPending && matches.length === 0 ? (
+      ) : isDebouncing || (documentsQuery.isPending && matches.length === 0) ? (
         <p className="text-sm text-[var(--text-secondary)]">Buscando...</p>
       ) : matches.length === 0 ? (
         <EmptyState
