@@ -8,8 +8,11 @@ import {
   type CanvasCourseTab,
   type CanvasCourseUser,
   type CanvasFile,
+  type CanvasFileUploadPreRegisterResponse,
   type CanvasModule,
   type CanvasPage,
+  type CanvasSubmission,
+  type CanvasUploadedFileConfirmation,
   type CanvasUserColorsResponse,
   type CanvasUserProfile,
 } from "@modulo7/shared";
@@ -267,6 +270,28 @@ export function createCanvasClient(token: string) {
       });
       const blob = Reflect.construct(Blob, [[buffer], { type: contentType }]) as Blob;
       return { blob, contentType };
+    },
+    preRegisterAssignmentFileUpload(
+      _courseId: number,
+      _assignmentId: number,
+      _file: { name: string; size: number; contentType: string },
+    ): Promise<CanvasFileUploadPreRegisterResponse> {
+      return Promise.reject(new Error("Not implemented: preRegisterAssignmentFileUpload"));
+    },
+    uploadFileToStorage(
+      _uploadUrl: string,
+      _uploadParams: Record<string, string>,
+      _file: File,
+      _fileParam?: string,
+    ): Promise<CanvasUploadedFileConfirmation> {
+      return Promise.reject(new Error("Not implemented: uploadFileToStorage"));
+    },
+    submitAssignmentFiles(
+      _courseId: number,
+      _assignmentId: number,
+      _fileIds: number[],
+    ): Promise<CanvasSubmission> {
+      return Promise.reject(new Error("Not implemented: submitAssignmentFiles"));
     },
   };
 }
