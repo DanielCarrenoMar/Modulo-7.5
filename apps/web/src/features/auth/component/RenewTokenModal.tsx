@@ -11,12 +11,7 @@ interface RenewTokenModalProps {
 }
 
 /** Prompts the user to replace an expired or revoked PAT without losing offline data. */
-export function RenewTokenModal({
-  open,
-  onDismiss,
-  onRenewed,
-  onLogout,
-}: RenewTokenModalProps) {
+export function RenewTokenModal({ open, onDismiss, onRenewed, onLogout }: RenewTokenModalProps) {
   const [tokenInput, setTokenInput] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isValidating, setIsValidating] = useState(false);
