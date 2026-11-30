@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
-function installMockPushSupport(): () => void {
+function installMockPushSupport(permission: NotificationPermission = "granted"): {
+  restore: () => void;
+  showNotification: ReturnType<typeof vi.fn>;
+} {
   const originalNotification = window.Notification;
   const originalServiceWorkerDescriptor = Object.getOwnPropertyDescriptor(
     navigator,
@@ -28,12 +31,13 @@ function installMockPushSupport(): () => void {
     getSubscription: vi.fn<() => Promise<typeof mockSubscription | null>>(async () => null),
     subscribe: vi.fn<() => Promise<typeof mockSubscription>>(async () => mockSubscription),
   };
+  const showNotification = vi.fn<() => Promise<void>>(async () => undefined);
 
   Object.defineProperty(window, "Notification", {
     configurable: true,
     value: {
-      permission: "granted",
-      requestPermission: vi.fn<() => Promise<NotificationPermission>>(async () => "granted"),
+      permission,
+      requestPermission: vi.fn<() => Promise<NotificationPermission>>(async () => permission),
     },
   });
 
@@ -42,20 +46,24 @@ function installMockPushSupport(): () => void {
     value: {
       ready: Promise.resolve({
         pushManager: mockPushManager,
+        showNotification,
       }),
     },
   });
 
-  return () => {
-    Object.defineProperty(window, "Notification", {
-      configurable: true,
-      value: originalNotification,
-    });
-    if (originalServiceWorkerDescriptor) {
-      Object.defineProperty(navigator, "serviceWorker", originalServiceWorkerDescriptor);
-    } else {
-      Reflect.deleteProperty(navigator, "serviceWorker");
-    }
+  return {
+    showNotification,
+    restore: () => {
+      Object.defineProperty(window, "Notification", {
+        configurable: true,
+        value: originalNotification,
+      });
+      if (originalServiceWorkerDescriptor) {
+        Object.defineProperty(navigator, "serviceWorker", originalServiceWorkerDescriptor);
+      } else {
+        Reflect.deleteProperty(navigator, "serviceWorker");
+      }
+    },
   };
 }
 
@@ -103,7 +111,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
 
   it("requires consent to enable private server sync, allows enabling notifications and webcal:// feed, and deletes all D1 records when server sync is disabled", async () => {
     const user = userEvent.setup();
-    const restorePush = installMockPushSupport();
+    const { restore: restorePush } = installMockPushSupport();
 
     const subscribePayloads: Array<Record<string, unknown>> = [];
     const patchPayloads: Array<Record<string, unknown>> = [];
@@ -326,5 +334,42 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
       "href",
       expect.stringMatching(/synced-feed-token-1234\.ics/i),
     );
+  });
+
+  it("shows a test notification via ServiceWorkerRegistration.showNotification and surfaces denied permission errors", async () => {
+    const user = userEvent.setup();
+    const grantedMock = installMockPushSupport("granted");
+
+    try {
+      await authenticateWithPat(user);
+      await user.click(screen.getByRole("link", { name: /ajustes/i }));
+      await user.click(screen.getByRole("link", { name: /notificaciones/i }));
+
+      const testButton = await screen.findByRole("button", { name: /probar notificación/i });
+      await user.click(testButton);
+
+      await waitFor(() => {
+        expect(grantedMock.showNotification).toHaveBeenCalledWith(
+          "Módulo 7",
+          expect.objectContaining({
+            body: expect.stringMatching(/notificaciones están activas/i),
+            icon: "/icon-192.png",
+          }),
+        );
+      });
+    } finally {
+      grantedMock.restore();
+    }
+
+    const deniedMock = installMockPushSupport("denied");
+    try {
+      const testButton = await screen.findByRole("button", { name: /probar notificación/i });
+      await user.click(testButton);
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/permiso de notificaciones está bloqueado/i);
+      expect(deniedMock.showNotification).not.toHaveBeenCalled();
+    } finally {
+      deniedMock.restore();
+    }
   });
 });

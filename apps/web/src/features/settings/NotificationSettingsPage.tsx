@@ -8,11 +8,14 @@ import {
 } from "../calendar/calendarIntegrationStrategy.ts";
 import {
   buildWebcalFeedUrl,
+  getNotificationPermissionState,
   getPushPreferencesFromWorker,
   obtainWebPushSubscription,
+  showLocalNotification,
   subscribePushOnWorker,
   syncCalendarEventsOnWorker,
   updatePushPreferencesOnWorker,
+  type NotificationPermissionState,
 } from "../../lib/push/pushApi.ts";
 import {
   getDeletedCalendarEventUids,
@@ -85,6 +88,9 @@ export function NotificationSettingsPage() {
   const serverSyncEnabled = useServerSyncEnabled();
   const [syncError, setSyncError] = useState<string | null>(null);
   const [hasSubscribedPush, setHasSubscribedPush] = useState(false);
+  const [permissionState, setPermissionState] = useState<NotificationPermissionState>(() =>
+    getNotificationPermissionState(),
+  );
   const [showServerSyncRequiredModal, setShowServerSyncRequiredModal] = useState(false);
   const hasLocalEditRef = useRef(false);
 
@@ -144,6 +150,19 @@ export function NotificationSettingsPage() {
         const subscription = options?.needsPushSubscription
           ? await obtainWebPushSubscription()
           : null;
+        if (options?.needsPushSubscription) {
+          const nextPermission = getNotificationPermissionState();
+          setPermissionState(nextPermission);
+          if (!subscription) {
+            if (nextPermission === "denied") {
+              setSyncError(
+                "El permiso de notificaciones está bloqueado. Habilítalo en los ajustes del navegador o de Android.",
+              );
+            } else if (nextPermission === "unsupported") {
+              setSyncError("Este navegador no soporta notificaciones push.");
+            }
+          }
+        }
         const [aiEvaluations, deletedEventUids] = await Promise.all([
           getStoredAiEvaluations(),
           getDeletedCalendarEventUids(),
@@ -268,6 +287,27 @@ export function NotificationSettingsPage() {
     });
   }
 
+  async function handleTestNotification() {
+    setSyncError(null);
+    const shown = await showLocalNotification("Módulo 7", {
+      body: "Las notificaciones están activas en este dispositivo.",
+      tag: "modulo7-test-notification",
+    });
+    const nextPermission = getNotificationPermissionState();
+    setPermissionState(nextPermission);
+    if (!shown) {
+      if (nextPermission === "denied") {
+        setSyncError(
+          "El permiso de notificaciones está bloqueado. Habilítalo en los ajustes del navegador o de Android.",
+        );
+      } else if (nextPermission === "unsupported") {
+        setSyncError("Este navegador no soporta la API de notificaciones.");
+      } else {
+        setSyncError("No se pudo mostrar la notificación de prueba.");
+      }
+    }
+  }
+
   const webcalUrl =
     preferences.calendarFeedEnabled && feedToken ? buildWebcalFeedUrl(feedToken) : null;
   const feedAction = webcalUrl
@@ -321,6 +361,33 @@ export function NotificationSettingsPage() {
             </div>
           </div>
         ) : null}
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-[var(--text-primary)]">
+              Permiso del dispositivo
+            </p>
+            <p className="text-xs text-[var(--text-secondary)]">
+              {permissionState === "granted"
+                ? "Notificaciones permitidas en este navegador."
+                : permissionState === "denied"
+                  ? "Bloqueadas. Actívalas en los ajustes del navegador o Android."
+                  : permissionState === "unsupported"
+                    ? "No compatible con notificaciones en este navegador."
+                    : "Pendiente de autorización."}
+            </p>
+          </div>
+          {permissionState !== "unsupported" ? (
+            <button
+              type="button"
+              onClick={() => {
+                void handleTestNotification();
+              }}
+              className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-primary)]"
+            >
+              Probar notificación
+            </button>
+          ) : null}
+        </div>
       </SettingsGroup>
 
       <SettingsGroup
