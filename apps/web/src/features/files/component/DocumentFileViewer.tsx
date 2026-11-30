@@ -250,6 +250,8 @@ export function DocumentFileViewer({
   }>({ uri, current: 1, total: 0 });
   const visiblePdfPage = pdfPageState.uri === uri ? pdfPageState.current : 1;
   const totalPdfPages = pdfPageState.uri === uri ? pdfPageState.total : 0;
+  const visiblePdfPageRef = useRef(visiblePdfPage);
+  visiblePdfPageRef.current = visiblePdfPage;
   const defaultPdfZoom = useMemo(() => computeDefaultPdfZoom(), []);
 
   useEffect(() => {
@@ -264,6 +266,26 @@ export function DocumentFileViewer({
       const target = event.target as HTMLElement | null;
       if (target?.closest(".rdv-toolbar-btn")) {
         lastToolbarMouseDownAt = Date.now();
+      }
+
+      const toggleButton = target?.closest<HTMLButtonElement>("#pdf-toggle-pagination");
+      if (toggleButton && toggleButton.title === "Page mode") {
+        const targetPage = visiblePdfPageRef.current;
+        const toolbarInput = container?.querySelector<HTMLInputElement>("#pdf-pagination-input");
+        if (toolbarInput && targetPage > 1) {
+          const nativeSetter = Object.getOwnPropertyDescriptor(
+            HTMLInputElement.prototype,
+            "value",
+          )?.set;
+          nativeSetter?.call(toolbarInput, String(targetPage));
+          toolbarInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+          queueMicrotask(() => {
+            toolbarInput.dispatchEvent(
+              new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+            );
+          });
+        }
       }
     }
 
