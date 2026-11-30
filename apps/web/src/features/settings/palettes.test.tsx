@@ -183,7 +183,7 @@ describe("local predefined and custom color palettes without server persistence"
 
     const tracker = createNetworkRequestTracker();
     try {
-      await user.click(screen.getByRole("button", { name: /editar.*UCAB Bosque|editar/i }));
+      await user.click(await screen.findByRole("button", { name: /editar.*UCAB Bosque|editar/i }));
 
       const nameInput = await screen.findByLabelText(/nombre.*paleta|nombre/i);
       await user.clear(nameInput);
@@ -279,7 +279,7 @@ describe("local predefined and custom color palettes without server persistence"
     const tracker = createNetworkRequestTracker();
     try {
       await user.click(
-        screen.getByRole("button", {
+        await screen.findByRole("button", {
           name: /eliminar.*Paleta Temporal|borrar.*Paleta Temporal|eliminar/i,
         }),
       );
@@ -322,7 +322,7 @@ describe("local predefined and custom color palettes without server persistence"
     const tracker = createNetworkRequestTracker();
     try {
       await user.click(
-        screen.getByRole("button", { name: /restablecer|por defecto|predeterminad/i }),
+        await screen.findByRole("button", { name: /restablecer|por defecto|predeterminad/i }),
       );
 
       const rootStyle = document.documentElement.style;
@@ -366,7 +366,7 @@ describe("local predefined and custom color palettes without server persistence"
     fireEvent.change(bInput, { target: { value: "26" } });
     await user.click(within(dialog).getByRole("button", { name: /guardar/i }));
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /selector de color/i })).not.toBeInTheDocument();
     expect(screen.getByTestId("palette-live-preview")).toHaveStyle({
       "--brand-primary": "#0e161a",
     });
@@ -388,7 +388,7 @@ describe("local predefined and custom color palettes without server persistence"
     await user.click(screen.getByRole("button", { name: /guardar paleta|guardar/i }));
     await screen.findByText("Mi Verde");
 
-    await user.click(screen.getByRole("button", { name: /^editar mi verde$/i }));
+    await user.click(await screen.findByRole("button", { name: /^editar mi verde$/i }));
     await user.click(screen.getByRole("button", { name: /selector visual \(brandPrimary\)/i }));
     const editDialog = await screen.findByRole("dialog", { name: /selector de color/i });
     fireEvent.change(within(editDialog).getByLabelText("Rojo (R)"), { target: { value: "10" } });

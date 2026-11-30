@@ -1,5 +1,6 @@
 import { PencilSimple } from "@phosphor-icons/react";
 import { useState, type CSSProperties, type FormEvent } from "react";
+import { Drawer } from "vaul";
 import {
   setStoredCustomPalettes,
   useActivePaletteId,
@@ -248,159 +249,193 @@ export function AppearanceSettingsPage() {
             Restablecer paleta por defecto
           </button>
         </div>
-
-        {editorState ? (
-          <form
-            onSubmit={handleSavePalette}
-            className="space-y-3 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)]/50 p-3"
-          >
-            <div className="space-y-1">
-              <label
-                htmlFor="palette-name-input"
-                className="block text-xs font-semibold text-[var(--text-primary)]"
-              >
-                Nombre de la paleta
-              </label>
-              <input
-                id="palette-name-input"
-                type="text"
-                value={editorState.name}
-                onChange={(event) => {
-                  setEditorState({ ...editorState, name: event.target.value });
-                }}
-                placeholder="Ej. UCAB Bosque"
-                className="w-full rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              {PALETTE_TOKEN_FIELDS.map((field) => (
-                <div
-                  key={field.key}
-                  className="relative flex items-center justify-between gap-2 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
-                >
-                  <button
-                    type="button"
-                    aria-label={`Selector visual (${field.key})`}
-                    onClick={() => {
-                      setActiveColorField(field.key);
-                    }}
-                    className="flex w-full items-center justify-between gap-2 text-left"
-                  >
-                    <span className="truncate">{field.label}</span>
-                    <span
-                      aria-hidden="true"
-                      className="h-6 w-8 shrink-0 rounded border border-black/15"
-                      style={{ backgroundColor: editorState.tokens[field.key] }}
-                    />
-                  </button>
-                  <label htmlFor={`palette-token-${field.key}`} className="sr-only">
-                    {field.label}
-                  </label>
-                  <input
-                    id={`palette-token-${field.key}`}
-                    type="color"
-                    value={editorState.tokens[field.key]}
-                    onChange={(event) => {
-                      setEditorState({
-                        ...editorState,
-                        tokens: {
-                          ...editorState.tokens,
-                          [field.key]: event.target.value,
-                        },
-                      });
-                    }}
-                    className="sr-only"
-                  />
-                </div>
-              ))}
-            </div>
-
-            <div
-              data-testid="palette-live-preview"
-              style={previewCssVars}
-              className="space-y-2 rounded-xl border p-3"
-            >
-              <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
-                Vista previa: {editorState.name.trim() || "Mi paleta"}
-              </p>
-              <div className="flex items-center gap-2">
-                <span
-                  className="rounded-lg px-2.5 py-1 text-[11px] font-semibold"
-                  style={{
-                    backgroundColor: "var(--brand-primary)",
-                    color: "var(--brand-primary-fg)",
-                  }}
-                >
-                  Primario
-                </span>
-                <span
-                  className="rounded-lg px-2.5 py-1 text-[11px] font-semibold"
-                  style={{
-                    backgroundColor: "var(--brand-secondary-soft)",
-                    color: "var(--brand-secondary)",
-                  }}
-                >
-                  Secundario
-                </span>
-                <span
-                  className="rounded-lg px-2.5 py-1 text-[11px] font-semibold"
-                  style={{
-                    backgroundColor: "var(--danger-soft)",
-                    color: "var(--danger)",
-                  }}
-                >
-                  Alerta
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="submit"
-                className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
-              >
-                Guardar paleta
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditorState(null);
-                }}
-                className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)]"
-              >
-                Cancelar
-              </button>
-            </div>
-          </form>
-        ) : null}
       </Card>
 
-      {editorState && activeColorField ? (
-        <PaletteColorPickerModal
-          key={activeColorField}
-          isOpen
-          label={PALETTE_TOKEN_FIELDS.find((field) => field.key === activeColorField)?.label ?? ""}
-          initialColor={editorState.tokens[activeColorField]}
-          defaultColor={editorState.defaultTokens[activeColorField]}
-          onCancel={() => {
-            setActiveColorField(null);
+      {editorState ? (
+        <Drawer.Root
+          open
+          dismissible={activeColorField === null}
+          onOpenChange={(open) => {
+            if (!open) {
+              setEditorState(null);
+              setActiveColorField(null);
+            }
           }}
-          onSave={(hexColor) => {
-            setEditorState((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    tokens: {
-                      ...prev.tokens,
-                      [activeColorField]: hexColor,
-                    },
+        >
+          <Drawer.Portal>
+            <Drawer.Overlay className="fixed inset-0 z-40 bg-black/45" />
+            <Drawer.Content
+              aria-label={editorState.editingId ? "Editar paleta" : "Editor de paleta de colores"}
+              className="fixed inset-x-0 bottom-0 z-40 mx-auto flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl border border-b-0 border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)] shadow-2xl outline-none"
+            >
+              <div className="shrink-0 px-4 pt-3 pb-2">
+                <Drawer.Handle className="mx-auto mb-3 bg-[var(--surface-border)]" />
+                <Drawer.Title className="text-sm font-semibold text-[var(--text-primary)]">
+                  {editorState.editingId ? "Editar paleta" : "Personalizar paleta"}
+                </Drawer.Title>
+                <Drawer.Description className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  Ajusta el nombre y los colores de tu paleta local.
+                </Drawer.Description>
+              </div>
+
+              <form
+                onSubmit={handleSavePalette}
+                className="space-y-3 overflow-y-auto px-4 pt-2"
+                style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}
+              >
+                <div className="space-y-1">
+                  <label
+                    htmlFor="palette-name-input"
+                    className="block text-xs font-semibold text-[var(--text-primary)]"
+                  >
+                    Nombre de la paleta
+                  </label>
+                  <input
+                    id="palette-name-input"
+                    type="text"
+                    value={editorState.name}
+                    onChange={(event) => {
+                      setEditorState({ ...editorState, name: event.target.value });
+                    }}
+                    placeholder="Ej. UCAB Bosque"
+                    className="w-full rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  {PALETTE_TOKEN_FIELDS.map((field) => (
+                    <div
+                      key={field.key}
+                      className="relative flex items-center justify-between gap-2 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)]/60 px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Selector visual (${field.key})`}
+                        onClick={() => {
+                          setActiveColorField(field.key);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 text-left"
+                      >
+                        <span className="truncate">{field.label}</span>
+                        <span
+                          aria-hidden="true"
+                          className="h-6 w-8 shrink-0 rounded border border-black/15"
+                          style={{ backgroundColor: editorState.tokens[field.key] }}
+                        />
+                      </button>
+                      <label htmlFor={`palette-token-${field.key}`} className="sr-only">
+                        {field.label}
+                      </label>
+                      <input
+                        id={`palette-token-${field.key}`}
+                        type="color"
+                        value={editorState.tokens[field.key]}
+                        onChange={(event) => {
+                          setEditorState({
+                            ...editorState,
+                            tokens: {
+                              ...editorState.tokens,
+                              [field.key]: event.target.value,
+                            },
+                          });
+                        }}
+                        className="sr-only"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div
+                  data-testid="palette-live-preview"
+                  style={previewCssVars}
+                  className="space-y-2 rounded-xl border p-3"
+                >
+                  <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+                    Vista previa: {editorState.name.trim() || "Mi paleta"}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="rounded-lg px-2.5 py-1 text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: "var(--brand-primary)",
+                        color: "var(--brand-primary-fg)",
+                      }}
+                    >
+                      Primario
+                    </span>
+                    <span
+                      className="rounded-lg px-2.5 py-1 text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: "var(--brand-secondary-soft)",
+                        color: "var(--brand-secondary)",
+                      }}
+                    >
+                      Secundario
+                    </span>
+                    <span
+                      className="rounded-lg px-2.5 py-1 text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: "var(--danger-soft)",
+                        color: "var(--danger)",
+                      }}
+                    >
+                      Alerta
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+                  >
+                    Guardar paleta
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditorState(null);
+                      setActiveColorField(null);
+                    }}
+                    className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)]"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+
+              {activeColorField ? (
+                <PaletteColorPickerModal
+                  key={activeColorField}
+                  isOpen
+                  label={
+                    PALETTE_TOKEN_FIELDS.find((field) => field.key === activeColorField)?.label ??
+                    ""
                   }
-                : prev,
-            );
-            setActiveColorField(null);
-          }}
-        />
+                  initialColor={editorState.tokens[activeColorField]}
+                  defaultColor={editorState.defaultTokens[activeColorField]}
+                  onCancel={() => {
+                    setActiveColorField(null);
+                  }}
+                  onSave={(hexColor) => {
+                    setEditorState((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            tokens: {
+                              ...prev.tokens,
+                              [activeColorField]: hexColor,
+                            },
+                          }
+                        : prev,
+                    );
+                    setActiveColorField(null);
+                  }}
+                />
+              ) : null}
+            </Drawer.Content>
+          </Drawer.Portal>
+        </Drawer.Root>
       ) : null}
     </section>
   );
