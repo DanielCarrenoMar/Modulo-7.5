@@ -277,14 +277,17 @@ export function DocumentFileViewer({
             HTMLInputElement.prototype,
             "value",
           )?.set;
-          nativeSetter?.call(toolbarInput, String(targetPage));
-          toolbarInput.dispatchEvent(new Event("input", { bubbles: true }));
-
-          queueMicrotask(() => {
-            toolbarInput.dispatchEvent(
-              new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-            );
+          // Reset React's internal _valueTracker so the synthetic input event is not ignored
+          // when updateVisiblePage() already assigned toolbarInput.value directly.
+          flushSync(() => {
+            toolbarInput.value = "";
+            nativeSetter?.call(toolbarInput, String(targetPage));
+            toolbarInput.dispatchEvent(new Event("input", { bubbles: true }));
           });
+
+          toolbarInput.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+          );
         }
       }
     }

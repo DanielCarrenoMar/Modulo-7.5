@@ -1,11 +1,16 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { DocumentFileViewer } from "./DocumentFileViewer.tsx";
+
+const mockCommitPage = vi.fn();
 
 vi.mock("@iamjariwala/react-doc-viewer", () => ({
   __esModule: true,
   DocViewerRenderers: [],
   default: ({ documents }: { documents: Array<{ fileType?: string }> }) => {
+    // Track committed React state separately from direct DOM `.value` assignments.
+    const committedInputRef = useRef("1");
     const fileType = documents[0]?.fileType ?? "pdf";
     if (fileType !== "pdf") {
       return <div data-testid="mock-other-viewer" />;
@@ -18,6 +23,14 @@ vi.mock("@iamjariwala/react-doc-viewer", () => ({
             id="pdf-pagination-input"
             className="rdv-toolbar-page-input"
             defaultValue="1"
+            onChange={(event) => {
+              committedInputRef.current = event.target.value;
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                mockCommitPage(committedInputRef.current);
+              }
+            }}
             aria-label="Go to page"
           />
           <button
@@ -159,18 +172,13 @@ describe("DocumentFileViewer visible page tracking", () => {
       expect(screen.getByTestId("pdf-page-indicator")).toHaveTextContent("Pág. 2 / 3");
     });
 
-    const onInput = vi.fn();
-    const onKeyDown = vi.fn((event: KeyboardEvent) => event.key);
-    input!.addEventListener("input", onInput);
-    input!.addEventListener("keydown", onKeyDown);
+    mockCommitPage.mockClear();
 
     fireEvent.mouseDown(toggleButton!);
 
     await waitFor(() => {
-      expect(onKeyDown).toHaveBeenCalledTimes(1);
+      expect(mockCommitPage).toHaveBeenCalledWith("2");
     });
-    expect(onInput).toHaveBeenCalledTimes(1);
     expect(input!.value).toBe("2");
-    expect(onKeyDown.mock.calls[0]?.[0].key).toBe("Enter");
   });
 });
