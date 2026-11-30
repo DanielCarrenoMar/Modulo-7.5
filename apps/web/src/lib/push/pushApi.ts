@@ -33,6 +33,35 @@ export function getNotificationPermissionState(): NotificationPermissionState {
   return window.Notification.permission;
 }
 
+/** Returns true when the app is running as an installed standalone PWA. */
+export function isStandalonePwa(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  if (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches) {
+    return true;
+  }
+  const nav = navigator as Navigator & { standalone?: boolean };
+  return nav.standalone === true;
+}
+
+/** Checks whether the active service worker registration currently holds a push subscription. */
+export async function hasActivePushSubscription(): Promise<boolean> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !navigator.serviceWorker) {
+    return false;
+  }
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    if (!registration?.pushManager) {
+      return false;
+    }
+    const subscription = await registration.pushManager.getSubscription();
+    return subscription !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replaceAll("-", "+").replaceAll("_", "/");

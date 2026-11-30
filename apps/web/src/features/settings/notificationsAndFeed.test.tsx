@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authenticateWithPat } from "../../test/helpers.ts";
+import { authenticateWithPat, setStandaloneDisplayMode } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
 function installMockPushSupport(permission: NotificationPermission = "granted"): {
@@ -370,6 +370,98 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
       expect(deniedMock.showNotification).not.toHaveBeenCalled();
     } finally {
       deniedMock.restore();
+    }
+  });
+
+  it("shows iOS install tutorial when Notification API is unsupported in non-standalone iOS Safari", async () => {
+    const user = userEvent.setup();
+    const originalNotificationDescriptor = Object.getOwnPropertyDescriptor(window, "Notification");
+    const originalUserAgentDescriptor = Object.getOwnPropertyDescriptor(navigator, "userAgent");
+
+    setStandaloneDisplayMode(false);
+    Object.defineProperty(window, "Notification", {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(navigator, "userAgent", {
+      configurable: true,
+      value: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15",
+    });
+
+    try {
+      await authenticateWithPat(user);
+      await user.click(screen.getByRole("link", { name: /ajustes/i }));
+      await user.click(screen.getByRole("link", { name: /notificaciones/i }));
+
+      expect(
+        await screen.findByText(/cómo activar notificaciones en iphone \/ ipad/i),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/agregar a pantalla de inicio/i)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /probar notificación/i })).not.toBeInTheDocument();
+    } finally {
+      if (originalNotificationDescriptor) {
+        Object.defineProperty(window, "Notification", originalNotificationDescriptor);
+      } else {
+        Reflect.deleteProperty(window, "Notification");
+      }
+      if (originalUserAgentDescriptor) {
+        Object.defineProperty(navigator, "userAgent", originalUserAgentDescriptor);
+      }
+    }
+  });
+
+  it("shows Android unblock tutorial when permission is denied, and supports requesting permission from default state", async () => {
+    const user = userEvent.setup();
+    const originalUserAgentDescriptor = Object.getOwnPropertyDescriptor(navigator, "userAgent");
+    Object.defineProperty(navigator, "userAgent", {
+      configurable: true,
+      value: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/122.0.0.0 Mobile",
+    });
+
+    const deniedMock = installMockPushSupport("denied");
+    try {
+      await authenticateWithPat(user);
+      await user.click(screen.getByRole("link", { name: /ajustes/i }));
+      await user.click(screen.getByRole("link", { name: /notificaciones/i }));
+
+      expect(await screen.findByText(/cómo desbloquear las notificaciones/i)).toBeInTheDocument();
+      expect(screen.getByText(/ajustes de android/i)).toBeInTheDocument();
+    } finally {
+      deniedMock.restore();
+      if (originalUserAgentDescriptor) {
+        Object.defineProperty(navigator, "userAgent", originalUserAgentDescriptor);
+      }
+    }
+
+    const defaultMock = installMockPushSupport("default");
+    const notificationObj = window.Notification as unknown as {
+      permission: NotificationPermission;
+      requestPermission: ReturnType<typeof vi.fn>;
+    };
+    notificationObj.requestPermission.mockImplementation(async () => {
+      notificationObj.permission = "granted";
+      return "granted";
+    });
+
+    try {
+      await user.click(screen.getByRole("button", { name: /volver/i }));
+      await user.click(screen.getByRole("link", { name: /notificaciones/i }));
+
+      const activateButton = await screen.findByRole("button", { name: /activar permisos/i });
+      await user.click(activateButton);
+
+      await waitFor(() => {
+        expect(notificationObj.requestPermission).toHaveBeenCalledTimes(1);
+        expect(screen.getByText(/notificaciones permitidas en este navegador/i)).toBeInTheDocument();
+      });
+
+      const troubleshootToggle = screen.getByRole("button", {
+        name: /no te llegan las notificaciones/i,
+      });
+      await user.click(troubleshootToggle);
+      expect(await screen.findByText(/revisa los ajustes del sistema/i)).toBeInTheDocument();
+    } finally {
+      defaultMock.restore();
     }
   });
 });
