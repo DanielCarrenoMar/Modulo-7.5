@@ -70,6 +70,7 @@ let inFlightSync: {
   promise: Promise<CanvasCourse[]>;
 } | null = null;
 let inFlightImageDownloads: Record<string, Promise<void>> = {};
+let inFlightFileDownloads: Record<number, Promise<DownloadFileResult>> = {};
 let syncEpoch = 0;
 
 export function canRunOfflineSync(trigger: OfflineSyncTrigger = "auto"): boolean {
@@ -85,6 +86,7 @@ export function canRunOfflineSync(trigger: OfflineSyncTrigger = "auto"): boolean
 export function cancelInFlightOfflineSync(): void {
   inFlightSync = null;
   inFlightImageDownloads = {};
+  inFlightFileDownloads = {};
   syncEpoch += 1;
   clearDownloadProgress();
   setSyncInProgress(false);
@@ -138,6 +140,11 @@ export async function downloadAndCacheFile(
   courseId: number,
   file: CanvasFile,
 ): Promise<DownloadFileResult> {
+  const inFlight = inFlightFileDownloads[file.id];
+  if (inFlight) {
+    return inFlight;
+  }
+
   const client = createCanvasClient(token);
   const downloadLabel = file.display_name || file.filename || "Archivo";
   const downloadId = startDownloadProgress(downloadLabel, file.size > 0 ? file.size : null);
@@ -173,34 +180,43 @@ export async function downloadAndCacheFile(
     return { ok: true as const, blob, contentType: mimeType };
   }
 
-  try {
-    return await attemptDownload(file);
-  } catch (error) {
-    const status = isCanvasApiError(error) ? error.status : undefined;
-    if (status === 401 || status === 403 || status === 404) {
-      const refreshed = await resolveFreshFileMetadata(token, courseId, file.id);
-      if (refreshed?.url && refreshed.url !== file.url) {
-        try {
-          return await attemptDownload(refreshed);
-        } catch (retryError) {
-          return {
-            ok: false,
-            error: "network_error",
-            status: isCanvasApiError(retryError) ? retryError.status : undefined,
-            message: isCanvasApiError(retryError) ? retryError.message : undefined,
-          };
+  let task: Promise<DownloadFileResult> | undefined;
+  task = (async () => {
+    try {
+      return await attemptDownload(file);
+    } catch (error) {
+      const status = isCanvasApiError(error) ? error.status : undefined;
+      if (status === 401 || status === 403 || status === 404) {
+        const refreshed = await resolveFreshFileMetadata(token, courseId, file.id);
+        if (refreshed?.url && refreshed.url !== file.url) {
+          try {
+            return await attemptDownload(refreshed);
+          } catch (retryError) {
+            return {
+              ok: false as const,
+              error: "network_error" as const,
+              status: isCanvasApiError(retryError) ? retryError.status : undefined,
+              message: isCanvasApiError(retryError) ? retryError.message : undefined,
+            };
+          }
         }
       }
+      return {
+        ok: false as const,
+        error: "network_error" as const,
+        status,
+        message: isCanvasApiError(error) ? error.message : undefined,
+      };
+    } finally {
+      finishDownloadProgress(downloadId);
+      if (task && inFlightFileDownloads[file.id] === task) {
+        delete inFlightFileDownloads[file.id];
+      }
     }
-    return {
-      ok: false,
-      error: "network_error",
-      status,
-      message: isCanvasApiError(error) ? error.message : undefined,
-    };
-  } finally {
-    finishDownloadProgress(downloadId);
-  }
+  })();
+
+  inFlightFileDownloads[file.id] = task;
+  return task;
 }
 
 async function readBlobBytes(blob: Blob): Promise<ArrayBuffer | undefined> {
@@ -456,9 +472,14 @@ async function syncSingleFavoriteCourse(
 
   if (filesToAutoDownload.length > 0 && expectedEpoch === syncEpoch && canRunOfflineSync(trigger)) {
     const autoDownloadLimitBytes = getStoredAutoDownloadLimitMb() * BYTES_PER_MEGABYTE;
-    const autoDownloadCandidates = filesToAutoDownload.filter(
-      (file) => file.size <= autoDownloadLimitBytes,
-    );
+    const seenFileIds: Record<number, true> = {};
+    const autoDownloadCandidates = filesToAutoDownload.filter((file) => {
+      if (file.size > autoDownloadLimitBytes || seenFileIds[file.id]) {
+        return false;
+      }
+      seenFileIds[file.id] = true;
+      return true;
+    });
     await Promise.allSettled(
       autoDownloadCandidates.map(async (file) => {
         if (expectedEpoch !== syncEpoch || !canRunOfflineSync(trigger)) {

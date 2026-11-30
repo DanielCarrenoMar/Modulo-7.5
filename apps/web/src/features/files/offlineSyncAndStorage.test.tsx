@@ -9,7 +9,8 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
-import { getStorageUsageByCourse } from "../../lib/storage/db.ts";
+import { getStorageUsageByCourse, getStoredFileBlob } from "../../lib/storage/db.ts";
+import { downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
 import {
   authenticateWithPat,
   blockAllCanvasNetworkRequests,
@@ -833,5 +834,50 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     await waitFor(() => {
       expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
     });
+  });
+
+  it("deduplicates concurrent downloads for the same fileId", async () => {
+    const gate = createDeferred<void>();
+    let downloadCalls = 0;
+    const targetUrl = "https://modulo7.ucab.edu.ve/files/9001/download?download_frd=1";
+
+    mswServer.use(
+      http.get("*/canvas/download", async ({ request }) => {
+        const parsed = URL.parse(request.url);
+        if (parsed?.searchParams.get("url") === targetUrl) {
+          downloadCalls += 1;
+          await gate.promise;
+        }
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    const file = {
+      id: 9001,
+      display_name: "Guía Concurrente.pdf",
+      filename: "guia-concurrente.pdf",
+      "content-type": "application/pdf",
+      url: targetUrl,
+      size: 1024,
+      updated_at: "2026-10-12T10:00:00Z",
+    };
+
+    const firstPromise = downloadAndCacheFile("valid-pat-token", 101, file);
+    const secondPromise = downloadAndCacheFile("valid-pat-token", 101, file);
+
+    await waitFor(() => {
+      expect(downloadCalls).toBe(1);
+    });
+
+    gate.resolve();
+    const [firstResult, secondResult] = await Promise.all([firstPromise, secondPromise]);
+
+    expect(firstResult.ok).toBe(true);
+    expect(secondResult.ok).toBe(true);
+    expect(downloadCalls).toBe(1);
+    expect(await getStoredFileBlob(9001)).not.toBeNull();
   });
 });
