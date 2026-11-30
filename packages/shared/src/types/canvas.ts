@@ -145,6 +145,7 @@ export interface CanvasAssignment {
   points_possible: number | null;
   grading_type?: "pass_fail" | "percent" | "letter_grade" | "gpa_scale" | "points" | "not_graded";
   submission_types?: string[];
+  allowed_extensions?: string[];
   is_quiz_assignment?: boolean;
   quiz_id?: number;
   html_url: string;
@@ -206,4 +207,26 @@ export interface CanvasConference {
 
 export interface CanvasConferencesResponse {
   conferences: CanvasConference[];
+}
+
+export interface CanvasFileUploadPreRegisterResponse {
+  upload_url: string;
+  upload_params: Record<string, string>;
+  file_param?: string;
+}
+
+export interface CanvasUploadedFileConfirmation {
+  id: number;
+  display_name?: string;
+  filename?: string;
+  size?: number;
+  content_type?: string;
+  url?: string;
+}
+
+export interface CanvasCreateSubmissionPayload {
+  submission: {
+    submission_type: "online_upload";
+    file_ids: number[];
+  };
 }

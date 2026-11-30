@@ -116,13 +116,19 @@ describe("PAT onboarding, authentication guard, and logout", () => {
         if (auth === "Bearer pat-ucab-renewed-456") {
           return HttpResponse.json(fixtureCourses);
         }
-        return HttpResponse.json({ errors: [{ message: "Invalid access token." }] }, { status: 401 });
+        return HttpResponse.json(
+          { errors: [{ message: "Invalid access token." }] },
+          { status: 401 },
+        );
       }),
       http.get("*/canvas/api/v1/users/self/profile", ({ request }) => {
         if (request.headers.get("Authorization") === "Bearer pat-ucab-renewed-456") {
           return HttpResponse.json(fixtureProfile);
         }
-        return HttpResponse.json({ errors: [{ message: "Invalid access token." }] }, { status: 401 });
+        return HttpResponse.json(
+          { errors: [{ message: "Invalid access token." }] },
+          { status: 401 },
+        );
       }),
     );
 
