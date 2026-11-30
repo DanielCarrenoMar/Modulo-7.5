@@ -107,3 +107,29 @@ export interface ExtractedEvaluation {
   weightPercent: number | null;
   notes?: string;
 }
+
+export type EvaluationCandidateSource = "syllabus" | "page" | "file" | "pdf";
+
+export interface EvaluationCandidate {
+  id: string;
+  courseId: number;
+  title: string;
+  source: EvaluationCandidateSource;
+  filename?: string;
+  textContent?: string;
+  downloaded?: boolean;
+  priorityScore: number;
+  detectedDates: string[];
+  hasDateSignals: boolean;
+}
+
+export interface AiProxyRequestPayload {
+  provider: AiProviderKind;
+  targetUrl: string;
+  headers?: Record<string, string>;
+  body: unknown;
+}
+
+export type StructuredExtractionResult =
+  | { ok: true; evaluations: ExtractedEvaluation[] }
+  | { ok: false; error: string };
