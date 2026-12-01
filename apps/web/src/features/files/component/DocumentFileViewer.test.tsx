@@ -1,11 +1,16 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { DocumentFileViewer } from "./DocumentFileViewer.tsx";
+
+const mockCommitPage = vi.fn();
 
 vi.mock("@iamjariwala/react-doc-viewer", () => ({
   __esModule: true,
   DocViewerRenderers: [],
   default: ({ documents }: { documents: Array<{ fileType?: string }> }) => {
+    // Track committed React state separately from direct DOM `.value` assignments.
+    const committedInputRef = useRef("1");
     const fileType = documents[0]?.fileType ?? "pdf";
     if (fileType !== "pdf") {
       return <div data-testid="mock-other-viewer" />;
@@ -18,7 +23,21 @@ vi.mock("@iamjariwala/react-doc-viewer", () => ({
             id="pdf-pagination-input"
             className="rdv-toolbar-page-input"
             defaultValue="1"
+            onChange={(event) => {
+              committedInputRef.current = event.target.value;
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                mockCommitPage(committedInputRef.current);
+              }
+            }}
             aria-label="Go to page"
+          />
+          <button
+            id="pdf-toggle-pagination"
+            className="rdv-toolbar-btn"
+            title="Page mode"
+            type="button"
           />
         </div>
         <div className="rdv-pdf-main-content" data-testid="pdf-scroll-container">
@@ -116,5 +135,50 @@ describe("DocumentFileViewer visible page tracking", () => {
     );
 
     expect(screen.queryByTestId("pdf-page-indicator")).not.toBeInTheDocument();
+  });
+
+  it("syncs the current visible page to react-doc-viewer when switching to single-page mode", async () => {
+    render(
+      <DocumentFileViewer
+        uri="blob:test-pdf"
+        fileType="pdf"
+        displayName="Apuntes.pdf"
+        fileKind="pdf"
+      />,
+    );
+
+    const scroller = screen.getByTestId("pdf-scroll-container");
+    const page1 = scroller.querySelector<HTMLElement>('[data-page-number="1"]');
+    const page2 = scroller.querySelector<HTMLElement>('[data-page-number="2"]');
+    const page3 = scroller.querySelector<HTMLElement>('[data-page-number="3"]');
+    const input = document.querySelector<HTMLInputElement>("#pdf-pagination-input");
+    const toggleButton = document.querySelector<HTMLButtonElement>("#pdf-toggle-pagination");
+
+    expect(page1).not.toBeNull();
+    expect(page2).not.toBeNull();
+    expect(page3).not.toBeNull();
+    expect(input).not.toBeNull();
+    expect(toggleButton).not.toBeNull();
+
+    let scrollOffset = 620;
+    scroller.getBoundingClientRect = () => mockRect(0, 600);
+    page1!.getBoundingClientRect = () => mockRect(0 - scrollOffset, 600);
+    page2!.getBoundingClientRect = () => mockRect(600 - scrollOffset, 600);
+    page3!.getBoundingClientRect = () => mockRect(1200 - scrollOffset, 600);
+
+    fireEvent.scroll(scroller);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("pdf-page-indicator")).toHaveTextContent("Pág. 2 / 3");
+    });
+
+    mockCommitPage.mockClear();
+
+    fireEvent.mouseDown(toggleButton!);
+
+    await waitFor(() => {
+      expect(mockCommitPage).toHaveBeenCalledWith("2");
+    });
+    expect(input!.value).toBe("2");
   });
 });
