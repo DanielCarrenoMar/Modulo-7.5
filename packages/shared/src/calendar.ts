@@ -67,14 +67,59 @@ function formatAllDayDateRange(timestampMs: number): { start: string; end: strin
   return { start, end };
 }
 
+function stripControlChars(raw: string): string {
+  let cleaned = "";
+  for (const char of raw) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code >= 0x20 && code !== 0x7f) {
+      cleaned += char;
+    }
+  }
+  return cleaned;
+}
+
 function escapeIcsText(raw: string): string {
-  return raw
+  const normalized = raw
     .replaceAll("\\", "\\\\")
     .replaceAll("\r\n", "\\n")
     .replaceAll("\n", "\\n")
-    .replaceAll("\r", "\\n")
-    .replaceAll(",", "\\,")
-    .replaceAll(";", "\\;");
+    .replaceAll("\r", "\\n");
+  return stripControlChars(normalized).replaceAll(",", "\\,").replaceAll(";", "\\;");
+}
+
+/**
+ * Folds an ICS content line to at most 75 UTF-8 octets per RFC 5545 §3.1
+ * without splitting multi-byte UTF-8 characters across continuation lines.
+ */
+function foldIcsLine(line: string): string {
+  const encoder = new TextEncoder();
+  if (encoder.encode(line).length <= 75) {
+    return line;
+  }
+
+  const chunks: string[] = [];
+  let current = "";
+  let currentBytes = 0;
+  let maxBytes = 75;
+
+  for (const char of line) {
+    const charBytes = encoder.encode(char).length;
+    if (currentBytes + charBytes > maxBytes && current.length > 0) {
+      chunks.push(current);
+      current = ` ${char}`;
+      currentBytes = 1 + charBytes;
+      maxBytes = 75;
+    } else {
+      current += char;
+      currentBytes += charBytes;
+    }
+  }
+
+  if (current.length > 0) {
+    chunks.push(current);
+  }
+
+  return chunks.join("\r\n");
 }
 
 function stripHtmlTags(rawHtml: string | null | undefined): string | undefined {
@@ -148,7 +193,7 @@ export function generateIcsCalendar(
   options?: GenerateIcsOptions,
 ): string {
   const calendarName = options?.calendarName ?? "Modulo 7.5";
-  const prodId = options?.prodId ?? "-//Módulo 7//Calendario de Entregas//ES";
+  const prodId = options?.prodId ?? "-//Modulo 7//Calendario de Entregas//ES";
   const dtStampMs = parseTimestamp(options?.dtStamp) ?? Date.now();
   const dtStamp = formatIcsUtcTimestamp(dtStampMs);
 
@@ -196,7 +241,7 @@ export function generateIcsCalendar(
   }
 
   lines.push("END:VCALENDAR");
-  return `${lines.join("\r\n")}\r\n`;
+  return `${lines.map(foldIcsLine).join("\r\n")}\r\n`;
 }
 
 export function buildGoogleCalendarUrl(event: CalendarDeadlineEvent): string {

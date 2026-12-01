@@ -275,4 +275,32 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
     expect(decoded).toContain("BEGIN:VEVENT");
     expect(decoded).toContain("Entrega 1: Documento de Requisitos");
   });
+
+  it("folds lines exceeding 75 UTF-8 octets with CRLF+space and emits ASCII PRODID", () => {
+    const longDescription = "Descripción muy extensa con acentos áéíóú y detalles técnicos "
+      .repeat(4)
+      .trim();
+    const ics = generateIcsCalendar(
+      [
+        {
+          uid: "assignment-fold@modulo7.ucab.edu.ve",
+          courseId: 101,
+          courseName: "Ingeniería de Software II",
+          title: "Entrega con descripción extensa",
+          dueAt: "2026-12-05T03:59:00Z",
+          description: longDescription,
+          source: "canvas_assignment",
+        },
+      ],
+      { dtStamp: "2026-11-26T12:00:00Z" },
+    );
+
+    expect(ics).toContain("PRODID:-//Modulo 7//Calendario de Entregas//ES\r\n");
+    const encoder = new TextEncoder();
+    for (const line of ics.split("\r\n")) {
+      expect(encoder.encode(line).length).toBeLessThanOrEqual(75);
+    }
+    const unfolded = ics.replaceAll("\r\n ", "");
+    expect(unfolded).toContain(`DESCRIPTION:${longDescription}`);
+  });
 });
