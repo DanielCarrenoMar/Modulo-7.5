@@ -1,5 +1,9 @@
 import type { CanvasAssignment } from "./types/canvas.ts";
-import type { CalendarDeadlineEvent, LocalAiEvaluation } from "./types/domain.ts";
+import type {
+  CalendarDeadlineEvent,
+  CalendarEventOverride,
+  LocalAiEvaluation,
+} from "./types/domain.ts";
 
 export interface AssignmentsToCalendarEventsOptions {
   now?: number;
@@ -26,9 +30,24 @@ export interface GenerateIcsOptions {
   maxOverdueMs?: number;
 }
 
-const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const ONE_WEEK_MS = 7 * ONE_DAY_MS;
 const UTC_MINUS_4_OFFSET_MS = 4 * 60 * 60 * 1000;
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const SPANISH_MONTHS = [
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre",
+] as const;
 
 /**
  * Returns the calendar year, 1-based month, and day of month in UTC-4 for a given Date.
@@ -477,4 +496,166 @@ export function aiEvaluationsToCalendarEvents(
   });
 
   return items.map((item) => item.event);
+}
+
+export interface CalendarEventWeekGroup {
+  key: string;
+  label: string;
+  events: CalendarDeadlineEvent[];
+}
+
+export function formatUtcMinus4DateInput(isoDate: string): string {
+  const timestamp = parseTimestamp(isoDate);
+  if (timestamp === null) {
+    return "";
+  }
+  const { year, month, day } = getUtcMinus4DateParts(Reflect.construct(Date, [timestamp]) as Date);
+  return `${String(year).padStart(4, "0")}-${padTwo(month)}-${padTwo(day)}`;
+}
+
+export function applyCalendarEventOverrides(
+  events: readonly CalendarDeadlineEvent[],
+  overridesByUid: Readonly<Record<string, CalendarEventOverride>>,
+): CalendarDeadlineEvent[] {
+  return events.map((event) => {
+    const override = overridesByUid[event.uid];
+    if (!override) {
+      return event;
+    }
+
+    const nextTitle =
+      typeof override.title === "string" && override.title.trim().length > 0
+        ? override.title.trim()
+        : event.title;
+
+    const nextDueAt =
+      typeof override.dueAt === "string" && parseTimestamp(override.dueAt) !== null
+        ? normalizeDateOnlyToUtcMinus4(override.dueAt)
+        : event.dueAt;
+
+    let nextWeightPercent = event.weightPercent;
+    if (override.weightPercent === null) {
+      nextWeightPercent = undefined;
+    } else if (
+      typeof override.weightPercent === "number" &&
+      Number.isFinite(override.weightPercent)
+    ) {
+      nextWeightPercent = override.weightPercent;
+    }
+
+    let nextDescription = event.description;
+    if (override.description === null) {
+      nextDescription = undefined;
+    } else if (typeof override.description === "string") {
+      const trimmed = override.description.trim();
+      nextDescription = trimmed.length > 0 ? trimmed : undefined;
+    }
+
+    const updated: CalendarDeadlineEvent = {
+      uid: event.uid,
+      courseId: event.courseId,
+      courseName: event.courseName,
+      title: nextTitle,
+      dueAt: nextDueAt,
+      source: event.source,
+      ...(event.url ? { url: event.url } : {}),
+      ...(event.color ? { color: event.color } : {}),
+      ...(typeof nextWeightPercent === "number" ? { weightPercent: nextWeightPercent } : {}),
+      ...(nextDescription ? { description: nextDescription } : {}),
+    };
+
+    return updated;
+  });
+}
+
+function getUtcMinus4CalendarDayMs(timestampMs: number): number {
+  const { year, month, day } = getUtcMinus4DateParts(
+    Reflect.construct(Date, [timestampMs]) as Date,
+  );
+  return Date.UTC(year, month - 1, day);
+}
+
+function getUtcMinus4MondayMs(timestampMs: number): number {
+  const dayUtcMs = getUtcMinus4CalendarDayMs(timestampMs);
+  const dayOfWeek = (Reflect.construct(Date, [dayUtcMs]) as Date).getUTCDay();
+  const daysSinceMonday = (dayOfWeek + 6) % 7;
+  return dayUtcMs - daysSinceMonday * ONE_DAY_MS;
+}
+
+export function getCalendarDaysRemaining(dueAt: string, now?: number): number | null {
+  const dueTimestamp = parseTimestamp(dueAt);
+  if (dueTimestamp === null) {
+    return null;
+  }
+  const nowTimestamp = now ?? Date.now();
+  const dueDayMs = getUtcMinus4CalendarDayMs(dueTimestamp);
+  const todayMs = getUtcMinus4CalendarDayMs(nowTimestamp);
+  return Math.round((dueDayMs - todayMs) / ONE_DAY_MS);
+}
+
+export function formatCalendarDaysRemaining(daysRemaining: number): string {
+  if (daysRemaining === 0) {
+    return "Hoy";
+  }
+  if (daysRemaining === 1) {
+    return "Falta 1 día";
+  }
+  if (daysRemaining > 1) {
+    return `Faltan ${daysRemaining} días`;
+  }
+  if (daysRemaining === -1) {
+    return "Venció hace 1 día";
+  }
+  return `Venció hace ${Math.abs(daysRemaining)} días`;
+}
+
+export function groupCalendarEventsByWeek(
+  events: readonly CalendarDeadlineEvent[],
+  now?: number,
+): CalendarEventWeekGroup[] {
+  const nowTimestamp = now ?? Date.now();
+  const currentYear = getUtcMinus4DateParts(Reflect.construct(Date, [nowTimestamp]) as Date).year;
+  const currentMondayMs = getUtcMinus4MondayMs(nowTimestamp);
+
+  const groups: CalendarEventWeekGroup[] = [];
+  const groupsByKey = new Map<string, CalendarEventWeekGroup>();
+
+  for (const event of events) {
+    const dueTimestamp = parseTimestamp(event.dueAt);
+    if (dueTimestamp === null) {
+      continue;
+    }
+
+    const eventMondayMs = getUtcMinus4MondayMs(dueTimestamp);
+    const mondayDate = Reflect.construct(Date, [eventMondayMs]) as Date;
+    const mondayYear = mondayDate.getUTCFullYear();
+    const mondayMonth = mondayDate.getUTCMonth();
+    const mondayDay = mondayDate.getUTCDate();
+    const key = `${String(mondayYear).padStart(4, "0")}-${padTwo(mondayMonth + 1)}-${padTwo(mondayDay)}`;
+
+    let group = groupsByKey.get(key);
+    if (!group) {
+      const weekDiff = Math.round((eventMondayMs - currentMondayMs) / ONE_WEEK_MS);
+      let label: string;
+      if (weekDiff === 0) {
+        label = "Esta semana";
+      } else if (weekDiff === 1) {
+        label = "Próxima semana";
+      } else {
+        const monthName = SPANISH_MONTHS[mondayMonth] ?? "";
+        label =
+          mondayYear === currentYear
+            ? `Semana del ${mondayDay} de ${monthName}`
+            : `Semana del ${mondayDay} de ${monthName} de ${mondayYear}`;
+      }
+
+      group = { key, label, events: [] };
+      groupsByKey.set(key, group);
+      groups.push(group);
+    }
+
+    group.events.push(event);
+  }
+
+  return groups;
 }

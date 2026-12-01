@@ -1,24 +1,36 @@
 import {
   aiEvaluationsToCalendarEvents,
+  applyCalendarEventOverrides,
   assignmentsToCalendarEvents,
+  formatCalendarDaysRemaining,
+  getCalendarDaysRemaining,
+  groupCalendarEventsByWeek,
   parseAiEvaluationIdFromUid,
+  type CalendarDeadlineEvent,
+  type CalendarEventOverride,
   type LocalAiEvaluation,
 } from "@modulo7/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   favoriteAssignmentsQueryOptions,
   favoriteCoursesQueryOptions,
   userColorsQueryOptions,
 } from "../../lib/canvas/queries.ts";
 import { CalendarAiExtractorControl } from "../ai/CalendarAiExtractorControl.tsx";
-import { deleteCalendarEventOnWorker } from "../../lib/push/pushApi.ts";
+import { deleteCalendarEventOnWorker, syncCalendarEventsOnWorker } from "../../lib/push/pushApi.ts";
 import {
   addDeletedCalendarEventUid,
   addPendingDeletedAiEvaluationId,
+  addPendingUpdatedAiEvaluationId,
+  getCalendarEventOverrides,
   getDeletedCalendarEventUids,
   getStoredAiEvaluations,
   removeAiEvaluation,
+  removeCalendarEventOverride,
+  removePendingUpdatedAiEvaluationId,
+  saveCalendarEventOverride,
+  updateAiEvaluation,
 } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { syncCalendarEventsWithWorker } from "../../lib/sync/offlineSync.ts";
@@ -33,6 +45,10 @@ import {
   type CalendarIntegrationStrategy,
   type CalendarPlatform,
 } from "./calendarIntegrationStrategy.ts";
+import {
+  EditCalendarEventModal,
+  type EditedCalendarEventFields,
+} from "./component/EditCalendarEventModal.tsx";
 
 function selectCalendarStrategy(platform: CalendarPlatform): CalendarIntegrationStrategy {
   switch (platform) {
@@ -47,6 +63,9 @@ function selectCalendarStrategy(platform: CalendarPlatform): CalendarIntegration
 
 const ACTION_BUTTON_CLASS =
   "inline-flex items-center justify-center rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]";
+
+const EDIT_BUTTON_CLASS =
+  "inline-flex items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-primary)]";
 
 const DELETE_BUTTON_CLASS =
   "inline-flex items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:text-red-600";
@@ -70,6 +89,8 @@ function buildCourseColorMap(
 export function CalendarPage() {
   const token = usePat() ?? "";
   const queryClient = useQueryClient();
+  const [editingEvent, setEditingEvent] = useState<CalendarDeadlineEvent | null>(null);
+  const [nowMs] = useState(() => Date.now());
 
   useEffect(() => {
     if (!token) {
@@ -100,18 +121,26 @@ export function CalendarPage() {
     queryKey: ["calendar", "deleted-uids"],
     queryFn: getDeletedCalendarEventUids,
   });
+  const overridesQuery = useQuery({
+    queryKey: ["calendar", "event-overrides"],
+    queryFn: getCalendarEventOverrides,
+  });
 
   const platform = detectCalendarPlatform();
   const strategy = selectCalendarStrategy(platform);
   const courseColorById = buildCourseColorMap(userColorsQuery.data?.custom_colors);
   const deletedUidSet = new Set(deletedUidsQuery.data ?? []);
+  const overridesByUid = overridesQuery.data ?? {};
 
   const canvasEvents = assignmentsQuery.data
-    ? assignmentsToCalendarEvents(
-        assignmentsQuery.data.assignments,
-        assignmentsQuery.data.courseNameById,
-        { courseColorById },
-      ).filter((event) => !deletedUidSet.has(event.uid))
+    ? applyCalendarEventOverrides(
+        assignmentsToCalendarEvents(
+          assignmentsQuery.data.assignments,
+          assignmentsQuery.data.courseNameById,
+          { courseColorById },
+        ).filter((event) => !deletedUidSet.has(event.uid)),
+        overridesByUid,
+      )
     : [];
 
   const aiEvents = aiEvaluationsQuery.data
@@ -127,10 +156,62 @@ export function CalendarPage() {
     return left.uid.localeCompare(right.uid);
   });
 
+  const weekGroups = groupCalendarEventsByWeek(events, nowMs);
+
+  async function handleSaveEventEdit(
+    targetEvent: CalendarDeadlineEvent,
+    fields: EditedCalendarEventFields,
+  ) {
+    const aiEvaluationId = parseAiEvaluationIdFromUid(targetEvent.uid);
+    if (aiEvaluationId !== null) {
+      const updatedEvaluation: LocalAiEvaluation = {
+        id: aiEvaluationId,
+        courseId: targetEvent.courseId,
+        courseName: targetEvent.courseName,
+        title: fields.title,
+        date: fields.dateInput,
+        weightPercent: fields.weightPercent,
+        ...(fields.description ? { notes: fields.description } : {}),
+      };
+      const nextEvaluations = await updateAiEvaluation(updatedEvaluation);
+      queryClient.setQueryData<LocalAiEvaluation[]>(
+        ["calendar", "ai-evaluations"],
+        nextEvaluations,
+      );
+      setEditingEvent(null);
+      if (token) {
+        try {
+          await syncCalendarEventsOnWorker(token, { aiEvaluations: [updatedEvaluation] });
+          await removePendingUpdatedAiEvaluationId(aiEvaluationId);
+        } catch {
+          await addPendingUpdatedAiEvaluationId(aiEvaluationId);
+        }
+      } else {
+        await addPendingUpdatedAiEvaluationId(aiEvaluationId);
+      }
+      return;
+    }
+
+    const override: CalendarEventOverride = {
+      uid: targetEvent.uid,
+      title: fields.title,
+      weightPercent: fields.weightPercent,
+      description: fields.description,
+      dueAt: fields.dueAt,
+    };
+    const nextOverrides = await saveCalendarEventOverride(override);
+    queryClient.setQueryData<Record<string, CalendarEventOverride>>(
+      ["calendar", "event-overrides"],
+      nextOverrides,
+    );
+    setEditingEvent(null);
+  }
+
   async function handleDeleteEvent(uid: string) {
     const aiEvaluationId = parseAiEvaluationIdFromUid(uid);
     if (aiEvaluationId !== null) {
       const remaining = await removeAiEvaluation(aiEvaluationId);
+      await removePendingUpdatedAiEvaluationId(aiEvaluationId);
       queryClient.setQueryData<LocalAiEvaluation[]>(["calendar", "ai-evaluations"], remaining);
       if (token) {
         try {
@@ -145,6 +226,11 @@ export function CalendarPage() {
     }
 
     await addDeletedCalendarEventUid(uid);
+    const nextOverrides = await removeCalendarEventOverride(uid);
+    queryClient.setQueryData<Record<string, CalendarEventOverride>>(
+      ["calendar", "event-overrides"],
+      nextOverrides,
+    );
     queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], (previous = []) =>
       previous.includes(uid) ? previous : [...previous, uid],
     );
@@ -158,7 +244,10 @@ export function CalendarPage() {
   }
 
   const isLoading =
-    assignmentsQuery.isPending || aiEvaluationsQuery.isPending || deletedUidsQuery.isPending;
+    assignmentsQuery.isPending ||
+    aiEvaluationsQuery.isPending ||
+    deletedUidsQuery.isPending ||
+    overridesQuery.isPending;
 
   return (
     <section className="space-y-4">
@@ -177,80 +266,128 @@ export function CalendarPage() {
           description="Cuando tus profesores publiquen fechas límite en tus materias favoritas aparecerán aquí."
         />
       ) : (
-        <ul className="space-y-3">
-          {events.map((event) => {
-            const formattedDueDate = (
-              Reflect.construct(Date, [event.dueAt]) as Date
-            ).toLocaleString("es-VE");
-            const calendarAction = resolveCalendarAction(event, strategy);
+        <div className="space-y-5">
+          {weekGroups.map((group) => (
+            <div key={group.key} className="space-y-3">
+              <div className="flex items-center gap-3">
+                <h2 className="shrink-0 text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+                  {group.label}
+                </h2>
+                <div aria-hidden="true" className="h-px flex-1 bg-[var(--surface-border)]" />
+              </div>
 
-            return (
-              <li key={event.uid}>
-                <Card className="space-y-2.5">
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-semibold text-[var(--text-primary)]">
-                        {event.title}
-                      </p>
-                      {typeof event.weightPercent === "number" ? (
-                        <span className="shrink-0 rounded-full bg-[var(--surface-elevated)] px-2 py-0.5 text-xs font-semibold text-[var(--brand-secondary)]">
-                          {event.weightPercent}%
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-                      {event.color ? (
-                        <span
-                          aria-hidden="true"
-                          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: event.color }}
-                        />
-                      ) : null}
-                      <span>{event.courseName}</span>
-                    </p>
-                    <p className="mt-1 text-xs font-medium text-[var(--brand-secondary)]">
-                      Vence: {formattedDueDate}
-                    </p>
-                  </div>
+              <ul className="space-y-3">
+                {group.events.map((event) => {
+                  const formattedDueDate = (
+                    Reflect.construct(Date, [event.dueAt]) as Date
+                  ).toLocaleString("es-VE");
+                  const daysRemaining = getCalendarDaysRemaining(event.dueAt, nowMs);
+                  const daysRemainingLabel =
+                    daysRemaining !== null ? formatCalendarDaysRemaining(daysRemaining) : null;
+                  const calendarAction = resolveCalendarAction(event, strategy);
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {calendarAction.kind === "link" ? (
-                      <a
-                        href={calendarAction.href}
-                        target={calendarAction.openInNewTab ? "_blank" : undefined}
-                        rel={calendarAction.openInNewTab ? "noopener noreferrer" : undefined}
-                        className={ACTION_BUTTON_CLASS}
-                      >
-                        Agregar al calendario
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void calendarAction.execute();
-                        }}
-                        className={ACTION_BUTTON_CLASS}
-                      >
-                        Agregar al calendario
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      aria-label={`Eliminar ${event.title}`}
-                      onClick={() => {
-                        void handleDeleteEvent(event.uid);
-                      }}
-                      className={DELETE_BUTTON_CLASS}
-                    >
-                      Eliminar
-                    </button>
-                  </div>
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
+                  return (
+                    <li key={event.uid}>
+                      <Card className="space-y-2.5">
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-sm font-semibold text-[var(--text-primary)]">
+                              {event.title}
+                            </p>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {daysRemainingLabel ? (
+                                <span className="rounded-full bg-[var(--brand-secondary-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--brand-secondary)]">
+                                  {daysRemainingLabel}
+                                </span>
+                              ) : null}
+                              {typeof event.weightPercent === "number" ? (
+                                <span className="rounded-full bg-[var(--surface-elevated)] px-2 py-0.5 text-xs font-semibold text-[var(--brand-secondary)]">
+                                  {event.weightPercent}%
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                          <p className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                            {event.color ? (
+                              <span
+                                aria-hidden="true"
+                                className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: event.color }}
+                              />
+                            ) : null}
+                            <span>{event.courseName}</span>
+                          </p>
+                          <p className="mt-1 text-xs font-medium text-[var(--brand-secondary)]">
+                            Vence: {formattedDueDate}
+                          </p>
+                          {event.description ? (
+                            <p className="mt-1.5 whitespace-pre-line text-xs text-[var(--text-secondary)]">
+                              {event.description}
+                            </p>
+                          ) : null}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {calendarAction.kind === "link" ? (
+                            <a
+                              href={calendarAction.href}
+                              target={calendarAction.openInNewTab ? "_blank" : undefined}
+                              rel={calendarAction.openInNewTab ? "noopener noreferrer" : undefined}
+                              className={ACTION_BUTTON_CLASS}
+                            >
+                              Agregar al calendario
+                            </a>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void calendarAction.execute();
+                              }}
+                              className={ACTION_BUTTON_CLASS}
+                            >
+                              Agregar al calendario
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            aria-label={`Editar ${event.title}`}
+                            onClick={() => {
+                              setEditingEvent(event);
+                            }}
+                            className={EDIT_BUTTON_CLASS}
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Eliminar ${event.title}`}
+                            onClick={() => {
+                              void handleDeleteEvent(event.uid);
+                            }}
+                            className={DELETE_BUTTON_CLASS}
+                          >
+                            Eliminar
+                          </button>
+                        </div>
+                      </Card>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
       )}
+      {editingEvent ? (
+        <EditCalendarEventModal
+          key={editingEvent.uid}
+          event={editingEvent}
+          onCancel={() => {
+            setEditingEvent(null);
+          }}
+          onSave={(fields) => handleSaveEventEdit(editingEvent, fields)}
+        />
+      ) : null}
     </section>
   );
 }

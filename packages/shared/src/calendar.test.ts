@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { fixtureAssignmentsByCourse, fixtureCourses } from "./fixtures/canvas.ts";
 import {
+  applyCalendarEventOverrides,
   assignmentsToCalendarEvents,
   buildGoogleCalendarUrl,
   buildIcsDataUrl,
+  formatCalendarDaysRemaining,
+  formatUtcMinus4DateInput,
   generateIcsCalendar,
+  getCalendarDaysRemaining,
+  groupCalendarEventsByWeek,
   type CalendarDeadlineEvent,
   type CanvasAssignment,
 } from "./index.ts";
@@ -302,5 +307,100 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
     }
     const unfolded = ics.replaceAll("\r\n ", "");
     expect(unfolded).toContain(`DESCRIPTION:${longDescription}`);
+  });
+
+  it("applies and clears calendar event overrides without mutating originals", () => {
+    const original: CalendarDeadlineEvent = {
+      uid: "assignment-9001@modulo7.ucab.edu.ve",
+      courseId: 101,
+      courseName: "Ingeniería de Software II",
+      title: "Entrega 1",
+      dueAt: "2026-12-05T03:59:00Z",
+      description: "Descripción original",
+      weightPercent: 15,
+      source: "canvas_assignment",
+    };
+
+    const updated = applyCalendarEventOverrides([original], {
+      [original.uid]: {
+        uid: original.uid,
+        title: "Entrega 1 Actualizada",
+        weightPercent: 25,
+        description: "Nueva descripción",
+        dueAt: "2026-12-10",
+      },
+    });
+
+    expect(updated[0]).toMatchObject({
+      uid: original.uid,
+      title: "Entrega 1 Actualizada",
+      weightPercent: 25,
+      description: "Nueva descripción",
+      dueAt: "2026-12-10T00:00:00-04:00",
+    });
+    expect(original.title).toBe("Entrega 1");
+
+    const cleared = applyCalendarEventOverrides([original], {
+      [original.uid]: {
+        uid: original.uid,
+        weightPercent: null,
+        description: null,
+      },
+    });
+    expect(cleared[0]?.weightPercent).toBeUndefined();
+    expect(cleared[0]?.description).toBeUndefined();
+  });
+
+  it("computes and formats UTC-4 calendar days remaining", () => {
+    // 2026-12-01 19:00 UTC-4 (23:00 UTC)
+    const now = Date.parse("2026-12-01T19:00:00-04:00");
+
+    expect(formatUtcMinus4DateInput("2026-12-05T03:59:00Z")).toBe("2026-12-04");
+    expect(getCalendarDaysRemaining("2026-12-01T23:59:00-04:00", now)).toBe(0);
+    expect(formatCalendarDaysRemaining(0)).toBe("Hoy");
+
+    expect(getCalendarDaysRemaining("2026-12-02T00:00:00-04:00", now)).toBe(1);
+    expect(formatCalendarDaysRemaining(1)).toBe("Falta 1 día");
+
+    expect(getCalendarDaysRemaining("2026-12-06T12:00:00-04:00", now)).toBe(5);
+    expect(formatCalendarDaysRemaining(5)).toBe("Faltan 5 días");
+
+    expect(getCalendarDaysRemaining("2026-11-30T12:00:00-04:00", now)).toBe(-1);
+    expect(formatCalendarDaysRemaining(-1)).toBe("Venció hace 1 día");
+
+    expect(getCalendarDaysRemaining("2026-11-28T12:00:00-04:00", now)).toBe(-3);
+    expect(formatCalendarDaysRemaining(-3)).toBe("Venció hace 3 días");
+  });
+
+  it("groups calendar events by Monday-based week separators", () => {
+    // Tuesday 2026-12-01 in UTC-4 (Monday of this week is 2026-11-30)
+    const now = Date.parse("2026-12-01T10:00:00-04:00");
+    const makeEvent = (uid: string, dueAt: string): CalendarDeadlineEvent => ({
+      uid,
+      courseId: 101,
+      courseName: "Curso",
+      title: uid,
+      dueAt,
+      source: "canvas_assignment",
+    });
+
+    const groups = groupCalendarEventsByWeek(
+      [
+        makeEvent("e1", "2026-12-02T12:00:00-04:00"), // Wed -> Esta semana (Mon Nov 30)
+        makeEvent("e2", "2026-12-06T23:59:00-04:00"), // Sun -> Esta semana (Mon Nov 30)
+        makeEvent("e3", "2026-12-07T00:00:00-04:00"), // Mon -> Próxima semana (Mon Dec 7)
+        makeEvent("e4", "2026-12-13T18:00:00-04:00"), // Sun -> Próxima semana (Mon Dec 7)
+        makeEvent("e5", "2026-12-17T12:00:00-04:00"), // Thu -> Semana del 14 de diciembre
+        makeEvent("e6", "2027-01-06T12:00:00-04:00"), // Wed -> Semana del 4 de enero de 2027
+      ],
+      now,
+    );
+
+    expect(groups.map((g) => ({ key: g.key, label: g.label, count: g.events.length }))).toEqual([
+      { key: "2026-11-30", label: "Esta semana", count: 2 },
+      { key: "2026-12-07", label: "Próxima semana", count: 2 },
+      { key: "2026-12-14", label: "Semana del 14 de diciembre", count: 1 },
+      { key: "2027-01-04", label: "Semana del 4 de enero de 2027", count: 1 },
+    ]);
   });
 });

@@ -77,6 +77,14 @@ export interface LocalAiEvaluation {
   notes?: string;
 }
 
+export interface CalendarEventOverride {
+  uid: string;
+  title?: string;
+  weightPercent?: number | null;
+  description?: string | null;
+  dueAt?: string;
+}
+
 export interface PushPreferences {
   gradeNotificationsEnabled: boolean;
   remindersEnabled: boolean;

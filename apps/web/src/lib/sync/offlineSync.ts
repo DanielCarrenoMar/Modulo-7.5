@@ -27,6 +27,7 @@ import {
 import {
   getDeletedCalendarEventUids,
   getPendingDeletedAiEvaluationIds,
+  getPendingUpdatedAiEvaluationIds,
   getStoredAiEvaluations,
   getStoredCourse,
   getStoredCourseAssignments,
@@ -36,6 +37,7 @@ import {
   mergeDeletedCalendarEventUids,
   onDatabaseReset,
   removePendingDeletedAiEvaluationId,
+  removePendingUpdatedAiEvaluationId,
   saveAssignmentDiffs,
   saveCourseAnnouncements,
   saveCourseAssignments,
@@ -576,11 +578,13 @@ export interface CalendarEventsSyncResult {
 export async function syncCalendarEventsWithWorker(
   token: string,
 ): Promise<CalendarEventsSyncResult> {
-  const [localDeleted, localAiEvaluations, pendingDeletedAiIds] = await Promise.all([
-    getDeletedCalendarEventUids(),
-    getStoredAiEvaluations(),
-    getPendingDeletedAiEvaluationIds(),
-  ]);
+  const [localDeleted, localAiEvaluations, pendingDeletedAiIds, pendingUpdatedAiIds] =
+    await Promise.all([
+      getDeletedCalendarEventUids(),
+      getStoredAiEvaluations(),
+      getPendingDeletedAiEvaluationIds(),
+      getPendingUpdatedAiEvaluationIds(),
+    ]);
   if (!token || !getNavigatorOnline()) {
     return {
       deletedEventUids: localDeleted,
@@ -600,6 +604,24 @@ export async function syncCalendarEventsWithWorker(
       }
     }
 
+    const remainingPendingUpdatedAiIds = new Set(pendingUpdatedAiIds);
+    const pendingUpdatedToPush = localAiEvaluations.filter(
+      (evaluation) =>
+        remainingPendingUpdatedAiIds.has(evaluation.id) &&
+        !remainingPendingDeletedAiIds.has(evaluation.id),
+    );
+    if (pendingUpdatedToPush.length > 0) {
+      try {
+        await syncCalendarEventsOnWorker(token, { aiEvaluations: pendingUpdatedToPush });
+        for (const evaluation of pendingUpdatedToPush) {
+          await removePendingUpdatedAiEvaluationId(evaluation.id);
+          remainingPendingUpdatedAiIds.delete(evaluation.id);
+        }
+      } catch {
+        // Keep pending so remote GET does not overwrite local edits before sync succeeds.
+      }
+    }
+
     const remote = await getCalendarEventsFromWorker(token);
     if (!remote.synced) {
       return {
@@ -612,7 +634,9 @@ export async function syncCalendarEventsWithWorker(
     const remoteDeleted = Array.isArray(remote.deletedEventUids) ? remote.deletedEventUids : [];
     const remoteAiEvaluations = Array.isArray(remote.aiEvaluations)
       ? remote.aiEvaluations.filter(
-          (evaluation) => !remainingPendingDeletedAiIds.has(evaluation.id),
+          (evaluation) =>
+            !remainingPendingDeletedAiIds.has(evaluation.id) &&
+            !remainingPendingUpdatedAiIds.has(evaluation.id),
         )
       : [];
 
