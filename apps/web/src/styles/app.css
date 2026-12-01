@@ -77,22 +77,23 @@
 
 .dark {
   color-scheme: dark;
-  --surface-bg: #0f141a;
-  --surface-card: #161e26;
-  --surface-elevated: #222e3a;
-  --surface-border: #334452;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --brand-primary: #5282c6;
-  --brand-primary-hover: color-mix(in srgb, #5282c6 88%, #ffffff);
-  --brand-primary-fg: #ffffff;
-  --brand-secondary: #3b9ad1;
-  --brand-secondary-hover: color-mix(in srgb, #3b9ad1 88%, #ffffff);
-  --brand-secondary-soft: color-mix(in srgb, #3b9ad1 16%, #161e26);
-  --brand-secondary-border: color-mix(in srgb, #3b9ad1 36%, #334452);
-  --danger: #ea5452;
-  --danger-soft: color-mix(in srgb, #ea5452 14%, #161e26);
-  --danger-border: color-mix(in srgb, #ea5452 38%, #334452);
+  /* Alineado con la paleta preset-oscuro (palettes.ts) */
+  --surface-bg: #0b132b;
+  --surface-card: #1c2541;
+  --surface-elevated: color-mix(in srgb, #e6f4f3 12%, #1c2541);
+  --surface-border: color-mix(in srgb, #e6f4f3 24%, #1c2541);
+  --text-primary: #e6f4f3;
+  --text-secondary: color-mix(in srgb, #e6f4f3 72%, #1c2541);
+  --brand-primary: #5bc0be;
+  --brand-primary-hover: color-mix(in srgb, #5bc0be 86%, #ffffff);
+  --brand-primary-fg: #0f172a;
+  --brand-secondary: #6fffe9;
+  --brand-secondary-hover: color-mix(in srgb, #6fffe9 86%, #ffffff);
+  --brand-secondary-soft: color-mix(in srgb, #6fffe9 18%, #1c2541);
+  --brand-secondary-border: color-mix(in srgb, #6fffe9 38%, #1c2541);
+  --danger: #f87171;
+  --danger-soft: color-mix(in srgb, #f87171 16%, #1c2541);
+  --danger-border: color-mix(in srgb, #f87171 38%, #1c2541);
   --accent: var(--brand-secondary);
 }
 
