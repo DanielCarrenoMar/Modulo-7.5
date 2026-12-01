@@ -27,12 +27,39 @@ export interface GenerateIcsOptions {
 }
 
 const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const UTC_MINUS_4_OFFSET_MS = 4 * 60 * 60 * 1000;
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Returns the calendar year, 1-based month, and day of month in UTC-4 for a given Date.
+ */
+export function getUtcMinus4DateParts(date: Date): { year: number; month: number; day: number } {
+  const shifted = Reflect.construct(Date, [date.getTime() - UTC_MINUS_4_OFFSET_MS]) as Date;
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+  };
+}
+
+/**
+ * Normalizes date-only strings (`YYYY-MM-DD`) to midnight UTC-4 (`T00:00:00-04:00`)
+ * so they are not interpreted as UTC midnight (which shifts to 8:00 PM the previous day in UTC-4).
+ */
+export function normalizeDateOnlyToUtcMinus4(rawDate: string): string {
+  const trimmed = rawDate.trim();
+  if (DATE_ONLY_PATTERN.test(trimmed)) {
+    return `${trimmed}T00:00:00-04:00`;
+  }
+  return trimmed;
+}
 
 function parseTimestamp(isoDate: string | null | undefined): number | null {
   if (!isoDate) {
     return null;
   }
-  const timestamp = Date.parse(isoDate);
+  const normalized = normalizeDateOnlyToUtcMinus4(isoDate);
+  const timestamp = Date.parse(normalized);
   if (Number.isNaN(timestamp)) {
     return null;
   }
@@ -398,7 +425,8 @@ export function aiEvaluationsToCalendarEvents(
   const items: Array<{ timestamp: number; event: CalendarDeadlineEvent }> = [];
 
   for (const evaluation of evaluations) {
-    const timestamp = parseTimestamp(evaluation.date);
+    const normalizedDueAt = normalizeDateOnlyToUtcMinus4(evaluation.date);
+    const timestamp = parseTimestamp(normalizedDueAt);
     if (timestamp === null || timestamp < minTimestamp) {
       continue;
     }
@@ -412,7 +440,7 @@ export function aiEvaluationsToCalendarEvents(
       courseId: evaluation.courseId,
       courseName: evaluation.courseName,
       title: evaluation.title,
-      dueAt: evaluation.date,
+      dueAt: normalizedDueAt,
       source: "ai_evaluation",
       ...(hasWeight ? { weightPercent: evaluation.weightPercent as number } : {}),
       ...(evaluation.notes ? { description: evaluation.notes } : {}),

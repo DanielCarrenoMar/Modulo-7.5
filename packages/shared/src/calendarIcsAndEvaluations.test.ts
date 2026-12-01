@@ -10,6 +10,7 @@ import {
   filterCalendarEventsByAge,
   generateIcsCalendar,
   mapCourseColorToIcsColor,
+  normalizeDateOnlyToUtcMinus4,
   type CalendarDeadlineEvent,
   type LocalAiEvaluation,
 } from "./index.ts";
@@ -236,5 +237,27 @@ describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evalua
     expect(ics).toContain("Exposición Final");
     expect(ics).not.toContain("Entrega antigua (8 días)");
     expect(ics).not.toContain("Evaluación IA antigua (9 días)");
+  });
+
+  it("normalizes date-only AI evaluation dates (YYYY-MM-DD) to 00:00 UTC-4", () => {
+    expect(normalizeDateOnlyToUtcMinus4("2026-12-10")).toBe("2026-12-10T00:00:00-04:00");
+    expect(normalizeDateOnlyToUtcMinus4("2026-12-10T15:00:00Z")).toBe("2026-12-10T15:00:00Z");
+
+    const now = Date.parse("2026-12-01T12:00:00Z");
+    const evaluations: LocalAiEvaluation[] = [
+      {
+        id: "eval-date-only",
+        courseId: 101,
+        courseName: "Ingeniería de Software II",
+        title: "Parcial 2",
+        date: "2026-12-10",
+        weightPercent: 25,
+      },
+    ];
+
+    const events = aiEvaluationsToCalendarEvents(evaluations, { now });
+    expect(events).toHaveLength(1);
+    expect(events[0]?.dueAt).toBe("2026-12-10T00:00:00-04:00");
+    expect(Date.parse(events[0]!.dueAt)).toBe(Date.parse("2026-12-10T04:00:00.000Z"));
   });
 });
