@@ -1,4 +1,4 @@
-import { MODULO7_SETTINGS_URL } from "@modulo7/shared";
+﻿import { MODULO7_SETTINGS_URL } from "@modulo7/shared";
 import { fixtureCourses, fixtureProfile } from "@modulo7/shared/fixtures";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -52,7 +52,7 @@ describe("PAT onboarding, authentication guard, and logout", () => {
     );
 
     expect(profileSpy).not.toHaveBeenCalled();
-    expect(screen.getByText(/token|requerido|válido|ingresa/i)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 
   it("rejects an invalid PAT on 401 and does not persist it locally", async () => {
@@ -69,7 +69,7 @@ describe("PAT onboarding, authentication guard, and logout", () => {
       screen.getByRole("button", { name: /guardar|conectar|validar|continuar|entrar|iniciar/i }),
     );
 
-    expect(await screen.findByText(/inválido|error|rechazado|autoriz|token/i)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(localStorage.length).toBe(0);
 
     unmount();

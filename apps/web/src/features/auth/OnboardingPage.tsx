@@ -1,7 +1,9 @@
-import { MODULO7_SETTINGS_URL } from "@modulo7/shared";
-import { useState, type FormEvent } from "react";
+﻿import { useState, type FormEvent } from "react";
 import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
 import { Card } from "../../ui/Card.tsx";
+import { PatField } from "./component/PatField.tsx";
+import { PatSteps } from "./component/PatSteps.tsx";
+import { Spinner } from "./component/Spinner.tsx";
 import { getPatValidationErrorMessage, validateAndStorePat } from "./patValidation.ts";
 
 export function OnboardingPage() {
@@ -9,11 +11,15 @@ export function OnboardingPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isValidating, setIsValidating] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const trimmedToken = tokenInput.trim();
+    void validateToken(tokenInput);
+  }
+
+  async function validateToken(rawToken: string) {
+    const trimmedToken = rawToken.trim();
     if (!trimmedToken) {
-      setErrorMessage("Este campo es requerido.");
+      setErrorMessage("Pega tu token para continuar.");
       return;
     }
 
@@ -34,58 +40,33 @@ export function OnboardingPage() {
       <header className="flex flex-col items-center gap-3 text-center">
         <Modulo7Logo className="h-14 w-14" />
         <h1 className="text-2xl font-bold tracking-tight">modulo 7.5</h1>
-        <p className="text-sm text-[var(--text-secondary)]">
-          Conecta tu cuenta de la UCAB con tu PAT personal almacenado solo en tu dispositivo.
-        </p>
       </header>
 
-      <Card className="space-y-4">
-        <div className="space-y-2 text-xs text-[var(--text-secondary)]">
-          <p className="font-semibold text-[var(--text-primary)]">¿Cómo obtener tu PAT?</p>
-          <ol className="list-decimal space-y-1 pl-4">
-            <li>
-              Abre{" "}
-              <a
-                href={MODULO7_SETTINGS_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-[var(--brand-secondary)] underline hover:text-[var(--brand-secondary-hover)]"
-              >
-                Configuración de perfil en Módulo 7
-              </a>
-              .
-            </li>
-            <li>En «Integraciones aprobadas», genera una nueva clave de acceso.</li>
-            <li>Copia la clave generada y pégala aquí abajo.</li>
-          </ol>
-        </div>
+      <Card className="space-y-5">
+        <PatSteps />
 
         <form onSubmit={handleSubmit} className="space-y-3" noValidate>
-          <div className="space-y-1.5">
-            <label
-              htmlFor="pat-token-input"
-              className="block text-sm font-medium text-[var(--text-primary)]"
-            >
-              PAT de Módulo 7
-            </label>
-            <input
-              id="pat-token-input"
-              type="password"
-              autoComplete="off"
-              value={tokenInput}
-              onChange={(event) => {
-                setTokenInput(event.target.value);
-                if (errorMessage) {
-                  setErrorMessage(null);
-                }
-              }}
-              placeholder="Pega tu PAT de Módulo 7"
-              className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none transition focus:border-[var(--brand-primary)] focus:ring-2 focus:ring-[var(--brand-primary)]/20"
-            />
-          </div>
+          <PatField
+            id="pat-token-input"
+            label="Tu token de Módulo 7"
+            
+            value={tokenInput}
+            disabled={isValidating}
+            invalid={Boolean(errorMessage)}
+            onChange={(value) => {
+              setTokenInput(value);
+              if (errorMessage) {
+                setErrorMessage(null);
+              }
+            }}
+            onPasteToken={(token) => void validateToken(token)}
+          />
 
           {errorMessage ? (
-            <p role="alert" className="text-xs font-medium text-[var(--danger)]">
+            <p
+              role="alert"
+              className="rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/10 px-3 py-2 text-xs font-medium text-[var(--danger)]"
+            >
               {errorMessage}
             </p>
           ) : null}
@@ -93,12 +74,22 @@ export function OnboardingPage() {
           <button
             type="submit"
             disabled={isValidating}
-            className="w-full rounded-xl bg-[var(--brand-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 py-3 text-sm font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] active:scale-[0.99] disabled:opacity-70"
           >
-            {isValidating ? "Validando..." : "Conectar con Módulo 7"}
+            {isValidating ? (
+              <>
+                <Spinner /> Verificando...
+              </>
+            ) : (
+              "Conectar con Módulo 7"
+            )}
           </button>
         </form>
       </Card>
+
+      <p className="text-center text-[11px] text-[var(--text-secondary)]">
+        🔒 Nunca enviamos tu token a terceros. Puedes revocarlo cuando quieras desde Módulo 7.
+      </p>
     </main>
   );
 }
