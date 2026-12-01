@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
-import { getStoredAiProviderConfig } from "../../lib/ai/config.ts";
+import { clearAiProviderConfig, saveAiProviderConfig } from "../../lib/ai/config.ts";
 import { addDeletedCalendarEventUid, saveAiEvaluations } from "../../lib/storage/db.ts";
 import {
   authenticateWithPat,
@@ -250,48 +250,35 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     );
   });
 
-  it("exposes the AI extractor and API key configuration buttons in the Calendar tab", async () => {
+  it("hides AI configuration in Calendar tab and exposes the AI extractor only when configured", async () => {
     const user = userEvent.setup();
-    mswServer.use(
-      http.get("https://generativelanguage.googleapis.com/v1beta/models", () =>
-        HttpResponse.json({
-          models: [
-            {
-              name: "models/gemini-2.5-flash",
-              displayName: "Gemini 2.5 Flash",
-              supportedGenerationMethods: ["generateContent"],
-            },
-          ],
-        }),
-      ),
-    );
 
     await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /calendario/i }));
 
-    const configBtn = await screen.findByRole("button", { name: /configurar ia/i });
+    expect(screen.queryByRole("button", { name: /configurar ia/i })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /extraer fechas de documentos/i }),
     ).not.toBeInTheDocument();
 
-    await user.click(configBtn);
-    expect(await screen.findByRole("heading", { name: /configurar ia \(byok\)/i })).toBeInTheDocument();
-
-    await user.type(screen.getByLabelText(/^api key$/i), "AIza-calendar-test");
-    expect(await screen.findByText(/1 modelos disponibles/i)).toBeInTheDocument();
-
-    await user.selectOptions(screen.getByLabelText(/^modelo$/i), "gemini-2.5-flash");
-    await user.click(screen.getByRole("button", { name: /guardar configuración/i }));
-
-    expect(getStoredAiProviderConfig()).toEqual({
+    saveAiProviderConfig({
       provider: "gemini",
       apiKey: "AIza-calendar-test",
       model: "gemini-2.5-flash",
       useWorkerProxy: true,
     });
-    expect(
-      await screen.findByRole("button", { name: /extraer fechas de documentos/i }),
-    ).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: /selecciona una materia/i })).toBeInTheDocument();
+
+    try {
+      expect(screen.queryByRole("button", { name: /configurar ia/i })).not.toBeInTheDocument();
+      const extractBtn = await screen.findByRole("button", {
+        name: /extraer fechas de documentos/i,
+      });
+      await user.click(extractBtn);
+      expect(
+        await screen.findByRole("heading", { name: /extraer evaluaciones con ia/i }),
+      ).toBeInTheDocument();
+    } finally {
+      clearAiProviderConfig();
+    }
   });
 });

@@ -14,7 +14,6 @@ import {
 import { Card } from "../../ui/Card.tsx";
 import { Spinner } from "../auth/component/Spinner.tsx";
 import { AiEvaluationExtractorModal } from "./AiEvaluationExtractorModal.tsx";
-import { AiProviderConfigForm } from "./AiProviderConfigForm.tsx";
 
 export interface CalendarAiExtractorControlProps {
   courses: readonly CanvasCourse[];
@@ -39,7 +38,7 @@ function isPdfFile(filename: string, contentType?: string): boolean {
   return filename.toLowerCase().endsWith(".pdf");
 }
 
-type ModalMode = "closed" | "config" | "extractor";
+type ModalMode = "closed" | "extractor";
 
 export function CalendarAiExtractorControl({
   courses,
@@ -65,7 +64,6 @@ export function CalendarAiExtractorControl({
 
   function handleOpenExtractor(): void {
     if (!providerConfig) {
-      setMode("config");
       return;
     }
 
@@ -186,71 +184,24 @@ export function CalendarAiExtractorControl({
     };
   }, [mode, courseIdsKey, candidatesByCourseId, courses]);
 
+  if (!providerConfig) {
+    return null;
+  }
+
   return (
     <>
       <div className="flex flex-wrap items-center justify-end gap-2">
         <button
           type="button"
-          onClick={() => {
-            setMode("config");
-          }}
-          className="inline-flex items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+          onClick={handleOpenExtractor}
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
         >
-          Configurar IA
+          <Sparkle aria-hidden="true" className="h-4 w-4" weight="bold" />
+          Extraer fechas de documentos
         </button>
-        {providerConfig ? (
-          <button
-            type="button"
-            onClick={handleOpenExtractor}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
-          >
-            <Sparkle aria-hidden="true" className="h-4 w-4" weight="bold" />
-            Extraer fechas de documentos
-          </button>
-        ) : null}
       </div>
 
-      {mode === "config" ? (
-        <dialog
-          open
-          aria-modal="true"
-          aria-labelledby="ai-config-modal-title"
-          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
-        >
-          <Card className="w-full max-w-md space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2
-                  id="ai-config-modal-title"
-                  className="text-lg font-bold text-[var(--text-primary)]"
-                >
-                  Configurar IA (BYOK)
-                </h2>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Tu API key se guarda solo localmente en este navegador.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("closed");
-                }}
-                className="rounded-lg border border-[var(--surface-border)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              >
-                Cerrar
-              </button>
-            </div>
-
-            <AiProviderConfigForm
-              onSaved={() => {
-                setMode("extractor");
-              }}
-            />
-          </Card>
-        </dialog>
-      ) : null}
-
-      {mode === "extractor" && providerConfig ? (
+      {mode === "extractor" ? (
         courses.length === 0 ? (
           <dialog
             open
