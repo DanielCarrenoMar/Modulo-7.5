@@ -92,7 +92,8 @@ export function AppShell() {
   const queryClient = useQueryClient();
   const token = usePat();
   const patExpired = usePatExpired();
-  const [renewModalDismissed, setRenewModalDismissed] = useState(false);
+  const [dismissedForToken, setDismissedForToken] = useState<string | null>(null);
+  const renewModalDismissed = patExpired && dismissedForToken === token;
   const isOnline = useIsOnline();
   const isCellular = useIsCellularConnection();
   const offlineSyncEnabled = useOfflineSyncEnabled();
@@ -103,12 +104,6 @@ export function AppShell() {
   const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
   const [override, setOverride] = useState<{ pathname: string; title: string } | null>(null);
   const wasOnlineRef = useRef(isOnline);
-
-  useEffect(() => {
-    if (!patExpired) {
-      setRenewModalDismissed(false);
-    }
-  }, [patExpired]);
 
   useEffect(() => {
     const wasOnline = wasOnlineRef.current;
@@ -269,20 +264,19 @@ export function AppShell() {
           ) : null}
 
           {patExpired ? (
-            <div
-              role="status"
+            <output
               aria-live="polite"
               className="mx-auto flex max-w-md items-center justify-between gap-2 border-t border-[var(--danger-border)]/70 bg-[var(--danger-soft)] px-4 py-1.5 text-[11px] text-[var(--danger)]"
             >
               <span className="font-medium">Tu token de Módulo 7 venció</span>
               <button
                 type="button"
-                onClick={() => setRenewModalDismissed(false)}
+                onClick={() => setDismissedForToken(null)}
                 className="shrink-0 font-semibold underline"
               >
                 Renovar
               </button>
-            </div>
+            </output>
           ) : null}
         </header>
 
@@ -294,9 +288,9 @@ export function AppShell() {
 
         <RenewTokenModal
           open={patExpired && !renewModalDismissed}
-          onDismiss={() => setRenewModalDismissed(true)}
+          onDismiss={() => setDismissedForToken(token)}
           onRenewed={() => {
-            setRenewModalDismissed(false);
+            setDismissedForToken(null);
             void queryClient.invalidateQueries();
           }}
           onLogout={() => {

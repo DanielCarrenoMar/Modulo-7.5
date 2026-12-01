@@ -28,6 +28,9 @@ describe("Telegram-inspired Settings sections, detailed storage viewer, and head
     }
     expect(serverStorageSwitch).toBeInTheDocument();
     expect(serverStorageSwitch).toHaveAttribute("aria-checked", "false");
+    expect(
+      screen.getByText("v1.0.0-Beta. Desarrollada por Daniel Carreño y Juan Acevedo"),
+    ).toBeInTheDocument();
 
     await user.click(storageLink);
     expect(

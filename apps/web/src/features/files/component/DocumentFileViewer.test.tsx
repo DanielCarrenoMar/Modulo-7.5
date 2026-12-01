@@ -3,59 +3,62 @@ import { useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { DocumentFileViewer } from "./DocumentFileViewer.tsx";
 
-const mockCommitPage = vi.fn();
+const mockCommitPage = vi.fn<(page: string) => void>();
+
+function MockDocViewer({ documents }: { documents: Array<{ fileType?: string }> }) {
+  // Track committed React state separately from direct DOM `.value` assignments.
+  const committedInputRef = useRef("1");
+  const fileType = documents[0]?.fileType ?? "pdf";
+  if (fileType !== "pdf") {
+    return <div data-testid="mock-other-viewer" />;
+  }
+
+  return (
+    <div className="rdv-pdf-container">
+      <div className="rdv-pdf-controls">
+        <input
+          id="pdf-pagination-input"
+          className="rdv-toolbar-page-input"
+          defaultValue="1"
+          onChange={(event) => {
+            committedInputRef.current = event.target.value;
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              mockCommitPage(committedInputRef.current);
+            }
+          }}
+          aria-label="Go to page"
+        />
+        <button
+          id="pdf-toggle-pagination"
+          className="rdv-toolbar-btn"
+          title="Page mode"
+          aria-label="Page mode"
+          type="button"
+        />
+      </div>
+      <div className="rdv-pdf-main-content" data-testid="pdf-scroll-container">
+        <div className="rdv-pdf-document">
+          <div className="react-pdf__Page" data-page-number="1">
+            Page 1
+          </div>
+          <div className="react-pdf__Page" data-page-number="2">
+            Page 2
+          </div>
+          <div className="react-pdf__Page" data-page-number="3">
+            Page 3
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 vi.mock("@iamjariwala/react-doc-viewer", () => ({
   __esModule: true,
   DocViewerRenderers: [],
-  default: ({ documents }: { documents: Array<{ fileType?: string }> }) => {
-    // Track committed React state separately from direct DOM `.value` assignments.
-    const committedInputRef = useRef("1");
-    const fileType = documents[0]?.fileType ?? "pdf";
-    if (fileType !== "pdf") {
-      return <div data-testid="mock-other-viewer" />;
-    }
-
-    return (
-      <div className="rdv-pdf-container">
-        <div className="rdv-pdf-controls">
-          <input
-            id="pdf-pagination-input"
-            className="rdv-toolbar-page-input"
-            defaultValue="1"
-            onChange={(event) => {
-              committedInputRef.current = event.target.value;
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                mockCommitPage(committedInputRef.current);
-              }
-            }}
-            aria-label="Go to page"
-          />
-          <button
-            id="pdf-toggle-pagination"
-            className="rdv-toolbar-btn"
-            title="Page mode"
-            type="button"
-          />
-        </div>
-        <div className="rdv-pdf-main-content" data-testid="pdf-scroll-container">
-          <div className="rdv-pdf-document">
-            <div className="react-pdf__Page" data-page-number="1">
-              Page 1
-            </div>
-            <div className="react-pdf__Page" data-page-number="2">
-              Page 2
-            </div>
-            <div className="react-pdf__Page" data-page-number="3">
-              Page 3
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  },
+  default: MockDocViewer,
 }));
 
 function mockRect(top: number, height: number): DOMRect {

@@ -251,7 +251,9 @@ export function DocumentFileViewer({
   const visiblePdfPage = pdfPageState.uri === uri ? pdfPageState.current : 1;
   const totalPdfPages = pdfPageState.uri === uri ? pdfPageState.total : 0;
   const visiblePdfPageRef = useRef(visiblePdfPage);
-  visiblePdfPageRef.current = visiblePdfPage;
+  useEffect(() => {
+    visiblePdfPageRef.current = visiblePdfPage;
+  }, [visiblePdfPage]);
   const defaultPdfZoom = useMemo(() => computeDefaultPdfZoom(), []);
 
   useEffect(() => {
@@ -285,9 +287,7 @@ export function DocumentFileViewer({
             toolbarInput.dispatchEvent(new Event("input", { bubbles: true }));
           });
 
-          toolbarInput.dispatchEvent(
-            new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-          );
+          toolbarInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
         }
       }
     }

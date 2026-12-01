@@ -50,11 +50,11 @@ export function RenewTokenModal({ open, onDismiss, onRenewed, onLogout }: RenewT
   }
 
   return (
-    <div
-      role="dialog"
+    <dialog
+      open
       aria-modal="true"
       aria-labelledby="renew-token-title"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-xs sm:items-center sm:px-4 sm:py-6"
+      className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none max-h-none items-end justify-center border-0 bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:px-4 sm:py-6"
     >
       <Card className="max-h-[92dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-b-none sm:rounded-b-2xl">
         <div className="space-y-1.5">
@@ -89,7 +89,7 @@ export function RenewTokenModal({ open, onDismiss, onRenewed, onLogout }: RenewT
           <PatField
             id="renew-pat-input"
             label="Nuevo PAT de Módulo 7"
-            
+
             value={tokenInput}
             disabled={isValidating}
             invalid={Boolean(errorMessage)}
@@ -143,6 +143,6 @@ export function RenewTokenModal({ open, onDismiss, onRenewed, onLogout }: RenewT
           </button>
         </div>
       </Card>
-    </div>
+    </dialog>
   );
 }

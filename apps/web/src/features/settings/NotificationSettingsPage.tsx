@@ -104,7 +104,6 @@ export function NotificationSettingsPage() {
 
   useEffect(() => {
     if (permissionState !== "granted") {
-      setHasActiveDeviceSubscription(false);
       return;
     }
     let cancelled = false;
@@ -116,7 +115,7 @@ export function NotificationSettingsPage() {
     return () => {
       cancelled = true;
     };
-  }, [permissionState, hasSubscribedPush]);
+  }, [permissionState]);
 
   useEffect(() => {
     if (!token) {
@@ -407,7 +406,9 @@ export function NotificationSettingsPage() {
           permissionState={permissionState}
           platform={platform}
           isStandalone={isStandalone}
-          hasActiveDeviceSubscription={hasActiveDeviceSubscription}
+          hasActiveDeviceSubscription={
+            permissionState === "granted" ? hasActiveDeviceSubscription : false
+          }
           pushFeaturesEnabled={
             preferences.gradeNotificationsEnabled || preferences.remindersEnabled
           }

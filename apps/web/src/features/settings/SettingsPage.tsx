@@ -196,9 +196,11 @@ export function SettingsPage() {
       ?.name ?? "Sistema";
 
   const coursesViewLabel = currentCoursesView === "blocks" ? "Bloques" : "Lista";
-  const localStorageSubtitle = offlineSyncEnabled
-    ? formatSettingsDateTime(lastSyncedAt)
-    : undefined;
+  const formattedLocalSync = formatSettingsDateTime(lastSyncedAt);
+  const localStorageSubtitle =
+    offlineSyncEnabled && formattedLocalSync
+      ? `Última sincronización: ${formattedLocalSync}`
+      : undefined;
   const serverStorageSubtitle = serverSyncEnabled
     ? formatSettingsDateTime(serverUpdatedAt)
     : undefined;
@@ -284,6 +286,10 @@ export function SettingsPage() {
           title="Sesión y privacidad"
         />
       </SettingsGroup>
+
+      <p className="pt-2 text-center text-xs text-[var(--text-secondary)]">
+        v1.0.0-Beta. Desarrollada por Daniel Carreño y Juan Acevedo
+      </p>
 
       {showConsentModal ? (
         <dialog
