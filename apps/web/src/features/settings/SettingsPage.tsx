@@ -4,10 +4,13 @@ import {
   HardDrives,
   Palette,
   ShieldCheck,
+  Sparkle,
   SquaresFour,
 } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useAiProviderConfig } from "../../lib/ai/config.ts";
+import { AI_PROVIDER_CATALOG } from "../../lib/ai/models.ts";
 import { storageUsageQueryOptions } from "../../lib/canvas/queries.ts";
 import {
   deleteServerSyncOnWorker,
@@ -70,6 +73,7 @@ export function SettingsPage() {
   const offlineSyncEnabled = useOfflineSyncEnabled();
   const serverSyncEnabled = useServerSyncEnabled();
   const lastSyncedAt = useLastSyncedAt();
+  const aiProviderConfig = useAiProviderConfig();
 
   const [serverUpdatedAt, setServerUpdatedAt] = useState<string | null>(null);
   const [isSubmittingServerSync, setIsSubmittingServerSync] = useState(false);
@@ -277,6 +281,21 @@ export function SettingsPage() {
           {serverSyncError}
         </p>
       ) : null}
+
+      <SettingsGroup title="Extras">
+        <SettingsNavRow
+          to="/settings/ai"
+          icon={Sparkle}
+          iconColorClassName="bg-fuchsia-500"
+          title="IA"
+          subtitle={aiProviderConfig ? aiProviderConfig.model : undefined}
+          value={
+            aiProviderConfig
+              ? AI_PROVIDER_CATALOG[aiProviderConfig.provider].label
+              : "Sin configurar"
+          }
+        />
+      </SettingsGroup>
 
       <SettingsGroup title="Cuenta">
         <SettingsNavRow
