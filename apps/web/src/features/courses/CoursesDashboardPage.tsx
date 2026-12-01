@@ -45,17 +45,17 @@ export function CoursesDashboardPage() {
           description="Explora «Todas las materias» para seleccionar los cursos de tu semestre actual."
         />
       ) : viewMode === "list" ? (
-        <ul data-testid="courses-list-view" className="space-y-3">
+        <ul data-testid="courses-list-view" className="space-y-2">
           {favoritesQuery.data.map((course) => (
-            <li key={course.id}>
+            <li key={course.id} style={{ contentVisibility: "auto", containIntrinsicSize: "100px" }}>
               <CourseListRow course={course} color={resolveCourseColor(course.id, customColors)} />
             </li>
           ))}
         </ul>
       ) : (
-        <ul data-testid="courses-blocks-view" className="-mx-4 grid grid-cols-2 gap-0">
+        <ul data-testid="courses-blocks-view" className="grid grid-cols-2 gap-1.5">
           {favoritesQuery.data.map((course) => (
-            <li key={course.id}>
+            <li key={course.id} style={{ contentVisibility: "auto", containIntrinsicSize: "180px" }}>
               <CourseBlockCard
                 course={course}
                 color={resolveCourseColor(course.id, customColors)}

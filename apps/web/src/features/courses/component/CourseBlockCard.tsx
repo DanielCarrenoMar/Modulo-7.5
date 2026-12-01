@@ -23,7 +23,7 @@ export function CourseBlockCard({ course, color }: CourseBlockCardProps) {
       to={`/courses/${course.id}`}
       className="group block focus-visible:outline-none"
     >
-      <article className="flex aspect-square w-full flex-col overflow-hidden border border-[var(--surface-border)] bg-[var(--surface-card)] transition duration-150 group-hover:border-[var(--brand-secondary)] group-focus-visible:border-[var(--brand-secondary)] group-focus-visible:ring-2 group-focus-visible:ring-inset group-focus-visible:ring-[var(--brand-secondary)]">
+      <article className="flex aspect-square w-full flex-col overflow-hidden rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] transition duration-150 group-hover:border-[var(--brand-secondary)] group-focus-visible:border-[var(--brand-secondary)] group-focus-visible:ring-2 group-focus-visible:ring-inset group-focus-visible:ring-[var(--brand-secondary)]">
         <div
           data-testid={`course-block-header-${course.id}`}
           className="relative h-[58%] w-full shrink-0 overflow-hidden"
@@ -35,6 +35,7 @@ export function CourseBlockCard({ course, color }: CourseBlockCardProps) {
               data-original-src={course.image_download_url ?? undefined}
               alt={course.name}
               loading="lazy"
+              decoding="async"
               onError={() => {
                 setFailedUrl(imageUrl);
               }}

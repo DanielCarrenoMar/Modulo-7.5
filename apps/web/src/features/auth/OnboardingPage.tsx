@@ -38,7 +38,7 @@ export function OnboardingPage() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 bg-[var(--surface-bg)] px-5 py-10 text-[var(--text-primary)]">
       <header className="flex flex-col items-center gap-3 text-center">
-        <Modulo7Logo className="h-14 w-14" />
+        <Modulo7Logo className="h-18 w-18" />
         <h1 className="text-2xl font-bold tracking-tight">modulo 7.5</h1>
       </header>
 

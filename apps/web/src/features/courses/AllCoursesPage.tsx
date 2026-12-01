@@ -14,6 +14,7 @@ import { setCourseFavoriteStatus } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { BackLink } from "../../ui/BackLink.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
+import { CourseListThumbnail } from "./component/CourseListRow.tsx";
 import { resolveCourseColor } from "./courseVisuals.ts";
 
 interface ToggleFavoriteVariables {
@@ -121,13 +122,14 @@ export function AllCoursesPage() {
       ) : allCoursesQuery.data.length === 0 ? (
         <EmptyState title="No hay materias activas registradas" />
       ) : (
-        <ul className="space-y-3">
+        <ul className="space-y-2">
           {allCoursesQuery.data.map((course) => {
             const favorite = isCourseFavorite(course);
             const color = resolveCourseColor(course.id, customColors);
             return (
-              <li key={course.id}>
-                <article className="flex min-h-[3.75rem] items-stretch overflow-hidden rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] shadow-sm transition duration-150 hover:border-[var(--brand-secondary)] hover:shadow-md">
+              <li key={course.id} style={{ contentVisibility: "auto", containIntrinsicSize: "100px" }}>
+                <article className="flex min-h-[6.25rem] items-stretch overflow-hidden rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] shadow-sm transition duration-150 hover:border-[var(--brand-secondary)] hover:shadow-md">
+                  <CourseListThumbnail course={course} color={color} className="w-24" />
                   <span
                     aria-hidden="true"
                     className="w-1.5 shrink-0"
@@ -135,13 +137,13 @@ export function AllCoursesPage() {
                   />
                   <Link
                     to={`/courses/${course.id}`}
-                    className="flex min-w-0 flex-1 items-center px-4 py-3.5 transition hover:bg-[var(--surface-elevated)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-secondary)]"
+                    className="flex min-w-0 flex-1 items-center px-4 py-4 transition hover:bg-[var(--surface-elevated)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-secondary)]"
                   >
                     <p className="w-full truncate text-sm font-semibold leading-snug text-[var(--text-primary)]">
                       {course.name}
                     </p>
                   </Link>
-                  <div className="flex shrink-0 items-center pl-2 pr-3">
+                  <div className="flex shrink-0 items-center pr-3">
                     <button
                       type="button"
                       aria-pressed={favorite}

@@ -186,7 +186,7 @@ export function AppShell() {
           <div className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 py-3">
             {isRootTab ? (
               <div className="flex min-w-0 items-center gap-2.5">
-                <Modulo7Logo className="h-7 w-7 shrink-0 text-[var(--text-primary)]" />
+                <Modulo7Logo className="h-8 w-8 shrink-0" />
                 <h1 className="truncate text-xl font-bold tracking-tight text-[var(--text-primary)]">
                   {pageTitle}
                 </h1>
