@@ -35,12 +35,14 @@ export async function handleCanvasDownload(
 
   const canvasOrigin = resolveCanvasOrigin(env);
   const incomingAuth = request.headers.get("Authorization");
+  const incomingAccept = request.headers.get("Accept")?.trim() || "*/*";
   let currentUrl = initialValidation.url;
 
   try {
     for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
       const upstreamHeaders = createHeaders();
       upstreamHeaders.set("User-Agent", CANVAS_USER_AGENT);
+      upstreamHeaders.set("Accept", incomingAccept);
       if (incomingAuth && shouldForwardAuthorization(currentUrl, canvasOrigin)) {
         upstreamHeaders.set("Authorization", incomingAuth);
       }

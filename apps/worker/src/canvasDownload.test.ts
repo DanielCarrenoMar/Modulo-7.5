@@ -148,11 +148,59 @@ describe("worker /canvas/download anti-SSRF proxy", () => {
     const firstHeaders = createHeaders(firstCall[1]?.headers);
     expect(firstHeaders.get("Authorization")).toBe("Bearer pat-download-secret");
     expect(firstHeaders.get("User-Agent")).toBe("Modulo7-PWA/1.0");
+    expect(firstHeaders.get("Accept")).toBe("*/*");
     expect(firstCall[1]?.redirect).toBe("manual");
 
     const secondHeaders = createHeaders(secondCall[1]?.headers);
     expect(secondHeaders.get("Authorization")).toBeNull();
+    expect(secondHeaders.get("Accept")).toBe("*/*");
     expect(secondCall[1]?.redirect).toBe("manual");
+  });
+
+  it("forwards incoming Accept header across download redirect hops", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        createResponse(null, {
+          status: 302,
+          headers: {
+            Location:
+              "https://instructure-uploads.s3.amazonaws.com/account_1/dashboards.pdf?X-Amz-Signature=abc",
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        createResponse("PDF-DATA", {
+          status: 200,
+          headers: { "Content-Type": "application/pdf" },
+        }),
+      );
+
+    const worker = createWorkerHandler({ fetchImpl });
+    const response = await worker.fetch(
+      createRequest(
+        `https://worker.test/canvas/download?url=${encodeURIComponent("https://modulo7.ucab.edu.ve/files/8001/download")}`,
+        {
+          headers: {
+            Origin: "http://localhost:5173",
+            Accept: "application/pdf, */*;q=0.8",
+          },
+        },
+      ),
+      env,
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    const firstCall = fetchImpl.mock.calls[0];
+    const secondCall = fetchImpl.mock.calls[1];
+    if (!firstCall || !secondCall) {
+      throw Error("Expected two fetch calls for redirect flow");
+    }
+
+    expect(createHeaders(firstCall[1]?.headers).get("Accept")).toBe("application/pdf, */*;q=0.8");
+    expect(createHeaders(secondCall[1]?.headers).get("Accept")).toBe("application/pdf, */*;q=0.8");
   });
 
   it("blocks 302 redirects to disallowed or private hosts with 403 before following them", async () => {
