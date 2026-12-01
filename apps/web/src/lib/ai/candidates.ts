@@ -32,8 +32,7 @@ export interface CandidateDetectionInput {
   onProgress?: (documentTitle: string) => void;
 }
 
-const ISO_DATE_PATTERN =
-  /(?<!\d)(?:19|20)\d{2}-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01])(?!\d)/g;
+const ISO_DATE_PATTERN = /(?<!\d)(?:19|20)\d{2}-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01])(?!\d)/g;
 
 // Cubre DD/MM/YYYY, DD/MM/YY, DD-MM-YYYY y DD-MM-YY (incluye espacios opcionales alrededor del separador, ej. "16 - 09 - 2026")
 const DMY_DATE_PATTERN =
@@ -162,8 +161,9 @@ function parseDateSignalToKey(raw: string, fallbackYear: number): number | null 
     return toDateKey(year, Number(dmyMatch[2]), Number(dmyMatch[1]));
   }
 
-  const textualMatch =
-    /^(\d{1,2})\s+de\s+([a-záéíóú]+)(?:\s+(?:de|del)\s+(\d{4}))?$/i.exec(normalized);
+  const textualMatch = /^(\d{1,2})\s+de\s+([a-záéíóú]+)(?:\s+(?:de|del)\s+(\d{4}))?$/i.exec(
+    normalized,
+  );
   if (textualMatch) {
     const month = SPANISH_MONTHS[textualMatch[2]!.toLowerCase()];
     if (!month) {

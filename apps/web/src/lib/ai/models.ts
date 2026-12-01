@@ -144,8 +144,9 @@ export async function fetchProviderModels(params: {
       ? (payload.data as Array<{ id?: string; name?: string; display_name?: string }>)
       : [];
     const models: AiModelOption[] = rawData
-      .filter((item): item is { id: string; name?: string; display_name?: string } =>
-        typeof item.id === "string" && item.id.trim().length > 0,
+      .filter(
+        (item): item is { id: string; name?: string; display_name?: string } =>
+          typeof item.id === "string" && item.id.trim().length > 0,
       )
       .map((item) => ({
         id: item.id,

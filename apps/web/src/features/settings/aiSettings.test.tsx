@@ -12,10 +12,7 @@ describe("Settings > Extras > IA", () => {
     mswServer.use(
       http.get("https://api.openai.com/v1/models", () =>
         HttpResponse.json({
-          data: [
-            { id: "gpt-4.1-nano" },
-            { id: "gpt-4o-mini" },
-          ],
+          data: [{ id: "gpt-4.1-nano" }, { id: "gpt-4o-mini" }],
         }),
       ),
     );

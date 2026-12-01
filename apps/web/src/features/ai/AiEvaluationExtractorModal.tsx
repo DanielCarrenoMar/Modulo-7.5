@@ -324,9 +324,7 @@ export function AiEvaluationExtractorModal({
     }
 
     const events = aiEvaluationsToCalendarEvents(evaluations, {
-      ...(Object.keys(resolvedColorById).length > 0
-        ? { courseColorById: resolvedColorById }
-        : {}),
+      ...(Object.keys(resolvedColorById).length > 0 ? { courseColorById: resolvedColorById } : {}),
       maxOverdueMs: Number.POSITIVE_INFINITY,
     });
     const icsContent = generateIcsCalendar(events, {

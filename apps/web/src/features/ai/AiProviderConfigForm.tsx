@@ -44,9 +44,7 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
   const availableModels = fetchedModelsByProvider[provider] ?? [];
   const hasApiKey = apiKey.trim().length > 0;
   const isSavedModelNotFetchedYet =
-    Boolean(model) &&
-    !forceCustomModel &&
-    availableModels.length === 0;
+    Boolean(model) && !forceCustomModel && availableModels.length === 0;
   const isModelInList = availableModels.some((item) => item.id === model);
 
   let selectValue = model;
@@ -223,7 +221,10 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
       </label>
 
       <div className="space-y-1 text-xs">
-        <label htmlFor="ai-api-key-input" className="block font-medium text-[var(--text-secondary)]">
+        <label
+          htmlFor="ai-api-key-input"
+          className="block font-medium text-[var(--text-secondary)]"
+        >
           API Key
         </label>
         <div className="flex items-center gap-2">
@@ -301,9 +302,7 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
           className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-base)] px-3 py-2 text-sm text-[var(--text-primary)] disabled:opacity-60"
         >
           <option value="">{emptyPlaceholder}</option>
-          {isSavedModelNotFetchedYet ? (
-            <option value={model}>{model}</option>
-          ) : null}
+          {isSavedModelNotFetchedYet ? <option value={model}>{model}</option> : null}
           {availableModels.map((item) => (
             <option key={item.id} value={item.id}>
               {item.label}

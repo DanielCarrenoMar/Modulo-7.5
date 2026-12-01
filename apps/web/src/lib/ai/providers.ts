@@ -36,10 +36,7 @@ function formatUtcMinus4IsoDate(date: Date): string {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-function buildUserPrompt(
-  documents: readonly AiExtractionDocument[],
-  referenceDate: Date,
-): string {
+function buildUserPrompt(documents: readonly AiExtractionDocument[], referenceDate: Date): string {
   const todayIso = formatUtcMinus4IsoDate(referenceDate);
   const sections = documents.map((doc, index) => {
     const focusedContent = extractDateContextWindows(doc.content, { minDate: referenceDate });

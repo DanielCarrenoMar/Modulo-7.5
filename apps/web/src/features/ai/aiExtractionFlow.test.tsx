@@ -389,9 +389,9 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
     expect(
       (screen.getByRole("checkbox", { name: /Plan Redes/i }) as HTMLInputElement).checked,
     ).toBe(true);
-    expect(
-      (screen.getByRole("checkbox", { name: /Guía Lab/i }) as HTMLInputElement).checked,
-    ).toBe(false);
+    expect((screen.getByRole("checkbox", { name: /Guía Lab/i }) as HTMLInputElement).checked).toBe(
+      false,
+    );
 
     expect(screen.getByText("3 fecha(s)")).toBeTruthy();
     expect(screen.getByText("2 fecha(s)")).toBeTruthy();
