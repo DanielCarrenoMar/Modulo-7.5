@@ -2,6 +2,7 @@ import {
   aiEvaluationsToCalendarEvents,
   generateIcsCalendar,
   type AiProviderConfig,
+  type CanvasCourse,
   type EvaluationCandidate,
   type LocalAiEvaluation,
   type StructuredExtractionResult,
@@ -12,11 +13,14 @@ import { syncCalendarEventsOnWorker } from "../../lib/push/pushApi.ts";
 import { mergeAiEvaluations } from "../../lib/storage/db.ts";
 import { getStoredPat, getStoredPushPreferences } from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
+import { FileItemRow } from "../../ui/FileItemRow.tsx";
 
 export interface AiEvaluationExtractorModalProps {
-  courseId: number;
-  courseName: string;
+  courseId?: number;
+  courseName?: string;
   courseColor?: string;
+  courses?: readonly CanvasCourse[];
+  courseColorById?: Readonly<Record<number, string>>;
   candidates: EvaluationCandidate[];
   providerConfig: AiProviderConfig;
   extractEvaluations: (
@@ -29,6 +33,8 @@ export interface AiEvaluationExtractorModalProps {
 
 interface EditableEvaluationDraft {
   id: string;
+  courseId: number;
+  courseName: string;
   title: string;
   date: string;
   weightPercent: number | null;
@@ -58,25 +64,127 @@ function triggerTemporaryIcsDownload(icsContent: string, filename: string): void
   URL.revokeObjectURL(blobUrl);
 }
 
+function getDefaultSelectedCandidateIds(candidates: readonly EvaluationCandidate[]): string[] {
+  const bestByCourseId = new Map<number, EvaluationCandidate>();
+  for (const candidate of candidates) {
+    if (candidate.detectedDates.length === 0) {
+      continue;
+    }
+    const currentBest = bestByCourseId.get(candidate.courseId);
+    if (!currentBest || candidate.detectedDates.length > currentBest.detectedDates.length) {
+      bestByCourseId.set(candidate.courseId, candidate);
+    }
+  }
+  return Array.from(bestByCourseId.values(), (candidate) => candidate.id);
+}
+
+interface SelectableFileCandidateRowProps {
+  candidate: EvaluationCandidate;
+  checked: boolean;
+  onToggle: () => void;
+}
+
+function SelectableFileCandidateRow({
+  candidate,
+  checked,
+  onToggle,
+}: SelectableFileCandidateRowProps) {
+  return (
+    <li>
+      <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-2.5 transition hover:border-[var(--brand-secondary-border)]">
+        <input type="checkbox" checked={checked} onChange={onToggle} className="shrink-0" />
+        <FileItemRow
+          as="div"
+          title={candidate.title}
+          className="flex min-w-0 flex-1 items-center justify-between gap-2 text-sm text-[var(--text-primary)]"
+          trailing={
+            <span className="shrink-0 text-xs font-medium text-[var(--text-secondary)]">
+              {`${candidate.detectedDates.length} fecha(s)`}
+            </span>
+          }
+        />
+      </label>
+    </li>
+  );
+}
+
 export function AiEvaluationExtractorModal({
   courseId,
   courseName,
   courseColor,
+  courses,
+  courseColorById,
   candidates,
   providerConfig,
   extractEvaluations,
   onSaved,
   onClose,
 }: AiEvaluationExtractorModalProps) {
+  const visibleCandidates = candidates.filter((candidate) => candidate.detectedDates.length > 0);
   const [selectedIds, setSelectedIds] = useState<string[]>(() =>
-    candidates.filter((candidate) => candidate.hasDateSignals).map((candidate) => candidate.id),
+    getDefaultSelectedCandidateIds(visibleCandidates),
   );
   const [step, setStep] = useState<"select" | "review">("select");
   const [isExtracting, setIsExtracting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<EditableEvaluationDraft[]>([]);
+
+  const courseNameById = new Map<number, string>();
+  if (courseId !== undefined && courseName) {
+    courseNameById.set(courseId, courseName);
+  }
+  for (const course of courses ?? []) {
+    courseNameById.set(course.id, course.name);
+  }
+
+  const resolvedColorById: Record<number, string> = { ...(courseColorById ?? {}) };
+  if (courseId !== undefined && courseColor) {
+    resolvedColorById[courseId] = courseColor;
+  }
+
+  const groupedCandidates: Array<{
+    courseId: number;
+    courseName: string;
+    items: EvaluationCandidate[];
+  }> = [];
+  const seenCourseIds = new Set<number>();
+  const orderedCourseIds =
+    courses && courses.length > 0
+      ? courses.map((course) => course.id)
+      : visibleCandidates.map((candidate) => candidate.courseId);
+
+  for (const id of orderedCourseIds) {
+    if (seenCourseIds.has(id)) {
+      continue;
+    }
+    seenCourseIds.add(id);
+    const items = visibleCandidates.filter((candidate) => candidate.courseId === id);
+    if (items.length > 0) {
+      groupedCandidates.push({
+        courseId: id,
+        courseName: courseNameById.get(id) ?? `Materia ${id}`,
+        items,
+      });
+    }
+  }
+  // Include any candidate whose courseId was not in courses
+  for (const candidate of visibleCandidates) {
+    if (!seenCourseIds.has(candidate.courseId)) {
+      seenCourseIds.add(candidate.courseId);
+      groupedCandidates.push({
+        courseId: candidate.courseId,
+        courseName: courseNameById.get(candidate.courseId) ?? `Materia ${candidate.courseId}`,
+        items: visibleCandidates.filter((item) => item.courseId === candidate.courseId),
+      });
+    }
+  }
+
+  const headerSubtitle =
+    courseName ??
+    (courses && courses.length > 0
+      ? `${courses.length} materia(s) favorita(s)`
+      : "Evaluaciones detectadas");
 
   function toggleCandidate(candidateId: string): void {
     setSelectedIds((previous) =>
@@ -87,7 +195,9 @@ export function AiEvaluationExtractorModal({
   }
 
   async function handleExtract(): Promise<void> {
-    const selectedCandidates = candidates.filter((candidate) => selectedIds.includes(candidate.id));
+    const selectedCandidates = visibleCandidates.filter((candidate) =>
+      selectedIds.includes(candidate.id),
+    );
     if (selectedCandidates.length === 0 || isExtracting) {
       return;
     }
@@ -95,28 +205,42 @@ export function AiEvaluationExtractorModal({
     setErrorMessage(null);
     setIsExtracting(true);
     try {
-      const documents: AiExtractionDocument[] = selectedCandidates.map((candidate) => ({
-        id: candidate.id,
-        title: candidate.title,
-        content: candidate.textContent ?? "",
-      }));
-
-      const result = await extractEvaluations(providerConfig, documents);
-      if (!result.ok) {
-        setErrorMessage(result.error);
-        return;
+      const candidatesByCourse = new Map<number, EvaluationCandidate[]>();
+      for (const candidate of selectedCandidates) {
+        const list = candidatesByCourse.get(candidate.courseId) ?? [];
+        list.push(candidate);
+        candidatesByCourse.set(candidate.courseId, list);
       }
 
-      setDrafts(
-        result.evaluations.map((evaluation, index) => ({
-          id: buildEvaluationId(courseId, index, evaluation.title),
-          title: evaluation.title,
-          date: evaluation.date,
-          weightPercent: evaluation.weightPercent,
-          notes: evaluation.notes ?? "",
-        })),
-      );
-      setSavedNotice(null);
+      const nextDrafts: EditableEvaluationDraft[] = [];
+      for (const [targetCourseId, courseCandidates] of candidatesByCourse.entries()) {
+        const documents: AiExtractionDocument[] = courseCandidates.map((candidate) => ({
+          id: candidate.id,
+          title: candidate.title,
+          content: candidate.textContent ?? "",
+        }));
+
+        const result = await extractEvaluations(providerConfig, documents);
+        if (!result.ok) {
+          setErrorMessage(result.error);
+          return;
+        }
+
+        const targetCourseName = courseNameById.get(targetCourseId) ?? `Materia ${targetCourseId}`;
+        result.evaluations.forEach((evaluation, index) => {
+          nextDrafts.push({
+            id: buildEvaluationId(targetCourseId, index, evaluation.title),
+            courseId: targetCourseId,
+            courseName: targetCourseName,
+            title: evaluation.title,
+            date: evaluation.date,
+            weightPercent: evaluation.weightPercent,
+            notes: evaluation.notes ?? "",
+          });
+        });
+      }
+
+      setDrafts(nextDrafts);
       setStep("review");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Error al extraer evaluaciones";
@@ -130,12 +254,10 @@ export function AiEvaluationExtractorModal({
     setDrafts((previous) =>
       previous.map((item, currentIndex) => (currentIndex === index ? { ...item, ...patch } : item)),
     );
-    setSavedNotice(null);
   }
 
   function removeDraft(index: number): void {
     setDrafts((previous) => previous.filter((_, currentIndex) => currentIndex !== index));
-    setSavedNotice(null);
   }
 
   function toLocalEvaluations(): LocalAiEvaluation[] {
@@ -143,8 +265,8 @@ export function AiEvaluationExtractorModal({
       .filter((draft) => draft.title.trim().length > 0 && draft.date.trim().length > 0)
       .map((draft) => ({
         id: draft.id,
-        courseId,
-        courseName,
+        courseId: draft.courseId,
+        courseName: draft.courseName,
         title: draft.title.trim(),
         date: draft.date.trim(),
         weightPercent: draft.weightPercent,
@@ -175,14 +297,16 @@ export function AiEvaluationExtractorModal({
         try {
           await syncCalendarEventsOnWorker(pat, {
             aiEvaluations: merged,
-            ...(courseColor ? { courseColors: { [courseId]: courseColor } } : {}),
+            ...(Object.keys(resolvedColorById).length > 0
+              ? { courseColors: resolvedColorById }
+              : {}),
           });
         } catch {
           // Local save already succeeded; keep offline-first behavior.
         }
       }
 
-      setSavedNotice("Evaluaciones guardadas localmente.");
+      onClose?.();
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "No se pudieron guardar los cambios.";
@@ -199,14 +323,17 @@ export function AiEvaluationExtractorModal({
     }
 
     const events = aiEvaluationsToCalendarEvents(evaluations, {
-      ...(courseColor ? { courseColorById: { [courseId]: courseColor } } : {}),
+      ...(Object.keys(resolvedColorById).length > 0
+        ? { courseColorById: resolvedColorById }
+        : {}),
       maxOverdueMs: Number.POSITIVE_INFINITY,
     });
     const icsContent = generateIcsCalendar(events, {
-      calendarName: courseName,
+      calendarName: courseName ?? "Evaluaciones Módulo 7",
       maxOverdueMs: Number.POSITIVE_INFINITY,
     });
-    triggerTemporaryIcsDownload(icsContent, `evaluaciones-${courseId}.ics`);
+    const fileSuffix = courseId !== undefined ? String(courseId) : "materias";
+    triggerTemporaryIcsDownload(icsContent, `evaluaciones-${fileSuffix}.ics`);
   }
 
   return (
@@ -225,7 +352,7 @@ export function AiEvaluationExtractorModal({
             >
               Extraer evaluaciones con IA
             </h2>
-            <p className="text-xs text-[var(--text-secondary)]">{courseName}</p>
+            <p className="text-xs text-[var(--text-secondary)]">{headerSubtitle}</p>
           </div>
           {onClose ? (
             <button
@@ -244,60 +371,54 @@ export function AiEvaluationExtractorModal({
           </p>
         ) : null}
 
-        {savedNotice ? (
-          <output className="block rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
-            {savedNotice}
-          </output>
-        ) : null}
-
         {step === "select" ? (
-          <div className="space-y-3">
+          visibleCandidates.length === 0 ? (
             <p className="text-xs text-[var(--text-secondary)]">
-              Selecciona los documentos que deseas enviar al modelo ({providerConfig.provider} /{" "}
-              {providerConfig.model}):
+              No se detectaron fechas en los documentos disponibles de esta materia.
             </p>
+          ) : (
+            <div className="space-y-4">
+              <p className="text-xs text-[var(--text-secondary)]">
+                Selecciona los documentos que deseas enviar al modelo ({providerConfig.provider} /{" "}
+                {providerConfig.model}):
+              </p>
 
-            <ul className="space-y-2">
-              {candidates.map((candidate) => {
-                const checked = selectedIds.includes(candidate.id);
-                return (
-                  <li
-                    key={candidate.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-[var(--surface-border)] px-3 py-2"
-                  >
-                    <label className="flex flex-1 cursor-pointer items-center gap-2.5 text-sm text-[var(--text-primary)]">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => {
-                          toggleCandidate(candidate.id);
-                        }}
-                      />
-                      <span>{candidate.title}</span>
-                    </label>
-                    <span className="text-xs text-[var(--text-secondary)]">
-                      {candidate.hasDateSignals
-                        ? `${candidate.detectedDates.length} fecha(s)`
-                        : "Sin fechas detectadas"}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+              <div className="space-y-4">
+                {groupedCandidates.map((group) => (
+                  <div key={group.courseId} className="space-y-2">
+                    <h3 className="text-xs font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
+                      {group.courseName}
+                    </h3>
+                    <ul className="space-y-2">
+                      {group.items.map((candidate) => (
+                        <SelectableFileCandidateRow
+                          key={candidate.id}
+                          candidate={candidate}
+                          checked={selectedIds.includes(candidate.id)}
+                          onToggle={() => {
+                            toggleCandidate(candidate.id);
+                          }}
+                        />
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-[var(--surface-border)]/70 pt-3">
-              <button
-                type="button"
-                disabled={selectedIds.length === 0 || isExtracting}
-                onClick={() => {
-                  void handleExtract();
-                }}
-                className="rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
-              >
-                {isExtracting ? "Extrayendo..." : "Extraer"}
-              </button>
+              <div className="flex items-center justify-end gap-2 border-t border-[var(--surface-border)]/70 pt-3">
+                <button
+                  type="button"
+                  disabled={selectedIds.length === 0 || isExtracting}
+                  onClick={() => {
+                    void handleExtract();
+                  }}
+                  className="rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
+                >
+                  {isExtracting ? "Extrayendo..." : "Extraer"}
+                </button>
+              </div>
             </div>
-          </div>
+          )
         ) : (
           <div className="space-y-3">
             <p className="text-xs text-[var(--text-secondary)]">
@@ -310,6 +431,9 @@ export function AiEvaluationExtractorModal({
                   key={draft.id}
                   className="space-y-2 rounded-xl border border-[var(--surface-border)] p-3"
                 >
+                  <p className="text-xs font-semibold text-[var(--text-secondary)]">
+                    {draft.courseName}
+                  </p>
                   <div className="grid gap-2 sm:grid-cols-3">
                     <label className="space-y-1 text-xs text-[var(--text-secondary)]">
                       <span>Título</span>

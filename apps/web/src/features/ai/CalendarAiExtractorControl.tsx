@@ -12,6 +12,7 @@ import {
   getStoredPagesForCourses,
 } from "../../lib/storage/db.ts";
 import { Card } from "../../ui/Card.tsx";
+import { Spinner } from "../auth/component/Spinner.tsx";
 import { AiEvaluationExtractorModal } from "./AiEvaluationExtractorModal.tsx";
 import { AiProviderConfigForm } from "./AiProviderConfigForm.tsx";
 
@@ -38,7 +39,7 @@ function isPdfFile(filename: string, contentType?: string): boolean {
   return filename.toLowerCase().endsWith(".pdf");
 }
 
-type ModalMode = "closed" | "config" | "course_select" | "extractor";
+type ModalMode = "closed" | "config" | "extractor";
 
 export function CalendarAiExtractorControl({
   courses,
@@ -47,12 +48,20 @@ export function CalendarAiExtractorControl({
 }: CalendarAiExtractorControlProps) {
   const providerConfig = useAiProviderConfig();
   const [mode, setMode] = useState<ModalMode>("closed");
-  const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
-  const [candidates, setCandidates] = useState<EvaluationCandidate[]>([]);
+  const [candidatesByCourseId, setCandidatesByCourseId] = useState<
+    Record<number, EvaluationCandidate[]>
+  >({});
   const [isLoadingCandidates, setIsLoadingCandidates] = useState(false);
+  const [scanningStatus, setScanningStatus] = useState<{
+    courseName: string;
+    documentTitle?: string;
+  } | null>(null);
 
-  const activeCourse =
-    courses.find((course) => course.id === selectedCourseId) ?? courses[0] ?? null;
+  const courseIdsKey = courses.map((course) => course.id).join(",");
+  const hasMissingCourseCandidates = courses.some(
+    (course) => candidatesByCourseId[course.id] === undefined,
+  );
+  const allCandidates = courses.flatMap((course) => candidatesByCourseId[course.id] ?? []);
 
   function handleOpenExtractor(): void {
     if (!providerConfig) {
@@ -60,19 +69,19 @@ export function CalendarAiExtractorControl({
       return;
     }
 
-    if (selectedCourseId === null && courses[0]) {
-      setSelectedCourseId(courses[0].id);
-    }
-
-    if (courses.length === 1) {
-      setMode("extractor");
-    } else {
-      setMode("course_select");
-    }
+    setMode("extractor");
   }
 
   useEffect(() => {
-    if (mode !== "extractor" || !activeCourse) {
+    if (mode !== "extractor" || courses.length === 0) {
+      return;
+    }
+
+    const missingCourses = courses.filter(
+      (course) => candidatesByCourseId[course.id] === undefined,
+    );
+    if (missingCourses.length === 0) {
+      setIsLoadingCandidates(false);
       return;
     }
 
@@ -81,14 +90,27 @@ export function CalendarAiExtractorControl({
 
     void (async () => {
       try {
-        const [frontPage, pages, files] = await Promise.all([
-          getStoredCourseFrontPage(activeCourse.id),
-          getStoredPagesForCourses([activeCourse.id]),
-          getStoredFilesForCourses([activeCourse.id]),
-        ]);
+        const entries: Array<readonly [number, EvaluationCandidate[]]> = [];
+        for (const course of missingCourses) {
+          if (cancelled) {
+            return;
+          }
+          setScanningStatus({ courseName: course.name });
 
-        const candidateFiles = await Promise.all(
-          files.map(async (file) => {
+          const [frontPage, pages, files] = await Promise.all([
+            getStoredCourseFrontPage(course.id),
+            getStoredPagesForCourses([course.id]),
+            getStoredFilesForCourses([course.id]),
+          ]);
+
+          const candidateFiles = [];
+          for (const file of files) {
+            if (cancelled) {
+              return;
+            }
+            const fileLabel = file.display_name?.trim() || file.filename;
+            setScanningStatus({ courseName: course.name, documentTitle: fileLabel });
+
             let textContent: string | undefined;
             let pdfBlob: Blob | undefined;
             if (file.cachedOffline) {
@@ -109,7 +131,7 @@ export function CalendarAiExtractorControl({
                 }
               }
             }
-            return {
+            candidateFiles.push({
               id: `file-${file.id}`,
               filename: file.filename,
               displayName: file.display_name,
@@ -117,30 +139,44 @@ export function CalendarAiExtractorControl({
               downloaded: file.cachedOffline,
               ...(pdfBlob ? { blob: pdfBlob } : {}),
               ...(textContent ? { textContent } : {}),
-            };
-          }),
-        );
+            });
+          }
 
-        const ranked = await rankEvaluationCandidates({
-          courseId: activeCourse.id,
-          frontPageHtml: frontPage.found ? frontPage.page?.body : null,
-          frontPageTitle: frontPage.found ? frontPage.page?.title : null,
-          publicDescription: activeCourse.public_description,
-          pages: pages.map((page) => ({
-            id: `page-${page.url}`,
-            title: page.title,
-            html: page.body ?? "",
-          })),
-          files: candidateFiles,
-          extractPdfText: (blob) => extractPdfTextFromBlob(blob),
-        });
+          const ranked = await rankEvaluationCandidates({
+            courseId: course.id,
+            frontPageHtml: frontPage.found ? frontPage.page?.body : null,
+            frontPageTitle: frontPage.found ? frontPage.page?.title : null,
+            publicDescription: course.public_description,
+            pages: pages.map((page) => ({
+              id: `page-${page.url}`,
+              title: page.title,
+              html: page.body ?? "",
+            })),
+            files: candidateFiles,
+            extractPdfText: (blob) => extractPdfTextFromBlob(blob),
+            onProgress: (documentTitle) => {
+              if (!cancelled) {
+                setScanningStatus({ courseName: course.name, documentTitle });
+              }
+            },
+          });
+
+          entries.push([course.id, ranked] as const);
+        }
 
         if (!cancelled) {
-          setCandidates(ranked);
+          setCandidatesByCourseId((previous) => {
+            const next = { ...previous };
+            for (const [courseId, ranked] of entries) {
+              next[courseId] = ranked;
+            }
+            return next;
+          });
         }
       } finally {
         if (!cancelled) {
           setIsLoadingCandidates(false);
+          setScanningStatus(null);
         }
       }
     })();
@@ -148,7 +184,7 @@ export function CalendarAiExtractorControl({
     return () => {
       cancelled = true;
     };
-  }, [mode, activeCourse]);
+  }, [mode, courseIdsKey, candidatesByCourseId, courses]);
 
   return (
     <>
@@ -162,14 +198,16 @@ export function CalendarAiExtractorControl({
         >
           Configurar IA
         </button>
-        <button
-          type="button"
-          onClick={handleOpenExtractor}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
-        >
-          <Sparkle aria-hidden="true" className="h-4 w-4" weight="bold" />
-          Extraer evaluaciones con IA
-        </button>
+        {providerConfig ? (
+          <button
+            type="button"
+            onClick={handleOpenExtractor}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+          >
+            <Sparkle aria-hidden="true" className="h-4 w-4" weight="bold" />
+            Extraer fechas de documentos
+          </button>
+        ) : null}
       </div>
 
       {mode === "config" ? (
@@ -205,103 +243,64 @@ export function CalendarAiExtractorControl({
 
             <AiProviderConfigForm
               onSaved={() => {
-                if (courses.length === 1) {
-                  setSelectedCourseId(courses[0]?.id ?? null);
-                  setMode("extractor");
-                } else {
-                  setMode("course_select");
-                }
+                setMode("extractor");
               }}
             />
           </Card>
         </dialog>
       ) : null}
 
-      {mode === "course_select" ? (
-        <dialog
-          open
-          aria-modal="true"
-          aria-labelledby="ai-course-select-title"
-          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
-        >
-          <Card className="w-full max-w-md space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
+      {mode === "extractor" && providerConfig ? (
+        courses.length === 0 ? (
+          <dialog
+            open
+            aria-modal="true"
+            aria-labelledby="ai-no-courses-title"
+            className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
+          >
+            <Card className="w-full max-w-md space-y-4">
+              <div className="flex items-start justify-between gap-3">
                 <h2
-                  id="ai-course-select-title"
+                  id="ai-no-courses-title"
                   className="text-lg font-bold text-[var(--text-primary)]"
                 >
-                  Selecciona una materia
+                  Sin materias favoritas
                 </h2>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Elige la materia favorita de la que deseas extraer evaluaciones.
-                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("closed");
+                  }}
+                  className="rounded-lg border border-[var(--surface-border)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  Cerrar
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("closed");
-                }}
-                className="rounded-lg border border-[var(--surface-border)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              >
-                Cerrar
-              </button>
-            </div>
-
-            {courses.length === 0 ? (
               <p className="text-xs text-[var(--text-secondary)]">
                 No tienes materias favoritas sincronizadas todavía.
               </p>
-            ) : (
-              <div className="space-y-3">
-                <label className="block space-y-1 text-xs">
-                  <span className="font-medium text-[var(--text-secondary)]">Materia</span>
-                  <select
-                    value={activeCourse?.id ?? ""}
-                    onChange={(event) => {
-                      setSelectedCourseId(Number(event.target.value));
-                    }}
-                    className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-base)] px-3 py-2 text-sm text-[var(--text-primary)]"
-                  >
-                    {courses.map((course) => (
-                      <option key={course.id} value={course.id}>
-                        {course.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <div className="flex items-center justify-end gap-2 border-t border-[var(--surface-border)]/70 pt-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode("extractor");
-                    }}
-                    className="rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
-                  >
-                    Continuar
-                  </button>
-                </div>
-              </div>
-            )}
-          </Card>
-        </dialog>
-      ) : null}
-
-      {mode === "extractor" && providerConfig && activeCourse ? (
-        isLoadingCandidates ? (
+            </Card>
+          </dialog>
+        ) : isLoadingCandidates || hasMissingCourseCandidates ? (
           <dialog
             open
             aria-modal="true"
             className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
           >
-            <Card className="w-full max-w-md space-y-3">
-              <p className="text-sm font-medium text-[var(--text-primary)]">
-                Buscando documentos en {activeCourse.name}...
-              </p>
+            <Card className="w-full max-w-md space-y-2">
+              <div className="flex items-center gap-2.5 text-sm font-medium text-[var(--text-primary)]">
+                <Spinner />
+                <span>Buscando documentos en tus materias...</span>
+              </div>
+              {scanningStatus ? (
+                <p className="truncate text-xs text-[var(--text-secondary)]">
+                  {scanningStatus.courseName}
+                  {scanningStatus.documentTitle ? ` — ${scanningStatus.documentTitle}` : ""}
+                </p>
+              ) : null}
             </Card>
           </dialog>
-        ) : candidates.length === 0 ? (
+        ) : allCandidates.length === 0 ? (
           <dialog
             open
             aria-modal="true"
@@ -317,7 +316,6 @@ export function CalendarAiExtractorControl({
                   >
                     Sin documentos disponibles
                   </h2>
-                  <p className="text-xs text-[var(--text-secondary)]">{activeCourse.name}</p>
                 </div>
                 <button
                   type="button"
@@ -331,16 +329,15 @@ export function CalendarAiExtractorControl({
               </div>
               <p className="text-xs text-[var(--text-secondary)]">
                 No se encontraron documentos (sílabo, páginas o archivos) sincronizados localmente
-                para esta materia. Abre la materia primero para sincronizar su contenido.
+                para tus materias. Abre una materia primero para sincronizar su contenido.
               </p>
             </Card>
           </dialog>
         ) : (
           <AiEvaluationExtractorModal
-            courseId={activeCourse.id}
-            courseName={activeCourse.name}
-            courseColor={courseColorById[activeCourse.id]}
-            candidates={candidates}
+            courses={courses}
+            courseColorById={courseColorById}
+            candidates={allCandidates}
             providerConfig={providerConfig}
             extractEvaluations={(config, documents) =>
               requestAiEvaluationExtraction(config, documents)

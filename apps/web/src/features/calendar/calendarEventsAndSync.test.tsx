@@ -269,12 +269,12 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /calendario/i }));
 
-    const extractBtn = await screen.findByRole("button", {
-      name: /extraer evaluaciones con ia/i,
-    });
-    expect(screen.getByRole("button", { name: /configurar ia/i })).toBeInTheDocument();
+    const configBtn = await screen.findByRole("button", { name: /configurar ia/i });
+    expect(
+      screen.queryByRole("button", { name: /extraer fechas de documentos/i }),
+    ).not.toBeInTheDocument();
 
-    await user.click(extractBtn);
+    await user.click(configBtn);
     expect(await screen.findByRole("heading", { name: /configurar ia \(byok\)/i })).toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/^api key$/i), "AIza-calendar-test");
@@ -289,6 +289,9 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
       model: "gemini-2.5-flash",
       useWorkerProxy: true,
     });
+    expect(
+      await screen.findByRole("button", { name: /extraer fechas de documentos/i }),
+    ).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: /selecciona una materia/i })).toBeInTheDocument();
   });
 });
