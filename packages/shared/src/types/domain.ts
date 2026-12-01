@@ -4,7 +4,8 @@
 
 export const MODULO7_ORIGIN = "https://modulo7.ucab.edu.ve" as const;
 
-export const MODULO7_SETTINGS_URL = `${MODULO7_ORIGIN}/profile/settings#register_service_mount_point` as const;
+export const MODULO7_SETTINGS_URL =
+  `${MODULO7_ORIGIN}/profile/settings#register_service_mount_point` as const;
 
 export const ALLOWED_DOWNLOAD_HOST_PATTERNS = [
   /^modulo7\.ucab\.edu\.ve$/i,

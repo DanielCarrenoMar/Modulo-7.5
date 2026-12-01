@@ -38,7 +38,10 @@ export function isStandalonePwa(): boolean {
   if (typeof window === "undefined") {
     return false;
   }
-  if (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches) {
+  if (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(display-mode: standalone)").matches
+  ) {
     return true;
   }
   const nav = navigator as Navigator & { standalone?: boolean };
@@ -47,7 +50,11 @@ export function isStandalonePwa(): boolean {
 
 /** Checks whether the active service worker registration currently holds a push subscription. */
 export async function hasActivePushSubscription(): Promise<boolean> {
-  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !navigator.serviceWorker) {
+  if (
+    typeof window === "undefined" ||
+    !("serviceWorker" in navigator) ||
+    !navigator.serviceWorker
+  ) {
     return false;
   }
   try {

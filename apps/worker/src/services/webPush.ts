@@ -48,13 +48,9 @@ async function hkdfSha256(
   info: Uint8Array,
   lengthBytes: number,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const keyMaterial = await crypto.subtle.importKey(
-    "raw",
-    toArrayBuffer(ikm),
-    "HKDF",
-    false,
-    ["deriveBits"],
-  );
+  const keyMaterial = await crypto.subtle.importKey("raw", toArrayBuffer(ikm), "HKDF", false, [
+    "deriveBits",
+  ]);
   const derived = await crypto.subtle.deriveBits(
     {
       name: "HKDF",
@@ -159,26 +155,12 @@ async function encryptWebPushPayload(
     ),
   );
 
-  const keyInfo = concatBytes(
-    TEXT_ENCODER.encode("WebPush: info\0"),
-    uaPublicBytes,
-    asPublicBytes,
-  );
+  const keyInfo = concatBytes(TEXT_ENCODER.encode("WebPush: info\0"), uaPublicBytes, asPublicBytes);
   const ikm = await hkdfSha256(authSecret, sharedSecret, keyInfo, 32);
 
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const cek = await hkdfSha256(
-    salt,
-    ikm,
-    TEXT_ENCODER.encode("Content-Encoding: aes128gcm\0"),
-    16,
-  );
-  const nonce = await hkdfSha256(
-    salt,
-    ikm,
-    TEXT_ENCODER.encode("Content-Encoding: nonce\0"),
-    12,
-  );
+  const cek = await hkdfSha256(salt, ikm, TEXT_ENCODER.encode("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = await hkdfSha256(salt, ikm, TEXT_ENCODER.encode("Content-Encoding: nonce\0"), 12);
 
   const aesKey = await crypto.subtle.importKey("raw", toArrayBuffer(cek), "AES-GCM", false, [
     "encrypt",

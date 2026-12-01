@@ -40,8 +40,8 @@ export function LandingPage({ onContinue }: LandingPageProps) {
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
             Es una clave personal que generas en Módulo 7 y permite a la app leer tus materias,
             tareas y archivos en tu nombre, sin pedirte tu contraseña. Se guarda solo en este
-            dispositivo y puedes revocarlo cuando quieras desde Módulo 7; al hacerlo, la app
-            pierde el acceso.
+            dispositivo y puedes revocarlo cuando quieras desde Módulo 7; al hacerlo, la app pierde
+            el acceso.
           </p>
         </section>
 

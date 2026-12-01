@@ -49,7 +49,7 @@ export function OnboardingPage() {
           <PatField
             id="pat-token-input"
             label="Tu token de Módulo 7"
-            
+
             value={tokenInput}
             disabled={isValidating}
             invalid={Boolean(errorMessage)}

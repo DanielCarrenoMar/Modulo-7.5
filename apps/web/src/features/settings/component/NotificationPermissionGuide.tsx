@@ -87,7 +87,15 @@ function getPermissionSummary(
   }
 }
 
-function StepList({ title, steps, note }: { title: string; steps: readonly string[]; note?: string }) {
+function StepList({
+  title,
+  steps,
+  note,
+}: {
+  title: string;
+  steps: readonly string[];
+  note?: string;
+}) {
   return (
     <div className="space-y-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)]/70 p-3 text-xs">
       <p className="font-semibold text-[var(--text-primary)]">{title}</p>

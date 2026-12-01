@@ -366,7 +366,9 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
       const testButton = await screen.findByRole("button", { name: /probar notificación/i });
       await user.click(testButton);
 
-      expect(await screen.findByRole("alert")).toHaveTextContent(/permiso de notificaciones está bloqueado/i);
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /permiso de notificaciones está bloqueado/i,
+      );
       expect(deniedMock.showNotification).not.toHaveBeenCalled();
     } finally {
       deniedMock.restore();
@@ -397,7 +399,9 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
         await screen.findByText(/cómo activar notificaciones en iphone \/ ipad/i),
       ).toBeInTheDocument();
       expect(screen.getByText(/agregar a pantalla de inicio/i)).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /probar notificación/i })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /probar notificación/i }),
+      ).not.toBeInTheDocument();
     } finally {
       if (originalNotificationDescriptor) {
         Object.defineProperty(window, "Notification", originalNotificationDescriptor);
@@ -452,7 +456,9 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
 
       await waitFor(() => {
         expect(notificationObj.requestPermission).toHaveBeenCalledTimes(1);
-        expect(screen.getByText(/notificaciones permitidas en este navegador/i)).toBeInTheDocument();
+        expect(
+          screen.getByText(/notificaciones permitidas en este navegador/i),
+        ).toBeInTheDocument();
       });
 
       const troubleshootToggle = screen.getByRole("button", {

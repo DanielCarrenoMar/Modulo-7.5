@@ -10,7 +10,9 @@ import {
 describe("@modulo7/shared foundations", () => {
   it("points exclusively to modulo7.ucab.edu.ve", () => {
     expect(MODULO7_ORIGIN).toBe("https://modulo7.ucab.edu.ve");
-    expect(MODULO7_SETTINGS_URL).toBe("https://modulo7.ucab.edu.ve/profile/settings#register_service_mount_point");
+    expect(MODULO7_SETTINGS_URL).toBe(
+      "https://modulo7.ucab.edu.ve/profile/settings#register_service_mount_point",
+    );
   });
 
   it("includes strict download host patterns for Canvas and Instructure", () => {
