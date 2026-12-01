@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
+import { getStoredAiProviderConfig } from "../../lib/ai/config.ts";
 import { addDeletedCalendarEventUid, saveAiEvaluations } from "../../lib/storage/db.ts";
 import {
   authenticateWithPat,
@@ -247,5 +248,47 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
         expect.objectContaining({ id: "ai-local-only-2" }),
       ]),
     );
+  });
+
+  it("exposes the AI extractor and API key configuration buttons in the Calendar tab", async () => {
+    const user = userEvent.setup();
+    mswServer.use(
+      http.get("https://generativelanguage.googleapis.com/v1beta/models", () =>
+        HttpResponse.json({
+          models: [
+            {
+              name: "models/gemini-2.5-flash",
+              displayName: "Gemini 2.5 Flash",
+              supportedGenerationMethods: ["generateContent"],
+            },
+          ],
+        }),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+
+    const extractBtn = await screen.findByRole("button", {
+      name: /extraer evaluaciones con ia/i,
+    });
+    expect(screen.getByRole("button", { name: /configurar ia/i })).toBeInTheDocument();
+
+    await user.click(extractBtn);
+    expect(await screen.findByRole("heading", { name: /configurar ia \(byok\)/i })).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/^api key$/i), "AIza-calendar-test");
+    expect(await screen.findByText(/1 modelos disponibles/i)).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText(/^modelo$/i), "gemini-2.5-flash");
+    await user.click(screen.getByRole("button", { name: /guardar configuración/i }));
+
+    expect(getStoredAiProviderConfig()).toEqual({
+      provider: "gemini",
+      apiKey: "AIza-calendar-test",
+      model: "gemini-2.5-flash",
+      useWorkerProxy: true,
+    });
+    expect(await screen.findByRole("heading", { name: /selecciona una materia/i })).toBeInTheDocument();
   });
 });

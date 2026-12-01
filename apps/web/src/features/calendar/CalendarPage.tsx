@@ -7,8 +7,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import {
   favoriteAssignmentsQueryOptions,
+  favoriteCoursesQueryOptions,
   userColorsQueryOptions,
 } from "../../lib/canvas/queries.ts";
+import { CalendarAiExtractorControl } from "../ai/CalendarAiExtractorControl.tsx";
 import { deleteCalendarEventOnWorker } from "../../lib/push/pushApi.ts";
 import {
   addDeletedCalendarEventUid,
@@ -85,6 +87,7 @@ export function CalendarPage() {
     };
   }, [token, queryClient]);
   const assignmentsQuery = useQuery(favoriteAssignmentsQueryOptions(token));
+  const favoriteCoursesQuery = useQuery(favoriteCoursesQueryOptions(token));
   const userColorsQuery = useQuery(userColorsQueryOptions(token));
   const aiEvaluationsQuery = useQuery({
     queryKey: ["calendar", "ai-evaluations"],
@@ -142,6 +145,13 @@ export function CalendarPage() {
 
   return (
     <section className="space-y-4">
+      <CalendarAiExtractorControl
+        courses={favoriteCoursesQuery.data ?? []}
+        courseColorById={courseColorById}
+        onEvaluationsSaved={() => {
+          void queryClient.invalidateQueries({ queryKey: ["calendar", "ai-evaluations"] });
+        }}
+      />
       {isLoading ? (
         <p className="text-sm text-[var(--text-secondary)]">Cargando fechas límite...</p>
       ) : events.length === 0 ? (
