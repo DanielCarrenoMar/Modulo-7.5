@@ -1,6 +1,7 @@
 import {
   detectAssignmentDiffs,
   type CanvasCourse,
+  type CanvasCourseTab,
   type CanvasFile,
   type CanvasModule,
   type LocalAiEvaluation,
@@ -21,6 +22,7 @@ import { getCalendarEventsFromWorker, syncCalendarEventsOnWorker } from "../push
 import {
   getDeletedCalendarEventUids,
   getStoredAiEvaluations,
+  getStoredCourse,
   getStoredCourseAssignments,
   getStoredFileBlob,
   getStoredImageBlob,
@@ -334,6 +336,16 @@ async function cacheCourseCoverImages(
   );
 }
 
+function findCourseTab(tabs: readonly CanvasCourseTab[], tabId: string): CanvasCourseTab | undefined {
+  return tabs.find((tab) => tab.id.toLowerCase() === tabId);
+}
+
+function isCourseTabHidden(tab: CanvasCourseTab | undefined): boolean {
+  return Boolean(
+    tab && (tab.hidden === true || tab.visibility === "admins" || tab.visibility === "none"),
+  );
+}
+
 async function syncSingleFavoriteCourse(
   token: string,
   courseId: number,
@@ -345,6 +357,7 @@ async function syncSingleFavoriteCourse(
     return;
   }
   const client = createCanvasClient(token);
+  const storedCourse = await getStoredCourse(courseId);
 
   const [
     courseResult,
@@ -353,9 +366,7 @@ async function syncSingleFavoriteCourse(
     modulesResult,
     assignmentsResult,
     announcementsResult,
-    filesResult,
     peopleResult,
-    conferencesResult,
   ] = await Promise.allSettled([
     client.getCourse(courseId),
     client.getCourseTabs(courseId),
@@ -363,9 +374,20 @@ async function syncSingleFavoriteCourse(
     client.getCourseModules(courseId),
     client.getCourseAssignments(courseId),
     client.getCourseAnnouncements(courseId),
-    client.getCourseFiles(courseId),
     client.getCoursePeople(courseId),
-    client.getCourseConferences(courseId),
+  ]);
+
+  const tabs = tabsResult.status === "fulfilled" ? tabsResult.value : undefined;
+  const conferencesTab = tabs ? findCourseTab(tabs, "conferences") : undefined;
+  const shouldFetchConferences = Boolean(conferencesTab && !isCourseTabHidden(conferencesTab));
+  const filesTab = tabs ? findCourseTab(tabs, "files") : undefined;
+  const filesExplicitlyHidden = isCourseTabHidden(filesTab);
+  const skipFilesBecauseForbidden = trigger !== "manual" && Boolean(storedCourse?.filesAccessForbidden);
+  const shouldFetchFiles = !filesExplicitlyHidden && !skipFilesBecauseForbidden;
+
+  const [filesResult, conferencesResult] = await Promise.allSettled([
+    shouldFetchFiles ? client.getCourseFiles(courseId) : Promise.resolve(null),
+    shouldFetchConferences ? client.getCourseConferences(courseId) : Promise.resolve(null),
   ]);
 
   if (courseResult.status === "fulfilled") {
@@ -422,7 +444,7 @@ async function syncSingleFavoriteCourse(
     await saveCoursePeople(courseId, peopleResult.value);
   }
 
-  if (conferencesResult.status === "fulfilled") {
+  if (conferencesResult.status === "fulfilled" && conferencesResult.value !== null) {
     await saveCourseConferences(courseId, conferencesResult.value);
   }
 
@@ -446,14 +468,19 @@ async function syncSingleFavoriteCourse(
   const linkedIds = collectLinkedFileIds(modules);
   let filesToAutoDownload: CanvasFile[] = [];
 
-  if (filesResult.status === "fulfilled") {
+  if (filesResult.status === "fulfilled" && filesResult.value !== null) {
     if (expectedEpoch !== syncEpoch) {
       return;
     }
     await setCourseFilesForbidden(courseId, false);
     await saveCourseFiles(courseId, filesResult.value, linkedIds);
     filesToAutoDownload = filesResult.value;
-  } else if (isCanvasApiError(filesResult.reason) && filesResult.reason.status === 403) {
+  } else if (
+    !shouldFetchFiles ||
+    (filesResult.status === "rejected" &&
+      isCanvasApiError(filesResult.reason) &&
+      filesResult.reason.status === 403)
+  ) {
     await setCourseFilesForbidden(courseId, true);
     const linkedFileIdList = Object.keys(linkedIds).map(Number);
     if (linkedFileIdList.length > 0 && expectedEpoch === syncEpoch) {
