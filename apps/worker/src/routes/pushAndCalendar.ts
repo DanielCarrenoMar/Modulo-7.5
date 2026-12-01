@@ -168,17 +168,21 @@ async function fetchUserCoursesAndAssignments(
   fetchImpl: typeof fetch,
   includeScoreStatistics: boolean,
 ): Promise<{
+  ok: boolean;
   courses: CanvasCourse[];
   courseNameById: Record<number, string>;
   assignments: CanvasAssignment[];
 }> {
-  const courses =
-    (await fetchCanvasJson<CanvasCourse[]>(
-      canvasOrigin,
-      "/api/v1/users/self/favorites/courses",
-      pat,
-      fetchImpl,
-    )) ?? [];
+  const coursesResult = await fetchCanvasJsonResult<CanvasCourse[]>(
+    canvasOrigin,
+    "/api/v1/users/self/favorites/courses?per_page=100",
+    pat,
+    fetchImpl,
+  );
+  if (!coursesResult.ok) {
+    return { ok: false, courses: [], courseNameById: {}, assignments: [] };
+  }
+  const courses = coursesResult.data ?? [];
 
   const courseNameById: Record<number, string> = {};
   for (const course of courses) {
@@ -207,7 +211,7 @@ async function fetchUserCoursesAndAssignments(
     }
   }
 
-  return { courses, courseNameById, assignments };
+  return { ok: true, courses, courseNameById, assignments };
 }
 
 export async function handlePushSubscribe(
@@ -524,6 +528,7 @@ export async function handleCalendarFeedIcs(
   store: WorkerStore,
   fetchImpl: typeof fetch,
   nowMs: number,
+  method = "GET",
 ): Promise<Response> {
   if (!env.ENCRYPTION_KEY) {
     return Response.json({ error: "Server encryption key is not configured" }, { status: 500 });
@@ -534,14 +539,35 @@ export async function handleCalendarFeedIcs(
     return Response.json({ error: "Calendar feed not found" }, { status: 404 });
   }
 
-  const pat = await decryptPat(user.encryptedPat, env.ENCRYPTION_KEY);
+  const headers = {
+    "Content-Type": "text/calendar; charset=utf-8",
+    "Content-Disposition": 'inline; filename="modulo7.ics"',
+    "Cache-Control": "private, max-age=300",
+  };
+
+  if (method.toUpperCase() === "HEAD") {
+    return createResponse(null, { status: 200, headers });
+  }
+
+  let pat: string;
+  try {
+    pat = await decryptPat(user.encryptedPat, env.ENCRYPTION_KEY);
+  } catch {
+    return Response.json({ error: "Unable to decrypt stored credentials" }, { status: 500 });
+  }
+
   const canvasOrigin = resolveCanvasOrigin(env);
 
-  const [{ courseNameById, assignments }, userColors] = await Promise.all([
+  const [coursesData, userColors] = await Promise.all([
     fetchUserCoursesAndAssignments(canvasOrigin, pat, fetchImpl, false),
     fetchCanvasJson<CanvasSelfColors>(canvasOrigin, "/api/v1/users/self/colors", pat, fetchImpl),
   ]);
 
+  if (!coursesData.ok) {
+    return Response.json({ error: "Upstream Canvas request failed" }, { status: 502 });
+  }
+
+  const { courseNameById, assignments } = coursesData;
   const courseColorById = parseCanvasCourseColors(userColors, user.courseColors);
   const deletedUids = new Set(user.deletedEventUids);
 
@@ -565,10 +591,7 @@ export async function handleCalendarFeedIcs(
 
   return createResponse(icsContent, {
     status: 200,
-    headers: {
-      "Content-Type": "text/calendar; charset=utf-8",
-      "Cache-Control": "no-store",
-    },
+    headers,
   });
 }
 

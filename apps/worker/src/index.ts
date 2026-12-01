@@ -101,10 +101,10 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
         response = store
           ? await handleCalendarEventDelete(request, uid, env, store, fetchImpl, nowMs)
           : Response.json({ error: "D1 store not configured" }, { status: 503 });
-      } else if (feedMatch && method === "GET") {
+      } else if (feedMatch && (method === "GET" || method === "HEAD")) {
         const feedToken = decodeURIComponent(feedMatch[1] ?? "");
         response = store
-          ? await handleCalendarFeedIcs(feedToken, env, store, fetchImpl, nowMs)
+          ? await handleCalendarFeedIcs(feedToken, env, store, fetchImpl, nowMs, method)
           : Response.json({ error: "D1 store not configured" }, { status: 503 });
       } else {
         response = Response.json({ error: "Not Found" }, { status: 404 });

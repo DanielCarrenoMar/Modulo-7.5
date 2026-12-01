@@ -722,4 +722,61 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       },
     });
   });
+
+  it("supports HEAD /calendar/:feedToken.ics and returns 502 on upstream Canvas failure", async () => {
+    const store = createInMemoryWorkerStore();
+    let canvasAvailable = true;
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      if (!canvasAvailable) {
+        const rawUrl = typeof input === "string" ? input : "url" in input ? input.url : input.href;
+        if (rawUrl.includes("/api/v1/users/self/favorites/courses")) {
+          return createResponse("Upstream error", { status: 503 });
+        }
+      }
+      return createCanvasFetchMock()(input);
+    });
+    const worker = createWorkerHandler({
+      fetchImpl,
+      store,
+      now: () => Date.parse("2026-11-26T12:00:00Z"),
+    });
+
+    const subscribeResponse = await worker.fetch(
+      createRequest("https://worker.test/push/subscribe", {
+        method: "POST",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          subscription: null,
+          preferences: {
+            gradeNotificationsEnabled: false,
+            remindersEnabled: false,
+            reminderWindowsHours: [],
+            calendarFeedEnabled: true,
+          },
+        }),
+      }),
+      baseEnv,
+    );
+    const { feedToken } = (await subscribeResponse.json()) as { feedToken: string };
+
+    const headResponse = await worker.fetch(
+      createRequest(`https://worker.test/calendar/${feedToken}.ics`, { method: "HEAD" }),
+      baseEnv,
+    );
+    expect(headResponse.status).toBe(200);
+    expect(headResponse.headers.get("Content-Type")).toBe("text/calendar; charset=utf-8");
+    expect(headResponse.headers.get("Cache-Control")).toBe("private, max-age=300");
+    expect(await headResponse.text()).toBe("");
+
+    canvasAvailable = false;
+    const failedGet = await worker.fetch(
+      createRequest(`https://worker.test/calendar/${feedToken}.ics`, { method: "GET" }),
+      baseEnv,
+    );
+    expect(failedGet.status).toBe(502);
+  });
 });
