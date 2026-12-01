@@ -1,7 +1,8 @@
-import type {
-  AiProviderConfig,
-  AiProxyRequestPayload,
-  StructuredExtractionResult,
+import {
+  getUtcMinus4DateParts,
+  type AiProviderConfig,
+  type AiProxyRequestPayload,
+  type StructuredExtractionResult,
 } from "@modulo7/shared";
 import { extractDateContextWindows } from "./candidates.ts";
 import { parseExtractedEvaluations } from "./parser.ts";
@@ -30,18 +31,16 @@ const EXTRACTION_SYSTEM_PROMPT = [
   "Cada elemento debe tener exactamente: title (string no vacío), date (string ISO YYYY-MM-DD), weightPercent (número 0..100 o null si no se indica), y notes (string opcional).",
 ].join(" ");
 
-function formatLocalIsoDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function formatUtcMinus4IsoDate(date: Date): string {
+  const { year, month, day } = getUtcMinus4DateParts(date);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 function buildUserPrompt(
   documents: readonly AiExtractionDocument[],
   referenceDate: Date,
 ): string {
-  const todayIso = formatLocalIsoDate(referenceDate);
+  const todayIso = formatUtcMinus4IsoDate(referenceDate);
   const sections = documents.map((doc, index) => {
     const focusedContent = extractDateContextWindows(doc.content, { minDate: referenceDate });
     return `--- Documento ${index + 1}: ${doc.title} (id: ${doc.id}) ---\n${focusedContent}`;

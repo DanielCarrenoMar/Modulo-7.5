@@ -1,6 +1,7 @@
 import {
   aiEvaluationsToCalendarEvents,
   generateIcsCalendar,
+  normalizeDateOnlyToUtcMinus4,
   type AiProviderConfig,
   type CanvasCourse,
   type EvaluationCandidate,
@@ -268,7 +269,7 @@ export function AiEvaluationExtractorModal({
         courseId: draft.courseId,
         courseName: draft.courseName,
         title: draft.title.trim(),
-        date: draft.date.trim(),
+        date: normalizeDateOnlyToUtcMinus4(draft.date),
         weightPercent: draft.weightPercent,
         ...(draft.notes.trim().length > 0 ? { notes: draft.notes.trim() } : {}),
       }));

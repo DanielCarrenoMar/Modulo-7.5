@@ -473,4 +473,47 @@ describe("Step 3 — multi-provider BYOK adapters and structured output validati
     expect(userMessage).toContain("Examen hoy 01/12/2026");
     expect(userMessage).toContain("Examen futuro 15 de diciembre de 2026");
   });
+
+  it("uses UTC-4 when evaluating 'today' for prompt and context window filtering", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () =>
+        Reflect.construct(Response, [
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify([
+                    { title: "Quiz", date: "2026-12-01", weightPercent: 10 },
+                  ]),
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ]) as Response,
+    );
+
+    const spacer = "separador ".repeat(50);
+    // 2026-12-02T02:00:00Z is 2026-12-01 22:00:00 in UTC-4
+    await requestAiEvaluationExtraction(
+      { provider: "openai", apiKey: "sk-test", model: "gpt-4o-mini" },
+      [
+        {
+          id: "doc-tz",
+          title: "Cronograma",
+          content: `Pasado 2026-11-30\n${spacer}\nHoy UTC-4 2026-12-01\n${spacer}\nFuturo 2026-12-02`,
+        },
+      ],
+      { fetchImpl, referenceDate: new Date("2026-12-02T02:00:00Z") },
+    );
+
+    const sentBody = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body ?? "{}")) as {
+      messages?: Array<{ role: string; content: string }>;
+    };
+    const userMessage = sentBody.messages?.find((m) => m.role === "user")?.content ?? "";
+    expect(userMessage).toContain("Fecha actual: 2026-12-01");
+    expect(userMessage).not.toContain("Pasado 2026-11-30");
+    expect(userMessage).toContain("Hoy UTC-4 2026-12-01");
+    expect(userMessage).toContain("Futuro 2026-12-02");
+  });
 });

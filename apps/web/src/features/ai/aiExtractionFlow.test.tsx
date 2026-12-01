@@ -105,6 +105,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
         const stored = await getStoredAiEvaluations();
         expect(stored.length).toBeGreaterThan(0);
         expect(stored[0]?.weightPercent).toBe(30);
+        expect(stored[0]?.date).toBe("2026-05-12T00:00:00-04:00");
       });
       expect(screen.queryByText(/Evaluaciones guardadas localmente/i)).toBeNull();
 

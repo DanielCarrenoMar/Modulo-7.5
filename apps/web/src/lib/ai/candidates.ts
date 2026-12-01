@@ -1,4 +1,8 @@
-import type { EvaluationCandidate, EvaluationCandidateSource } from "@modulo7/shared";
+import {
+  getUtcMinus4DateParts,
+  type EvaluationCandidate,
+  type EvaluationCandidateSource,
+} from "@modulo7/shared";
 
 export interface CandidateFileInput {
   id: string;
@@ -206,10 +210,9 @@ export function extractDateContextWindows(
 
   const radiusChars = Math.max(0, options?.radiusChars ?? DEFAULT_DATE_CONTEXT_RADIUS_CHARS);
   const minDate = options?.minDate;
-  const minKey = minDate
-    ? toDateKey(minDate.getFullYear(), minDate.getMonth() + 1, minDate.getDate())
-    : null;
-  const fallbackYear = minDate ? minDate.getFullYear() : new Date().getFullYear();
+  const minParts = minDate ? getUtcMinus4DateParts(minDate) : null;
+  const minKey = minParts ? toDateKey(minParts.year, minParts.month, minParts.day) : null;
+  const fallbackYear = minParts ? minParts.year : getUtcMinus4DateParts(new Date()).year;
   const intervals: Array<{ start: number; end: number }> = [];
   let hasAnyMatch = false;
 
