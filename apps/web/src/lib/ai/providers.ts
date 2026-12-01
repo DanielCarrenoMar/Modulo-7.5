@@ -3,6 +3,7 @@ import type {
   AiProxyRequestPayload,
   StructuredExtractionResult,
 } from "@modulo7/shared";
+import { extractDateContextWindows } from "./candidates.ts";
 import { parseExtractedEvaluations } from "./parser.ts";
 
 export interface AiExtractionDocument {
@@ -14,6 +15,7 @@ export interface AiExtractionDocument {
 export interface AiExtractionRequestOptions {
   fetchImpl?: typeof fetch;
   workerBaseUrl?: string;
+  referenceDate?: Date;
 }
 
 interface ProviderRequestSpec {
@@ -28,11 +30,23 @@ const EXTRACTION_SYSTEM_PROMPT = [
   "Cada elemento debe tener exactamente: title (string no vacío), date (string ISO YYYY-MM-DD), weightPercent (número 0..100 o null si no se indica), y notes (string opcional).",
 ].join(" ");
 
-function buildUserPrompt(documents: readonly AiExtractionDocument[]): string {
-  const sections = documents.map(
-    (doc, index) => `--- Documento ${index + 1}: ${doc.title} (id: ${doc.id}) ---\n${doc.content}`,
-  );
-  return `Extrae todas las evaluaciones de los siguientes documentos:\n\n${sections.join("\n\n")}`;
+function formatLocalIsoDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function buildUserPrompt(
+  documents: readonly AiExtractionDocument[],
+  referenceDate: Date,
+): string {
+  const todayIso = formatLocalIsoDate(referenceDate);
+  const sections = documents.map((doc, index) => {
+    const focusedContent = extractDateContextWindows(doc.content, { minDate: referenceDate });
+    return `--- Documento ${index + 1}: ${doc.title} (id: ${doc.id}) ---\n${focusedContent}`;
+  });
+  return `Fecha actual: ${todayIso}. Extrae únicamente las evaluaciones con fecha igual o posterior a ${todayIso} de los siguientes documentos:\n\n${sections.join("\n\n")}`;
 }
 
 function resolveWorkerBaseUrl(explicitBaseUrl?: string): string {
@@ -43,6 +57,7 @@ function resolveWorkerBaseUrl(explicitBaseUrl?: string): string {
 function buildProviderRequestSpec(
   config: AiProviderConfig,
   documents: readonly AiExtractionDocument[],
+  referenceDate: Date,
 ): ProviderRequestSpec | { error: string } {
   const apiKey = config.apiKey.trim();
   const model = config.model.trim();
@@ -53,7 +68,7 @@ function buildProviderRequestSpec(
     return { error: "Falta especificar el modelo de IA." };
   }
 
-  const userPrompt = buildUserPrompt(documents);
+  const userPrompt = buildUserPrompt(documents, referenceDate);
 
   switch (config.provider) {
     case "openai":
@@ -194,7 +209,8 @@ export async function requestAiEvaluationExtraction(
     return { ok: false, error: "Selecciona al menos un documento para extraer evaluaciones." };
   }
 
-  const spec = buildProviderRequestSpec(config, documents);
+  const referenceDate = options?.referenceDate ?? new Date();
+  const spec = buildProviderRequestSpec(config, documents, referenceDate);
   if ("error" in spec) {
     return { ok: false, error: spec.error };
   }

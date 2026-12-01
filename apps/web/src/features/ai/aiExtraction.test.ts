@@ -1,6 +1,10 @@
 import type { AiProviderConfig } from "@modulo7/shared";
 import { describe, expect, it, vi } from "vitest";
-import { detectDateSignals, rankEvaluationCandidates } from "../../lib/ai/candidates.ts";
+import {
+  detectDateSignals,
+  extractDateContextWindows,
+  rankEvaluationCandidates,
+} from "../../lib/ai/candidates.ts";
 import {
   clearAiProviderConfig,
   getStoredAiProviderConfig,
@@ -359,5 +363,114 @@ describe("Step 3 — multi-provider BYOK adapters and structured output validati
       JSON.stringify([{ title: "", date: "fecha-invalida", weightPercent: 150 }]),
     );
     expect(invalidShape.ok).toBe(false);
+  });
+
+  it("extracts merged context windows around detected dates and falls back when no dates match", () => {
+    const padding = "x ".repeat(60);
+    const docText = [
+      `BIENVENIDA_LEJANA ${padding}`,
+      "Parcial 1 (20%) el 12/05/2026 en el aula.",
+      `${padding} BIBLIOGRAFIA_LEJANA ${padding}`,
+      "Proyecto Final 35% entrega 2026-06-20.",
+      `${padding} REGLAMENTO_LEJANO`,
+    ].join("\n");
+
+    const windowed = extractDateContextWindows(docText, { radiusChars: 60 });
+    expect(windowed).toContain("Parcial 1 (20%) el 12/05/2026");
+    expect(windowed).toContain("Proyecto Final 35% entrega 2026-06-20.");
+    expect(windowed).not.toContain("BIENVENIDA_LEJANA");
+    expect(windowed).not.toContain("BIBLIOGRAFIA_LEJANA");
+    expect(windowed).not.toContain("REGLAMENTO_LEJANO");
+
+    const closeDates = "Inicio. Quiz 1 2026-05-10 (10%) y Quiz 2 2026-05-15 (10%). Fin.";
+    const merged = extractDateContextWindows(closeDates, { radiusChars: 40 });
+    expect(merged).toBe(closeDates);
+
+    const noDates = "Solo contenido sin fechas explícitas.";
+    expect(extractDateContextWindows(noDates)).toBe(noDates);
+  });
+
+  it("sends only date context windows to the AI provider instead of the full document", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () =>
+        Reflect.construct(Response, [
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify([
+                    { title: "Parcial 1", date: "2026-05-12", weightPercent: 25 },
+                  ]),
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ]) as Response,
+    );
+
+    const padding = "relleno ".repeat(50);
+    const result = await requestAiEvaluationExtraction(
+      { provider: "openai", apiKey: "sk-test", model: "gpt-4o-mini" },
+      [
+        {
+          id: "doc-long",
+          title: "Programa largo",
+          content: `CONTENIDO_IRRELEVANTE_INICIO ${padding}\nParcial 1 (25%) fecha 2026-05-12\n${padding} CONTENIDO_IRRELEVANTE_FIN`,
+        },
+      ],
+      { fetchImpl, referenceDate: new Date(2026, 4, 1) },
+    );
+
+    expect(result.ok).toBe(true);
+    const sentBody = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body ?? "{}")) as {
+      messages?: Array<{ role: string; content: string }>;
+    };
+    const userMessage = sentBody.messages?.find((m) => m.role === "user")?.content ?? "";
+    expect(userMessage).toContain("Parcial 1 (25%) fecha 2026-05-12");
+    expect(userMessage).not.toContain("CONTENIDO_IRRELEVANTE_INICIO");
+    expect(userMessage).not.toContain("CONTENIDO_IRRELEVANTE_FIN");
+  });
+
+  it("filters out dates before today when sending context windows to the AI provider", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () =>
+        Reflect.construct(Response, [
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify([
+                    { title: "Examen Final", date: "2026-12-15", weightPercent: 40 },
+                  ]),
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ]) as Response,
+    );
+
+    const spacer = "separador ".repeat(50);
+    const result = await requestAiEvaluationExtraction(
+      { provider: "openai", apiKey: "sk-test", model: "gpt-4o-mini" },
+      [
+        {
+          id: "doc-dates",
+          title: "Cronograma",
+          content: `Parcial pasado 2026-11-10 (20%)\n${spacer}\nExamen hoy 01/12/2026 (20%)\n${spacer}\nExamen futuro 15 de diciembre de 2026 (40%)`,
+        },
+      ],
+      { fetchImpl, referenceDate: new Date(2026, 11, 1) },
+    );
+
+    expect(result.ok).toBe(true);
+    const sentBody = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body ?? "{}")) as {
+      messages?: Array<{ role: string; content: string }>;
+    };
+    const userMessage = sentBody.messages?.find((m) => m.role === "user")?.content ?? "";
+    expect(userMessage).not.toContain("Parcial pasado 2026-11-10");
+    expect(userMessage).toContain("Examen hoy 01/12/2026");
+    expect(userMessage).toContain("Examen futuro 15 de diciembre de 2026");
   });
 });

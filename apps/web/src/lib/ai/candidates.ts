@@ -25,6 +25,7 @@ export interface CandidateDetectionInput {
   files?: CandidateFileInput[];
   scanOnDemandFileIds?: string[];
   extractPdfText?: (blob: Blob, fileId: string) => Promise<string>;
+  onProgress?: (documentTitle: string) => void;
 }
 
 const ISO_DATE_PATTERN =
@@ -113,15 +114,72 @@ function scoreCandidate(params: {
   return score;
 }
 
+const DATE_PATTERNS = [ISO_DATE_PATTERN, DMY_DATE_PATTERN, SPANISH_TEXTUAL_DATE_PATTERN] as const;
+
+export const DEFAULT_DATE_CONTEXT_RADIUS_CHARS = 240;
+
+export interface DateContextWindowOptions {
+  radiusChars?: number;
+  minDate?: Date;
+}
+
+const SPANISH_MONTHS: Readonly<Record<string, number>> = {
+  enero: 1,
+  febrero: 2,
+  marzo: 3,
+  abril: 4,
+  mayo: 5,
+  junio: 6,
+  julio: 7,
+  agosto: 8,
+  septiembre: 9,
+  setiembre: 9,
+  octubre: 10,
+  noviembre: 11,
+  diciembre: 12,
+};
+
+function toDateKey(year: number, month: number, day: number): number {
+  return year * 10000 + month * 100 + day;
+}
+
+function parseDateSignalToKey(raw: string, fallbackYear: number): number | null {
+  const normalized = raw.replace(/\s+/g, " ").trim();
+
+  const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(normalized);
+  if (isoMatch) {
+    return toDateKey(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
+  }
+
+  const dmyMatch = /^(\d{1,2})\s*[/-]\s*(\d{1,2})\s*[/-]\s*(\d{2}|\d{4})$/.exec(normalized);
+  if (dmyMatch) {
+    const rawYear = dmyMatch[3]!;
+    const year = rawYear.length === 2 ? 2000 + Number(rawYear) : Number(rawYear);
+    return toDateKey(year, Number(dmyMatch[2]), Number(dmyMatch[1]));
+  }
+
+  const textualMatch =
+    /^(\d{1,2})\s+de\s+([a-záéíóú]+)(?:\s+(?:de|del)\s+(\d{4}))?$/i.exec(normalized);
+  if (textualMatch) {
+    const month = SPANISH_MONTHS[textualMatch[2]!.toLowerCase()];
+    if (!month) {
+      return null;
+    }
+    const year = textualMatch[3] ? Number(textualMatch[3]) : fallbackYear;
+    return toDateKey(year, month, Number(textualMatch[1]));
+  }
+
+  return null;
+}
+
 export function detectDateSignals(text: string): string[] {
   if (!text) {
     return [];
   }
 
   const matches = new Set<string>();
-  const patterns = [ISO_DATE_PATTERN, DMY_DATE_PATTERN, SPANISH_TEXTUAL_DATE_PATTERN];
 
-  for (const pattern of patterns) {
+  for (const pattern of DATE_PATTERNS) {
     pattern.lastIndex = 0;
     for (const match of text.matchAll(pattern)) {
       const value = match[0]?.replace(/\s+/g, " ").trim();
@@ -132,6 +190,69 @@ export function detectDateSignals(text: string): string[] {
   }
 
   return Array.from(matches);
+}
+
+/**
+ * Extracts merged text windows around detected dates so long documents
+ * are narrowed to the regions near evaluation dates.
+ */
+export function extractDateContextWindows(
+  text: string,
+  options?: DateContextWindowOptions,
+): string {
+  if (!text || text.trim().length === 0) {
+    return "";
+  }
+
+  const radiusChars = Math.max(0, options?.radiusChars ?? DEFAULT_DATE_CONTEXT_RADIUS_CHARS);
+  const minDate = options?.minDate;
+  const minKey = minDate
+    ? toDateKey(minDate.getFullYear(), minDate.getMonth() + 1, minDate.getDate())
+    : null;
+  const fallbackYear = minDate ? minDate.getFullYear() : new Date().getFullYear();
+  const intervals: Array<{ start: number; end: number }> = [];
+  let hasAnyMatch = false;
+
+  for (const pattern of DATE_PATTERNS) {
+    pattern.lastIndex = 0;
+    for (const match of text.matchAll(pattern)) {
+      if (typeof match.index !== "number" || !match[0]) {
+        continue;
+      }
+      hasAnyMatch = true;
+      if (minKey !== null) {
+        const parsedKey = parseDateSignalToKey(match[0], fallbackYear);
+        if (parsedKey !== null && parsedKey < minKey) {
+          continue;
+        }
+      }
+      intervals.push({
+        start: Math.max(0, match.index - radiusChars),
+        end: Math.min(text.length, match.index + match[0].length + radiusChars),
+      });
+    }
+  }
+
+  if (intervals.length === 0) {
+    return hasAnyMatch ? "" : text;
+  }
+
+  intervals.sort((left, right) => left.start - right.start || left.end - right.end);
+
+  const merged: Array<{ start: number; end: number }> = [];
+  for (const interval of intervals) {
+    const previous = merged[merged.length - 1];
+    if (previous && interval.start <= previous.end + 32) {
+      previous.end = Math.max(previous.end, interval.end);
+    } else {
+      merged.push({ ...interval });
+    }
+  }
+
+  return merged
+    .map((interval) => text.slice(interval.start, interval.end).trim())
+    .filter((chunk) => chunk.length > 0)
+    .join("\n...\n");
 }
 
 function buildPageCandidate(
@@ -171,15 +292,19 @@ export async function rankEvaluationCandidates(
     frontPageText.length > 0 ? frontPageText : (input.publicDescription?.trim() ?? "");
   if (homeText.length > 0) {
     const homeTitle = input.frontPageTitle?.trim() || "Página de inicio";
+    input.onProgress?.(homeTitle);
     candidates.push(buildPageCandidate(input.courseId, "front-page", homeTitle, homeText));
   }
 
   for (const page of input.pages ?? []) {
+    input.onProgress?.(page.title);
     const pageText = stripHtmlTags(page.html);
     candidates.push(buildPageCandidate(input.courseId, page.id, page.title, pageText));
   }
 
   for (const file of input.files ?? []) {
+    const title = file.displayName?.trim() || file.filename;
+    input.onProgress?.(title);
     const isPdf = isPdfFile(file);
     const source: EvaluationCandidateSource = isPdf ? "pdf" : "file";
     let textContent = file.textContent ?? "";
@@ -199,7 +324,6 @@ export async function rankEvaluationCandidates(
       }
     }
 
-    const title = file.displayName?.trim() || file.filename;
     const detectedDates = detectDateSignals(`${title} ${textContent}`);
 
     candidates.push({
