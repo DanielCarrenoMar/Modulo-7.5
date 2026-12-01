@@ -414,6 +414,25 @@ export function filterCalendarEventsByAge(
   });
 }
 
+const AI_EVALUATION_UID_PREFIX = "ai-eval-";
+const AI_EVALUATION_UID_SUFFIX = "@modulo7.ucab.edu.ve";
+
+export function formatAiEvaluationEventUid(evaluationId: string): string {
+  return `${AI_EVALUATION_UID_PREFIX}${evaluationId}${AI_EVALUATION_UID_SUFFIX}`;
+}
+
+export function parseAiEvaluationIdFromUid(uid: string): string | null {
+  if (!uid.startsWith(AI_EVALUATION_UID_PREFIX) || !uid.endsWith(AI_EVALUATION_UID_SUFFIX)) {
+    return null;
+  }
+  const id = uid.slice(AI_EVALUATION_UID_PREFIX.length, -AI_EVALUATION_UID_SUFFIX.length);
+  return id.length > 0 ? id : null;
+}
+
+export function isAiEvaluationEventUid(uid: string): boolean {
+  return parseAiEvaluationIdFromUid(uid) !== null;
+}
+
 export function aiEvaluationsToCalendarEvents(
   evaluations: readonly LocalAiEvaluation[],
   options?: AiEvaluationsToCalendarEventsOptions,
@@ -436,7 +455,7 @@ export function aiEvaluationsToCalendarEvents(
       typeof evaluation.weightPercent === "number" && Number.isFinite(evaluation.weightPercent);
 
     const event: CalendarDeadlineEvent = {
-      uid: `ai-eval-${evaluation.id}@modulo7.ucab.edu.ve`,
+      uid: formatAiEvaluationEventUid(evaluation.id),
       courseId: evaluation.courseId,
       courseName: evaluation.courseName,
       title: evaluation.title,

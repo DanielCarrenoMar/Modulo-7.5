@@ -2,6 +2,8 @@ import {
   aiEvaluationsToCalendarEvents,
   assignmentsToCalendarEvents,
   generateIcsCalendar,
+  isAiEvaluationEventUid,
+  parseAiEvaluationIdFromUid,
   type CanvasAssignment,
   type CanvasCourse,
   type LocalAiEvaluation,
@@ -42,13 +44,13 @@ function generateOpaqueFeedToken(): string {
 function mergeUniqueEventUids(existing: readonly string[], incoming?: readonly string[]): string[] {
   const merged = new Set<string>();
   for (const uid of existing) {
-    if (typeof uid === "string" && uid.trim().length > 0) {
+    if (typeof uid === "string" && uid.trim().length > 0 && !isAiEvaluationEventUid(uid)) {
       merged.add(uid);
     }
   }
   if (Array.isArray(incoming)) {
     for (const uid of incoming) {
-      if (typeof uid === "string" && uid.trim().length > 0) {
+      if (typeof uid === "string" && uid.trim().length > 0 && !isAiEvaluationEventUid(uid)) {
         merged.add(uid);
       }
     }
@@ -346,7 +348,7 @@ export async function handlePushPreferences(
     feedToken,
     courseColors: existing.courseColors,
     aiEvaluations: existing.aiEvaluations,
-    deletedEventUids: existing.deletedEventUids,
+    deletedEventUids: mergeUniqueEventUids(existing.deletedEventUids),
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   };
 
@@ -397,7 +399,7 @@ export async function handleGetServerSyncStatus(
     feedToken: preferences.calendarFeedEnabled ? existing.feedToken : null,
     preferences,
     stats: {
-      deletedEventUidsCount: existing.deletedEventUids.length,
+      deletedEventUidsCount: mergeUniqueEventUids(existing.deletedEventUids).length,
       aiEvaluationsCount: existing.aiEvaluations.length,
       gradeStatesCount: gradeStates.length,
       sentRemindersCount: sentReminderKeys.length,
@@ -444,7 +446,7 @@ export async function handleGetCalendarEvents(
   return Response.json({
     ok: true,
     synced: true,
-    deletedEventUids: existing.deletedEventUids,
+    deletedEventUids: mergeUniqueEventUids(existing.deletedEventUids),
     aiEvaluations: existing.aiEvaluations,
   });
 }
@@ -510,7 +512,24 @@ export async function handleCalendarEventDelete(
     return Response.json({ ok: true, uid });
   }
 
-  const deletedSet = new Set(existing.deletedEventUids);
+  const aiEvaluationId = parseAiEvaluationIdFromUid(uid);
+  const canvasDeletedEventUids = mergeUniqueEventUids(existing.deletedEventUids);
+
+  if (aiEvaluationId !== null) {
+    const nextAiEvaluations = existing.aiEvaluations.filter(
+      (evaluation) => evaluation.id !== aiEvaluationId,
+    );
+    await store.upsertUser({
+      ...existing,
+      aiEvaluations: nextAiEvaluations,
+      deletedEventUids: canvasDeletedEventUids,
+      updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
+    });
+
+    return Response.json({ ok: true, uid });
+  }
+
+  const deletedSet = new Set(canvasDeletedEventUids);
   deletedSet.add(uid);
 
   await store.upsertUser({
@@ -574,15 +593,13 @@ export async function handleCalendarFeedIcs(
   const canvasEvents = assignmentsToCalendarEvents(assignments, courseNameById, {
     now: nowMs,
     courseColorById,
-  });
+  }).filter((event) => !deletedUids.has(event.uid));
   const aiEvents = aiEvaluationsToCalendarEvents(user.aiEvaluations, {
     now: nowMs,
     courseColorById,
   });
 
-  const combinedEvents = [...canvasEvents, ...aiEvents].filter(
-    (event) => !deletedUids.has(event.uid),
-  );
+  const combinedEvents = [...canvasEvents, ...aiEvents];
 
   const icsContent = generateIcsCalendar(combinedEvents, {
     calendarName: "Modulo 7.5",
@@ -667,11 +684,11 @@ export async function runScheduledNotifications(
       const deletedUids = new Set(user.deletedEventUids);
       const canvasEvents = assignmentsToCalendarEvents(assignments, courseNameById, {
         now: nowMs,
-      });
+      }).filter((event) => !deletedUids.has(event.uid));
       const aiEvents = aiEvaluationsToCalendarEvents(user.aiEvaluations, {
         now: nowMs,
       });
-      const events = [...canvasEvents, ...aiEvents].filter((event) => !deletedUids.has(event.uid));
+      const events = [...canvasEvents, ...aiEvents];
 
       const sentKeys = await store.getSentReminderKeys(user.userId);
       const reminders = detectDueReminders(events, sentKeys, {

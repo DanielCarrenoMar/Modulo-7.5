@@ -1,5 +1,6 @@
 import {
   detectAssignmentDiffs,
+  formatAiEvaluationEventUid,
   type CanvasCourse,
   type CanvasCourseTab,
   type CanvasFile,
@@ -18,9 +19,14 @@ import {
   startDownloadProgress,
   updateDownloadProgress,
 } from "../pwa/connectivity.ts";
-import { getCalendarEventsFromWorker, syncCalendarEventsOnWorker } from "../push/pushApi.ts";
+import {
+  deleteCalendarEventOnWorker,
+  getCalendarEventsFromWorker,
+  syncCalendarEventsOnWorker,
+} from "../push/pushApi.ts";
 import {
   getDeletedCalendarEventUids,
+  getPendingDeletedAiEvaluationIds,
   getStoredAiEvaluations,
   getStoredCourse,
   getStoredCourseAssignments,
@@ -29,6 +35,7 @@ import {
   mergeAiEvaluations,
   mergeDeletedCalendarEventUids,
   onDatabaseReset,
+  removePendingDeletedAiEvaluationId,
   saveAssignmentDiffs,
   saveCourseAnnouncements,
   saveCourseAssignments,
@@ -336,7 +343,10 @@ async function cacheCourseCoverImages(
   );
 }
 
-function findCourseTab(tabs: readonly CanvasCourseTab[], tabId: string): CanvasCourseTab | undefined {
+function findCourseTab(
+  tabs: readonly CanvasCourseTab[],
+  tabId: string,
+): CanvasCourseTab | undefined {
   return tabs.find((tab) => tab.id.toLowerCase() === tabId);
 }
 
@@ -382,7 +392,8 @@ async function syncSingleFavoriteCourse(
   const shouldFetchConferences = Boolean(conferencesTab && !isCourseTabHidden(conferencesTab));
   const filesTab = tabs ? findCourseTab(tabs, "files") : undefined;
   const filesExplicitlyHidden = isCourseTabHidden(filesTab);
-  const skipFilesBecauseForbidden = trigger !== "manual" && Boolean(storedCourse?.filesAccessForbidden);
+  const skipFilesBecauseForbidden =
+    trigger !== "manual" && Boolean(storedCourse?.filesAccessForbidden);
   const shouldFetchFiles = !filesExplicitlyHidden && !skipFilesBecauseForbidden;
 
   const [filesResult, conferencesResult] = await Promise.allSettled([
@@ -565,9 +576,10 @@ export interface CalendarEventsSyncResult {
 export async function syncCalendarEventsWithWorker(
   token: string,
 ): Promise<CalendarEventsSyncResult> {
-  const [localDeleted, localAiEvaluations] = await Promise.all([
+  const [localDeleted, localAiEvaluations, pendingDeletedAiIds] = await Promise.all([
     getDeletedCalendarEventUids(),
     getStoredAiEvaluations(),
+    getPendingDeletedAiEvaluationIds(),
   ]);
   if (!token || !getNavigatorOnline()) {
     return {
@@ -577,6 +589,17 @@ export async function syncCalendarEventsWithWorker(
   }
 
   try {
+    const remainingPendingDeletedAiIds = new Set(pendingDeletedAiIds);
+    for (const evaluationId of pendingDeletedAiIds) {
+      try {
+        await deleteCalendarEventOnWorker(token, formatAiEvaluationEventUid(evaluationId));
+        await removePendingDeletedAiEvaluationId(evaluationId);
+        remainingPendingDeletedAiIds.delete(evaluationId);
+      } catch {
+        // Keep pending so remote GET does not resurrect it before deletion succeeds.
+      }
+    }
+
     const remote = await getCalendarEventsFromWorker(token);
     if (!remote.synced) {
       return {
@@ -587,7 +610,11 @@ export async function syncCalendarEventsWithWorker(
 
     setStoredServerSyncEnabled(true);
     const remoteDeleted = Array.isArray(remote.deletedEventUids) ? remote.deletedEventUids : [];
-    const remoteAiEvaluations = Array.isArray(remote.aiEvaluations) ? remote.aiEvaluations : [];
+    const remoteAiEvaluations = Array.isArray(remote.aiEvaluations)
+      ? remote.aiEvaluations.filter(
+          (evaluation) => !remainingPendingDeletedAiIds.has(evaluation.id),
+        )
+      : [];
 
     const [mergedDeleted, mergedAiEvaluations] = await Promise.all([
       mergeDeletedCalendarEventUids(remoteDeleted),
@@ -611,9 +638,14 @@ export async function syncCalendarEventsWithWorker(
         Array.isArray(updated.deletedEventUids) && updated.deletedEventUids.length > 0
           ? await mergeDeletedCalendarEventUids(updated.deletedEventUids)
           : mergedDeleted;
+      const updatedAiEvaluations = Array.isArray(updated.aiEvaluations)
+        ? updated.aiEvaluations.filter(
+            (evaluation) => !remainingPendingDeletedAiIds.has(evaluation.id),
+          )
+        : [];
       const finalAiEvaluations =
-        Array.isArray(updated.aiEvaluations) && updated.aiEvaluations.length > 0
-          ? await mergeAiEvaluations(updated.aiEvaluations)
+        updatedAiEvaluations.length > 0
+          ? await mergeAiEvaluations(updatedAiEvaluations)
           : mergedAiEvaluations;
 
       return {

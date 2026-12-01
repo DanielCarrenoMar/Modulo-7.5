@@ -1,15 +1,16 @@
-import type {
-  AssignmentDiffRecord,
-  CanvasAnnouncement,
-  CanvasAssignment,
-  CanvasConference,
-  CanvasCourse,
-  CanvasCourseTab,
-  CanvasCourseUser,
-  CanvasFile,
-  CanvasModule,
-  CanvasPage,
-  LocalAiEvaluation,
+import {
+  isAiEvaluationEventUid,
+  type AssignmentDiffRecord,
+  type CanvasAnnouncement,
+  type CanvasAssignment,
+  type CanvasConference,
+  type CanvasCourse,
+  type CanvasCourseTab,
+  type CanvasCourseUser,
+  type CanvasFile,
+  type CanvasModule,
+  type CanvasPage,
+  type LocalAiEvaluation,
 } from "@modulo7/shared";
 import Dexie, { type Table } from "dexie";
 
@@ -1041,6 +1042,7 @@ export async function getStoredCourseConferences(courseId: number): Promise<Stor
 }
 
 const AI_EVALUATIONS_META_KEY = "aiEvaluations";
+const PENDING_DELETED_AI_EVALUATION_IDS_META_KEY = "pendingDeletedAiEvaluationIds";
 const DELETED_CALENDAR_EVENT_UIDS_META_KEY = "deletedCalendarEventUids";
 
 export async function saveAiEvaluations(evaluations: readonly LocalAiEvaluation[]): Promise<void> {
@@ -1050,6 +1052,41 @@ export async function saveAiEvaluations(evaluations: readonly LocalAiEvaluation[
 export async function getStoredAiEvaluations(): Promise<LocalAiEvaluation[]> {
   const stored = await getMetaValue<LocalAiEvaluation[]>(AI_EVALUATIONS_META_KEY);
   return Array.isArray(stored) ? stored : [];
+}
+
+export async function removeAiEvaluation(evaluationId: string): Promise<LocalAiEvaluation[]> {
+  const existing = await getStoredAiEvaluations();
+  const next = existing.filter((item) => item.id !== evaluationId);
+  if (next.length !== existing.length) {
+    await saveAiEvaluations(next);
+  }
+  return next;
+}
+
+export async function getPendingDeletedAiEvaluationIds(): Promise<string[]> {
+  const stored = await getMetaValue<string[]>(PENDING_DELETED_AI_EVALUATION_IDS_META_KEY);
+  return Array.isArray(stored)
+    ? stored.filter((id) => typeof id === "string" && id.trim().length > 0)
+    : [];
+}
+
+export async function addPendingDeletedAiEvaluationId(evaluationId: string): Promise<string[]> {
+  const existing = await getPendingDeletedAiEvaluationIds();
+  if (existing.includes(evaluationId)) {
+    return existing;
+  }
+  const next = [...existing, evaluationId];
+  await saveMetaValue(PENDING_DELETED_AI_EVALUATION_IDS_META_KEY, next);
+  return next;
+}
+
+export async function removePendingDeletedAiEvaluationId(evaluationId: string): Promise<string[]> {
+  const existing = await getPendingDeletedAiEvaluationIds();
+  const next = existing.filter((id) => id !== evaluationId);
+  if (next.length !== existing.length) {
+    await saveMetaValue(PENDING_DELETED_AI_EVALUATION_IDS_META_KEY, next);
+  }
+  return next;
 }
 
 export async function mergeAiEvaluations(
@@ -1084,12 +1121,16 @@ export async function mergeAiEvaluations(
 
 export async function getDeletedCalendarEventUids(): Promise<string[]> {
   const stored = await getMetaValue<string[]>(DELETED_CALENDAR_EVENT_UIDS_META_KEY);
-  return Array.isArray(stored) ? stored : [];
+  return Array.isArray(stored)
+    ? stored.filter(
+        (uid) => typeof uid === "string" && uid.trim().length > 0 && !isAiEvaluationEventUid(uid),
+      )
+    : [];
 }
 
 export async function addDeletedCalendarEventUid(uid: string): Promise<string[]> {
   const existing = await getDeletedCalendarEventUids();
-  if (existing.includes(uid)) {
+  if (isAiEvaluationEventUid(uid) || existing.includes(uid)) {
     return existing;
   }
   const next = [...existing, uid];
@@ -1098,13 +1139,21 @@ export async function addDeletedCalendarEventUid(uid: string): Promise<string[]>
 }
 
 export async function mergeDeletedCalendarEventUids(uids: readonly string[]): Promise<string[]> {
-  const existing = await getDeletedCalendarEventUids();
-  const seen = new Set(existing);
-  const next = [...existing];
-  let changed = false;
+  const rawStored = await getMetaValue<string[]>(DELETED_CALENDAR_EVENT_UIDS_META_KEY);
+  const existing = Array.isArray(rawStored) ? rawStored : [];
+  const next = existing.filter(
+    (uid) => typeof uid === "string" && uid.trim().length > 0 && !isAiEvaluationEventUid(uid),
+  );
+  const seen = new Set(next);
+  let changed = next.length !== existing.length;
 
   for (const uid of uids) {
-    if (typeof uid === "string" && uid.trim().length > 0 && !seen.has(uid)) {
+    if (
+      typeof uid === "string" &&
+      uid.trim().length > 0 &&
+      !isAiEvaluationEventUid(uid) &&
+      !seen.has(uid)
+    ) {
       seen.add(uid);
       next.push(uid);
       changed = true;

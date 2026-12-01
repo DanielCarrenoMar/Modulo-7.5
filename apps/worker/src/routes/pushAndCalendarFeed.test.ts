@@ -779,4 +779,108 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     );
     expect(failedGet.status).toBe(502);
   });
+
+  it("removes AI evaluation items from aiEvaluations on DELETE without adding AI UIDs to deletedEventUids", async () => {
+    const store = createInMemoryWorkerStore();
+    const worker = createWorkerHandler({
+      fetchImpl: createCanvasFetchMock(),
+      store,
+      now: () => Date.parse("2026-11-26T12:00:00Z"),
+    });
+
+    const subscribeRes = await worker.fetch(
+      createRequest("https://worker.test/push/subscribe", {
+        method: "POST",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          subscription: null,
+          preferences: {
+            gradeNotificationsEnabled: false,
+            remindersEnabled: false,
+            reminderWindowsHours: [],
+            calendarFeedEnabled: true,
+          },
+          aiEvaluations: [
+            {
+              id: "ai-keep-1",
+              courseId: 101,
+              courseName: "Ingeniería de Software II",
+              title: "Evaluación IA Conservada",
+              date: "2027-01-20T23:59:00Z",
+              weightPercent: 20,
+            },
+            {
+              id: "ai-delete-2",
+              courseId: 101,
+              courseName: "Ingeniería de Software II",
+              title: "Evaluación IA Eliminable",
+              date: "2027-01-25T23:59:00Z",
+              weightPercent: 15,
+            },
+          ],
+          deletedEventUids: [
+            "assignment-9002@modulo7.ucab.edu.ve",
+            "ai-eval-ai-legacy@modulo7.ucab.edu.ve",
+          ],
+        }),
+      }),
+      baseEnv,
+    );
+    expect(subscribeRes.status).toBe(200);
+    const { feedToken } = (await subscribeRes.json()) as { feedToken: string };
+
+    // Deleting an AI evaluation removes it from aiEvaluations and never stores its UID in deletedEventUids
+    const deleteAiRes = await worker.fetch(
+      createRequest(
+        "https://worker.test/calendar/events/ai-eval-ai-delete-2%40modulo7.ucab.edu.ve",
+        {
+          method: "DELETE",
+          headers: {
+            Origin: "http://localhost:5173",
+            Authorization: `Bearer ${TEST_PAT}`,
+          },
+        },
+      ),
+      baseEnv,
+    );
+    expect(deleteAiRes.status).toBe(200);
+
+    const eventsRes = await worker.fetch(
+      createRequest("https://worker.test/calendar/events", {
+        method: "GET",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+    expect(eventsRes.status).toBe(200);
+    const eventsPayload = (await eventsRes.json()) as {
+      deletedEventUids: string[];
+      aiEvaluations: LocalAiEvaluation[];
+    };
+
+    expect(eventsPayload.aiEvaluations.map((item) => item.id)).toEqual(["ai-keep-1"]);
+    expect(eventsPayload.deletedEventUids).toEqual(["assignment-9002@modulo7.ucab.edu.ve"]);
+
+    // Verify stored user record directly as well
+    const storedUser = await store.getUserById(String(fixtureProfile.id));
+    expect(storedUser?.aiEvaluations.map((item) => item.id)).toEqual(["ai-keep-1"]);
+    expect(storedUser?.deletedEventUids).toEqual(["assignment-9002@modulo7.ucab.edu.ve"]);
+
+    // Verify ICS feed reflects the removal of the AI item and keeps the other AI item
+    const feedRes = await worker.fetch(
+      createRequest(`https://worker.test/calendar/${feedToken}.ics`, { method: "GET" }),
+      baseEnv,
+    );
+    const ics = await feedRes.text();
+    expect(ics).toContain("Evaluación IA Conservada");
+    expect(ics).not.toContain("Evaluación IA Eliminable");
+    expect(ics).not.toContain("Parcial 1 (Supervisado)");
+  });
 });

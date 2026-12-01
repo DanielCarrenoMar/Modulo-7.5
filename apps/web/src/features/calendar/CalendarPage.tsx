@@ -1,6 +1,7 @@
 import {
   aiEvaluationsToCalendarEvents,
   assignmentsToCalendarEvents,
+  parseAiEvaluationIdFromUid,
   type LocalAiEvaluation,
 } from "@modulo7/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,8 +15,10 @@ import { CalendarAiExtractorControl } from "../ai/CalendarAiExtractorControl.tsx
 import { deleteCalendarEventOnWorker } from "../../lib/push/pushApi.ts";
 import {
   addDeletedCalendarEventUid,
+  addPendingDeletedAiEvaluationId,
   getDeletedCalendarEventUids,
   getStoredAiEvaluations,
+  removeAiEvaluation,
 } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { syncCalendarEventsWithWorker } from "../../lib/sync/offlineSync.ts";
@@ -108,25 +111,39 @@ export function CalendarPage() {
         assignmentsQuery.data.assignments,
         assignmentsQuery.data.courseNameById,
         { courseColorById },
-      )
+      ).filter((event) => !deletedUidSet.has(event.uid))
     : [];
 
   const aiEvents = aiEvaluationsQuery.data
     ? aiEvaluationsToCalendarEvents(aiEvaluationsQuery.data, { courseColorById })
     : [];
 
-  const events = [...canvasEvents, ...aiEvents]
-    .filter((event) => !deletedUidSet.has(event.uid))
-    .sort((left, right) => {
-      const leftTime = Date.parse(left.dueAt);
-      const rightTime = Date.parse(right.dueAt);
-      if (leftTime !== rightTime) {
-        return leftTime - rightTime;
-      }
-      return left.uid.localeCompare(right.uid);
-    });
+  const events = [...canvasEvents, ...aiEvents].sort((left, right) => {
+    const leftTime = Date.parse(left.dueAt);
+    const rightTime = Date.parse(right.dueAt);
+    if (leftTime !== rightTime) {
+      return leftTime - rightTime;
+    }
+    return left.uid.localeCompare(right.uid);
+  });
 
   async function handleDeleteEvent(uid: string) {
+    const aiEvaluationId = parseAiEvaluationIdFromUid(uid);
+    if (aiEvaluationId !== null) {
+      const remaining = await removeAiEvaluation(aiEvaluationId);
+      queryClient.setQueryData<LocalAiEvaluation[]>(["calendar", "ai-evaluations"], remaining);
+      if (token) {
+        try {
+          await deleteCalendarEventOnWorker(token, uid);
+        } catch {
+          await addPendingDeletedAiEvaluationId(aiEvaluationId);
+        }
+      } else {
+        await addPendingDeletedAiEvaluationId(aiEvaluationId);
+      }
+      return;
+    }
+
     await addDeletedCalendarEventUid(uid);
     queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], (previous = []) =>
       previous.includes(uid) ? previous : [...previous, uid],

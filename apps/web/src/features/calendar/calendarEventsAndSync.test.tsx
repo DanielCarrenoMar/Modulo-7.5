@@ -5,7 +5,12 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
 import { clearAiProviderConfig, saveAiProviderConfig } from "../../lib/ai/config.ts";
-import { addDeletedCalendarEventUid, saveAiEvaluations } from "../../lib/storage/db.ts";
+import {
+  addDeletedCalendarEventUid,
+  getDeletedCalendarEventUids,
+  getStoredAiEvaluations,
+  saveAiEvaluations,
+} from "../../lib/storage/db.ts";
 import {
   authenticateWithPat,
   setNavigatorOnline,
@@ -280,5 +285,131 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     } finally {
       clearAiProviderConfig();
     }
+  });
+
+  it("removes deleted AI evaluation from stored aiEvaluations without adding its UID to deletedEventUids", async () => {
+    const user = userEvent.setup();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    const deletedRequestUids: string[] = [];
+
+    const aiKeep: LocalAiEvaluation = {
+      id: "ai-keep-local-1",
+      courseId: 101,
+      courseName: "Ingeniería de Software II",
+      title: "Proyecto IA Conservado",
+      date: (Reflect.construct(Date, [now + 4 * dayMs]) as Date).toISOString(),
+      weightPercent: 30,
+    };
+    const aiRemove: LocalAiEvaluation = {
+      id: "ai-remove-local-2",
+      courseId: 101,
+      courseName: "Ingeniería de Software II",
+      title: "Quiz IA Eliminable",
+      date: (Reflect.construct(Date, [now + 5 * dayMs]) as Date).toISOString(),
+      weightPercent: 10,
+    };
+
+    mswServer.use(
+      http.delete("*/calendar/events/:uid", ({ params }) => {
+        deletedRequestUids.push(decodeURIComponent(String(params.uid)));
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+
+    await saveAiEvaluations([aiKeep, aiRemove]);
+    const firstRender = await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+
+    expect(await screen.findByText("Proyecto IA Conservado")).toBeInTheDocument();
+    expect(await screen.findByText("Quiz IA Eliminable")).toBeInTheDocument();
+
+    const deleteButton = findActionWithinEventCard("Quiz IA Eliminable", /eliminar/i);
+    await user.click(deleteButton);
+
+    await waitFor(() => {
+      expect(screen.queryByText("Quiz IA Eliminable")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("Proyecto IA Conservado")).toBeInTheDocument();
+    expect(deletedRequestUids).toContain("ai-eval-ai-remove-local-2@modulo7.ucab.edu.ve");
+
+    expect((await getStoredAiEvaluations()).map((item) => item.id)).toEqual(["ai-keep-local-1"]);
+    expect(await getDeletedCalendarEventUids()).toEqual([]);
+
+    // Verify deletion persists after remounting
+    firstRender.unmount();
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: /calendario/i }));
+    expect(await screen.findByText("Proyecto IA Conservado")).toBeInTheDocument();
+    expect(screen.queryByText("Quiz IA Eliminable")).not.toBeInTheDocument();
+  });
+
+  it("replays offline AI evaluation deletion on reconnect without resurrecting it or using deletedEventUids", async () => {
+    const user = userEvent.setup();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    let deleteShouldFail = true;
+    const remoteAiEvaluations: LocalAiEvaluation[] = [
+      {
+        id: "ai-offline-delete-1",
+        courseId: 101,
+        courseName: "Ingeniería de Software II",
+        title: "Entrega IA Offline",
+        date: (Reflect.construct(Date, [now + 4 * dayMs]) as Date).toISOString(),
+        weightPercent: 20,
+      },
+    ];
+    const deletedRequestUids: string[] = [];
+
+    mswServer.use(
+      http.get("*/calendar/events", () =>
+        HttpResponse.json({
+          ok: true,
+          synced: true,
+          deletedEventUids: [],
+          aiEvaluations: [...remoteAiEvaluations],
+        }),
+      ),
+      http.delete("*/calendar/events/:uid", ({ params }) => {
+        const uid = decodeURIComponent(String(params.uid));
+        if (deleteShouldFail) {
+          return HttpResponse.json({ error: "offline" }, { status: 503 });
+        }
+        deletedRequestUids.push(uid);
+        const index = remoteAiEvaluations.findIndex(
+          (item) => `ai-eval-${item.id}@modulo7.ucab.edu.ve` === uid,
+        );
+        if (index >= 0) {
+          remoteAiEvaluations.splice(index, 1);
+        }
+        return HttpResponse.json({ ok: true, uid });
+      }),
+    );
+
+    const firstRender = await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+    expect(await screen.findByText("Entrega IA Offline")).toBeInTheDocument();
+
+    const deleteButton = findActionWithinEventCard("Entrega IA Offline", /eliminar/i);
+    await user.click(deleteButton);
+
+    await waitFor(() => {
+      expect(screen.queryByText("Entrega IA Offline")).not.toBeInTheDocument();
+    });
+    expect(await getStoredAiEvaluations()).toEqual([]);
+    expect(await getDeletedCalendarEventUids()).toEqual([]);
+
+    // Reconnect and remount: pending AI deletion should be replayed before GET merges remote state
+    deleteShouldFail = false;
+    firstRender.unmount();
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: /calendario/i }));
+
+    await waitFor(() => {
+      expect(deletedRequestUids).toContain("ai-eval-ai-offline-delete-1@modulo7.ucab.edu.ve");
+    });
+    expect(screen.queryByText("Entrega IA Offline")).not.toBeInTheDocument();
+    expect(await getStoredAiEvaluations()).toEqual([]);
+    expect(await getDeletedCalendarEventUids()).toEqual([]);
   });
 });
