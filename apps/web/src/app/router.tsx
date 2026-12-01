@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Navigate, Route, Routes } from "react-router";
+import { LandingPage } from "../features/marketing/LandingPage.tsx";
 import { ActivityFeedPage } from "../features/activity/ActivityFeedPage.tsx";
 import { OnboardingPage } from "../features/auth/OnboardingPage.tsx";
 import { CalendarPage } from "../features/calendar/CalendarPage.tsx";
@@ -21,11 +23,21 @@ import { AppShell } from "./layout/AppShell.tsx";
 
 export function AppRoutes() {
   const pat = usePat();
+  const [introAccepted, setIntroAccepted] = useState(false);
 
   if (!pat) {
     return (
       <Routes>
-        <Route path="*" element={<OnboardingPage />} />
+        <Route
+          path="*"
+          element={
+            introAccepted ? (
+              <OnboardingPage />
+            ) : (
+              <LandingPage onContinue={() => setIntroAccepted(true)} />
+            )
+          }
+        />
       </Routes>
     );
   }

@@ -30,9 +30,6 @@ function Step({ n, title, children, last }: { n: number; title: string; children
 export function PatSteps() {
   return (
     <>
-    <p className="mb-3 text-xs text-[var(--text-secondary)]">
-      Un token es una clave que se usa para mostrar los datos de tu cuenta de Módulo 7.
-    </p>
     <ol className="text-xs text-[var(--text-secondary)]">
       <Step n={1} title="Entra a configuración en tu perfil en Módulo 7">
         <a
