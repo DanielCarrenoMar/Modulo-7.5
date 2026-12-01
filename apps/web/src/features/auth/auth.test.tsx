@@ -1,4 +1,4 @@
-import { MODULO7_SETTINGS_URL } from "@modulo7/shared";
+﻿import { MODULO7_SETTINGS_URL } from "@modulo7/shared";
 import { fixtureCourses, fixtureProfile } from "@modulo7/shared/fixtures";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -21,6 +21,11 @@ describe("PAT onboarding, authentication guard, and logout", () => {
 
     window.history.replaceState({}, "", "/calendar");
     render(<App />);
+
+    expect(screen.getByText(/necesita un token de acceso/i)).toBeInTheDocument();
+    expect(screen.getByText(/revocarlo cuando quieras/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/token|pat/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /entendido, continuar/i }));
 
     expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/token|pat/i)).toBeInTheDocument();
@@ -46,13 +51,14 @@ describe("PAT onboarding, authentication guard, and logout", () => {
     );
 
     render(<App />);
+    await user.click(screen.getByRole("button", { name: /entendido, continuar/i }));
     await user.type(screen.getByLabelText(/token|pat/i), "   ");
     await user.click(
       screen.getByRole("button", { name: /guardar|conectar|validar|continuar|entrar|iniciar/i }),
     );
 
     expect(profileSpy).not.toHaveBeenCalled();
-    expect(screen.getByText(/token|requerido|válido|ingresa/i)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 
   it("rejects an invalid PAT on 401 and does not persist it locally", async () => {
@@ -64,16 +70,18 @@ describe("PAT onboarding, authentication guard, and logout", () => {
     );
 
     const { unmount } = render(<App />);
+    await user.click(screen.getByRole("button", { name: /entendido, continuar/i }));
     await user.type(screen.getByLabelText(/token|pat/i), "pat-invalid-token");
     await user.click(
       screen.getByRole("button", { name: /guardar|conectar|validar|continuar|entrar|iniciar/i }),
     );
 
-    expect(await screen.findByText(/inválido|error|rechazado|autoriz|token/i)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(localStorage.length).toBe(0);
 
     unmount();
     render(<App />);
+    await user.click(screen.getByRole("button", { name: /entendido, continuar/i }));
     expect(screen.getByLabelText(/token|pat/i)).toBeInTheDocument();
   });
 
@@ -102,6 +110,7 @@ describe("PAT onboarding, authentication guard, and logout", () => {
       screen.getByRole("button", { name: /cerrar sesión|borrar token|desconectar/i }),
     );
 
+    await user.click(await screen.findByRole("button", { name: /entendido, continuar/i }));
     expect(await screen.findByLabelText(/token|pat/i)).toBeInTheDocument();
   });
 

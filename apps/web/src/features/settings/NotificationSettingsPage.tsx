@@ -8,11 +8,16 @@ import {
 } from "../calendar/calendarIntegrationStrategy.ts";
 import {
   buildWebcalFeedUrl,
+  getNotificationPermissionState,
   getPushPreferencesFromWorker,
+  hasActivePushSubscription,
+  isStandalonePwa,
   obtainWebPushSubscription,
+  showLocalNotification,
   subscribePushOnWorker,
   syncCalendarEventsOnWorker,
   updatePushPreferencesOnWorker,
+  type NotificationPermissionState,
 } from "../../lib/push/pushApi.ts";
 import {
   getDeletedCalendarEventUids,
@@ -31,6 +36,7 @@ import {
   useServerSyncEnabled,
 } from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
+import { NotificationPermissionGuide } from "./component/NotificationPermissionGuide.tsx";
 import { SettingsGroup } from "./component/SettingsShared.tsx";
 
 const REMINDER_WINDOWS = [
@@ -85,8 +91,32 @@ export function NotificationSettingsPage() {
   const serverSyncEnabled = useServerSyncEnabled();
   const [syncError, setSyncError] = useState<string | null>(null);
   const [hasSubscribedPush, setHasSubscribedPush] = useState(false);
+  const [hasActiveDeviceSubscription, setHasActiveDeviceSubscription] = useState<boolean | null>(
+    null,
+  );
+  const [permissionState, setPermissionState] = useState<NotificationPermissionState>(() =>
+    getNotificationPermissionState(),
+  );
   const [showServerSyncRequiredModal, setShowServerSyncRequiredModal] = useState(false);
   const hasLocalEditRef = useRef(false);
+  const platform = detectCalendarPlatform();
+  const isStandalone = isStandalonePwa();
+
+  useEffect(() => {
+    if (permissionState !== "granted") {
+      setHasActiveDeviceSubscription(false);
+      return;
+    }
+    let cancelled = false;
+    void hasActivePushSubscription().then((active) => {
+      if (!cancelled) {
+        setHasActiveDeviceSubscription(active);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [permissionState, hasSubscribedPush]);
 
   useEffect(() => {
     if (!token) {
@@ -144,6 +174,19 @@ export function NotificationSettingsPage() {
         const subscription = options?.needsPushSubscription
           ? await obtainWebPushSubscription()
           : null;
+        if (options?.needsPushSubscription) {
+          const nextPermission = getNotificationPermissionState();
+          setPermissionState(nextPermission);
+          if (!subscription) {
+            if (nextPermission === "denied") {
+              setSyncError(
+                "El permiso de notificaciones está bloqueado. Habilítalo en los ajustes del navegador o de Android.",
+              );
+            } else if (nextPermission === "unsupported") {
+              setSyncError("Este navegador no soporta notificaciones push.");
+            }
+          }
+        }
         const [aiEvaluations, deletedEventUids] = await Promise.all([
           getStoredAiEvaluations(),
           getDeletedCalendarEventUids(),
@@ -268,10 +311,49 @@ export function NotificationSettingsPage() {
     });
   }
 
+  async function handleRequestPermission() {
+    setSyncError(null);
+    if (typeof window !== "undefined" && "Notification" in window && window.Notification) {
+      if (window.Notification.permission === "default") {
+        await window.Notification.requestPermission();
+      }
+    }
+    const nextPermission = getNotificationPermissionState();
+    setPermissionState(nextPermission);
+    if (nextPermission === "denied") {
+      setSyncError(
+        "El permiso de notificaciones está bloqueado. Habilítalo en los ajustes del navegador o de Android.",
+      );
+    } else if (nextPermission === "unsupported") {
+      setSyncError("Este navegador no soporta la API de notificaciones.");
+    }
+  }
+
+  async function handleTestNotification() {
+    setSyncError(null);
+    const shown = await showLocalNotification("Módulo 7", {
+      body: "Las notificaciones están activas en este dispositivo.",
+      tag: "modulo7-test-notification",
+    });
+    const nextPermission = getNotificationPermissionState();
+    setPermissionState(nextPermission);
+    if (!shown) {
+      if (nextPermission === "denied") {
+        setSyncError(
+          "El permiso de notificaciones está bloqueado. Habilítalo en los ajustes del navegador o de Android.",
+        );
+      } else if (nextPermission === "unsupported") {
+        setSyncError("Este navegador no soporta la API de notificaciones.");
+      } else {
+        setSyncError("No se pudo mostrar la notificación de prueba.");
+      }
+    }
+  }
+
   const webcalUrl =
     preferences.calendarFeedEnabled && feedToken ? buildWebcalFeedUrl(feedToken) : null;
   const feedAction = webcalUrl
-    ? resolveCalendarFeedAction(webcalUrl, selectCalendarFeedStrategy(detectCalendarPlatform()))
+    ? resolveCalendarFeedAction(webcalUrl, selectCalendarFeedStrategy(platform))
     : null;
 
   return (
@@ -321,6 +403,17 @@ export function NotificationSettingsPage() {
             </div>
           </div>
         ) : null}
+        <NotificationPermissionGuide
+          permissionState={permissionState}
+          platform={platform}
+          isStandalone={isStandalone}
+          hasActiveDeviceSubscription={hasActiveDeviceSubscription}
+          pushFeaturesEnabled={
+            preferences.gradeNotificationsEnabled || preferences.remindersEnabled
+          }
+          onRequestPermission={handleRequestPermission}
+          onTestNotification={handleTestNotification}
+        />
       </SettingsGroup>
 
       <SettingsGroup

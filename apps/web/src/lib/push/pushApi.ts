@@ -24,10 +24,99 @@ export function buildWebcalFeedUrl(feedToken: string): string {
   return `${webcalBase}/calendar/${encodeURIComponent(feedToken)}.ics`;
 }
 
+export type NotificationPermissionState = NotificationPermission | "unsupported";
+
+export function getNotificationPermissionState(): NotificationPermissionState {
+  if (typeof window === "undefined" || !("Notification" in window) || !window.Notification) {
+    return "unsupported";
+  }
+  return window.Notification.permission;
+}
+
+/** Returns true when the app is running as an installed standalone PWA. */
+export function isStandalonePwa(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  if (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches) {
+    return true;
+  }
+  const nav = navigator as Navigator & { standalone?: boolean };
+  return nav.standalone === true;
+}
+
+/** Checks whether the active service worker registration currently holds a push subscription. */
+export async function hasActivePushSubscription(): Promise<boolean> {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !navigator.serviceWorker) {
+    return false;
+  }
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    if (!registration?.pushManager) {
+      return false;
+    }
+    const subscription = await registration.pushManager.getSubscription();
+    return subscription !== null;
+  } catch {
+    return false;
+  }
+}
+
+export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replaceAll("-", "+").replaceAll("_", "/");
+  const rawData = window.atob(base64);
+  const buffer = new ArrayBuffer(rawData.length);
+  const outputArray = new Uint8Array(buffer);
+  for (let i = 0; i < rawData.length; i += 1) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+export async function showLocalNotification(
+  title: string,
+  options?: NotificationOptions,
+): Promise<boolean> {
+  if (typeof window === "undefined" || !("Notification" in window) || !window.Notification) {
+    return false;
+  }
+
+  let permission = window.Notification.permission;
+  if (permission === "default") {
+    permission = await window.Notification.requestPermission();
+  }
+  if (permission !== "granted") {
+    return false;
+  }
+
+  const notificationOptions: NotificationOptions = {
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    ...options,
+  };
+
+  if ("serviceWorker" in navigator) {
+    const registration = await navigator.serviceWorker.ready;
+    if (typeof registration?.showNotification === "function") {
+      await registration.showNotification(title, notificationOptions);
+      return true;
+    }
+  }
+
+  if (typeof window.Notification === "function") {
+    new window.Notification(title, notificationOptions);
+    return true;
+  }
+
+  return false;
+}
+
 export async function obtainWebPushSubscription(): Promise<WebPushSubscriptionPayload | null> {
   if (
     typeof window === "undefined" ||
     !("Notification" in window) ||
+    !window.Notification ||
     !("serviceWorker" in navigator)
   ) {
     return null;
@@ -52,7 +141,7 @@ export async function obtainWebPushSubscription(): Promise<WebPushSubscriptionPa
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
       ...(typeof vapidKey === "string" && vapidKey.trim().length > 0
-        ? { applicationServerKey: vapidKey.trim() }
+        ? { applicationServerKey: urlBase64ToUint8Array(vapidKey.trim()) }
         : {}),
     });
   }

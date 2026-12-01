@@ -126,6 +126,7 @@ export async function authenticateWithPat(
   token = "pat-ucab-valid-token",
 ) {
   const view = render(createElement(App));
+  await user.click(screen.getByRole("button", { name: /entendido, continuar/i }));
   const tokenInput = screen.getByLabelText(/token|pat/i);
   await user.clear(tokenInput);
   await user.type(tokenInput, token);
