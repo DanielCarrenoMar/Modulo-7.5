@@ -34,11 +34,17 @@ export async function forwardCanvasApiRequest(
     contentType: request.headers.get("Content-Type"),
   });
 
-  return fetchImpl(targetUrl.toString(), {
+  const normalizedMethod = request.method.toUpperCase();
+  const init: RequestInit = {
     method: request.method,
     headers: upstreamHeaders,
     redirect: "manual",
-  });
+  };
+  if (normalizedMethod !== "GET" && normalizedMethod !== "HEAD" && request.body !== null) {
+    init.body = request.body;
+  }
+
+  return fetchImpl(targetUrl.toString(), init);
 }
 
 export async function fetchCanvasJsonResult<T>(

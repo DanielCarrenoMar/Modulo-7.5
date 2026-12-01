@@ -1,7 +1,9 @@
 import { createD1WorkerStore, type WorkerStore } from "./db/repositories.ts";
 import type { WebPushDispatchMessage, WorkerEnv, WorkerHandlerDeps } from "./env.ts";
+import { handleAiProxy } from "./routes/aiProxy.ts";
 import { handleCanvasDownload } from "./routes/canvasDownload.ts";
 import { handleCanvasProxy } from "./routes/canvasProxy.ts";
+import { handleCanvasUpload } from "./routes/canvasUpload.ts";
 import { handleHealth } from "./routes/health.ts";
 import {
   handleCalendarEventDelete,
@@ -55,8 +57,12 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
 
       if (url.pathname === "/health" && method === "GET") {
         response = handleHealth();
+      } else if (url.pathname === "/ai/proxy") {
+        response = await handleAiProxy(request, fetchImpl);
       } else if (url.pathname === "/canvas/download") {
         response = await handleCanvasDownload(request, url, env, fetchImpl);
+      } else if (url.pathname === "/canvas/upload") {
+        response = await handleCanvasUpload(request, env, fetchImpl);
       } else if (url.pathname.startsWith("/canvas/api/v1/")) {
         response = await handleCanvasProxy(request, url, env, fetchImpl);
       } else if (url.pathname === "/push/subscribe" && method === "POST") {

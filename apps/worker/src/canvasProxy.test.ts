@@ -191,7 +191,7 @@ describe("worker Canvas API proxy and write-method allowlist", () => {
       { method: "PUT", path: "/canvas/api/v1/users/self/favorites/courses/101" },
       { method: "PATCH", path: "/canvas/api/v1/users/self/favorites/courses/101" },
       { method: "POST", path: "/canvas/api/v1/courses/101/assignments" },
-      { method: "POST", path: "/canvas/api/v1/courses/101/assignments/9001/submissions" },
+      { method: "POST", path: "/canvas/api/v1/courses/101/assignments/9001/submissions/999/files" },
       { method: "PUT", path: "/canvas/api/v1/courses/101/discussion_topics" },
       { method: "PATCH", path: "/canvas/api/v1/courses/101" },
       { method: "DELETE", path: "/canvas/api/v1/courses/101/files/8001" },
