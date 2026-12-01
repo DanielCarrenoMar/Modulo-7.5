@@ -32,6 +32,8 @@ export interface DownloadFileOptions {
 }
 
 const MAX_PAGINATION_PAGES = 20;
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+const FILE_TRANSFER_TIMEOUT_MS = 60_000;
 
 function getWorkerBaseUrl(): string {
   const configured = import.meta.env.VITE_WORKER_BASE_URL;
@@ -72,10 +74,32 @@ function toNextProxyUrl(nextLinkUrl: string): string | null {
 export function createCanvasClient(token: string) {
   const authHeader = `Bearer ${token}`;
 
-  async function fetchRaw(url: string, init?: RequestInit): Promise<Response> {
+  async function fetchRaw(
+    url: string,
+    init?: RequestInit,
+    timeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS,
+  ): Promise<Response> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    const onOffline = () => controller.abort();
+    const parentSignal = init?.signal;
+    const onParentAbort = () => controller.abort();
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("offline", onOffline, { once: true });
+    }
+    if (parentSignal) {
+      if (parentSignal.aborted) {
+        controller.abort();
+      } else {
+        parentSignal.addEventListener("abort", onParentAbort, { once: true });
+      }
+    }
+
     try {
       const response = await fetch(url, {
         ...init,
+        signal: controller.signal,
         headers: {
           Accept: "application/json",
           Authorization: authHeader,
@@ -99,6 +123,12 @@ export function createCanvasClient(token: string) {
         throw error;
       }
       throw createCanvasApiError(0, "No se pudo conectar con Módulo 7.");
+    } finally {
+      clearTimeout(timeoutId);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("offline", onOffline);
+      }
+      parentSignal?.removeEventListener("abort", onParentAbort);
     }
   }
 
@@ -210,11 +240,15 @@ export function createCanvasClient(token: string) {
       targetUrl: string,
       options?: DownloadFileOptions,
     ): Promise<{ blob: Blob; contentType: string }> {
-      const response = await fetchRaw(buildDownloadProxyUrl(targetUrl), {
-        headers: {
-          Accept: "*/*",
+      const response = await fetchRaw(
+        buildDownloadProxyUrl(targetUrl),
+        {
+          headers: {
+            Accept: "*/*",
+          },
         },
-      });
+        FILE_TRANSFER_TIMEOUT_MS,
+      );
       const contentType = response.headers.get("Content-Type") ?? "application/octet-stream";
       const headerLength = Number(response.headers.get("Content-Length"));
       const totalBytes =
@@ -304,10 +338,14 @@ export function createCanvasClient(token: string) {
       formData.append("file_param", fileParam);
       formData.append("file", file);
 
-      const response = await fetchRaw(buildProxyUrl("/canvas/upload"), {
-        method: "POST",
-        body: formData,
-      });
+      const response = await fetchRaw(
+        buildProxyUrl("/canvas/upload"),
+        {
+          method: "POST",
+          body: formData,
+        },
+        FILE_TRANSFER_TIMEOUT_MS,
+      );
       return (await response.json()) as CanvasUploadedFileConfirmation;
     },
     submitAssignmentFiles(

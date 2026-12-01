@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
 import {
   authenticateWithPat,
@@ -11,9 +11,12 @@ import {
   setNavigatorOnline,
 } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
-import { downloadAndCacheFile } from "../sync/offlineSync.ts";
+import { downloadAndCacheFile, syncFavoriteCoursesOffline } from "../sync/offlineSync.ts";
 
 describe("PWA connectivity indicator, download progress, and last-sync status", () => {
+  afterEach(() => {
+    setNavigatorOnline(true);
+  });
   it("hides the header status bar when online and idle, and shows last-sync timestamp in Settings", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
@@ -135,5 +138,68 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
       expect(within(header).queryByText(/^Descargando$/)).not.toBeInTheDocument();
     });
     expect(within(header).queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("loads IndexedDB-cached course modules after disconnecting WiFi without reopening the app", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+    await syncFavoriteCoursesOffline("valid-pat-token", { trigger: "manual" });
+
+    setNavigatorOnline(false);
+    blockAllCanvasNetworkRequests();
+
+    await user.click(getLinkOrButton(/Ingeniería de Software II/i));
+    await user.click(await screen.findByRole("tab", { name: /^módulos$/i }));
+
+    expect(await screen.findByText("Unidad 1: Arquitectura y Requisitos")).toBeInTheDocument();
+  });
+
+  it("aborts hung in-flight requests on offline transition so reconnecting loads without restarting", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+
+    const hungRequestGate = createDeferred<void>();
+    let modulesRequestCount = 0;
+    let abortedCount = 0;
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/modules", async ({ request }) => {
+        modulesRequestCount += 1;
+        await new Promise<void>((resolve) => {
+          if (request.signal.aborted) {
+            abortedCount += 1;
+            resolve();
+            return;
+          }
+          request.signal.addEventListener(
+            "abort",
+            () => {
+              abortedCount += 1;
+              resolve();
+            },
+            { once: true },
+          );
+          void hungRequestGate.promise.then(resolve);
+        });
+        return HttpResponse.json({ message: "aborted" }, { status: 500 });
+      }),
+    );
+
+    await user.click(getLinkOrButton(/Ingeniería de Software II/i));
+    await user.click(await screen.findByRole("tab", { name: /^módulos$/i }));
+
+    await waitFor(() => {
+      expect(modulesRequestCount).toBeGreaterThanOrEqual(1);
+    });
+
+    setNavigatorOnline(false);
+    await waitFor(() => {
+      expect(abortedCount).toBeGreaterThanOrEqual(1);
+    });
+    mswServer.resetHandlers();
+    setNavigatorOnline(true);
+
+    expect(await screen.findByText("Unidad 1: Arquitectura y Requisitos")).toBeInTheDocument();
+    hungRequestGate.resolve();
   });
 });

@@ -19,8 +19,10 @@ import {
   usePat,
   usePatExpired,
 } from "../../lib/storage/preferences.ts";
+import { cancelInFlightRevalidations } from "../../lib/canvas/queries.ts";
 import {
   cancelInFlightAutoOfflineSync,
+  cancelInFlightOfflineSync,
   syncCalendarEventsWithWorker,
   syncFavoriteCoursesOffline,
 } from "../../lib/sync/offlineSync.ts";
@@ -109,7 +111,15 @@ export function AppShell() {
   useEffect(() => {
     const wasOnline = wasOnlineRef.current;
     wasOnlineRef.current = isOnline;
-    if (!token || !isOnline) {
+    if (!isOnline) {
+      cancelInFlightRevalidations();
+      cancelInFlightOfflineSync();
+      return;
+    }
+    if (!wasOnline) {
+      void queryClient.invalidateQueries({ refetchType: "active" });
+    }
+    if (!token) {
       return;
     }
     if (import.meta.env.MODE === "test" && wasOnline) {

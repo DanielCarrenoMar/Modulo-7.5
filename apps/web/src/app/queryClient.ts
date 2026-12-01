@@ -5,6 +5,7 @@ export function createQueryClient(): QueryClient {
     {
       defaultOptions: {
         queries: {
+          networkMode: "always",
           retry: false,
           staleTime: 60_000,
         },
