@@ -52,7 +52,30 @@ describe("Step 1 — economic evaluation candidate detection with dates", () => 
     expect(dates.some((d) => /15 de junio/i.test(d))).toBe(true);
   });
 
-  it("prioritizes files by syllabus/cronograma filename, HTML syllabus with dates, and downloaded PDFs without scanning remote PDFs unless requested", async () => {
+  it("supports DMY with / or -, optional spaces around separators, 2- or 4-digit years, hyphen-attached dates, and avoids false positives", () => {
+    const sample =
+      "EVALUADA-22/10/26, corte 24/09/2026, 24-09-26, 25-10-2026, 16 - 09 - 2026, 08 - 01 - 2027, ISO 2026-09-16. Ignorar 24/09-2026, periodo 202715, codigo SY0-701, nota 9.00.";
+    const dates = detectDateSignals(sample);
+
+    expect(dates).toEqual(
+      expect.arrayContaining([
+        "2026-09-16",
+        "22/10/26",
+        "24/09/2026",
+        "24-09-26",
+        "25-10-2026",
+        "16 - 09 - 2026",
+        "08 - 01 - 2027",
+      ]),
+    );
+    expect(dates).not.toContain("24/09-2026");
+    expect(dates).not.toContain("26-09-16");
+    expect(dates).not.toContain("202715");
+    expect(dates).not.toContain("SY0-701");
+    expect(dates).not.toContain("9.00");
+  });
+
+  it("prioritizes files by cronograma filename, home page HTML with dates, and downloaded PDFs without scanning remote PDFs unless requested", async () => {
     const downloadedPdf = Reflect.construct(Blob, [
       ["%PDF-1.4"],
       { type: "application/pdf" },
@@ -70,7 +93,7 @@ describe("Step 1 — economic evaluation candidate detection with dates", () => 
 
     const candidates = await rankEvaluationCandidates({
       courseId: 101,
-      syllabusHtml: "<p>Sílabo del curso. Evaluación diagnóstica: 2026-04-20.</p>",
+      frontPageHtml: "<p>Inicio del curso. Evaluación diagnóstica: 2026-04-20.</p>",
       pages: [
         { id: "page-notes", title: "Bienvenida", html: "<p>Sin fechas importantes.</p>" },
         {
@@ -102,11 +125,16 @@ describe("Step 1 — economic evaluation candidate detection with dates", () => 
     const topIds = candidates.slice(0, 3).map((c) => c.id);
     expect(topIds).toContain("pdf-downloaded");
     expect(topIds).toContain("page-plan");
+    expect(topIds).toContain("front-page");
     expect(candidates[candidates.length - 1]?.id).toBe("file-slides");
 
     const downloadedCandidate = candidates.find((c) => c.id === "pdf-downloaded");
+    const pagePlanCandidate = candidates.find((c) => c.id === "page-plan");
     expect(downloadedCandidate?.hasDateSignals).toBe(true);
     expect(downloadedCandidate?.detectedDates.length).toBeGreaterThan(0);
+    expect(downloadedCandidate?.priorityScore).toBeGreaterThan(
+      pagePlanCandidate?.priorityScore ?? 0,
+    );
   });
 
   it("scans non-downloaded PDFs only when explicitly listed in scanOnDemandFileIds", async () => {
@@ -134,6 +162,53 @@ describe("Step 1 — economic evaluation candidate detection with dates", () => 
 
     expect(extractPdfText).toHaveBeenCalledTimes(1);
     expect(candidates[0]?.hasDateSignals).toBe(true);
+  });
+
+  it("includes home tab frontPageHtml as a 'page' candidate and detects its date signals", async () => {
+    const candidates = await rankEvaluationCandidates({
+      courseId: 101,
+      frontPageTitle: "Inicio del curso",
+      frontPageHtml:
+        "<section><p>Bienvenidos. Primer parcial: 14 de mayo de 2026 (25%).</p></section>",
+      pages: [{ id: "page-misc", title: "Recursos", html: "<p>Enlaces generales.</p>" }],
+    });
+
+    const frontPageCandidate = candidates.find((c) => c.id === "front-page");
+    expect(frontPageCandidate).toBeDefined();
+    expect(frontPageCandidate?.source).toBe("page");
+    expect(frontPageCandidate?.title).toBe("Inicio del curso");
+    expect(frontPageCandidate?.hasDateSignals).toBe(true);
+    expect(frontPageCandidate?.detectedDates).toContain("14 de mayo de 2026");
+    expect(candidates[0]?.id).toBe("front-page");
+  });
+
+  it("falls back to publicDescription when frontPageHtml is missing or empty", async () => {
+    const candidates = await rankEvaluationCandidates({
+      courseId: 101,
+      frontPageHtml: "   ",
+      publicDescription: "Cronograma tentativo: entrega 2026-06-18 y examen 25/06/2026.",
+    });
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({
+      id: "front-page",
+      title: "Página de inicio",
+      source: "page",
+      hasDateSignals: true,
+    });
+    expect(candidates[0]?.detectedDates).toEqual(
+      expect.arrayContaining(["2026-06-18", "25/06/2026"]),
+    );
+  });
+
+  it("does not emit a front-page candidate when frontPageHtml and publicDescription are empty", async () => {
+    const candidates = await rankEvaluationCandidates({
+      courseId: 101,
+      frontPageHtml: "<p>   </p>",
+      publicDescription: "   ",
+    });
+
+    expect(candidates).toEqual([]);
   });
 });
 

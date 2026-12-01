@@ -18,17 +18,24 @@ export interface CandidatePageInput {
 
 export interface CandidateDetectionInput {
   courseId: number;
-  syllabusHtml?: string | null;
+  frontPageHtml?: string | null;
+  frontPageTitle?: string | null;
+  publicDescription?: string | null;
   pages?: CandidatePageInput[];
   files?: CandidateFileInput[];
   scanOnDemandFileIds?: string[];
   extractPdfText?: (blob: Blob, fileId: string) => Promise<string>;
 }
 
-const ISO_DATE_PATTERN = /\b\d{4}-\d{2}-\d{2}\b/g;
-const SLASH_DATE_PATTERN = /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g;
+const ISO_DATE_PATTERN =
+  /(?<!\d)(?:19|20)\d{2}-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01])(?!\d)/g;
+
+// Cubre DD/MM/YYYY, DD/MM/YY, DD-MM-YYYY y DD-MM-YY (incluye espacios opcionales alrededor del separador, ej. "16 - 09 - 2026")
+const DMY_DATE_PATTERN =
+  /(?<!\d)(?:0?[1-9]|[12]\d|3[01])\s*([/-])\s*(?:0?[1-9]|1[0-2])\s*\1\s*(?:(?:19|20)\d{2}|\d{2})(?!\d)/g;
+
 const SPANISH_TEXTUAL_DATE_PATTERN =
-  /\b\d{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del)\s+\d{4})?\b/gi;
+  /\b(?:0?[1-9]|[12]\d|3[01])\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del)\s+(?:19|20)\d{2})?\b/gi;
 
 const EVALUATION_KEYWORDS = [
   "plan de evaluacion",
@@ -79,12 +86,11 @@ function scoreCandidate(params: {
   let score = 0;
 
   switch (params.source) {
-    case "syllabus":
+    case "pdf":
       score += 25;
       break;
     case "page":
-    case "pdf":
-      score += 10;
+      score += 18;
       break;
     case "file":
       score += 5;
@@ -113,12 +119,12 @@ export function detectDateSignals(text: string): string[] {
   }
 
   const matches = new Set<string>();
-  const patterns = [ISO_DATE_PATTERN, SLASH_DATE_PATTERN, SPANISH_TEXTUAL_DATE_PATTERN];
+  const patterns = [ISO_DATE_PATTERN, DMY_DATE_PATTERN, SPANISH_TEXTUAL_DATE_PATTERN];
 
   for (const pattern of patterns) {
     pattern.lastIndex = 0;
     for (const match of text.matchAll(pattern)) {
-      const value = match[0]?.trim();
+      const value = match[0]?.replace(/\s+/g, " ").trim();
       if (value) {
         matches.add(value);
       }
@@ -128,56 +134,49 @@ export function detectDateSignals(text: string): string[] {
   return Array.from(matches);
 }
 
+function buildPageCandidate(
+  courseId: number,
+  id: string,
+  title: string,
+  textContent: string,
+): EvaluationCandidate {
+  const detectedDates = detectDateSignals(`${title} ${textContent}`);
+  return {
+    id,
+    courseId,
+    title,
+    source: "page",
+    textContent,
+    downloaded: true,
+    priorityScore: scoreCandidate({
+      source: "page",
+      titleOrFilename: title,
+      textContent,
+      detectedDates,
+      downloaded: true,
+    }),
+    detectedDates,
+    hasDateSignals: detectedDates.length > 0,
+  };
+}
+
 export async function rankEvaluationCandidates(
   input: CandidateDetectionInput,
 ): Promise<EvaluationCandidate[]> {
   const candidates: EvaluationCandidate[] = [];
   const scanOnDemandSet = new Set(input.scanOnDemandFileIds ?? []);
 
-  if (input.syllabusHtml) {
-    const syllabusText = stripHtmlTags(input.syllabusHtml);
-    if (syllabusText.length > 0) {
-      const detectedDates = detectDateSignals(syllabusText);
-      candidates.push({
-        id: "syllabus",
-        courseId: input.courseId,
-        title: "Sílabo del curso",
-        source: "syllabus",
-        textContent: syllabusText,
-        downloaded: true,
-        priorityScore: scoreCandidate({
-          source: "syllabus",
-          titleOrFilename: "Sílabo del curso",
-          textContent: syllabusText,
-          detectedDates,
-          downloaded: true,
-        }),
-        detectedDates,
-        hasDateSignals: detectedDates.length > 0,
-      });
-    }
+  const frontPageText = input.frontPageHtml ? stripHtmlTags(input.frontPageHtml) : "";
+  const homeText =
+    frontPageText.length > 0 ? frontPageText : (input.publicDescription?.trim() ?? "");
+  if (homeText.length > 0) {
+    const homeTitle = input.frontPageTitle?.trim() || "Página de inicio";
+    candidates.push(buildPageCandidate(input.courseId, "front-page", homeTitle, homeText));
   }
 
   for (const page of input.pages ?? []) {
     const pageText = stripHtmlTags(page.html);
-    const detectedDates = detectDateSignals(`${page.title} ${pageText}`);
-    candidates.push({
-      id: page.id,
-      courseId: input.courseId,
-      title: page.title,
-      source: "page",
-      textContent: pageText,
-      downloaded: true,
-      priorityScore: scoreCandidate({
-        source: "page",
-        titleOrFilename: page.title,
-        textContent: pageText,
-        detectedDates,
-        downloaded: true,
-      }),
-      detectedDates,
-      hasDateSignals: detectedDates.length > 0,
-    });
+    candidates.push(buildPageCandidate(input.courseId, page.id, page.title, pageText));
   }
 
   for (const file of input.files ?? []) {

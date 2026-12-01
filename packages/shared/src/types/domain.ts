@@ -109,7 +109,7 @@ export interface ExtractedEvaluation {
   notes?: string;
 }
 
-export type EvaluationCandidateSource = "syllabus" | "page" | "file" | "pdf";
+export type EvaluationCandidateSource = "page" | "file" | "pdf";
 
 export interface EvaluationCandidate {
   id: string;
