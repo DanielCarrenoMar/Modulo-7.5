@@ -2,7 +2,7 @@ import type { CanvasAssignment } from "@modulo7/shared";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
 import { createCanvasClient } from "../../lib/canvas/client.ts";
 import { setStoredPat } from "../../lib/storage/preferences.ts";
@@ -46,6 +46,8 @@ describe("multi-file assignment upload: allowed_extensions validation, client or
       const uploadCalls: string[] = [];
       let submissionPayload: unknown = null;
 
+      const appendSpy = vi.spyOn(FormData.prototype, "append");
+
       mswServer.use(
         http.post(
           "*/canvas/api/v1/courses/101/assignments/5001/submissions/self/files",
@@ -60,10 +62,10 @@ describe("multi-file assignment upload: allowed_extensions validation, client or
             });
           },
         ),
-        http.post("*/canvas/upload", async ({ request }) => {
-          const form = await request.formData();
-          const uploadUrl = String(form.get("upload_url") ?? "");
-          uploadCalls.push(uploadUrl);
+        http.post("*/canvas/upload", async () => {
+          // Vitest 5.1 + jsdom 31 throws on request.formData() for jsdom Blobs; read appended upload_url via spy.
+          const uploadUrlCall = appendSpy.mock.calls.findLast(([name]) => name === "upload_url");
+          uploadCalls.push(String(uploadUrlCall?.[1] ?? ""));
           const id = uploadCalls.length === 1 ? 8001 : 8002;
           return HttpResponse.json({ id, display_name: `archivo-${uploadCalls.length}.pdf` });
         }),
@@ -107,7 +109,11 @@ describe("multi-file assignment upload: allowed_extensions validation, client or
       const submission = await client.submitAssignmentFiles(101, 5001, confirmedIds);
 
       expect(preRegisterCalls).toEqual(["parte1.pdf", "parte2.pdf"]);
-      expect(uploadCalls).toHaveLength(2);
+      expect(uploadCalls).toEqual([
+        "https://instructure-uploads.s3.amazonaws.com/slot-1",
+        "https://instructure-uploads.s3.amazonaws.com/slot-2",
+      ]);
+      appendSpy.mockRestore();
       expect(submission.workflow_state).toBe("submitted");
       expect(submissionPayload).toEqual({
         submission: {

@@ -7,6 +7,7 @@ import {
   type CanvasCourse,
   type CanvasCourseTab,
   type CanvasCourseUser,
+  type CanvasCreateSubmissionPayload,
   type CanvasFile,
   type CanvasFileUploadPreRegisterResponse,
   type CanvasModule,
@@ -272,26 +273,64 @@ export function createCanvasClient(token: string) {
       return { blob, contentType };
     },
     preRegisterAssignmentFileUpload(
-      _courseId: number,
-      _assignmentId: number,
-      _file: { name: string; size: number; contentType: string },
+      courseId: number,
+      assignmentId: number,
+      file: { name: string; size: number; contentType: string },
     ): Promise<CanvasFileUploadPreRegisterResponse> {
-      return Promise.reject(new Error("Not implemented: preRegisterAssignmentFileUpload"));
+      return requestJson<CanvasFileUploadPreRegisterResponse>(
+        `/courses/${courseId}/assignments/${assignmentId}/submissions/self/files`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            name: file.name,
+            size: file.size,
+            content_type: file.contentType || "application/octet-stream",
+          }),
+        },
+      );
     },
-    uploadFileToStorage(
-      _uploadUrl: string,
-      _uploadParams: Record<string, string>,
-      _file: File,
-      _fileParam?: string,
+    async uploadFileToStorage(
+      uploadUrl: string,
+      uploadParams: Record<string, string>,
+      file: File,
+      fileParam = "file",
     ): Promise<CanvasUploadedFileConfirmation> {
-      return Promise.reject(new Error("Not implemented: uploadFileToStorage"));
+      const formData = new FormData();
+      formData.append("upload_url", uploadUrl);
+      formData.append("upload_params", JSON.stringify(uploadParams));
+      formData.append("file_param", fileParam);
+      formData.append("file", file);
+
+      const response = await fetchRaw(buildProxyUrl("/canvas/upload"), {
+        method: "POST",
+        body: formData,
+      });
+      return (await response.json()) as CanvasUploadedFileConfirmation;
     },
     submitAssignmentFiles(
-      _courseId: number,
-      _assignmentId: number,
-      _fileIds: number[],
+      courseId: number,
+      assignmentId: number,
+      fileIds: number[],
     ): Promise<CanvasSubmission> {
-      return Promise.reject(new Error("Not implemented: submitAssignmentFiles"));
+      const payload: CanvasCreateSubmissionPayload = {
+        submission: {
+          submission_type: "online_upload",
+          file_ids: fileIds,
+        },
+      };
+      return requestJson<CanvasSubmission>(
+        `/courses/${courseId}/assignments/${assignmentId}/submissions`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        },
+      );
     },
   };
 }
