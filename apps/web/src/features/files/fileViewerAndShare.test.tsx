@@ -417,4 +417,63 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
       Reflect.deleteProperty(document, "visibilityState");
     }
   });
+
+  it("navigates to previous and next course files with arrows flanking 'Abrir / Compartir'", async () => {
+    const user = userEvent.setup();
+    installExtraFileTypesFixture();
+
+    mswServer.use(
+      http.get("*/canvas/download", ({ request }) => {
+        const parsed = URL.parse(request.url);
+        const targetUrl = parsed?.searchParams.get("url") ?? "";
+        if (targetUrl.includes("/files/8010/")) {
+          const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+          return HttpResponse.arrayBuffer(pngBytes.buffer, {
+            headers: { "Content-Type": "image/png" },
+          });
+        }
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    await authenticateWithPat(user);
+    await openCourse101FirstModule(user);
+    await user.click(getLinkOrButton(/Guía de Arquitectura Limpia\.pdf/i));
+
+    const prevButton = await screen.findByRole("button", { name: /archivo anterior/i });
+    const shareButton = await screen.findByRole("button", { name: /abrir\s*\/\s*compartir/i });
+    const nextButton = await screen.findByRole("button", { name: /siguiente archivo/i });
+
+    // Verify order: prev -> Abrir / Compartir -> next
+    const toolbar = shareButton.parentElement;
+    expect(toolbar).not.toBeNull();
+    const toolbarButtons = within(toolbar as HTMLElement).getAllByRole("button");
+    expect(toolbarButtons).toEqual([prevButton, shareButton, nextButton]);
+
+    await waitFor(() => {
+      expect(prevButton).toBeDisabled();
+      expect(nextButton).toBeEnabled();
+    });
+
+    await user.click(nextButton);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /Diagrama Arquitectura\.png/i }),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: /archivo anterior/i })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: /archivo anterior/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /Guía de Arquitectura Limpia\.pdf/i }),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: /archivo anterior/i })).toBeDisabled();
+  });
 });

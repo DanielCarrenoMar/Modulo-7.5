@@ -1,10 +1,15 @@
 import type { CanvasFile } from "@modulo7/shared";
+import { CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { createCanvasClient } from "../../lib/canvas/client.ts";
-import { canvasQueryKeys } from "../../lib/canvas/queries.ts";
+import {
+  canvasQueryKeys,
+  courseFilesQueryOptions,
+  courseModulesQueryOptions,
+} from "../../lib/canvas/queries.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { getStoredFileBlob, getStoredFileById, type StoredFileBlob } from "../../lib/storage/db.ts";
 import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
@@ -18,6 +23,7 @@ const LazyDocumentFileViewer = lazy(async () => {
 import {
   classifyFileKind,
   formatBytes,
+  getOrderedCourseFiles,
   readBlobForDocViewer,
   resolveDocViewerFileType,
   safeCreateObjectUrl,
@@ -235,12 +241,18 @@ export function FileViewerPage() {
   const autoDownloadLimitMb = useAutoDownloadLimitMb();
   const autoDownloadLimitBytes = autoDownloadLimitMb * BYTES_PER_MEGABYTE;
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const params = useParams();
   const courseId = Number(params.courseId);
   const fileId = Number(params.fileId);
-  const [shareError, setShareError] = useState<string | null>(null);
+  const [shareErrorState, setShareErrorState] = useState<{
+    resourceKey: string;
+    message: string;
+  } | null>(null);
   const [isManualDownloading, setIsManualDownloading] = useState(false);
   const currentResourceKey = `${courseId}:${fileId}`;
+  const shareError =
+    shareErrorState?.resourceKey === currentResourceKey ? shareErrorState.message : null;
   const [manualDownloadResult, setManualDownloadResult] = useState<{
     resourceKey: string;
     quotaExceeded: boolean;
@@ -289,6 +301,26 @@ export function FileViewerPage() {
     refetchOnWindowFocus: false,
   });
 
+  const modulesQuery = useQuery({
+    ...courseModulesQueryOptions(token, courseId),
+    enabled: Number.isFinite(courseId),
+  });
+  const filesQuery = useQuery({
+    ...courseFilesQueryOptions(token, courseId),
+    enabled: Number.isFinite(courseId),
+  });
+
+  const orderedFiles = useMemo(
+    () => getOrderedCourseFiles(courseId, modulesQuery.data ?? [], filesQuery.data?.files ?? []),
+    [courseId, modulesQuery.data, filesQuery.data?.files],
+  );
+  const currentFileIndex = orderedFiles.findIndex((entry) => entry.id === fileId);
+  const prevFile = currentFileIndex > 0 ? (orderedFiles[currentFileIndex - 1] ?? null) : null;
+  const nextFile =
+    currentFileIndex >= 0 && currentFileIndex < orderedFiles.length - 1
+      ? (orderedFiles[currentFileIndex + 1] ?? null)
+      : null;
+
   const resource = fileQuery.data;
   const objectUrl = resource?.objectUrl ?? null;
 
@@ -336,11 +368,14 @@ export function FileViewerPage() {
     if (!resource?.blob) {
       return;
     }
-    setShareError(null);
+    setShareErrorState(null);
     try {
       await shareOrDownloadBlob(resource.blob, resource.displayName, resource.mimeType);
     } catch {
-      setShareError("No se pudo abrir ni compartir el archivo.");
+      setShareErrorState({
+        resourceKey: currentResourceKey,
+        message: "No se pudo abrir ni compartir el archivo.",
+      });
     }
   }
 
@@ -355,16 +390,50 @@ export function FileViewerPage() {
 
   return (
     <section className="space-y-3">
-      {resource?.blob ? (
-        <div className="flex justify-end">
+      {resource?.blob || prevFile || nextFile ? (
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
+            disabled={!prevFile}
+            aria-label="Archivo anterior"
+            title={prevFile?.title ? `Anterior: ${prevFile.title}` : "No hay archivo anterior"}
             onClick={() => {
-              void handleShareOrOpen();
+              if (prevFile) {
+                void navigate(`/courses/${courseId}/files/${prevFile.id}`);
+              }
             }}
-            className="inline-flex shrink-0 items-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[var(--surface-border)]"
           >
-            Abrir / Compartir
+            <CaretLeft size={16} weight="bold" aria-hidden="true" />
+          </button>
+
+          {resource?.blob ? (
+            <button
+              type="button"
+              onClick={() => {
+                void handleShareOrOpen();
+              }}
+              className="inline-flex shrink-0 items-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
+            >
+              Abrir / Compartir
+            </button>
+          ) : (
+            <span aria-hidden="true" />
+          )}
+
+          <button
+            type="button"
+            disabled={!nextFile}
+            aria-label="Siguiente archivo"
+            title={nextFile?.title ? `Siguiente: ${nextFile.title}` : "No hay siguiente archivo"}
+            onClick={() => {
+              if (nextFile) {
+                void navigate(`/courses/${courseId}/files/${nextFile.id}`);
+              }
+            }}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[var(--surface-border)]"
+          >
+            <CaretRight size={16} weight="bold" aria-hidden="true" />
           </button>
         </div>
       ) : null}

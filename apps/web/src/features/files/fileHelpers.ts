@@ -1,3 +1,5 @@
+import { classifyModuleItem, type CanvasFile, type CanvasModule } from "@modulo7/shared";
+
 export type FileViewerKind = "pdf" | "image" | "document" | "shareable";
 
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"]);
@@ -198,4 +200,44 @@ export async function shareOrDownloadBlob(
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(objectUrl);
+}
+
+export interface OrderedCourseFile {
+  id: number;
+  title?: string;
+}
+
+/**
+ * Returns the deduplicated list of course file IDs in the same display order
+ * as CourseDetailPage: module items sorted by module/item position, followed by
+ * any unlinked course files.
+ */
+export function getOrderedCourseFiles(
+  courseId: number,
+  modules: readonly CanvasModule[],
+  courseFiles: readonly CanvasFile[],
+): OrderedCourseFile[] {
+  const ordered: OrderedCourseFile[] = [];
+  const seen = new Set<number>();
+
+  const sortedModules = [...modules].sort((a, b) => a.position - b.position);
+  for (const courseModule of sortedModules) {
+    const sortedItems = [...(courseModule.items ?? [])].sort((a, b) => a.position - b.position);
+    for (const item of sortedItems) {
+      const action = classifyModuleItem(item, courseId);
+      if (action.kind === "in_app_file" && !seen.has(action.fileId)) {
+        seen.add(action.fileId);
+        ordered.push({ id: action.fileId, title: item.title });
+      }
+    }
+  }
+
+  for (const file of courseFiles) {
+    if (!seen.has(file.id)) {
+      seen.add(file.id);
+      ordered.push({ id: file.id, title: file.display_name });
+    }
+  }
+
+  return ordered;
 }
