@@ -90,12 +90,15 @@ export function resolveCalendarAction(
   return strategy(event);
 }
 
-/** Subscribes to a webcal feed via Google Calendar's add-by-URL endpoint. */
-export const googleCalendarFeedStrategy: CalendarFeedSubscriptionStrategy = (webcalUrl) => ({
-  kind: "link",
-  href: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcalUrl)}`,
-  openInNewTab: true,
-});
+/** Subscribes to a webcal/HTTPS feed via Google Calendar's add-by-URL endpoint. */
+export const googleCalendarFeedStrategy: CalendarFeedSubscriptionStrategy = (feedUrl) => {
+  const httpsUrl = feedUrl.replace(/^webcal:/i, "https:");
+  return {
+    kind: "link",
+    href: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(httpsUrl)}`,
+    openInNewTab: true,
+  };
+};
 
 /** Subscribes to a webcal feed via Apple Calendar's native webcal:// handler. */
 export const appleCalendarFeedStrategy: CalendarFeedSubscriptionStrategy = (webcalUrl) => ({

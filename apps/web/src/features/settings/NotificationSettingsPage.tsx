@@ -156,7 +156,11 @@ export function NotificationSettingsPage() {
 
   async function syncPreferencesToWorker(
     next: PushPreferences,
-    options?: { needsPushSubscription?: boolean; syncCalendarEvents?: boolean },
+    options?: {
+      needsPushSubscription?: boolean;
+      syncCalendarEvents?: boolean;
+      rollback?: { preferences: PushPreferences; feedToken: string | null };
+    },
   ) {
     if (!token) {
       return;
@@ -205,7 +209,6 @@ export function NotificationSettingsPage() {
         if (next.calendarFeedEnabled && (aiEvaluations.length > 0 || deletedEventUids.length > 0)) {
           await syncCalendarEventsOnWorker(token, {
             aiEvaluations,
-            courseColors: {},
             deletedEventUids,
           });
         }
@@ -218,7 +221,6 @@ export function NotificationSettingsPage() {
           ]);
           const syncResponse = await syncCalendarEventsOnWorker(token, {
             aiEvaluations,
-            courseColors: {},
             deletedEventUids,
           });
           if (Array.isArray(syncResponse.deletedEventUids)) {
@@ -233,6 +235,10 @@ export function NotificationSettingsPage() {
         setStoredFeedToken(null);
       }
     } catch {
+      if (options?.rollback) {
+        setStoredPushPreferences(options.rollback.preferences);
+        setStoredFeedToken(options.rollback.feedToken);
+      }
       setSyncError("No se pudo sincronizar la configuración con el servidor.");
     }
   }
@@ -293,6 +299,7 @@ export function NotificationSettingsPage() {
 
   function handleToggleCalendarFeed() {
     const previous = getStoredPushPreferences();
+    const previousFeedToken = getStoredFeedToken();
     const nextEnabled = !previous.calendarFeedEnabled;
     if (!ensureServerSyncEnabled(nextEnabled)) {
       return;
@@ -307,6 +314,7 @@ export function NotificationSettingsPage() {
     }
     void syncPreferencesToWorker(next, {
       syncCalendarEvents: nextEnabled,
+      rollback: { preferences: previous, feedToken: previousFeedToken },
     });
   }
 
