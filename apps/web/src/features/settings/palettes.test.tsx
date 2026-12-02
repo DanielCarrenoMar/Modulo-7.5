@@ -1,17 +1,21 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { App } from "../../App.tsx";
-import { authenticateWithPat, createNetworkRequestTracker } from "../../test/helpers.ts";
+import { ThemeProvider } from "../../lib/theme/ThemeProvider.tsx";
+import { createNetworkRequestTracker } from "../../test/helpers.ts";
+import { AppearanceSettingsPage } from "./AppearanceSettingsPage.tsx";
 
 function setColorInputValue(input: HTMLElement, hexValue: string): void {
   fireEvent.input(input, { target: { value: hexValue } });
   fireEvent.change(input, { target: { value: hexValue } });
 }
 
-async function openAppearanceSettings(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("link", { name: /ajustes/i }));
-  await user.click(await screen.findByRole("link", { name: /apariencia/i }));
+function renderAppearanceSettings() {
+  return render(
+    <ThemeProvider>
+      <AppearanceSettingsPage />
+    </ThemeProvider>,
+  );
 }
 
 function getPaletteContainer(): HTMLElement {
@@ -33,8 +37,7 @@ function getPaletteContainer(): HTMLElement {
 describe("local predefined and custom color palettes without server persistence", () => {
   it("applies predefined palettes to semantic CSS tokens, persists locally across reload, and sends zero network requests", async () => {
     const user = userEvent.setup();
-    const firstRender = await authenticateWithPat(user);
-    await openAppearanceSettings(user);
+    const firstRender = renderAppearanceSettings();
 
     expect(screen.queryByRole("heading", { name: /modo visual/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^claro$/i })).toBeInTheDocument();
@@ -77,22 +80,16 @@ describe("local predefined and custom color palettes without server persistence"
       expect(tracker.getRequests()).toHaveLength(0);
 
       firstRender.unmount();
-      render(<App />);
-      await screen.findByText("Ingeniería de Software II");
+      renderAppearanceSettings();
 
       expect(document.documentElement.style.getPropertyValue("--brand-primary").trim()).toBe(
         expectedPrimary,
       );
-      await openAppearanceSettings(user);
       expect(screen.getByRole("button", { name: chosenLabel })).toHaveAttribute(
         "aria-pressed",
         "true",
       );
-      expect(
-        tracker
-          .getRequests()
-          .filter((req) => req.method !== "GET" || /palette|theme|custom_data/i.test(req.url)),
-      ).toHaveLength(0);
+      expect(tracker.getRequests()).toHaveLength(0);
     } finally {
       tracker.stop();
     }
@@ -100,8 +97,7 @@ describe("local predefined and custom color palettes without server persistence"
 
   it("creates a custom local palette with live preview, auto-derived tokens, persistence, and zero network calls", async () => {
     const user = userEvent.setup();
-    const firstRender = await authenticateWithPat(user);
-    await openAppearanceSettings(user);
+    const firstRender = renderAppearanceSettings();
 
     const tracker = createNetworkRequestTracker();
     try {
@@ -149,19 +145,13 @@ describe("local predefined and custom color palettes without server persistence"
       expect(tracker.getRequests()).toHaveLength(0);
 
       firstRender.unmount();
-      render(<App />);
-      await screen.findByText("Ingeniería de Software II");
+      renderAppearanceSettings();
 
       expect(
         document.documentElement.style.getPropertyValue("--brand-primary").trim().toLowerCase(),
       ).toBe("#1f6f50");
-      await openAppearanceSettings(user);
       expect(await screen.findByText("UCAB Bosque")).toBeInTheDocument();
-      expect(
-        tracker
-          .getRequests()
-          .filter((req) => req.method !== "GET" || /palette|theme|custom_data/i.test(req.url)),
-      ).toHaveLength(0);
+      expect(tracker.getRequests()).toHaveLength(0);
     } finally {
       tracker.stop();
     }
@@ -169,8 +159,7 @@ describe("local predefined and custom color palettes without server persistence"
 
   it("edits an existing custom palette locally, updates CSS tokens immediately, and sends zero network calls", async () => {
     const user = userEvent.setup();
-    const firstRender = await authenticateWithPat(user);
-    await openAppearanceSettings(user);
+    const firstRender = renderAppearanceSettings();
 
     await user.click(screen.getByRole("button", { name: /crear paleta|nueva paleta/i }));
     await user.type(await screen.findByLabelText(/nombre.*paleta|nombre/i), "UCAB Bosque");
@@ -201,16 +190,11 @@ describe("local predefined and custom color palettes without server persistence"
       expect(tracker.getRequests()).toHaveLength(0);
 
       firstRender.unmount();
-      render(<App />);
-      await screen.findByText("Ingeniería de Software II");
+      renderAppearanceSettings();
       expect(
         document.documentElement.style.getPropertyValue("--brand-primary").trim().toLowerCase(),
       ).toBe("#0f766e");
-      expect(
-        tracker
-          .getRequests()
-          .filter((req) => req.method !== "GET" || /palette|theme|custom_data/i.test(req.url)),
-      ).toHaveLength(0);
+      expect(tracker.getRequests()).toHaveLength(0);
     } finally {
       tracker.stop();
     }
@@ -218,8 +202,7 @@ describe("local predefined and custom color palettes without server persistence"
 
   it("duplicates a palette into an independent editable local custom palette with zero network calls", async () => {
     const user = userEvent.setup();
-    await authenticateWithPat(user);
-    await openAppearanceSettings(user);
+    renderAppearanceSettings();
 
     const tracker = createNetworkRequestTracker();
     try {
@@ -264,8 +247,7 @@ describe("local predefined and custom color palettes without server persistence"
 
   it("deletes a custom palette, clears custom CSS token overrides, persists removal, and makes zero network calls", async () => {
     const user = userEvent.setup();
-    const firstRender = await authenticateWithPat(user);
-    await openAppearanceSettings(user);
+    const firstRender = renderAppearanceSettings();
 
     await user.click(screen.getByRole("button", { name: /crear paleta|nueva paleta/i }));
     await user.type(await screen.findByLabelText(/nombre.*paleta|nombre/i), "Paleta Temporal");
@@ -289,15 +271,10 @@ describe("local predefined and custom color palettes without server persistence"
       expect(tracker.getRequests()).toHaveLength(0);
 
       firstRender.unmount();
-      render(<App />);
-      await openAppearanceSettings(user);
+      renderAppearanceSettings();
       expect(screen.queryByText("Paleta Temporal")).not.toBeInTheDocument();
       expect(document.documentElement.style.getPropertyValue("--brand-primary").trim()).toBe("");
-      expect(
-        tracker
-          .getRequests()
-          .filter((req) => req.method !== "GET" || /palette|theme|custom_data/i.test(req.url)),
-      ).toHaveLength(0);
+      expect(tracker.getRequests()).toHaveLength(0);
     } finally {
       tracker.stop();
     }
@@ -305,8 +282,7 @@ describe("local predefined and custom color palettes without server persistence"
 
   it("resets an active palette back to the default Claro/Oscuro institutional tokens with zero network calls", async () => {
     const user = userEvent.setup();
-    const firstRender = await authenticateWithPat(user);
-    await openAppearanceSettings(user);
+    const firstRender = renderAppearanceSettings();
 
     await user.click(screen.getByRole("button", { name: /crear paleta|nueva paleta/i }));
     await user.type(await screen.findByLabelText(/nombre.*paleta|nombre/i), "Paleta Activa");
@@ -332,14 +308,9 @@ describe("local predefined and custom color palettes without server persistence"
       expect(tracker.getRequests()).toHaveLength(0);
 
       firstRender.unmount();
-      render(<App />);
-      await screen.findByText("Ingeniería de Software II");
+      renderAppearanceSettings();
       expect(document.documentElement.style.getPropertyValue("--brand-primary").trim()).toBe("");
-      expect(
-        tracker
-          .getRequests()
-          .filter((req) => req.method !== "GET" || /palette|theme|custom_data/i.test(req.url)),
-      ).toHaveLength(0);
+      expect(tracker.getRequests()).toHaveLength(0);
     } finally {
       tracker.stop();
     }
@@ -347,8 +318,7 @@ describe("local predefined and custom color palettes without server persistence"
 
   it("opens the @uiw/react-color picker modal with RGBA inputs, Por defecto, Cancelar, and Guardar actions", async () => {
     const user = userEvent.setup();
-    await authenticateWithPat(user);
-    await openAppearanceSettings(user);
+    renderAppearanceSettings();
 
     await user.click(screen.getByRole("button", { name: /crear paleta|nueva paleta/i }));
     await user.click(screen.getByRole("button", { name: /selector visual \(brandPrimary\)/i }));
