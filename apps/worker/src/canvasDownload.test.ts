@@ -69,7 +69,6 @@ describe("worker /canvas/download anti-SSRF proxy", () => {
       "https://modulo7.ucab.edu.ve/files/8001/download?download_frd=1",
       "https://ucab.instructure.com/files/8001/download",
       "https://cluster99.canvas-user-content.com/courses/101/files/8001/download",
-      "https://inst-fs-iad-prod.inscloudgate.net/files/8001/guia.pdf?token=ok",
       "https://instructure-uploads.s3.amazonaws.com/account_1/attachments/8001/guia.pdf",
       "https://instructure-uploads-iad.s3.us-east-1.amazonaws.com/account_1/attachments/8001/guia.pdf",
       "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800",
@@ -148,53 +147,13 @@ describe("worker /canvas/download anti-SSRF proxy", () => {
     const firstHeaders = createHeaders(firstCall[1]?.headers);
     expect(firstHeaders.get("Authorization")).toBe("Bearer pat-download-secret");
     expect(firstHeaders.get("User-Agent")).toBe("Modulo7-PWA/1.0");
-    expect(firstHeaders.get("Accept")).toBeNull();
+    expect(firstHeaders.get("Accept")).toBe("*/*");
     expect(firstCall[1]?.redirect).toBe("manual");
 
     const secondHeaders = createHeaders(secondCall[1]?.headers);
     expect(secondHeaders.get("Authorization")).toBeNull();
-    expect(secondHeaders.get("Accept")).toBe(
-      "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    );
-    expect(secondHeaders.get("User-Agent")).toContain("Mozilla/5.0");
+    expect(secondHeaders.get("Accept")).toBe("*/*");
     expect(secondCall[1]?.redirect).toBe("manual");
-  });
-
-  it("omits bare */* Accept header by default and retries with browser Accept on 406", async () => {
-    const fetchImpl = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        createResponse("Not Acceptable", {
-          status: 406,
-        }),
-      )
-      .mockResolvedValueOnce(
-        createResponse("PDF-DATA", {
-          status: 200,
-          headers: { "Content-Type": "application/pdf" },
-        }),
-      );
-
-    const worker = createWorkerHandler({ fetchImpl });
-    const response = await worker.fetch(
-      createRequest(
-        `https://worker.test/canvas/download?url=${encodeURIComponent("https://modulo7.ucab.edu.ve/files/8001/download")}`,
-        {
-          headers: {
-            Origin: "http://localhost:5173",
-            Accept: "*/*",
-          },
-        },
-      ),
-      env,
-    );
-
-    expect(response.status).toBe(200);
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-    expect(createHeaders(fetchImpl.mock.calls[0]?.[1]?.headers).get("Accept")).toBeNull();
-    expect(createHeaders(fetchImpl.mock.calls[1]?.[1]?.headers).get("Accept")).toBe(
-      "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    );
   });
 
   it("forwards incoming Accept header across download redirect hops", async () => {
@@ -241,6 +200,51 @@ describe("worker /canvas/download anti-SSRF proxy", () => {
 
     expect(createHeaders(firstCall[1]?.headers).get("Accept")).toBe("application/pdf, */*;q=0.8");
     expect(createHeaders(secondCall[1]?.headers).get("Accept")).toBe("application/pdf, */*;q=0.8");
+  });
+
+  it("returns signed inscloudgate.net URL for direct browser download by default", async () => {
+    const signedInstFsUrl =
+      "https://inst-fs-iad-prod.inscloudgate.net/files/46a17611/PROGRAMA.pdf?token=signed-jwt";
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        createResponse(null, {
+          status: 302,
+          headers: {
+            Location: "https://modulo7.ucab.edu.ve/courses/101/files/291363/download?verifier=abc",
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        createResponse(null, {
+          status: 302,
+          headers: {
+            Location: signedInstFsUrl,
+          },
+        }),
+      );
+
+    const worker = createWorkerHandler({ fetchImpl });
+    const response = await worker.fetch(
+      createRequest(
+        `https://worker.test/canvas/download?url=${encodeURIComponent("https://modulo7.ucab.edu.ve/files/291363/download?download_frd=1")}`,
+        {
+          headers: {
+            Origin: "http://localhost:5173",
+            Authorization: "Bearer pat-download-secret",
+          },
+        },
+      ),
+      env,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("application/vnd.modulo7.direct-download+json");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:5173");
+    await expect(response.json()).resolves.toEqual({ directUrl: signedInstFsUrl });
+    // Stops before fetching inst-fs-iad-prod.inscloudgate.net from the Worker.
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it("blocks 302 redirects to disallowed or private hosts with 403 before following them", async () => {

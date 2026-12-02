@@ -880,4 +880,48 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     expect(downloadCalls).toBe(1);
     expect(await getStoredFileBlob(9001)).not.toBeNull();
   });
+
+  it("downloads directly from signed inscloudgate.net URL without Authorization when worker returns direct handoff", async () => {
+    const targetUrl = "https://modulo7.ucab.edu.ve/files/9002/download?download_frd=1";
+    const directSignedUrl =
+      "https://inst-fs-iad-prod.inscloudgate.net/files/46a17611/programa.pdf?token=signed-jwt";
+    let directAuthHeader: string | null = "unexpected";
+
+    mswServer.use(
+      http.get("*/canvas/download", ({ request }) => {
+        const parsed = URL.parse(request.url);
+        if (parsed?.searchParams.get("url") === targetUrl) {
+          return HttpResponse.json(
+            { directUrl: directSignedUrl },
+            {
+              status: 200,
+              headers: { "Content-Type": "application/vnd.modulo7.direct-download+json" },
+            },
+          );
+        }
+        return new HttpResponse(null, { status: 404 });
+      }),
+      http.get(directSignedUrl, ({ request }) => {
+        directAuthHeader = request.headers.get("Authorization");
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    const result = await downloadAndCacheFile("valid-pat-token", 101, {
+      id: 9002,
+      display_name: "Programa.pdf",
+      filename: "programa.pdf",
+      "content-type": "application/pdf",
+      url: targetUrl,
+      size: 1024,
+      updated_at: "2026-10-12T10:00:00Z",
+    });
+
+    expect(result.ok).toBe(true);
+    expect(directAuthHeader).toBeNull();
+    expect(await getStoredFileBlob(9002)).not.toBeNull();
+  });
 });

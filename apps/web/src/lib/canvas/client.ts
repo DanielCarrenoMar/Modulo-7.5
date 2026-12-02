@@ -34,6 +34,7 @@ export interface DownloadFileOptions {
 const MAX_PAGINATION_PAGES = 20;
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 const FILE_TRANSFER_TIMEOUT_MS = 60_000;
+const DIRECT_DOWNLOAD_CONTENT_TYPE = "application/vnd.modulo7.direct-download+json";
 
 function getWorkerBaseUrl(): string {
   const configured = import.meta.env.VITE_WORKER_BASE_URL;
@@ -240,7 +241,7 @@ export function createCanvasClient(token: string) {
       targetUrl: string,
       options?: DownloadFileOptions,
     ): Promise<{ blob: Blob; contentType: string }> {
-      const response = await fetchRaw(
+      let response = await fetchRaw(
         buildDownloadProxyUrl(targetUrl),
         {
           headers: {
@@ -249,6 +250,49 @@ export function createCanvasClient(token: string) {
         },
         FILE_TRANSFER_TIMEOUT_MS,
       );
+
+      const initialContentType = response.headers.get("Content-Type")?.toLowerCase() ?? "";
+      if (initialContentType.includes(DIRECT_DOWNLOAD_CONTENT_TYPE)) {
+        const payload = (await response.json()) as { directUrl?: unknown };
+        if (typeof payload.directUrl !== "string" || !payload.directUrl.startsWith("https://")) {
+          throw createCanvasApiError(502, "Error de Canvas (502)");
+        }
+
+        const directController = new AbortController();
+        const directTimeoutId = setTimeout(
+          () => directController.abort(),
+          FILE_TRANSFER_TIMEOUT_MS,
+        );
+        const onDirectOffline = () => directController.abort();
+        if (typeof window !== "undefined") {
+          window.addEventListener("offline", onDirectOffline, { once: true });
+        }
+
+        try {
+          const directResponse = await fetch(payload.directUrl, {
+            method: "GET",
+            signal: directController.signal,
+          });
+          if (!directResponse.ok) {
+            throw createCanvasApiError(
+              directResponse.status,
+              `Error de Canvas (${directResponse.status})`,
+            );
+          }
+          response = directResponse;
+        } catch (error) {
+          if (error && typeof error === "object" && "kind" in error && "status" in error) {
+            throw error;
+          }
+          throw createCanvasApiError(0, "No se pudo conectar con Módulo 7.");
+        } finally {
+          clearTimeout(directTimeoutId);
+          if (typeof window !== "undefined") {
+            window.removeEventListener("offline", onDirectOffline);
+          }
+        }
+      }
+
       const contentType = response.headers.get("Content-Type") ?? "application/octet-stream";
       const headerLength = Number(response.headers.get("Content-Length"));
       const totalBytes =
