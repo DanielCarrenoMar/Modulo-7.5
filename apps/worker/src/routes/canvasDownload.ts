@@ -72,11 +72,22 @@ export async function handleCanvasDownload(
           break;
         }
 
+        let bodyPreview = "";
+        try {
+          bodyPreview = (await upstreamResponse.clone().text()).slice(0, 300);
+        } catch {
+          // Ignore body read failures when logging diagnostics.
+        }
+
         console.warn("canvasDownload upstream 406", {
           hop,
           host: currentUrl.hostname,
+          pathname: currentUrl.pathname,
           attempt,
           sentAccept: candidateAccept,
+          contentType: upstreamResponse.headers.get("content-type"),
+          server: upstreamResponse.headers.get("server"),
+          bodyPreview,
         });
       }
 
