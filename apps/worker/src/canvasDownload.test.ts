@@ -153,7 +153,10 @@ describe("worker /canvas/download anti-SSRF proxy", () => {
 
     const secondHeaders = createHeaders(secondCall[1]?.headers);
     expect(secondHeaders.get("Authorization")).toBeNull();
-    expect(secondHeaders.get("Accept")).toBeNull();
+    expect(secondHeaders.get("Accept")).toBe(
+      "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    );
+    expect(secondHeaders.get("User-Agent")).toContain("Mozilla/5.0");
     expect(secondCall[1]?.redirect).toBe("manual");
   });
 

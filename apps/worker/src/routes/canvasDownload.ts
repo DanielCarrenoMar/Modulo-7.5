@@ -3,8 +3,11 @@ import { createHeaders, createResponse } from "../httpUtils.ts";
 import { shouldForwardAuthorization, validateDownloadUrl } from "../security/ssrf.ts";
 
 const CANVAS_USER_AGENT = "Modulo7-PWA/1.0";
+const BROWSER_FALLBACK_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const DEFAULT_DOWNLOAD_ACCEPT =
   "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+const DEFAULT_ACCEPT_LANGUAGE = "es-ES,es;q=0.9,en;q=0.8";
 const MAX_REDIRECT_HOPS = 5;
 const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 const SAFE_DOWNLOAD_HEADERS = [
@@ -37,34 +40,56 @@ export async function handleCanvasDownload(
 
   const canvasOrigin = resolveCanvasOrigin(env);
   const incomingAuth = request.headers.get("Authorization");
+  const incomingUserAgent = request.headers.get("User-Agent")?.trim() || BROWSER_FALLBACK_USER_AGENT;
+  const incomingAcceptLanguage =
+    request.headers.get("Accept-Language")?.trim() || DEFAULT_ACCEPT_LANGUAGE;
   const rawAccept = request.headers.get("Accept")?.trim();
   const explicitAccept = rawAccept && rawAccept !== "*/*" ? rawAccept : null;
   let currentUrl = initialValidation.url;
 
   try {
     for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
-      const buildHopHeaders = (acceptValue: string | null): Headers => {
+      const isCanvasOrigin = shouldForwardAuthorization(currentUrl, canvasOrigin);
+      const buildHopHeaders = (options: {
+        acceptValue: string | null;
+        useBrowserHeaders: boolean;
+      }): Headers => {
         const upstreamHeaders = createHeaders();
-        upstreamHeaders.set("User-Agent", CANVAS_USER_AGENT);
-        if (acceptValue) {
-          upstreamHeaders.set("Accept", acceptValue);
+        upstreamHeaders.set(
+          "User-Agent",
+          options.useBrowserHeaders ? incomingUserAgent : CANVAS_USER_AGENT,
+        );
+        if (options.acceptValue) {
+          upstreamHeaders.set("Accept", options.acceptValue);
         }
-        if (incomingAuth && shouldForwardAuthorization(currentUrl, canvasOrigin)) {
+        if (options.useBrowserHeaders) {
+          upstreamHeaders.set("Accept-Language", incomingAcceptLanguage);
+        }
+        if (incomingAuth && isCanvasOrigin) {
           upstreamHeaders.set("Authorization", incomingAuth);
         }
         return upstreamHeaders;
       };
 
-      const acceptCandidates: Array<string | null> = explicitAccept
-        ? [explicitAccept, null, DEFAULT_DOWNLOAD_ACCEPT]
-        : [null, DEFAULT_DOWNLOAD_ACCEPT, "*/*"];
+      const attempts: Array<{ acceptValue: string | null; useBrowserHeaders: boolean }> =
+        isCanvasOrigin
+          ? [
+              { acceptValue: explicitAccept, useBrowserHeaders: false },
+              { acceptValue: DEFAULT_DOWNLOAD_ACCEPT, useBrowserHeaders: true },
+            ]
+          : [
+              { acceptValue: explicitAccept ?? DEFAULT_DOWNLOAD_ACCEPT, useBrowserHeaders: true },
+              { acceptValue: "*/*", useBrowserHeaders: true },
+              { acceptValue: null, useBrowserHeaders: true },
+            ];
 
       let upstreamResponse: Response | null = null;
-      for (let attempt = 0; attempt < acceptCandidates.length; attempt += 1) {
-        const candidateAccept = acceptCandidates[attempt] ?? null;
+      for (let attempt = 0; attempt < attempts.length; attempt += 1) {
+        const candidate = attempts[attempt]!;
+        const hopHeaders = buildHopHeaders(candidate);
         upstreamResponse = await fetchImpl(currentUrl.toString(), {
           method: "GET",
-          headers: buildHopHeaders(candidateAccept),
+          headers: hopHeaders,
           redirect: "manual",
         });
 
@@ -84,7 +109,8 @@ export async function handleCanvasDownload(
           host: currentUrl.hostname,
           pathname: currentUrl.pathname,
           attempt,
-          sentAccept: candidateAccept,
+          sentAccept: candidate.acceptValue,
+          sentUserAgent: hopHeaders.get("User-Agent"),
           contentType: upstreamResponse.headers.get("content-type"),
           server: upstreamResponse.headers.get("server"),
           bodyPreview,
