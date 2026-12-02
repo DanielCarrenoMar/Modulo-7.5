@@ -59,6 +59,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       (
         config: AiProviderConfig,
         documents: Array<{ id: string; title: string; content: string }>,
+        options?: { courseName?: string },
       ) => Promise<StructuredExtractionResult>
     >(async () => ({
       ok: true,
@@ -93,11 +94,16 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       });
       const sentDocs = extractEvaluations.mock.calls[0]?.[1] ?? [];
       expect(sentDocs.map((d) => d.id)).toEqual(["cand-plan"]);
+      expect(extractEvaluations.mock.calls[0]?.[2]).toEqual({
+        courseName: "Ingeniería de Software II",
+      });
 
-      // Step 4: edit weightPercent in preview before saving
+      // Step 4: edit weightPercent and description textarea in preview before saving
       const weightInput = await screen.findByDisplayValue("25");
       await user.clear(weightInput);
       await user.type(weightInput, "30");
+      const descriptionField = screen.getByLabelText("Descripción evaluación 1");
+      expect(descriptionField.tagName).toBe("TEXTAREA");
 
       await user.click(screen.getByRole("button", { name: /guardar/i }));
 
@@ -140,6 +146,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       (
         config: AiProviderConfig,
         documents: Array<{ id: string; title: string; content: string }>,
+        options?: { courseName?: string },
       ) => Promise<StructuredExtractionResult>
     >(async () => ({
       ok: true,
@@ -486,6 +493,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       (
         config: AiProviderConfig,
         documents: Array<{ id: string; title: string; content: string }>,
+        options?: { courseName?: string },
       ) => Promise<StructuredExtractionResult>
     >(async () => ({
       ok: true,

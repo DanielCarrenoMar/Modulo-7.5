@@ -290,8 +290,8 @@ export function CalendarAiExtractorControl({
             courseColorById={courseColorById}
             candidates={allCandidates}
             providerConfig={providerConfig}
-            extractEvaluations={(config, documents) =>
-              requestAiEvaluationExtraction(config, documents)
+            extractEvaluations={(config, documents, options) =>
+              requestAiEvaluationExtraction(config, documents, options)
             }
             onSaved={() => {
               onEvaluationsSaved();

@@ -9,7 +9,10 @@ import {
   type StructuredExtractionResult,
 } from "@modulo7/shared";
 import { useState } from "react";
-import type { AiExtractionDocument } from "../../lib/ai/providers.ts";
+import type {
+  AiExtractionDocument,
+  AiExtractionRequestOptions,
+} from "../../lib/ai/providers.ts";
 import { syncCalendarEventsOnWorker } from "../../lib/push/pushApi.ts";
 import { mergeAiEvaluations } from "../../lib/storage/db.ts";
 import { getStoredPat, getStoredPushPreferences } from "../../lib/storage/preferences.ts";
@@ -27,6 +30,7 @@ export interface AiEvaluationExtractorModalProps {
   extractEvaluations: (
     config: AiProviderConfig,
     documents: AiExtractionDocument[],
+    options?: Pick<AiExtractionRequestOptions, "courseName">,
   ) => Promise<StructuredExtractionResult>;
   onSaved?: (evaluations: LocalAiEvaluation[]) => void;
   onClose?: () => void;
@@ -221,13 +225,15 @@ export function AiEvaluationExtractorModal({
           content: candidate.textContent ?? "",
         }));
 
-        const result = await extractEvaluations(providerConfig, documents);
+        const targetCourseName = courseNameById.get(targetCourseId) ?? `Materia ${targetCourseId}`;
+        const result = await extractEvaluations(providerConfig, documents, {
+          courseName: targetCourseName,
+        });
         if (!result.ok) {
           setErrorMessage(result.error);
           return;
         }
 
-        const targetCourseName = courseNameById.get(targetCourseId) ?? `Materia ${targetCourseId}`;
         result.evaluations.forEach((evaluation, index) => {
           nextDrafts.push({
             id: buildEvaluationId(targetCourseId, index, evaluation.title),
@@ -484,17 +490,20 @@ export function AiEvaluationExtractorModal({
                     </label>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2">
-                    <input
-                      type="text"
-                      aria-label={`Notas evaluación ${index + 1}`}
-                      placeholder="Notas opcionales"
-                      value={draft.notes}
-                      onChange={(event) => {
-                        updateDraft(index, { notes: event.target.value });
-                      }}
-                      className="flex-1 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
-                    />
+                  <div className="flex items-end justify-between gap-2">
+                    <label className="flex-1 space-y-1 text-xs text-[var(--text-secondary)]">
+                      <span>Descripción</span>
+                      <textarea
+                        rows={2}
+                        aria-label={`Descripción evaluación ${index + 1}`}
+                        placeholder="Semana y temas a evaluar o actividad a realizar"
+                        value={draft.notes}
+                        onChange={(event) => {
+                          updateDraft(index, { notes: event.target.value });
+                        }}
+                        className="w-full resize-y rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
+                      />
+                    </label>
                     <button
                       type="button"
                       aria-label={`Eliminar evaluación ${index + 1}`}
