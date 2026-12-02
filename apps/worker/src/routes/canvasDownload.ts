@@ -38,24 +38,51 @@ export async function handleCanvasDownload(
   const canvasOrigin = resolveCanvasOrigin(env);
   const incomingAuth = request.headers.get("Authorization");
   const rawAccept = request.headers.get("Accept")?.trim();
-  // Canvas rejects bare "*/*" on file download routes with 406; use a browser-compatible Accept header.
-  const upstreamAccept = !rawAccept || rawAccept === "*/*" ? DEFAULT_DOWNLOAD_ACCEPT : rawAccept;
+  const explicitAccept = rawAccept && rawAccept !== "*/*" ? rawAccept : null;
   let currentUrl = initialValidation.url;
 
   try {
     for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
-      const upstreamHeaders = createHeaders();
-      upstreamHeaders.set("User-Agent", CANVAS_USER_AGENT);
-      upstreamHeaders.set("Accept", upstreamAccept);
-      if (incomingAuth && shouldForwardAuthorization(currentUrl, canvasOrigin)) {
-        upstreamHeaders.set("Authorization", incomingAuth);
+      const buildHopHeaders = (acceptValue: string | null): Headers => {
+        const upstreamHeaders = createHeaders();
+        upstreamHeaders.set("User-Agent", CANVAS_USER_AGENT);
+        if (acceptValue) {
+          upstreamHeaders.set("Accept", acceptValue);
+        }
+        if (incomingAuth && shouldForwardAuthorization(currentUrl, canvasOrigin)) {
+          upstreamHeaders.set("Authorization", incomingAuth);
+        }
+        return upstreamHeaders;
+      };
+
+      const acceptCandidates: Array<string | null> = explicitAccept
+        ? [explicitAccept, null, DEFAULT_DOWNLOAD_ACCEPT]
+        : [null, DEFAULT_DOWNLOAD_ACCEPT, "*/*"];
+
+      let upstreamResponse: Response | null = null;
+      for (let attempt = 0; attempt < acceptCandidates.length; attempt += 1) {
+        const candidateAccept = acceptCandidates[attempt] ?? null;
+        upstreamResponse = await fetchImpl(currentUrl.toString(), {
+          method: "GET",
+          headers: buildHopHeaders(candidateAccept),
+          redirect: "manual",
+        });
+
+        if (upstreamResponse.status !== 406) {
+          break;
+        }
+
+        console.warn("canvasDownload upstream 406", {
+          hop,
+          host: currentUrl.hostname,
+          attempt,
+          sentAccept: candidateAccept,
+        });
       }
 
-      const upstreamResponse = await fetchImpl(currentUrl.toString(), {
-        method: "GET",
-        headers: upstreamHeaders,
-        redirect: "manual",
-      });
+      if (!upstreamResponse) {
+        return Response.json({ error: "Upstream download request failed" }, { status: 502 });
+      }
 
       if (REDIRECT_STATUSES.includes(upstreamResponse.status)) {
         const location = upstreamResponse.headers.get("Location");
