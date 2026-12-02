@@ -32,6 +32,59 @@ function isValidWeightPercent(rawWeight: unknown): rawWeight is number | null | 
   );
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function buildCourseNameVariants(courseName: string): string[] {
+  const trimmed = courseName.trim();
+  if (!trimmed) {
+    return [];
+  }
+  const variants = new Set<string>([trimmed]);
+  const withoutParens = trimmed.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+  if (withoutParens.length >= 3) {
+    variants.add(withoutParens);
+  }
+  const beforeDash = withoutParens.split(/\s+[-–—|]\s+/)[0]?.trim() ?? "";
+  if (beforeDash.length >= 3) {
+    variants.add(beforeDash);
+  }
+  return Array.from(variants).sort((a, b) => b.length - a.length);
+}
+
+/**
+ * Strips accidental course-name mentions from the start, end, or parentheses of an event title.
+ */
+export function sanitizeEvaluationTitle(title: string, courseName?: string): string {
+  const original = title.trim();
+  if (!original || !courseName?.trim()) {
+    return original;
+  }
+
+  let cleaned = original;
+  const variants = buildCourseNameVariants(courseName);
+
+  for (const variant of variants) {
+    const escaped = escapeRegExp(variant);
+    const patterns = [
+      new RegExp(`^${escaped}\\s*[:\\-–—|·/]\\s*`, "i"),
+      new RegExp(`\\s*[:\\-–—|·/]\\s*${escaped}$`, "i"),
+      new RegExp(`\\s*\\(\\s*${escaped}\\s*\\)\\s*$`, "i"),
+      new RegExp(`\\s+(?:de|del|en)\\s+${escaped}$`, "i"),
+    ];
+
+    for (const pattern of patterns) {
+      const candidate = cleaned.replace(pattern, "").trim();
+      if (candidate.length > 0 && candidate !== cleaned) {
+        cleaned = candidate;
+      }
+    }
+  }
+
+  return cleaned.length > 0 ? cleaned : original;
+}
+
 export function parseExtractedEvaluations(rawOutput: string): StructuredExtractionResult {
   const cleaned = stripMarkdownCodeFence(rawOutput);
   if (cleaned.length === 0) {

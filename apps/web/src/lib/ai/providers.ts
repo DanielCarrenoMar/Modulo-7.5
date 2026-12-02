@@ -5,7 +5,8 @@ import {
   type StructuredExtractionResult,
 } from "@modulo7/shared";
 import { extractDateContextWindows } from "./candidates.ts";
-import { parseExtractedEvaluations } from "./parser.ts";
+import { parseExtractedEvaluations, sanitizeEvaluationTitle } from "./parser.ts";
+import { extractWeightPercentForEvaluation } from "./weights.ts";
 
 export interface AiExtractionDocument {
   id: string;
@@ -17,6 +18,7 @@ export interface AiExtractionRequestOptions {
   fetchImpl?: typeof fetch;
   workerBaseUrl?: string;
   referenceDate?: Date;
+  courseName?: string;
 }
 
 interface ProviderRequestSpec {
@@ -26,9 +28,12 @@ interface ProviderRequestSpec {
 }
 
 const EXTRACTION_SYSTEM_PROMPT = [
-  "Eres un asistente académico que extrae evaluaciones y fechas clave de documentos de cursos.",
+  "Eres un asistente académico que extrae evaluaciones, tareas y fechas clave de documentos de cursos.",
   "Responde ÚNICAMENTE con un arreglo JSON válido, sin texto adicional.",
-  "Cada elemento debe tener exactamente: title (string no vacío), date (string ISO YYYY-MM-DD), weightPercent (número 0..100 o null si no se indica), y notes (string opcional).",
+  "Cada elemento debe tener: title (string no vacío), date (string ISO YYYY-MM-DD), y notes (string opcional).",
+  "No incluyas porcentajes ni weightPercent (se extraen con un script aparte).",
+  "Reglas para title: debe ser corto, claro e identificable (ej. 'Parcial 1', 'Quiz 2: Derivadas', 'Entrega 1: Modelo ER', 'Taller 3'). NUNCA menciones el nombre de la materia, código ni sección en el título.",
+  "Reglas para notes: redacta una descripción concisa que incluya la semana si aparece en el documento (ej. 'Semana 6') y, si es una evaluación (parcial, examen, quiz, defensa, laboratorio), los temas o unidades que van para la evaluación; si es una tarea, entrega o proyecto, indica brevemente lo que se hará o entregará. No inventes semana ni temas que no estén en el texto.",
 ].join(" ");
 
 function formatUtcMinus4IsoDate(date: Date): string {
@@ -36,13 +41,23 @@ function formatUtcMinus4IsoDate(date: Date): string {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-function buildUserPrompt(documents: readonly AiExtractionDocument[], referenceDate: Date): string {
+function buildUserPrompt(
+  documents: readonly AiExtractionDocument[],
+  referenceDate: Date,
+  courseName?: string,
+): string {
   const todayIso = formatUtcMinus4IsoDate(referenceDate);
   const sections = documents.map((doc, index) => {
-    const focusedContent = extractDateContextWindows(doc.content, { minDate: referenceDate });
+    const focusedContent = extractDateContextWindows(doc.content, {
+      minDate: referenceDate,
+      radiusChars: 360,
+    });
     return `--- Documento ${index + 1}: ${doc.title} (id: ${doc.id}) ---\n${focusedContent}`;
   });
-  return `Fecha actual: ${todayIso}. Extrae únicamente las evaluaciones con fecha igual o posterior a ${todayIso} de los siguientes documentos:\n\n${sections.join("\n\n")}`;
+  const courseLine = courseName?.trim()
+    ? `Materia (NO incluir en el título): ${courseName.trim()}.\n`
+    : "";
+  return `Fecha actual: ${todayIso}.\n${courseLine}Extrae únicamente las evaluaciones y tareas con fecha igual o posterior a ${todayIso} de los siguientes documentos:\n\n${sections.join("\n\n")}`;
 }
 
 function resolveWorkerBaseUrl(explicitBaseUrl?: string): string {
@@ -54,6 +69,7 @@ function buildProviderRequestSpec(
   config: AiProviderConfig,
   documents: readonly AiExtractionDocument[],
   referenceDate: Date,
+  courseName?: string,
 ): ProviderRequestSpec | { error: string } {
   const apiKey = config.apiKey.trim();
   const model = config.model.trim();
@@ -64,7 +80,7 @@ function buildProviderRequestSpec(
     return { error: "Falta especificar el modelo de IA." };
   }
 
-  const userPrompt = buildUserPrompt(documents, referenceDate);
+  const userPrompt = buildUserPrompt(documents, referenceDate, courseName);
 
   switch (config.provider) {
     case "openai":
@@ -206,7 +222,7 @@ export async function requestAiEvaluationExtraction(
   }
 
   const referenceDate = options?.referenceDate ?? new Date();
-  const spec = buildProviderRequestSpec(config, documents, referenceDate);
+  const spec = buildProviderRequestSpec(config, documents, referenceDate, options?.courseName);
   if ("error" in spec) {
     return { ok: false, error: spec.error };
   }
@@ -254,7 +270,26 @@ export async function requestAiEvaluationExtraction(
       };
     }
 
-    return parseExtractedEvaluations(rawText);
+    const parsed = parseExtractedEvaluations(rawText);
+    if (!parsed.ok) {
+      return parsed;
+    }
+
+    const enrichedEvaluations = parsed.evaluations.map((evaluation) => {
+      const sanitizedTitle = sanitizeEvaluationTitle(evaluation.title, options?.courseName);
+      const weightPercent = extractWeightPercentForEvaluation(
+        documents,
+        { title: sanitizedTitle, date: evaluation.date },
+        referenceDate,
+      );
+      return {
+        ...evaluation,
+        title: sanitizedTitle,
+        weightPercent,
+      };
+    });
+
+    return { ok: true, evaluations: enrichedEvaluations };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Error de red inesperado";
     return {

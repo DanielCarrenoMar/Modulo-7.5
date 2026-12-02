@@ -146,7 +146,14 @@ function toDateKey(year: number, month: number, day: number): number {
   return year * 10000 + month * 100 + day;
 }
 
-function parseDateSignalToKey(raw: string, fallbackYear: number): number | null {
+export interface DateSignalMatch {
+  raw: string;
+  start: number;
+  end: number;
+  dateKey: number | null;
+}
+
+export function parseDateSignalToKey(raw: string, fallbackYear: number): number | null {
   const normalized = raw.replace(/\s+/g, " ").trim();
 
   const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(normalized);
@@ -174,6 +181,32 @@ function parseDateSignalToKey(raw: string, fallbackYear: number): number | null 
   }
 
   return null;
+}
+
+export function findDateSignalMatches(text: string, fallbackYear: number): DateSignalMatch[] {
+  if (!text) {
+    return [];
+  }
+
+  const matches: DateSignalMatch[] = [];
+
+  for (const pattern of DATE_PATTERNS) {
+    pattern.lastIndex = 0;
+    for (const match of text.matchAll(pattern)) {
+      if (typeof match.index !== "number" || !match[0]) {
+        continue;
+      }
+      matches.push({
+        raw: match[0],
+        start: match.index,
+        end: match.index + match[0].length,
+        dateKey: parseDateSignalToKey(match[0], fallbackYear),
+      });
+    }
+  }
+
+  matches.sort((left, right) => left.start - right.start || left.end - right.end);
+  return matches;
 }
 
 export function detectDateSignals(text: string): string[] {

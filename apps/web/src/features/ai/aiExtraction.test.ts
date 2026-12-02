@@ -10,8 +10,9 @@ import {
   getStoredAiProviderConfig,
   saveAiProviderConfig,
 } from "../../lib/ai/config.ts";
-import { parseExtractedEvaluations } from "../../lib/ai/parser.ts";
+import { parseExtractedEvaluations, sanitizeEvaluationTitle } from "../../lib/ai/parser.ts";
 import { requestAiEvaluationExtraction } from "../../lib/ai/providers.ts";
+import { extractWeightPercentForEvaluation } from "../../lib/ai/weights.ts";
 
 describe("BYOK AI provider config storage (local-only)", () => {
   it("stores, reads, and clears BYOK configs for all supported providers in localStorage", () => {
@@ -515,5 +516,107 @@ describe("Step 3 — multi-provider BYOK adapters and structured output validati
     expect(userMessage).not.toContain("Pasado 2026-11-30");
     expect(userMessage).toContain("Hoy UTC-4 2026-12-01");
     expect(userMessage).toContain("Futuro 2026-12-02");
+  });
+
+  it("extracts percentages deterministically via Option A script (date proximity + title anchors) and ignores AI weightPercent", async () => {
+    const syllabus = [
+      "Requisito: 75% de asistencia mínima obligatoria.",
+      "Semana 4 | 15/05/2026 | I Parcial (Temas 1 y 2) | 25%",
+      "Semana 8 | 12/06/2026 | Entrega 1: Prototipo | 12,5%",
+      "Semana 12 | 10 de julio de 2026 | Taller Final | 15 por ciento",
+      "Total calificación definitiva: 100%",
+    ].join("\n");
+
+    const docs = [{ id: "doc-plan", title: "Plan de Evaluación", content: syllabus }];
+
+    expect(
+      extractWeightPercentForEvaluation(docs, { title: "Parcial 1", date: "2026-05-15" }),
+    ).toBe(25);
+    expect(
+      extractWeightPercentForEvaluation(docs, { title: "Entrega 1: Prototipo", date: "2026-06-12" }),
+    ).toBe(12.5);
+    expect(
+      extractWeightPercentForEvaluation(docs, { title: "Taller Final", date: "2026-07-10" }),
+    ).toBe(15);
+    expect(
+      extractWeightPercentForEvaluation(docs, { title: "Sin fecha en doc", date: "2026-08-20" }),
+    ).toBeNull();
+
+    // End-to-end: AI omits weightPercent (or returns wrong one) and includes courseName in title
+    const fetchImpl = vi.fn<typeof fetch>(
+      async () =>
+        Reflect.construct(Response, [
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify([
+                    {
+                      title: "Parcial 1 - Cálculo II",
+                      date: "2026-05-15",
+                      weightPercent: 99,
+                      notes: "Semana 4 · Temas 1 y 2.",
+                    },
+                    {
+                      title: "Cálculo II: Entrega 1",
+                      date: "2026-06-12",
+                      notes: "Semana 8 · Entregar prototipo funcional.",
+                    },
+                  ]),
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ]) as Response,
+    );
+
+    const result = await requestAiEvaluationExtraction(
+      { provider: "openai", apiKey: "sk-test", model: "gpt-4o-mini" },
+      docs,
+      { fetchImpl, referenceDate: new Date(2026, 4, 1), courseName: "Cálculo II" },
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      evaluations: [
+        {
+          title: "Parcial 1",
+          date: "2026-05-15",
+          weightPercent: 25,
+          notes: "Semana 4 · Temas 1 y 2.",
+        },
+        {
+          title: "Entrega 1",
+          date: "2026-06-12",
+          weightPercent: 12.5,
+          notes: "Semana 8 · Entregar prototipo funcional.",
+        },
+      ],
+    });
+
+    const sentBody = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body ?? "{}")) as {
+      messages?: Array<{ role: string; content: string }>;
+    };
+    const systemMessage = sentBody.messages?.find((m) => m.role === "system")?.content ?? "";
+    const userMessage = sentBody.messages?.find((m) => m.role === "user")?.content ?? "";
+    expect(systemMessage).toContain("NUNCA menciones el nombre de la materia");
+    expect(systemMessage).toContain("semana");
+    expect(systemMessage).toContain("No incluyas porcentajes");
+    expect(userMessage).toContain("Materia (NO incluir en el título): Cálculo II.");
+  });
+
+  it("sanitizes accidental course name mentions from evaluation titles", () => {
+    expect(sanitizeEvaluationTitle("Parcial 1 - Cálculo II", "Cálculo II")).toBe("Parcial 1");
+    expect(sanitizeEvaluationTitle("Cálculo II: Quiz 2", "Cálculo II")).toBe("Quiz 2");
+    expect(
+      sanitizeEvaluationTitle(
+        "Entrega 1 (Algoritmos y Programación)",
+        "Algoritmos y Programación (NRC 12345)",
+      ),
+    ).toBe("Entrega 1");
+    expect(sanitizeEvaluationTitle("Quiz 2 de Cálculo II", "Cálculo II")).toBe("Quiz 2");
+    expect(sanitizeEvaluationTitle("Parcial 1", "Cálculo II")).toBe("Parcial 1");
+    expect(sanitizeEvaluationTitle("Cálculo II", "Cálculo II")).toBe("Cálculo II");
   });
 });
