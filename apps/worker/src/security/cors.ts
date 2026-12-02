@@ -15,13 +15,44 @@ export function parseAllowedOrigins(rawOrigins: string | undefined): string[] {
     .filter((origin) => origin.length > 0 && origin !== "*");
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function matchesAllowedOrigin(origin: string, pattern: string): boolean {
+  if (!pattern.includes("*")) {
+    return origin === pattern;
+  }
+
+  // Only allow a single subdomain-prefix wildcard in an explicit scheme+host pattern,
+  // e.g. "https://*-modulo-7-5-web.danielcm.workers.dev"
+  const schemeSeparator = pattern.indexOf("://");
+  if (schemeSeparator === -1) {
+    return false;
+  }
+  const scheme = pattern.slice(0, schemeSeparator);
+  const hostPattern = pattern.slice(schemeSeparator + 3);
+  if (!hostPattern.startsWith("*") || hostPattern.indexOf("*", 1) !== -1) {
+    return false;
+  }
+  const hostSuffix = hostPattern.slice(1);
+  if (!hostSuffix || hostSuffix.includes("/")) {
+    return false;
+  }
+
+  const regex = new RegExp(
+    `^${escapeRegExp(scheme)}://[a-z0-9](?:[a-z0-9-]*[a-z0-9])?${escapeRegExp(hostSuffix)}$`,
+  );
+  return regex.test(origin);
+}
+
 export function resolveAllowedOrigin(request: Request, env: WorkerEnv): string | null {
   const origin = request.headers.get("Origin")?.trim();
   if (!origin) {
     return null;
   }
   const allowedOrigins = parseAllowedOrigins(env.ALLOWED_ORIGINS);
-  return allowedOrigins.includes(origin) ? origin : null;
+  return allowedOrigins.some((pattern) => matchesAllowedOrigin(origin, pattern)) ? origin : null;
 }
 
 export function applyCorsHeaders(response: Response, allowedOrigin: string | null): Response {

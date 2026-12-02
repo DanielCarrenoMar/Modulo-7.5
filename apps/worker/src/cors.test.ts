@@ -94,4 +94,39 @@ describe("worker CORS security policy", () => {
     );
     expect(withoutAllowlist.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
+
+  it("allows matching preview subdomain wildcard origins while rejecting forged origins", async () => {
+    const worker = createWorkerHandler();
+    const previewEnv: WorkerEnv = {
+      ALLOWED_ORIGINS: "http://localhost:5173, https://*-modulo-7-5-web.danielcm.workers.dev",
+    };
+
+    for (const validOrigin of [
+      "https://dev-modulo-7-5-web.danielcm.workers.dev",
+      "https://a1b2c3d4-modulo-7-5-web.danielcm.workers.dev",
+    ]) {
+      const response = await worker.fetch(
+        createRequest("https://worker.test/health", {
+          headers: { Origin: validOrigin },
+        }),
+        previewEnv,
+      );
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBe(validOrigin);
+    }
+
+    for (const invalidOrigin of [
+      "http://dev-modulo-7-5-web.danielcm.workers.dev",
+      "https://evil.dev-modulo-7-5-web.danielcm.workers.dev",
+      "https://dev-modulo-7-5-web.danielcm.workers.dev.evil.com",
+      "https://-modulo-7-5-web.danielcm.workers.dev",
+    ]) {
+      const response = await worker.fetch(
+        createRequest("https://worker.test/health", {
+          headers: { Origin: invalidOrigin },
+        }),
+        previewEnv,
+      );
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    }
+  });
 });
