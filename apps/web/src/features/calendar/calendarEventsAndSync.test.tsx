@@ -255,15 +255,29 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     );
   });
 
-  it("hides AI configuration in Calendar tab and exposes the AI extractor only when configured", async () => {
+  it("keeps the AI extractor button visible in Calendar tab and prompts to configure an AI provider when unconfigured", async () => {
     const user = userEvent.setup();
 
     await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /calendario/i }));
 
     expect(screen.queryByRole("button", { name: /configurar ia/i })).not.toBeInTheDocument();
+    const unconfiguredExtractBtn = await screen.findByRole("button", {
+      name: /extraer fechas de documentos/i,
+    });
+    await user.click(unconfiguredExtractBtn);
+
     expect(
-      screen.queryByRole("button", { name: /extraer fechas de documentos/i }),
+      await screen.findByText(/se necesita configurar un proveedor de ia para continuar/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /configurar proveedor de ia/i })).toHaveAttribute(
+      "href",
+      "/settings/ai",
+    );
+
+    await user.click(screen.getByRole("button", { name: /cerrar/i }));
+    expect(
+      screen.queryByText(/se necesita configurar un proveedor de ia para continuar/i),
     ).not.toBeInTheDocument();
 
     saveAiProviderConfig({

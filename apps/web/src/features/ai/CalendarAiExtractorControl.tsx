@@ -1,6 +1,7 @@
 import type { CanvasCourse, EvaluationCandidate } from "@modulo7/shared";
 import { Sparkle } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
+import { Link, useInRouterContext } from "react-router";
 import { rankEvaluationCandidates } from "../../lib/ai/candidates.ts";
 import { useAiProviderConfig } from "../../lib/ai/config.ts";
 import { extractPdfTextFromBlob } from "../../lib/ai/pdfText.ts";
@@ -38,7 +39,7 @@ function isPdfFile(filename: string, contentType?: string): boolean {
   return filename.toLowerCase().endsWith(".pdf");
 }
 
-type ModalMode = "closed" | "extractor";
+type ModalMode = "closed" | "missing-provider" | "extractor";
 
 export function CalendarAiExtractorControl({
   courses,
@@ -64,6 +65,7 @@ export function CalendarAiExtractorControl({
 
   function handleOpenExtractor(): void {
     if (!providerConfig) {
+      setMode("missing-provider");
       return;
     }
 
@@ -184,9 +186,7 @@ export function CalendarAiExtractorControl({
     };
   }, [mode, courseIdsKey, candidatesByCourseId, courses]);
 
-  if (!providerConfig) {
-    return null;
-  }
+  const inRouter = useInRouterContext();
 
   return (
     <>
@@ -201,7 +201,52 @@ export function CalendarAiExtractorControl({
         </button>
       </div>
 
-      {mode === "extractor" ? (
+      {mode === "missing-provider" ? (
+        <dialog
+          open
+          aria-modal="true"
+          aria-labelledby="ai-missing-provider-title"
+          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
+        >
+          <Card className="w-full max-w-md space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <h2
+                id="ai-missing-provider-title"
+                className="text-lg font-bold text-[var(--text-primary)]"
+              >
+                Proveedor de IA requerido
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("closed");
+                }}
+                className="rounded-lg border border-[var(--surface-border)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                Cerrar
+              </button>
+            </div>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Se necesita configurar un proveedor de IA para continuar.
+            </p>
+            {inRouter ? (
+              <div className="flex justify-end">
+                <Link
+                  to="/settings/ai"
+                  onClick={() => {
+                    setMode("closed");
+                  }}
+                  className="inline-flex items-center justify-center rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+                >
+                  Configurar proveedor de IA
+                </Link>
+              </div>
+            ) : null}
+          </Card>
+        </dialog>
+      ) : null}
+
+      {mode === "extractor" && providerConfig ? (
         courses.length === 0 ? (
           <dialog
             open

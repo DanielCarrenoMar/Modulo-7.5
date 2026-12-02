@@ -283,6 +283,36 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
     ).toBeTruthy();
   });
 
+  it("shows a missing-provider notice modal when clicking extract dates without an AI provider configured", async () => {
+    const user = userEvent.setup();
+    clearAiProviderConfig();
+
+    render(
+      <CalendarAiExtractorControl
+        courses={[
+          {
+            id: 101,
+            name: "Ingeniería de Software II",
+            course_code: "ISW-2",
+            is_favorite: true,
+          },
+        ]}
+        courseColorById={{ 101: "#2A7F62" }}
+        onEvaluationsSaved={vi.fn<() => void>()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /extraer fechas de documentos/i }));
+    expect(
+      await screen.findByText(/se necesita configurar un proveedor de ia para continuar/i),
+    ).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: /cerrar/i }));
+    expect(
+      screen.queryByText(/se necesita configurar un proveedor de ia para continuar/i),
+    ).toBeNull();
+  });
+
   it("does not re-run date search when closing and reopening the file selector modal for the same course", async () => {
     const user = userEvent.setup();
     saveAiProviderConfig(sampleProviderConfig);
