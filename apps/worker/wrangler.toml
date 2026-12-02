@@ -28,3 +28,13 @@ database_id = "3ca3301c-00a3-4378-9faf-f055939b1b25"
 
 [triggers]
 crons = ["*/15 * * * *"]
+
+[previews.vars]
+ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,https://modulo-7-5-web.danielcm.workers.dev"
+CANVAS_ORIGIN = "https://modulo7.ucab.edu.ve"
+VAPID_PUBLIC_KEY = "BA9WoIuBtQAFITTmJH01QlmARJBwoxf024gWqWwRGLIcczKrt3r-2mD7Y_CZ9CnoXmlkkMNJFOAkmMcJBypLPI8"
+
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "modulo75-db-preview"
+database_id = "91330e0e-2a3a-47c0-8928-0dbb1d3d5f66"
