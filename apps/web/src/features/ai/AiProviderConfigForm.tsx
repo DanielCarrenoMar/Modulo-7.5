@@ -29,9 +29,6 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
   const [apiKey, setApiKey] = useState<string>(savedConfig?.apiKey ?? "");
   const [showApiKey, setShowApiKey] = useState(false);
   const [baseUrl, setBaseUrl] = useState<string>(savedConfig?.baseUrl ?? "");
-  const [useWorkerProxy, setUseWorkerProxy] = useState<boolean>(
-    savedConfig?.useWorkerProxy ?? true,
-  );
   const [fetchedModelsByProvider, setFetchedModelsByProvider] = useState<
     Partial<Record<AiProviderKind, AiModelOption[]>>
   >({});
@@ -164,7 +161,7 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
       apiKey: trimmedKey,
       model: trimmedModel,
       ...(trimmedBaseUrl ? { baseUrl: trimmedBaseUrl } : {}),
-      useWorkerProxy,
+      useWorkerProxy: true,
     };
 
     saveAiProviderConfig(nextConfig);
@@ -178,7 +175,6 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
     setModel("");
     setApiKey("");
     setBaseUrl("");
-    setUseWorkerProxy(true);
     setFetchedModelsByProvider({});
     setForceCustomModel(false);
     setErrorMessage(null);
@@ -330,17 +326,6 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
           <p className="text-xs text-[var(--text-secondary)]">{modelsFeedback}</p>
         ) : null}
       </div>
-
-      <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
-        <input
-          type="checkbox"
-          checked={useWorkerProxy}
-          onChange={(event) => {
-            setUseWorkerProxy(event.target.checked);
-          }}
-        />
-        <span>Usar proxy del Worker (recomendado para evitar CORS)</span>
-      </label>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 pt-3">
         {savedConfig ? (

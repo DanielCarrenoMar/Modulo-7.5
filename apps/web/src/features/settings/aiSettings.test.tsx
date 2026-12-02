@@ -24,6 +24,9 @@ describe("Settings > Extras > IA", () => {
     await user.click(screen.getByRole("link", { name: /^ia/i }));
 
     expect(await screen.findByText(/proveedor y modelo \(byok\)/i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", { name: /usar proxy del worker/i }),
+    ).not.toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText(/proveedor/i), "openai");
     const modelSelect = screen.getByLabelText(/^modelo$/i) as HTMLSelectElement;
