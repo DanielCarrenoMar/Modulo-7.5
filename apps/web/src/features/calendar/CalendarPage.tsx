@@ -317,7 +317,7 @@ export function CalendarPage() {
                             ) : null}
                             <span>{event.courseName}</span>
                           </p>
-                          <p className="mt-1 text-xs font-medium text-[var(--brand-secondary)]">
+                          <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">
                             Vence: {formattedDueDate}
                           </p>
                           {event.description ? (
