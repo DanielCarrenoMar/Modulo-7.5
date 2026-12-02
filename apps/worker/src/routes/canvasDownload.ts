@@ -3,6 +3,8 @@ import { createHeaders, createResponse } from "../httpUtils.ts";
 import { shouldForwardAuthorization, validateDownloadUrl } from "../security/ssrf.ts";
 
 const CANVAS_USER_AGENT = "Modulo7-PWA/1.0";
+const DEFAULT_DOWNLOAD_ACCEPT =
+  "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 const MAX_REDIRECT_HOPS = 5;
 const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 const SAFE_DOWNLOAD_HEADERS = [
@@ -35,14 +37,16 @@ export async function handleCanvasDownload(
 
   const canvasOrigin = resolveCanvasOrigin(env);
   const incomingAuth = request.headers.get("Authorization");
-  const incomingAccept = request.headers.get("Accept")?.trim() || "*/*";
+  const rawAccept = request.headers.get("Accept")?.trim();
+  // Canvas rejects bare "*/*" on file download routes with 406; use a browser-compatible Accept header.
+  const upstreamAccept = !rawAccept || rawAccept === "*/*" ? DEFAULT_DOWNLOAD_ACCEPT : rawAccept;
   let currentUrl = initialValidation.url;
 
   try {
     for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
       const upstreamHeaders = createHeaders();
       upstreamHeaders.set("User-Agent", CANVAS_USER_AGENT);
-      upstreamHeaders.set("Accept", incomingAccept);
+      upstreamHeaders.set("Accept", upstreamAccept);
       if (incomingAuth && shouldForwardAuthorization(currentUrl, canvasOrigin)) {
         upstreamHeaders.set("Authorization", incomingAuth);
       }

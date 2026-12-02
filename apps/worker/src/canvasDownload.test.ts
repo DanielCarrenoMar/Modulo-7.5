@@ -148,13 +148,47 @@ describe("worker /canvas/download anti-SSRF proxy", () => {
     const firstHeaders = createHeaders(firstCall[1]?.headers);
     expect(firstHeaders.get("Authorization")).toBe("Bearer pat-download-secret");
     expect(firstHeaders.get("User-Agent")).toBe("Modulo7-PWA/1.0");
-    expect(firstHeaders.get("Accept")).toBe("*/*");
+    expect(firstHeaders.get("Accept")).toBe(
+      "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    );
     expect(firstCall[1]?.redirect).toBe("manual");
 
     const secondHeaders = createHeaders(secondCall[1]?.headers);
     expect(secondHeaders.get("Authorization")).toBeNull();
-    expect(secondHeaders.get("Accept")).toBe("*/*");
+    expect(secondHeaders.get("Accept")).toBe(
+      "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    );
     expect(secondCall[1]?.redirect).toBe("manual");
+  });
+
+  it("normalizes bare */* Accept header to a Canvas-compatible Accept header", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      createResponse("PDF-DATA", {
+        status: 200,
+        headers: { "Content-Type": "application/pdf" },
+      }),
+    );
+
+    const worker = createWorkerHandler({ fetchImpl });
+    const response = await worker.fetch(
+      createRequest(
+        `https://worker.test/canvas/download?url=${encodeURIComponent("https://modulo7.ucab.edu.ve/files/8001/download")}`,
+        {
+          headers: {
+            Origin: "http://localhost:5173",
+            Accept: "*/*",
+          },
+        },
+      ),
+      env,
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const call = fetchImpl.mock.calls[0];
+    expect(createHeaders(call?.[1]?.headers).get("Accept")).toBe(
+      "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    );
   });
 
   it("forwards incoming Accept header across download redirect hops", async () => {
