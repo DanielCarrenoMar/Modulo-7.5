@@ -9,7 +9,7 @@ import {
   resetNetworkConnection,
   resetStandaloneDisplayMode,
   resetSystemPrefersDark,
-} from "./helpers.ts";
+} from "./env.ts";
 import { mswServer } from "./msw.ts";
 
 installMatchMediaMock();
