@@ -58,6 +58,29 @@ export function getFileExtension(filename: string): string {
   return cleanName.slice(dotIndex + 1).toLowerCase();
 }
 
+/**
+ * Ensures a displayed file title includes its extension from Canvas file metadata
+ * without duplicating it when already present.
+ */
+export function formatFileTitleWithExtension(
+  title: string,
+  file?: Pick<CanvasFile, "filename" | "display_name">,
+): string {
+  const trimmedTitle = title.trim();
+  if (!file) {
+    return trimmedTitle;
+  }
+
+  const ext = getFileExtension(file.filename) || getFileExtension(file.display_name);
+  if (!trimmedTitle) {
+    return file.display_name.trim() || file.filename.trim();
+  }
+  if (!ext || trimmedTitle.toLowerCase().endsWith(`.${ext}`)) {
+    return trimmedTitle;
+  }
+  return `${trimmedTitle}.${ext}`;
+}
+
 export function resolveDocViewerFileType(mimeType: string, filename: string): string {
   const ext = getFileExtension(filename);
   if (ext) {

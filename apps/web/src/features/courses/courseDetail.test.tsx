@@ -544,6 +544,72 @@ describe("course detail view, in-app sanitized content, and external redirects",
     expect(externalFileIcon).toHaveClass("text-[var(--brand-secondary)]");
   });
 
+  it("appends the file extension from file metadata when the module item title omits it and resolves its typed icon", async () => {
+    const user = userEvent.setup();
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/modules", () =>
+        HttpResponse.json([
+          {
+            id: 1001,
+            name: "Unidad 1: Arquitectura y Requisitos",
+            position: 1,
+            published: true,
+            items: [
+              {
+                id: 7001,
+                module_id: 1001,
+                position: 1,
+                title: "Guía de estudio",
+                type: "File",
+                content_id: 901,
+              },
+              {
+                id: 7002,
+                module_id: 1001,
+                position: 2,
+                title: "Resumen.PDF",
+                type: "File",
+                content_id: 902,
+              },
+            ],
+          },
+        ]),
+      ),
+      http.get("*/canvas/api/v1/courses/101/files", () =>
+        HttpResponse.json([
+          {
+            id: 901,
+            display_name: "Guía de estudio",
+            filename: "guia-de-estudio.pdf",
+            "content-type": "application/pdf",
+            url: "https://modulo7.ucab.edu.ve/files/901/download",
+            size: 1024,
+          },
+          {
+            id: 902,
+            display_name: "Resumen.PDF",
+            filename: "resumen.pdf",
+            "content-type": "application/pdf",
+            url: "https://modulo7.ucab.edu.ve/files/902/download",
+            size: 1024,
+          },
+        ]),
+      ),
+    );
+
+    await openCourseModules(user);
+
+    const appendedRow = screen.getByText("Guía de estudio.pdf").closest("li");
+    expect(appendedRow).not.toBeNull();
+    expect(within(appendedRow as HTMLElement).getByTestId("module-item-icon-File")).toHaveAttribute(
+      "data-file-kind",
+      "pdf",
+    );
+
+    expect(screen.getByText("Resumen.PDF")).toBeInTheDocument();
+    expect(screen.queryByText("Resumen.PDF.pdf")).not.toBeInTheDocument();
+  });
+
   it("links course section tabs to section URLs and loads sections directly from the URL", async () => {
     const user = userEvent.setup();
     await openCourseDetail(user);

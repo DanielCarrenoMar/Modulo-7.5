@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { EvaluationItemRow } from "../../../ui/EvaluationItemRow.tsx";
 import { FileItemRow } from "../../../ui/FileItemRow.tsx";
 import { ModuleItemIcon } from "../../../ui/ModuleItemIcon.tsx";
+import { formatFileTitleWithExtension } from "../../files/fileHelpers.ts";
 
 interface ModuleItemRowProps {
   courseId: number;
@@ -73,13 +74,14 @@ export function ModuleItemRow({
 
     case "in_app_file": {
       const file = filesById[action.fileId];
+      const displayTitle = formatFileTitleWithExtension(item.title, file);
       const isCached = Boolean(cachedFileIds[action.fileId]);
       const needsManualDownload = Boolean(file && !isCached && file.size > autoDownloadLimitBytes);
       const isDownloading = downloadingFileId === action.fileId;
 
       return (
         <FileItemRow
-          title={item.title}
+          title={displayTitle}
           href={`/courses/${courseId}/files/${action.fileId}`}
           showDownload={Boolean(needsManualDownload && file)}
           isDownloading={isDownloading}

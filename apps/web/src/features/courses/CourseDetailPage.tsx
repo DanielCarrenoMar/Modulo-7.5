@@ -35,6 +35,7 @@ import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { FileItemRow } from "../../ui/FileItemRow.tsx";
 import { PersonCard } from "../../ui/PersonCard.tsx";
+import { formatFileTitleWithExtension } from "../files/fileHelpers.ts";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { ModuleGroupCard } from "./component/ModuleGroupCard.tsx";
 import { SanitizedHtml } from "./component/SanitizedHtml.tsx";
@@ -364,7 +365,7 @@ export function CourseDetailPage() {
                     return (
                       <FileItemRow
                         key={file.id}
-                        title={file.display_name}
+                        title={formatFileTitleWithExtension(file.display_name, file)}
                         href={`/courses/${courseId}/files/${file.id}`}
                         showDownload={needsManualDownload}
                         isDownloading={isDownloading}
