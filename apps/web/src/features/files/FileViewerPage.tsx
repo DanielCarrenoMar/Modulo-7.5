@@ -1,8 +1,8 @@
 import type { CanvasFile } from "@modulo7/shared";
 import { CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { createCanvasClient } from "../../lib/canvas/client.ts";
 import {
@@ -243,6 +243,35 @@ export function FileViewerPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const params = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const fullscreenParam = searchParams.get("fullscreen");
+  const isFullscreen = fullscreenParam === "1" || fullscreenParam === "true";
+
+  const handleFullscreenChange = useCallback(
+    (nextFullscreen: boolean) => {
+      setSearchParams(
+        (prev) => {
+          const currentlyFullscreen =
+            prev.get("fullscreen") === "1" || prev.get("fullscreen") === "true";
+          if (
+            currentlyFullscreen === nextFullscreen &&
+            (!nextFullscreen || prev.get("fullscreen") === "1")
+          ) {
+            return prev;
+          }
+          const next = new URLSearchParams(prev);
+          if (nextFullscreen) {
+            next.set("fullscreen", "1");
+          } else {
+            next.delete("fullscreen");
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
   const courseId = Number(params.courseId);
   const fileId = Number(params.fileId);
   const [shareErrorState, setShareErrorState] = useState<{
@@ -535,6 +564,8 @@ export function FileViewerPage() {
             fileData={resource.fileData}
             displayName={resource.displayName}
             fileKind={fileKind}
+            isFullscreen={isFullscreen}
+            onFullscreenChange={handleFullscreenChange}
           />
         </Suspense>
       ) : null}
