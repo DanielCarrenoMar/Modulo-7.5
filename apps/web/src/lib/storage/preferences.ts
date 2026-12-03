@@ -2,9 +2,22 @@ import type { CoursesViewMode, PushPreferences, ThemePreference } from "@modulo7
 import { useSyncExternalStore } from "react";
 import { isInstalledWebApp, subscribeInstalledWebApp } from "../pwa/connectivity.ts";
 import type { LocalPalette } from "../theme/palettes.ts";
+import { createLocalStorageStore } from "./localStorageStore.ts";
 
-const PAT_STORAGE_KEY = "modulo7:pat";
-const PAT_EXPIRED_KEY = "modulo7:pat-expired";
+// Re-export session helpers so existing imports from preferences.ts remain valid
+// while keeping session state decoupled in lib/auth/session.ts.
+export {
+  getPatExpired,
+  getStoredFeedToken,
+  getStoredPat,
+  setPatExpired,
+  setStoredFeedToken,
+  setStoredPat,
+  useFeedToken,
+  usePat,
+  usePatExpired,
+} from "../auth/session.ts";
+
 const THEME_STORAGE_KEY = "modulo7:theme";
 const COURSES_VIEW_STORAGE_KEY = "modulo7:courses-view";
 const AUTO_DOWNLOAD_LIMIT_MB_KEY = "modulo7:auto-download-limit-mb";
@@ -13,7 +26,6 @@ const OFFLINE_SYNC_ON_CELLULAR_KEY = "modulo7:offline-sync-on-cellular";
 const ACTIVE_PALETTE_ID_KEY = "modulo7:active-palette-id";
 const CUSTOM_PALETTES_KEY = "modulo7:custom-palettes";
 const PUSH_PREFERENCES_KEY = "modulo7:push-preferences";
-const CALENDAR_FEED_TOKEN_KEY = "modulo7:calendar-feed-token";
 const SERVER_SYNC_ENABLED_KEY = "modulo7:server-sync-enabled";
 
 export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
@@ -28,10 +40,54 @@ export const DEFAULT_AUTO_DOWNLOAD_LIMIT_MB = 10;
 type StoreListener = () => void;
 
 let listeners: StoreListener[] = [];
-let cachedCustomPalettesRaw: string | null | undefined;
-let cachedCustomPalettesValue: readonly LocalPalette[] = [];
-let cachedPushPreferencesRaw: string | null | undefined;
-let cachedPushPreferencesValue: PushPreferences = DEFAULT_PUSH_PREFERENCES;
+
+const EMPTY_PALETTES: readonly LocalPalette[] = [];
+
+const customPalettesStore = createLocalStorageStore<readonly LocalPalette[]>({
+  key: CUSTOM_PALETTES_KEY,
+  fallback: EMPTY_PALETTES,
+  parse: (raw) => {
+    if (!raw) {
+      return EMPTY_PALETTES;
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) {
+      return EMPTY_PALETTES;
+    }
+    return parsed.filter(
+      (item): item is LocalPalette =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as LocalPalette).id === "string" &&
+        typeof (item as LocalPalette).name === "string" &&
+        Boolean((item as LocalPalette).tokens),
+    );
+  },
+  serialize: (palettes) => JSON.stringify(palettes),
+});
+
+const pushPreferencesStore = createLocalStorageStore<PushPreferences>({
+  key: PUSH_PREFERENCES_KEY,
+  fallback: DEFAULT_PUSH_PREFERENCES,
+  parse: (raw) => {
+    if (!raw) {
+      return DEFAULT_PUSH_PREFERENCES;
+    }
+    const parsed = JSON.parse(raw) as Partial<PushPreferences>;
+    return {
+      gradeNotificationsEnabled: Boolean(parsed.gradeNotificationsEnabled),
+      remindersEnabled:
+        typeof parsed.remindersEnabled === "boolean"
+          ? parsed.remindersEnabled
+          : DEFAULT_PUSH_PREFERENCES.remindersEnabled,
+      reminderWindowsHours: Array.isArray(parsed.reminderWindowsHours)
+        ? parsed.reminderWindowsHours.filter((v) => typeof v === "number" && Number.isFinite(v))
+        : DEFAULT_PUSH_PREFERENCES.reminderWindowsHours,
+      calendarFeedEnabled: Boolean(parsed.calendarFeedEnabled),
+    };
+  },
+  serialize: (preferences) => JSON.stringify(preferences),
+});
 
 function notifyListeners(): void {
   for (const listener of listeners) {
@@ -51,41 +107,6 @@ export function subscribePreferences(listener: StoreListener): () => void {
     window.removeEventListener("storage", onStorage);
     unsubscribeInstallState();
   };
-}
-
-export function getStoredPat(): string | null {
-  const value = localStorage.getItem(PAT_STORAGE_KEY)?.trim();
-  return value && value.length > 0 ? value : null;
-}
-
-export function setStoredPat(token: string | null): void {
-  const trimmed = token?.trim() ?? "";
-  if (trimmed.length > 0) {
-    localStorage.setItem(PAT_STORAGE_KEY, trimmed);
-  } else {
-    localStorage.removeItem(PAT_STORAGE_KEY);
-  }
-  localStorage.removeItem(PAT_EXPIRED_KEY);
-  notifyListeners();
-}
-
-export function getPatExpired(): boolean {
-  return Boolean(getStoredPat()) && localStorage.getItem(PAT_EXPIRED_KEY) === "1";
-}
-
-export function setPatExpired(expired: boolean): void {
-  if (expired && getStoredPat()) {
-    if (localStorage.getItem(PAT_EXPIRED_KEY) === "1") {
-      return;
-    }
-    localStorage.setItem(PAT_EXPIRED_KEY, "1");
-  } else {
-    if (localStorage.getItem(PAT_EXPIRED_KEY) === null) {
-      return;
-    }
-    localStorage.removeItem(PAT_EXPIRED_KEY);
-  }
-  notifyListeners();
 }
 
 export function getStoredTheme(): ThemePreference {
@@ -174,49 +195,11 @@ export function setStoredActivePaletteId(paletteId: string | null): void {
 }
 
 export function getStoredCustomPalettes(): readonly LocalPalette[] {
-  const raw = localStorage.getItem(CUSTOM_PALETTES_KEY);
-  if (raw === cachedCustomPalettesRaw) {
-    return cachedCustomPalettesValue;
-  }
-  cachedCustomPalettesRaw = raw;
-  if (!raw) {
-    cachedCustomPalettesValue = [];
-    return cachedCustomPalettesValue;
-  }
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (Array.isArray(parsed)) {
-      cachedCustomPalettesValue = parsed.filter(
-        (item): item is LocalPalette =>
-          Boolean(item) &&
-          typeof item === "object" &&
-          typeof (item as LocalPalette).id === "string" &&
-          typeof (item as LocalPalette).name === "string" &&
-          Boolean((item as LocalPalette).tokens),
-      );
-      return cachedCustomPalettesValue;
-    }
-  } catch {
-    // Ignore malformed local palette data.
-  }
-  cachedCustomPalettesValue = [];
-  return cachedCustomPalettesValue;
+  return customPalettesStore.getSnapshot();
 }
 
 export function setStoredCustomPalettes(palettes: readonly LocalPalette[]): void {
-  const serialized = JSON.stringify(palettes);
-  localStorage.setItem(CUSTOM_PALETTES_KEY, serialized);
-  cachedCustomPalettesRaw = serialized;
-  cachedCustomPalettesValue = [...palettes];
-  notifyListeners();
-}
-
-export function usePat(): string | null {
-  return useSyncExternalStore(subscribePreferences, getStoredPat, () => null);
-}
-
-export function usePatExpired(): boolean {
-  return useSyncExternalStore(subscribePreferences, getPatExpired, () => false);
+  customPalettesStore.set([...palettes]);
 }
 
 export function useThemePreference(): ThemePreference {
@@ -248,75 +231,19 @@ export function useActivePaletteId(): string | null {
 }
 
 export function useCustomPalettes(): readonly LocalPalette[] {
-  return useSyncExternalStore(subscribePreferences, getStoredCustomPalettes, () => []);
+  return customPalettesStore.useStoreValue();
 }
 
 export function getStoredPushPreferences(): PushPreferences {
-  const raw = localStorage.getItem(PUSH_PREFERENCES_KEY);
-  if (raw === cachedPushPreferencesRaw) {
-    return cachedPushPreferencesValue;
-  }
-  if (!raw) {
-    cachedPushPreferencesRaw = raw;
-    cachedPushPreferencesValue = DEFAULT_PUSH_PREFERENCES;
-    return cachedPushPreferencesValue;
-  }
-  try {
-    const parsed = JSON.parse(raw) as Partial<PushPreferences>;
-    const normalized: PushPreferences = {
-      gradeNotificationsEnabled: Boolean(parsed.gradeNotificationsEnabled),
-      remindersEnabled:
-        typeof parsed.remindersEnabled === "boolean"
-          ? parsed.remindersEnabled
-          : DEFAULT_PUSH_PREFERENCES.remindersEnabled,
-      reminderWindowsHours: Array.isArray(parsed.reminderWindowsHours)
-        ? parsed.reminderWindowsHours.filter((v) => typeof v === "number" && Number.isFinite(v))
-        : DEFAULT_PUSH_PREFERENCES.reminderWindowsHours,
-      calendarFeedEnabled: Boolean(parsed.calendarFeedEnabled),
-    };
-    cachedPushPreferencesRaw = raw;
-    cachedPushPreferencesValue = normalized;
-    return normalized;
-  } catch {
-    cachedPushPreferencesRaw = raw;
-    cachedPushPreferencesValue = DEFAULT_PUSH_PREFERENCES;
-    return cachedPushPreferencesValue;
-  }
+  return pushPreferencesStore.getSnapshot();
 }
 
 export function setStoredPushPreferences(preferences: PushPreferences): void {
-  const serialized = JSON.stringify(preferences);
-  localStorage.setItem(PUSH_PREFERENCES_KEY, serialized);
-  cachedPushPreferencesRaw = serialized;
-  cachedPushPreferencesValue = preferences;
-  notifyListeners();
+  pushPreferencesStore.set(preferences);
 }
 
 export function usePushPreferences(): PushPreferences {
-  return useSyncExternalStore(
-    subscribePreferences,
-    getStoredPushPreferences,
-    () => DEFAULT_PUSH_PREFERENCES,
-  );
-}
-
-export function getStoredFeedToken(): string | null {
-  const value = localStorage.getItem(CALENDAR_FEED_TOKEN_KEY)?.trim();
-  return value && value.length > 0 ? value : null;
-}
-
-export function setStoredFeedToken(token: string | null): void {
-  const trimmed = token?.trim() ?? "";
-  if (trimmed.length > 0) {
-    localStorage.setItem(CALENDAR_FEED_TOKEN_KEY, trimmed);
-  } else {
-    localStorage.removeItem(CALENDAR_FEED_TOKEN_KEY);
-  }
-  notifyListeners();
-}
-
-export function useFeedToken(): string | null {
-  return useSyncExternalStore(subscribePreferences, getStoredFeedToken, () => null);
+  return pushPreferencesStore.useStoreValue();
 }
 
 export function getStoredServerSyncEnabled(): boolean {
