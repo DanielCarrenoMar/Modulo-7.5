@@ -1,14 +1,9 @@
 import { fixtureFilesByCourse, fixtureModulesByCourse } from "@modulo7/shared/fixtures";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
-import { createQueryClient } from "../../app/queryClient.ts";
-import { ThemeProvider } from "../../lib/theme/ThemeProvider.tsx";
-import { FileViewerPage } from "./FileViewerPage.tsx";
 import {
   authenticateWithPat,
   blockAllCanvasNetworkRequests,
@@ -480,67 +475,5 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
       ).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: /archivo anterior/i })).toBeDisabled();
-  });
-
-  it("persists document viewer fullscreen state in the URL query parameter", async () => {
-    const user = userEvent.setup();
-    mswServer.use(
-      http.get("*/canvas/download", () => {
-        const pdfBytes = createMinimalPdfBytes();
-        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
-          headers: { "Content-Type": "application/pdf" },
-        });
-      }),
-    );
-    const originalFullscreenEnabled = Object.getOwnPropertyDescriptor(
-      document,
-      "fullscreenEnabled",
-    );
-    Object.defineProperty(document, "fullscreenEnabled", {
-      configurable: true,
-      value: false,
-    });
-
-    try {
-      const firstView = await authenticateWithPat(user);
-      firstView.unmount();
-
-      function LocationProbe() {
-        const location = useLocation();
-        return <output data-testid="location-search">{location.search}</output>;
-      }
-
-      render(
-        <QueryClientProvider client={createQueryClient()}>
-          <ThemeProvider>
-            <MemoryRouter initialEntries={["/courses/101/files/8001?fullscreen=1"]}>
-              <LocationProbe />
-              <Routes>
-                <Route path="/courses/:courseId/files/:fileId" element={<FileViewerPage />} />
-              </Routes>
-            </MemoryRouter>
-          </ThemeProvider>
-        </QueryClientProvider>,
-      );
-
-      const viewerRegion = await screen.findByRole("region", {
-        name: /Visor PDF: Guía de Arquitectura Limpia\.pdf/i,
-      });
-      expect(viewerRegion).toHaveAttribute("data-fullscreen-fallback", "true");
-      expect(screen.getByTestId("location-search")).toHaveTextContent("?fullscreen=1");
-
-      await user.keyboard("{Escape}");
-
-      await waitFor(() => {
-        expect(viewerRegion).not.toHaveAttribute("data-fullscreen-fallback");
-        expect(screen.getByTestId("location-search")).toHaveTextContent("");
-      });
-    } finally {
-      if (originalFullscreenEnabled) {
-        Object.defineProperty(document, "fullscreenEnabled", originalFullscreenEnabled);
-      } else {
-        Reflect.deleteProperty(document, "fullscreenEnabled");
-      }
-    }
   });
 });

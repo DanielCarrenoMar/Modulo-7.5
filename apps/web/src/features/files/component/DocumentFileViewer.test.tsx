@@ -49,13 +49,6 @@ function MockDocViewer({ documents }: { documents: Array<{ fileType?: string }> 
           aria-label="Search"
           type="button"
         />
-        <button
-          id="pdf-fullscreen"
-          className="rdv-toolbar-btn"
-          title="Pantalla completa"
-          aria-label="Pantalla completa"
-          type="button"
-        />
       </div>
       <div className="rdv-pdf-main-content" data-testid="pdf-scroll-container">
         <div className="rdv-search-bar">
@@ -274,97 +267,5 @@ describe("DocumentFileViewer visible page tracking", () => {
     );
 
     expect(mockDocViewerMount).toHaveBeenCalledTimes(2);
-  });
-
-  it("supports controlled fullscreen state via fallback click, Escape, and native fullscreenchange", () => {
-    const onFullscreenChange = vi.fn<(fullscreen: boolean) => void>();
-    const originalFullscreenEnabled = Object.getOwnPropertyDescriptor(
-      document,
-      "fullscreenEnabled",
-    );
-    const originalFullscreenElement = Object.getOwnPropertyDescriptor(
-      document,
-      "fullscreenElement",
-    );
-
-    Object.defineProperty(document, "fullscreenEnabled", {
-      configurable: true,
-      value: false,
-    });
-
-    try {
-      const { rerender } = render(
-        <DocumentFileViewer
-          uri="blob:test-pdf"
-          fileType="pdf"
-          displayName="Apuntes.pdf"
-          fileKind="pdf"
-          isFullscreen={true}
-          onFullscreenChange={onFullscreenChange}
-        />,
-      );
-
-      const region = screen.getByRole("region", { name: "Visor PDF: Apuntes.pdf" });
-      expect(region).toHaveAttribute("data-fullscreen-fallback", "true");
-
-      const fullscreenButton = document.querySelector<HTMLButtonElement>("#pdf-fullscreen");
-      expect(fullscreenButton).not.toBeNull();
-      fireEvent.click(fullscreenButton!);
-      expect(onFullscreenChange).toHaveBeenLastCalledWith(false);
-
-      rerender(
-        <DocumentFileViewer
-          uri="blob:test-pdf"
-          fileType="pdf"
-          displayName="Apuntes.pdf"
-          fileKind="pdf"
-          isFullscreen={false}
-          onFullscreenChange={onFullscreenChange}
-        />,
-      );
-      expect(region).not.toHaveAttribute("data-fullscreen-fallback");
-
-      fireEvent.click(fullscreenButton!);
-      expect(onFullscreenChange).toHaveBeenLastCalledWith(true);
-
-      rerender(
-        <DocumentFileViewer
-          uri="blob:test-pdf"
-          fileType="pdf"
-          displayName="Apuntes.pdf"
-          fileKind="pdf"
-          isFullscreen={true}
-          onFullscreenChange={onFullscreenChange}
-        />,
-      );
-      fireEvent.keyDown(document, { key: "Escape" });
-      expect(onFullscreenChange).toHaveBeenLastCalledWith(false);
-
-      Object.defineProperty(document, "fullscreenElement", {
-        configurable: true,
-        value: region.querySelector(".rdv-pdf-container"),
-      });
-      fireEvent(document, new Event("fullscreenchange"));
-      expect(onFullscreenChange).toHaveBeenLastCalledWith(true);
-      expect(region).not.toHaveAttribute("data-fullscreen-fallback");
-
-      Object.defineProperty(document, "fullscreenElement", {
-        configurable: true,
-        value: null,
-      });
-      fireEvent(document, new Event("fullscreenchange"));
-      expect(onFullscreenChange).toHaveBeenLastCalledWith(false);
-    } finally {
-      if (originalFullscreenEnabled) {
-        Object.defineProperty(document, "fullscreenEnabled", originalFullscreenEnabled);
-      } else {
-        Reflect.deleteProperty(document, "fullscreenEnabled");
-      }
-      if (originalFullscreenElement) {
-        Object.defineProperty(document, "fullscreenElement", originalFullscreenElement);
-      } else {
-        Reflect.deleteProperty(document, "fullscreenElement");
-      }
-    }
   });
 });

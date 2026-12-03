@@ -4,7 +4,7 @@ import DocViewer, {
   type IDocument,
 } from "@iamjariwala/react-doc-viewer";
 import "@iamjariwala/react-doc-viewer/dist/index.css";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { useIsDarkMode } from "../../../lib/theme/ThemeProvider.tsx";
 import type { FileViewerKind } from "../fileHelpers.ts";
@@ -216,8 +216,6 @@ interface DocumentFileViewerProps {
   fileData?: string | ArrayBuffer;
   displayName: string;
   fileKind: FileViewerKind;
-  isFullscreen?: boolean;
-  onFullscreenChange?: (fullscreen: boolean) => void;
 }
 
 function getRegionLabel(fileKind: FileViewerKind, displayName: string): string {
@@ -249,38 +247,10 @@ export function DocumentFileViewer({
   fileData,
   displayName,
   fileKind,
-  isFullscreen: controlledFullscreen,
-  onFullscreenChange,
 }: DocumentFileViewerProps) {
   const isDark = useIsDarkMode();
   const containerRef = useRef<HTMLElement>(null);
-  const [uncontrolledFullscreen, setUncontrolledFullscreen] = useState(false);
-  const [isNativeFullscreen, setIsNativeFullscreen] = useState(
-    () => typeof document !== "undefined" && Boolean(document.fullscreenElement),
-  );
-  const isControlled = controlledFullscreen !== undefined;
-  const isFullscreen = controlledFullscreen ?? uncontrolledFullscreen;
-  const isFullscreenRef = useRef(isFullscreen);
-  const isControlledRef = useRef(isControlled);
-  const onFullscreenChangeRef = useRef(onFullscreenChange);
-  useEffect(() => {
-    isFullscreenRef.current = isFullscreen;
-  }, [isFullscreen]);
-  useEffect(() => {
-    isControlledRef.current = isControlled;
-  }, [isControlled]);
-  useEffect(() => {
-    onFullscreenChangeRef.current = onFullscreenChange;
-  }, [onFullscreenChange]);
-
-  const updateFullscreen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
-    const resolved = typeof next === "function" ? next(isFullscreenRef.current) : next;
-    isFullscreenRef.current = resolved;
-    if (!isControlledRef.current) {
-      setUncontrolledFullscreen(resolved);
-    }
-    onFullscreenChangeRef.current?.(resolved);
-  }, []);
+  const [fallbackFullscreen, setFallbackFullscreen] = useState(false);
   const [imageZoomState, setImageZoomState] = useState<{ uri: string; value: number }>({
     uri,
     value: 1,
@@ -365,16 +335,8 @@ export function DocumentFileViewer({
       }
       const label = `${button.title} ${button.getAttribute("aria-label") ?? ""}`.toLowerCase();
       if (label.includes("fullscreen") || label.includes("pantalla completa")) {
-        updateFullscreen((prev) => !prev);
+        setFallbackFullscreen((prev) => !prev);
       }
-    }
-
-    function handleNativeFullscreenChange() {
-      const active = Boolean(
-        document.fullscreenElement && container?.contains(document.fullscreenElement),
-      );
-      setIsNativeFullscreen(active);
-      updateFullscreen(active);
     }
 
     function handleKeyDown(event: KeyboardEvent) {
@@ -382,22 +344,20 @@ export function DocumentFileViewer({
         if (container) {
           clearPdfSearchInput(container);
         }
-        updateFullscreen(false);
+        setFallbackFullscreen(false);
       }
     }
 
     container.addEventListener("mousedown", handleToolbarMouseDown, true);
     container.addEventListener("click", handleFallbackFullscreenClick);
-    document.addEventListener("fullscreenchange", handleNativeFullscreenChange);
     document.addEventListener("keydown", handleKeyDown, true);
 
     return () => {
       container.removeEventListener("mousedown", handleToolbarMouseDown, true);
       container.removeEventListener("click", handleFallbackFullscreenClick);
-      document.removeEventListener("fullscreenchange", handleNativeFullscreenChange);
       document.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [updateFullscreen]);
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -766,7 +726,7 @@ export function DocumentFileViewer({
     <section
       ref={containerRef}
       aria-label={getRegionLabel(fileKind, displayName)}
-      data-fullscreen-fallback={isFullscreen && !isNativeFullscreen ? "true" : undefined}
+      data-fullscreen-fallback={fallbackFullscreen ? "true" : undefined}
       className="modulo7-viewer-shell relative w-full max-w-full overflow-hidden rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] shadow-xs"
       style={
         fileKind === "image"
