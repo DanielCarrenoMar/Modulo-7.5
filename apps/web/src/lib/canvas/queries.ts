@@ -55,6 +55,7 @@ import {
 import {
   canRunOfflineSync,
   collectLinkedFileIds,
+  resolveFreshFileMetadata,
   syncFavoriteCourseDetailsInBackground,
   syncFavoriteCoursesOffline,
 } from "../sync/offlineSync.ts";
@@ -412,6 +413,53 @@ export function courseModulesQueryOptions(token: string, courseId: number) {
   });
 }
 
+async function resolveLinkedCourseFilesOnForbidden(
+  token: string,
+  courseId: number,
+): Promise<CanvasFile[]> {
+  const [storedFiles, storedModules] = await Promise.all([
+    getStoredCourseFiles(courseId),
+    getStoredCourseModules(courseId),
+  ]);
+
+  let modules: readonly CanvasModule[] = storedModules;
+  if (modules.length === 0) {
+    try {
+      modules = await createCanvasClient(token).getCourseModules(courseId);
+    } catch {
+      modules = [];
+    }
+  }
+
+  const linkedIds = collectLinkedFileIds(modules);
+  const linkedFileIdList = Object.keys(linkedIds).map(Number);
+  if (linkedFileIdList.length === 0) {
+    return storedFiles;
+  }
+
+  const resolved = await Promise.all(
+    linkedFileIdList.map((fileId) => resolveFreshFileMetadata(token, courseId, fileId)),
+  );
+
+  const byId = new Map<number, CanvasFile>();
+  for (const file of storedFiles) {
+    if (linkedIds[file.id]) {
+      byId.set(file.id, file);
+    }
+  }
+  for (const file of resolved) {
+    if (file !== null) {
+      byId.set(file.id, file);
+    }
+  }
+
+  const linkedFiles = [...byId.values()];
+  if (linkedFiles.length > 0) {
+    await saveCourseFiles(courseId, linkedFiles, linkedIds);
+  }
+  return linkedFiles;
+}
+
 export function courseFilesQueryOptions(token: string, courseId: number) {
   return queryOptions({
     queryKey: canvasQueryKeys.courseFiles(token, courseId),
@@ -441,7 +489,8 @@ export function courseFilesQueryOptions(token: string, courseId: number) {
         onNetworkError: async (error) => {
           if (isCanvasApiError(error) && error.status === 403) {
             await setCourseFilesForbidden(courseId, true);
-            return { handled: true, data: { files: [], forbidden: true } };
+            const linkedFiles = await resolveLinkedCourseFilesOnForbidden(token, courseId);
+            return { handled: true, data: { files: linkedFiles, forbidden: true } };
           }
           return { handled: false };
         },

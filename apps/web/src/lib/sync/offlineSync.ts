@@ -129,7 +129,7 @@ export type DownloadFileResult =
   | { ok: true; blob: Blob; contentType: string }
   | { ok: false; error: "quota_exceeded" | "network_error"; status?: number; message?: string };
 
-async function resolveFreshFileMetadata(
+export async function resolveFreshFileMetadata(
   token: string,
   courseId: number,
   fileId: number,
