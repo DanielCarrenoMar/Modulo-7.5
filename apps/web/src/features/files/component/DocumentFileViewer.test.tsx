@@ -244,6 +244,29 @@ describe("DocumentFileViewer visible page tracking", () => {
     expect(mockSearchChange).toHaveBeenLastCalledWith("");
   });
 
+  it("focuses the PDF search input when clicking the search toolbar button", () => {
+    render(
+      <DocumentFileViewer
+        uri="blob:test-pdf"
+        fileType="pdf"
+        displayName="Apuntes.pdf"
+        fileKind="pdf"
+      />,
+    );
+
+    const searchInput = document.querySelector<HTMLInputElement>(".rdv-search-input");
+    const searchToggleButton = document.querySelector<HTMLButtonElement>("#pdf-search");
+
+    expect(searchInput).not.toBeNull();
+    expect(searchToggleButton).not.toBeNull();
+
+    searchToggleButton!.focus();
+    expect(document.activeElement).toBe(searchToggleButton);
+
+    fireEvent.click(searchToggleButton!);
+    expect(document.activeElement).toBe(searchInput);
+  });
+
   it("remounts DocViewer when uri changes so PDF state reloads cleanly", () => {
     mockDocViewerMount.mockClear();
     const { rerender } = render(

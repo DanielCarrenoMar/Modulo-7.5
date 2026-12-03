@@ -346,6 +346,19 @@ export function DocumentFileViewer({
         button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
       }
 
+      // Focus the search input after click completes so browser button focus on mousedown
+      // does not steal focus back from react-doc-viewer's search bar.
+      if (button.id === "pdf-search" && container) {
+        const searchInput = container.querySelector<HTMLInputElement>(".rdv-search-input");
+        if (searchInput) {
+          searchInput.focus();
+        } else {
+          requestAnimationFrame(() => {
+            container.querySelector<HTMLInputElement>(".rdv-search-input")?.focus();
+          });
+        }
+      }
+
       if (typeof document !== "undefined" && document.fullscreenEnabled) {
         return;
       }
