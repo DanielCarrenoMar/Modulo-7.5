@@ -1,7 +1,7 @@
 import { Star } from "@phosphor-icons/react";
 import type { CanvasCourse } from "@modulo7/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { createCanvasClient } from "../../lib/canvas/client.ts";
 import {
@@ -10,6 +10,7 @@ import {
   favoriteCoursesQueryOptions,
   userColorsQueryOptions,
 } from "../../lib/canvas/queries.ts";
+import { pruneExpandedModulesForCourses } from "../../lib/state/globalState.ts";
 import { setCourseFavoriteStatus } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { BackLink } from "../../ui/BackLink.tsx";
@@ -30,6 +31,13 @@ export function AllCoursesPage() {
   const favoriteCoursesQuery = useQuery(favoriteCoursesQueryOptions(token));
   const colorsQuery = useQuery(userColorsQueryOptions(token));
   const customColors = colorsQuery.data?.custom_colors;
+
+  useEffect(() => {
+    if (!allCoursesQuery.isSuccess || !allCoursesQuery.data) {
+      return;
+    }
+    pruneExpandedModulesForCourses(allCoursesQuery.data.map((course) => course.id));
+  }, [allCoursesQuery.data, allCoursesQuery.isSuccess]);
 
   const favoriteIds = favoriteCoursesQuery.data
     ? favoriteCoursesQuery.data.map((course) => course.id)

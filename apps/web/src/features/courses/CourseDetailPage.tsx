@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
+import { isCanvasApiError } from "../../lib/canvas/errors.ts";
 import {
   canvasQueryKeys,
   courseAnnouncementsQueryOptions,
@@ -22,6 +23,12 @@ import {
   coursePeopleQueryOptions,
   courseTabsQueryOptions,
 } from "../../lib/canvas/queries.ts";
+import {
+  clearExpandedModulesForCourse,
+  reconcileExpandedModules,
+  toggleExpandedModule,
+  useExpandedModules,
+} from "../../lib/state/globalState.ts";
 import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
 import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
 import { Card } from "../../ui/Card.tsx";
@@ -98,24 +105,12 @@ export function CourseDetailPage() {
   const courseId = Number(params.courseId);
   const rawSection = params.section;
   const requestedSection = parseCourseSection(rawSection);
-  const [expandedModuleIds, setExpandedModuleIds] = useState<Readonly<Record<number, true>>>({});
+  const expandedModuleIds = useExpandedModules(courseId);
   const [downloadingFileId, setDownloadingFileId] = useState<number | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   function toggleModule(moduleId: number) {
-    setExpandedModuleIds((prev) => {
-      if (prev[moduleId]) {
-        const next: Record<number, true> = {};
-        for (const key of Object.keys(prev)) {
-          const numericKey = Number(key);
-          if (numericKey !== moduleId) {
-            next[numericKey] = true;
-          }
-        }
-        return next;
-      }
-      return { ...prev, [moduleId]: true };
-    });
+    toggleExpandedModule(courseId, moduleId);
   }
 
   const courseQuery = useQuery(courseDetailQueryOptions(token, courseId));
@@ -193,6 +188,41 @@ export function CourseDetailPage() {
   });
 
   useHeaderTitle(courseQuery.data?.name);
+
+  useEffect(() => {
+    if (!Number.isFinite(courseId)) {
+      return;
+    }
+
+    if (modulesQuery.isSuccess && modulesQuery.data) {
+      reconcileExpandedModules(
+        courseId,
+        modulesQuery.data.map((courseModule) => courseModule.id),
+      );
+      return;
+    }
+
+    const accessError = [courseQuery.error, modulesQuery.error].find(
+      (error) =>
+        isCanvasApiError(error) && (error.kind === "forbidden" || error.kind === "not_found"),
+    );
+    if (accessError) {
+      clearExpandedModulesForCourse(courseId);
+      return;
+    }
+
+    if (tabsQuery.isSuccess && !visibleSections.some((section) => section.id === "modules")) {
+      clearExpandedModulesForCourse(courseId);
+    }
+  }, [
+    courseId,
+    courseQuery.error,
+    modulesQuery.data,
+    modulesQuery.error,
+    modulesQuery.isSuccess,
+    tabsQuery.isSuccess,
+    visibleSections,
+  ]);
 
   async function handleManualDownload(file: CanvasFile) {
     setDownloadError(null);

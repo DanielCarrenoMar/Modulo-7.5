@@ -96,7 +96,9 @@ async function openCourse101FirstModule(user: ReturnType<typeof userEvent.setup>
   const moduleToggle = await screen.findByRole("button", {
     name: /Unidad 1: Arquitectura y Requisitos/i,
   });
-  await user.click(moduleToggle);
+  if (moduleToggle.getAttribute("aria-expanded") !== "true") {
+    await user.click(moduleToggle);
+  }
 }
 
 describe("offline IndexedDB persistence, auto-download size limits, and storage manager", () => {
@@ -113,9 +115,12 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     await screen.findByText("Cambio de horario laboratorio");
 
     await user.click(await screen.findByRole("tab", { name: /módulos/i }));
-    await user.click(
-      await screen.findByRole("button", { name: /Unidad 1: Arquitectura y Requisitos/i }),
-    );
+    const moduleToggle = await screen.findByRole("button", {
+      name: /Unidad 1: Arquitectura y Requisitos/i,
+    });
+    if (moduleToggle.getAttribute("aria-expanded") !== "true") {
+      await user.click(moduleToggle);
+    }
     await user.click(getLinkOrButton(/Entrega 1: Documento de Requisitos/i));
     await screen.findByText(/17\.50\s*\/\s*20/);
 
@@ -139,9 +144,12 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     expect(await screen.findByText("Cambio de horario laboratorio")).toBeInTheDocument();
 
     await user.click(await screen.findByRole("tab", { name: /módulos/i }));
-    await user.click(
-      await screen.findByRole("button", { name: /Unidad 1: Arquitectura y Requisitos/i }),
-    );
+    const offlineModuleToggle = await screen.findByRole("button", {
+      name: /Unidad 1: Arquitectura y Requisitos/i,
+    });
+    if (offlineModuleToggle.getAttribute("aria-expanded") !== "true") {
+      await user.click(offlineModuleToggle);
+    }
     await user.click(getLinkOrButton(/Entrega 1: Documento de Requisitos/i));
     expect(await screen.findByText(/17\.50\s*\/\s*20/)).toBeInTheDocument();
   });

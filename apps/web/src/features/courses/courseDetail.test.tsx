@@ -4,11 +4,16 @@ import {
   fixtureModulesByCourse,
   fixturePagesByCourse,
 } from "@modulo7/shared/fixtures";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
+import {
+  EXPANDED_MODULES_STORAGE_KEY,
+  getExpandedModulesForCourse,
+  toggleExpandedModule,
+} from "../../lib/state/globalState.ts";
 import { setStoredPat } from "../../lib/storage/preferences.ts";
 import { authenticateWithPat, getLinkOrButton, queryLinkOrButton } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
@@ -595,5 +600,104 @@ describe("course detail view, in-app sanitized content, and external redirects",
     expect(await screen.findByText(/no tiene una página principal publicada/i)).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^inicio$/i })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("tab", { name: /^anuncios$/i })).not.toBeInTheDocument();
+  });
+
+  it("persists expanded modules across unmount and remount, and clears them on logout", async () => {
+    const user = userEvent.setup();
+    setStoredPat("pat-ucab-valid-token");
+    window.history.replaceState({}, "", "/courses/101/modules");
+
+    const { unmount } = render(<App />);
+
+    const module1Toggle = await screen.findByRole("button", {
+      name: /Unidad 1: Arquitectura y Requisitos/i,
+    });
+    expect(module1Toggle).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(module1Toggle);
+    expect(module1Toggle).toHaveAttribute("aria-expanded", "true");
+
+    unmount();
+
+    render(<App />);
+    const remountedToggle = await screen.findByRole("button", {
+      name: /Unidad 1: Arquitectura y Requisitos/i,
+    });
+    expect(remountedToggle).toHaveAttribute("aria-expanded", "true");
+
+    setStoredPat(null);
+    expect(localStorage.getItem(EXPANDED_MODULES_STORAGE_KEY)).toBeNull();
+    expect(getExpandedModulesForCourse(101)).toEqual({});
+  });
+
+  it("prunes removed modules and keeps new modules collapsed when the course module list changes", async () => {
+    const baseModules = fixtureModulesByCourse[101] ?? [];
+    const firstModule = baseModules[0];
+    if (!firstModule) {
+      throw Error("Expected fixture module for course 101");
+    }
+
+    // Pre-seed one valid module (firstModule.id) and one removed module (9999)
+    toggleExpandedModule(101, firstModule.id);
+    toggleExpandedModule(101, 9999);
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/modules", () =>
+        HttpResponse.json([
+          firstModule,
+          {
+            id: 2002,
+            name: "Unidad Nueva: Pruebas",
+            position: 2,
+            published: true,
+            items: [],
+          },
+        ]),
+      ),
+    );
+
+    setStoredPat("pat-ucab-valid-token");
+    window.history.replaceState({}, "", "/courses/101/modules");
+    render(<App />);
+
+    const existingToggle = await screen.findByRole("button", {
+      name: /Unidad 1: Arquitectura y Requisitos/i,
+    });
+    const newToggle = await screen.findByRole("button", {
+      name: /Unidad Nueva: Pruebas/i,
+    });
+
+    expect(existingToggle).toHaveAttribute("aria-expanded", "true");
+    expect(newToggle).toHaveAttribute("aria-expanded", "false");
+    expect(getExpandedModulesForCourse(101)).toEqual({ [firstModule.id]: true });
+  });
+
+  it("clears expanded modules on 403/404 access loss but preserves them on transient 500 errors", async () => {
+    toggleExpandedModule(101, 1001);
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/modules", () =>
+        HttpResponse.json({ errors: [{ message: "Server error" }] }, { status: 500 }),
+      ),
+    );
+
+    setStoredPat("pat-ucab-valid-token");
+    window.history.replaceState({}, "", "/courses/101/modules");
+    const { unmount } = render(<App />);
+
+    await screen.findByText(/aún no tiene módulos publicados/i);
+    expect(getExpandedModulesForCourse(101)).toEqual({ 1001: true });
+    unmount();
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/modules", () =>
+        HttpResponse.json({ errors: [{ message: "Forbidden" }] }, { status: 403 }),
+      ),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(getExpandedModulesForCourse(101)).toEqual({});
+    });
   });
 });

@@ -97,9 +97,12 @@ function installExtraFileTypesFixture() {
 async function openCourse101FirstModule(user: ReturnType<typeof userEvent.setup>) {
   await user.click(getLinkOrButton(/Ingeniería de Software II/i));
   await user.click(await screen.findByRole("tab", { name: /módulos/i }));
-  await user.click(
-    await screen.findByRole("button", { name: /Unidad 1: Arquitectura y Requisitos/i }),
-  );
+  const moduleToggle = await screen.findByRole("button", {
+    name: /Unidad 1: Arquitectura y Requisitos/i,
+  });
+  if (moduleToggle.getAttribute("aria-expanded") !== "true") {
+    await user.click(moduleToggle);
+  }
 }
 
 describe("integrated PDF and image viewers plus native Open / Share", () => {
