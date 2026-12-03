@@ -1,5 +1,5 @@
 import { mapCourseColorToIcsColor, type LocalAiEvaluation } from "@modulo7/shared";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -132,6 +132,17 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
 
     const deleteButton = findActionWithinEventCard("Laboratorio Raft", /eliminar/i);
     await user.click(deleteButton);
+
+    const cancelDialog = await screen.findByRole("dialog", { name: "¿Eliminar evento?" });
+    expect(within(cancelDialog).getByText(/Laboratorio Raft/)).toBeInTheDocument();
+    await user.click(within(cancelDialog).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog", { name: "¿Eliminar evento?" })).not.toBeInTheDocument();
+    expect(screen.getByText("Laboratorio Raft")).toBeInTheDocument();
+    expect(deletedUids).toEqual([]);
+
+    await user.click(deleteButton);
+    const confirmDialog = await screen.findByRole("dialog", { name: "¿Eliminar evento?" });
+    await user.click(within(confirmDialog).getByRole("button", { name: "Eliminar" }));
 
     await waitFor(() => {
       expect(screen.queryByText("Laboratorio Raft")).not.toBeInTheDocument();
@@ -340,6 +351,8 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
 
     const deleteButton = findActionWithinEventCard("Quiz IA Eliminable", /eliminar/i);
     await user.click(deleteButton);
+    const confirmDialog = await screen.findByRole("dialog", { name: "¿Eliminar evento?" });
+    await user.click(within(confirmDialog).getByRole("button", { name: "Eliminar" }));
 
     await waitFor(() => {
       expect(screen.queryByText("Quiz IA Eliminable")).not.toBeInTheDocument();
@@ -406,6 +419,8 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
 
     const deleteButton = findActionWithinEventCard("Entrega IA Offline", /eliminar/i);
     await user.click(deleteButton);
+    const confirmDialog = await screen.findByRole("dialog", { name: "¿Eliminar evento?" });
+    await user.click(within(confirmDialog).getByRole("button", { name: "Eliminar" }));
 
     await waitFor(() => {
       expect(screen.queryByText("Entrega IA Offline")).not.toBeInTheDocument();

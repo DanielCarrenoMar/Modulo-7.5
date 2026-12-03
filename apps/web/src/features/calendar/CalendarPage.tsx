@@ -90,6 +90,8 @@ export function CalendarPage() {
   const token = usePat() ?? "";
   const queryClient = useQueryClient();
   const [editingEvent, setEditingEvent] = useState<CalendarDeadlineEvent | null>(null);
+  const [deletingEvent, setDeletingEvent] = useState<CalendarDeadlineEvent | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [nowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -243,6 +245,19 @@ export function CalendarPage() {
     }
   }
 
+  async function handleConfirmDeleteEvent() {
+    if (!deletingEvent || isDeleting) {
+      return;
+    }
+    setIsDeleting(true);
+    try {
+      await handleDeleteEvent(deletingEvent.uid);
+      setDeletingEvent(null);
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+
   const isLoading =
     assignmentsQuery.isPending ||
     aiEvaluationsQuery.isPending ||
@@ -362,7 +377,7 @@ export function CalendarPage() {
                             type="button"
                             aria-label={`Eliminar ${event.title}`}
                             onClick={() => {
-                              void handleDeleteEvent(event.uid);
+                              setDeletingEvent(event);
                             }}
                             className={DELETE_BUTTON_CLASS}
                           >
@@ -387,6 +402,55 @@ export function CalendarPage() {
           }}
           onSave={(fields) => handleSaveEventEdit(editingEvent, fields)}
         />
+      ) : null}
+      {deletingEvent ? (
+        <dialog
+          open
+          aria-modal="true"
+          aria-labelledby="delete-calendar-event-title"
+          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
+        >
+          <Card className="w-full max-w-md space-y-4">
+            <div className="space-y-1.5">
+              <h2
+                id="delete-calendar-event-title"
+                className="text-base font-semibold text-[var(--text-primary)]"
+              >
+                ¿Eliminar evento?
+              </h2>
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                ¿Seguro que quieres eliminar{" "}
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {deletingEvent.title}
+                </span>
+                ? Esta acción no se puede deshacer.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-[var(--surface-border)]/70 pt-3">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => {
+                  setDeletingEvent(null);
+                }}
+                className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => {
+                  void handleConfirmDeleteEvent();
+                }}
+                className="rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
+              >
+                {isDeleting ? "Eliminando..." : "Eliminar"}
+              </button>
+            </div>
+          </Card>
+        </dialog>
       ) : null}
     </section>
   );
