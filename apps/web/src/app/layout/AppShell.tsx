@@ -111,6 +111,9 @@ function getContentWidthClass(pathname: string): string {
   return "max-w-md md:max-w-3xl lg:max-w-5xl xl:max-w-6xl";
 }
 
+const DESKTOP_CONTAINER_CLASS =
+  "lg:mx-0 lg:max-w-none lg:px-10 xl:max-w-none xl:px-12";
+
 export function AppShell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -213,7 +216,7 @@ export function AppShell() {
       <div className="min-h-dvh bg-[var(--surface-bg)] pb-20 text-[var(--text-primary)] lg:pb-0 lg:pl-64 xl:pl-72">
         <header className="sticky top-0 z-10 border-b border-[var(--surface-border)]/60 bg-[var(--surface-bg)]/90 backdrop-blur-md">
           <div
-            className={`mx-auto flex ${contentWidth} items-center justify-between gap-3 px-4 py-3 lg:px-8 lg:py-4`}
+            className={`mx-auto flex ${contentWidth} items-center justify-between gap-3 px-4 py-3 lg:py-4 ${DESKTOP_CONTAINER_CLASS}`}
           >
             {isRootTab ? (
               <div className="flex min-w-0 items-center gap-2.5">
@@ -261,7 +264,7 @@ export function AppShell() {
           {!isOnline ? (
             <div
               aria-live="polite"
-              className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:px-8 lg:text-xs`}
+              className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
             >
               <span className="inline-flex shrink-0 items-center gap-1.5 font-medium">
                 <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--danger)]" />
@@ -276,7 +279,7 @@ export function AppShell() {
           ) : activeDownload ? (
             <div
               aria-live="polite"
-              className={`mx-auto ${contentWidth} space-y-1 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:px-8 lg:text-xs`}
+              className={`mx-auto ${contentWidth} space-y-1 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[var(--text-primary)]">
@@ -302,7 +305,7 @@ export function AppShell() {
           {patExpired ? (
             <output
               aria-live="polite"
-              className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--danger-border)]/70 bg-[var(--danger-soft)] px-4 py-1.5 text-[11px] text-[var(--danger)] lg:px-8 lg:text-xs`}
+              className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--danger-border)]/70 bg-[var(--danger-soft)] px-4 py-1.5 text-[11px] text-[var(--danger)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
             >
               <span className="font-medium">Tu token de Módulo 7 venció</span>
               <button
@@ -316,7 +319,7 @@ export function AppShell() {
           ) : null}
         </header>
 
-        <main className={`mx-auto ${contentWidth} px-4 py-4 lg:px-8 lg:py-6`}>
+        <main className={`mx-auto ${contentWidth} px-4 py-4 lg:py-6 ${DESKTOP_CONTAINER_CLASS}`}>
           <Outlet />
         </main>
 
