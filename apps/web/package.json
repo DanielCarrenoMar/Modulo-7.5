@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:preview": "vite build --mode preview",
     "preview": "vite preview",
+    "deploy": "wrangler deploy",
+    "deploy:preview": "wrangler preview",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
@@ -41,6 +44,7 @@
     "msw": "^3.0.8",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.0",
-    "vite-plugin-pwa": "^2.0.0"
+    "vite-plugin-pwa": "^2.0.0",
+    "wrangler": "^4.168.0"
   }
 }
