@@ -1,14 +1,100 @@
 import {
   convertScoreStatisticsToBase20,
   formatBase20,
+  getUtcMinus4DateParts,
   toBase20,
+  type AssignmentDiffRecord,
   type AssignmentFieldDiff,
+  type CanvasAssignment,
 } from "@modulo7/shared";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { favoriteAssignmentsQueryOptions } from "../../lib/canvas/queries.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
+
+const SPANISH_MONTHS = [
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre",
+] as const;
+
+type ActivityFeedEntry =
+  | { kind: "diff"; key: string; timestampMs: number; diff: AssignmentDiffRecord }
+  | { kind: "graded"; key: string; timestampMs: number; assignment: CanvasAssignment };
+
+interface ActivityDayGroup {
+  key: string;
+  label: string;
+  items: ActivityFeedEntry[];
+}
+
+function parseTimestampMs(raw: string | null | undefined): number {
+  if (!raw) {
+    return 0;
+  }
+  const parsed = Date.parse(raw);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function padTwo(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function groupActivityEntriesByDay(
+  entries: readonly ActivityFeedEntry[],
+  nowMs: number,
+): ActivityDayGroup[] {
+  const todayParts = getUtcMinus4DateParts(Reflect.construct(Date, [nowMs]) as Date);
+  const groups: ActivityDayGroup[] = [];
+  const groupsByKey = new Map<string, ActivityDayGroup>();
+
+  for (const entry of entries) {
+    let key: string;
+    let label: string;
+
+    if (entry.timestampMs > 0) {
+      const parts = getUtcMinus4DateParts(Reflect.construct(Date, [entry.timestampMs]) as Date);
+      key = `${String(parts.year).padStart(4, "0")}-${padTwo(parts.month)}-${padTwo(parts.day)}`;
+      const isToday =
+        parts.year === todayParts.year &&
+        parts.month === todayParts.month &&
+        parts.day === todayParts.day;
+      if (isToday) {
+        label = "Hoy";
+      } else {
+        const monthName = SPANISH_MONTHS[parts.month - 1] ?? "";
+        label =
+          parts.year === todayParts.year
+            ? `${parts.day} de ${monthName}`
+            : `${parts.day} de ${monthName} de ${parts.year}`;
+      }
+    } else {
+      key = "unknown";
+      label = "Sin fecha";
+    }
+
+    let group = groupsByKey.get(key);
+    if (!group) {
+      group = { key, label, items: [] };
+      groupsByKey.set(key, group);
+      groups.push(group);
+    }
+    group.items.push(entry);
+  }
+
+  return groups;
+}
 
 function formatDiffDate(value: string | number | null): string {
   if (typeof value !== "string" || value.trim().length === 0) {
@@ -35,118 +121,144 @@ function formatDiffChangeLine(change: AssignmentFieldDiff): string {
 
 export function ActivityFeedPage() {
   const token = usePat() ?? "";
+  const [nowMs] = useState(() => Date.now());
   const assignmentsQuery = useQuery(favoriteAssignmentsQueryOptions(token));
 
-  const gradedItems = (assignmentsQuery.data?.assignments ?? [])
-    .filter(
-      (assignment) =>
-        assignment.submission?.workflow_state === "graded" || assignment.submission?.score != null,
-    )
-    .sort((left, right) => {
-      const leftTime = Date.parse(left.submission?.graded_at ?? left.updated_at);
-      const rightTime = Date.parse(right.submission?.graded_at ?? right.updated_at);
-      return (Number.isNaN(rightTime) ? 0 : rightTime) - (Number.isNaN(leftTime) ? 0 : leftTime);
-    });
-
+  const gradedItems = (assignmentsQuery.data?.assignments ?? []).filter(
+    (assignment) =>
+      assignment.submission?.workflow_state === "graded" || assignment.submission?.score != null,
+  );
   const diffItems = assignmentsQuery.data?.diffs ?? [];
   const courseNameById = assignmentsQuery.data?.courseNameById ?? {};
-  const hasContent = gradedItems.length > 0 || diffItems.length > 0;
+
+  const entries: ActivityFeedEntry[] = [
+    ...diffItems.map(
+      (diff): ActivityFeedEntry => ({
+        kind: "diff",
+        key: `diff:${diff.id}`,
+        timestampMs: parseTimestampMs(diff.updatedAt || diff.detectedAt),
+        diff,
+      }),
+    ),
+    ...gradedItems.map(
+      (assignment): ActivityFeedEntry => ({
+        kind: "graded",
+        key: `graded:${assignment.id}`,
+        timestampMs: parseTimestampMs(assignment.submission?.graded_at ?? assignment.updated_at),
+        assignment,
+      }),
+    ),
+  ].sort((left, right) => {
+    if (right.timestampMs !== left.timestampMs) {
+      return right.timestampMs - left.timestampMs;
+    }
+    return left.key.localeCompare(right.key);
+  });
+
+  const dayGroups = groupActivityEntriesByDay(entries, nowMs);
 
   return (
     <section className="space-y-4">
       {assignmentsQuery.isPending ? (
         <p className="text-sm text-[var(--text-secondary)]">Cargando novedades...</p>
-      ) : !hasContent ? (
+      ) : dayGroups.length === 0 ? (
         <EmptyState
           title="Sin calificaciones publicadas"
           description="Las notas publicadas de tus materias favoritas aparecerán aquí en escala base 20."
         />
       ) : (
-        <div className="space-y-4">
-          {diffItems.length > 0 ? (
-            <ul className="space-y-3">
-              {diffItems.map((diff) => {
-                const courseName = courseNameById[diff.courseId] ?? `Curso ${diff.courseId}`;
-                return (
-                  <li key={diff.id}>
-                    <Card className="space-y-2 border-[var(--brand-secondary-border)]">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-semibold text-[var(--text-primary)]">
-                            {diff.assignmentName}
-                          </p>
-                          <p className="text-xs text-[var(--text-secondary)]">{courseName}</p>
-                        </div>
-                        <span className="shrink-0 rounded-lg border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--brand-secondary)]">
-                          Cambio en tarea
-                        </span>
-                      </div>
-                      <ul className="space-y-1 text-xs text-[var(--text-secondary)]">
-                        {diff.changes.map((change) => (
-                          <li key={change.field}>{formatDiffChangeLine(change)}</li>
-                        ))}
-                      </ul>
-                    </Card>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
+        <div className="space-y-5">
+          {dayGroups.map((group) => (
+            <div key={group.key} className="space-y-3">
+              <div className="flex items-center gap-3">
+                <h2 className="shrink-0 text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+                  {group.label}
+                </h2>
+                <div aria-hidden="true" className="h-px flex-1 bg-[var(--surface-border)]" />
+              </div>
 
-          {gradedItems.length > 0 ? (
-            <ul className="space-y-3">
-              {gradedItems.map((assignment) => {
-                const base20 = toBase20(assignment.submission?.score, assignment.points_possible);
-                const stats = convertScoreStatisticsToBase20(
-                  assignment.score_statistics,
-                  assignment.points_possible,
-                );
-                const courseName =
-                  courseNameById[assignment.course_id] ?? `Curso ${assignment.course_id}`;
+              <ul className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0 xl:grid-cols-3">
+                {group.items.map((entry) => {
+                  if (entry.kind === "diff") {
+                    const { diff } = entry;
+                    const courseName = courseNameById[diff.courseId] ?? `Curso ${diff.courseId}`;
+                    return (
+                      <li key={entry.key} className="md:h-full">
+                        <Card className="space-y-2 border-[var(--brand-secondary-border)] md:h-full">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="text-sm font-semibold text-[var(--text-primary)]">
+                                {diff.assignmentName}
+                              </p>
+                              <p className="text-xs text-[var(--text-secondary)]">{courseName}</p>
+                            </div>
+                            <span className="shrink-0 rounded-lg border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--brand-secondary)]">
+                              Cambio en tarea
+                            </span>
+                          </div>
+                          <ul className="space-y-1 text-xs text-[var(--text-secondary)]">
+                            {diff.changes.map((change) => (
+                              <li key={change.field}>{formatDiffChangeLine(change)}</li>
+                            ))}
+                          </ul>
+                        </Card>
+                      </li>
+                    );
+                  }
 
-                return (
-                  <li key={assignment.id}>
-                    <Card className="space-y-2.5">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold text-[var(--text-primary)]">
-                            {assignment.name}
-                          </p>
-                          <p className="text-xs text-[var(--text-secondary)]">{courseName}</p>
-                        </div>
-                        <span className="shrink-0 rounded-xl border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-2.5 py-1 text-xs font-bold text-[var(--brand-secondary)]">
-                          {formatBase20(base20)}
-                        </span>
-                      </div>
+                  const { assignment } = entry;
+                  const base20 = toBase20(assignment.submission?.score, assignment.points_possible);
+                  const stats = convertScoreStatisticsToBase20(
+                    assignment.score_statistics,
+                    assignment.points_possible,
+                  );
+                  const courseName =
+                    courseNameById[assignment.course_id] ?? `Curso ${assignment.course_id}`;
 
-                      {stats ? (
-                        <div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--surface-elevated)] p-2.5 text-center text-xs">
+                  return (
+                    <li key={entry.key} className="md:h-full">
+                      <Card className="space-y-2.5 md:h-full">
+                        <div className="flex items-start justify-between gap-3">
                           <div>
-                            <p className="text-[var(--text-secondary)]">Mínima</p>
-                            <p className="font-semibold text-[var(--text-primary)]">
-                              {stats.min.toFixed(2)}
+                            <p className="text-sm font-semibold text-[var(--text-primary)]">
+                              {assignment.name}
                             </p>
+                            <p className="text-xs text-[var(--text-secondary)]">{courseName}</p>
                           </div>
-                          <div>
-                            <p className="text-[var(--text-secondary)]">Promedio</p>
-                            <p className="font-semibold text-[var(--text-primary)]">
-                              {stats.mean.toFixed(2)}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-[var(--text-secondary)]">Máxima</p>
-                            <p className="font-semibold text-[var(--text-primary)]">
-                              {stats.max.toFixed(2)}
-                            </p>
-                          </div>
+                          <span className="shrink-0 rounded-xl border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-2.5 py-1 text-xs font-bold text-[var(--brand-secondary)]">
+                            {formatBase20(base20)}
+                          </span>
                         </div>
-                      ) : null}
-                    </Card>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
+
+                        {stats ? (
+                          <div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--surface-elevated)] p-2.5 text-center text-xs">
+                            <div>
+                              <p className="text-[var(--text-secondary)]">Mínima</p>
+                              <p className="font-semibold text-[var(--text-primary)]">
+                                {stats.min.toFixed(2)}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[var(--text-secondary)]">Promedio</p>
+                              <p className="font-semibold text-[var(--text-primary)]">
+                                {stats.mean.toFixed(2)}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[var(--text-secondary)]">Máxima</p>
+                              <p className="font-semibold text-[var(--text-primary)]">
+                                {stats.max.toFixed(2)}
+                              </p>
+                            </div>
+                          </div>
+                        ) : null}
+                      </Card>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </div>
       )}
     </section>
