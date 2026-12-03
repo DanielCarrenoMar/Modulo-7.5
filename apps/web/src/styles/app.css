@@ -168,12 +168,32 @@
   width: 100%;
   max-width: 100%;
   flex-shrink: 0;
+  height: 3.25rem;
   min-height: 3.25rem;
   padding: 0.5rem 0.75rem;
   align-items: center;
   justify-content: flex-start;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+.modulo7-doc-viewer .rdv-search-bar {
+  position: sticky;
+  top: 3.25rem;
+  left: 0;
+  z-index: 19;
+  width: 100%;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+/* react-doc-viewer leaves query state populated when closing the search bar;
+   hide stale highlights immediately whenever the search bar is not open. */
+.modulo7-doc-viewer .rdv-pdf-main-content:not(:has(.rdv-search-bar)) .rdv-search-highlight {
+  background-color: transparent;
+  color: inherit;
+  padding: 0;
+  border-radius: 0;
 }
 
 .modulo7-doc-viewer .rdv-pdf-controls::-webkit-scrollbar {

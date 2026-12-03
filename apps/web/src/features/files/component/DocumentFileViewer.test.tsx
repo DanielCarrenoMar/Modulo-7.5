@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DocumentFileViewer } from "./DocumentFileViewer.tsx";
 
 const mockCommitPage = vi.fn<(page: string) => void>();
+const mockSearchChange = vi.fn<(query: string) => void>();
 
 function MockDocViewer({ documents }: { documents: Array<{ fileType?: string }> }) {
   // Track committed React state separately from direct DOM `.value` assignments.
@@ -37,8 +38,25 @@ function MockDocViewer({ documents }: { documents: Array<{ fileType?: string }> 
           aria-label="Page mode"
           type="button"
         />
+        <button
+          id="pdf-search"
+          className="rdv-toolbar-btn"
+          title="Search"
+          aria-label="Search"
+          type="button"
+        />
       </div>
       <div className="rdv-pdf-main-content" data-testid="pdf-scroll-container">
+        <div className="rdv-search-bar">
+          <input
+            type="text"
+            className="rdv-search-input"
+            defaultValue=""
+            onChange={(event) => mockSearchChange(event.target.value)}
+            aria-label="Search in document"
+          />
+          <button type="button" className="rdv-toolbar-btn" title="Close search" />
+        </div>
         <div className="rdv-pdf-document">
           <div className="react-pdf__Page" data-page-number="1">
             Page 1
@@ -183,5 +201,42 @@ describe("DocumentFileViewer visible page tracking", () => {
       expect(mockCommitPage).toHaveBeenCalledWith("2");
     });
     expect(input!.value).toBe("2");
+  });
+
+  it("clears the PDF search query when closing search via button, toggle, or Escape", () => {
+    render(
+      <DocumentFileViewer
+        uri="blob:test-pdf"
+        fileType="pdf"
+        displayName="Apuntes.pdf"
+        fileKind="pdf"
+      />,
+    );
+
+    const searchInput = document.querySelector<HTMLInputElement>(".rdv-search-input");
+    const closeButton = document.querySelector<HTMLButtonElement>('button[title="Close search"]');
+    const searchToggleButton = document.querySelector<HTMLButtonElement>("#pdf-search");
+
+    expect(searchInput).not.toBeNull();
+    expect(closeButton).not.toBeNull();
+    expect(searchToggleButton).not.toBeNull();
+
+    mockSearchChange.mockClear();
+    fireEvent.change(searchInput!, { target: { value: "examen" } });
+    expect(searchInput!.value).toBe("examen");
+
+    fireEvent.mouseDown(closeButton!);
+    expect(searchInput!.value).toBe("");
+    expect(mockSearchChange).toHaveBeenLastCalledWith("");
+
+    fireEvent.change(searchInput!, { target: { value: "parcial" } });
+    fireEvent.mouseDown(searchToggleButton!);
+    expect(searchInput!.value).toBe("");
+    expect(mockSearchChange).toHaveBeenLastCalledWith("");
+
+    fireEvent.change(searchInput!, { target: { value: "tema" } });
+    fireEvent.keyDown(searchInput!, { key: "Escape" });
+    expect(searchInput!.value).toBe("");
+    expect(mockSearchChange).toHaveBeenLastCalledWith("");
   });
 });

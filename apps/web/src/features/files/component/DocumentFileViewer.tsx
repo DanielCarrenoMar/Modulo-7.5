@@ -228,6 +228,19 @@ function getRegionLabel(fileKind: FileViewerKind, displayName: string): string {
   return `Visor de archivo: ${displayName}`;
 }
 
+function clearPdfSearchInput(container: HTMLElement) {
+  const searchInput = container.querySelector<HTMLInputElement>(".rdv-search-input");
+  if (!searchInput || searchInput.value === "") {
+    return;
+  }
+  const nativeSetter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )?.set;
+  nativeSetter?.call(searchInput, "");
+  searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 export function DocumentFileViewer({
   uri,
   fileType,
@@ -268,6 +281,14 @@ export function DocumentFileViewer({
       const target = event.target as HTMLElement | null;
       if (target?.closest(".rdv-toolbar-btn")) {
         lastToolbarMouseDownAt = Date.now();
+      }
+
+      if (
+        container &&
+        (target?.closest('.rdv-search-bar button[title="Close search"]') ||
+          target?.closest("#pdf-search"))
+      ) {
+        clearPdfSearchInput(container);
       }
 
       const toggleButton = target?.closest<HTMLButtonElement>("#pdf-toggle-pagination");
@@ -320,18 +341,21 @@ export function DocumentFileViewer({
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        if (container) {
+          clearPdfSearchInput(container);
+        }
         setFallbackFullscreen(false);
       }
     }
 
     container.addEventListener("mousedown", handleToolbarMouseDown, true);
     container.addEventListener("click", handleFallbackFullscreenClick);
-    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("keydown", handleKeyDown, true);
 
     return () => {
       container.removeEventListener("mousedown", handleToolbarMouseDown, true);
       container.removeEventListener("click", handleFallbackFullscreenClick);
-      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("keydown", handleKeyDown, true);
     };
   }, []);
 
