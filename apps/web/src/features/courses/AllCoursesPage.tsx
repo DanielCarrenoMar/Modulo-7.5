@@ -121,7 +121,7 @@ export function AllCoursesPage() {
       ) : allCoursesQuery.data.length === 0 ? (
         <EmptyState title="No hay materias activas registradas" />
       ) : (
-        <ul className="space-y-3">
+        <ul className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0 xl:grid-cols-3">
           {allCoursesQuery.data.map((course) => {
             const favorite = isCourseFavorite(course);
             const color = resolveCourseColor(course.id, customColors);

@@ -45,7 +45,10 @@ export function CoursesDashboardPage() {
           description="Explora «Todas las materias» para seleccionar los cursos de tu semestre actual."
         />
       ) : viewMode === "list" ? (
-        <ul data-testid="courses-list-view" className="space-y-3">
+        <ul
+          data-testid="courses-list-view"
+          className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0 xl:grid-cols-3"
+        >
           {favoritesQuery.data.map((course) => (
             <li key={course.id}>
               <CourseListRow course={course} color={resolveCourseColor(course.id, customColors)} />
@@ -53,7 +56,10 @@ export function CoursesDashboardPage() {
           ))}
         </ul>
       ) : (
-        <ul data-testid="courses-blocks-view" className="-mx-4 grid grid-cols-2 gap-0">
+        <ul
+          data-testid="courses-blocks-view"
+          className="-mx-4 grid grid-cols-2 gap-0 sm:grid-cols-3 md:mx-0 lg:grid-cols-3 xl:grid-cols-4"
+        >
           {favoritesQuery.data.map((course) => (
             <li key={course.id}>
               <CourseBlockCard

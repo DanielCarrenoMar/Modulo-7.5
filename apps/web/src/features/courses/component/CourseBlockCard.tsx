@@ -50,7 +50,7 @@ export function CourseBlockCard({ course, color }: CourseBlockCardProps) {
           />
         </div>
 
-        <div className="flex flex-1 items-start p-3.5">
+        <div className="flex flex-1 items-start p-3.5 lg:p-4">
           <p className="line-clamp-2 text-sm font-semibold leading-snug text-[var(--text-primary)]">
             {course.name}
           </p>

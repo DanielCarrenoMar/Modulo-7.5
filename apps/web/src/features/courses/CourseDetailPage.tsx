@@ -390,7 +390,7 @@ export function CourseDetailPage() {
         ) : (peopleQuery.data?.length ?? 0) === 0 ? (
           <EmptyState title="No hay personas visibles en esta materia" />
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 md:grid md:grid-cols-2 md:gap-2.5 md:space-y-0">
             {peopleQuery.data?.map((person) => (
               <PersonCard key={person.id} person={person} />
             ))}
@@ -411,7 +411,7 @@ export function CourseDetailPage() {
         ) : (conferencesQuery.data?.length ?? 0) === 0 ? (
           <EmptyState title="No hay conferencias disponibles en esta materia" />
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
             {conferencesQuery.data?.map((conference) => {
               const conferenceUrl = sanitizeExternalUrl(
                 conference.join_url ?? conference.url ?? conferencesFallbackUrl,

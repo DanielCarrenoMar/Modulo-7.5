@@ -89,6 +89,28 @@ function getParentBackPath(pathname: string): string | null {
   return null;
 }
 
+/**
+ * Ancho máximo de la columna de contenido según la ruta.
+ * En móvil se mantiene la columna estrecha; en tablet/PC se amplía según
+ * el tipo de contenido (listas/cuadrículas más anchas, formularios y lectura más estrechos).
+ */
+function getContentWidthClass(pathname: string): string {
+  if (pathname.startsWith("/settings")) {
+    return "max-w-md md:max-w-2xl lg:max-w-3xl";
+  }
+  if (
+    matchPath("/courses/:courseId/pages/:pageUrl", pathname) ||
+    matchPath("/courses/:courseId/assignments/:assignmentId", pathname) ||
+    (pathname !== "/courses/all" && matchPath("/courses/:courseId/:section?", pathname))
+  ) {
+    return "max-w-md md:max-w-2xl lg:max-w-4xl";
+  }
+  if (matchPath("/courses/:courseId/files/:fileId", pathname)) {
+    return "max-w-md md:max-w-3xl lg:max-w-5xl";
+  }
+  return "max-w-md md:max-w-3xl lg:max-w-5xl xl:max-w-6xl";
+}
+
 export function AppShell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -171,6 +193,7 @@ export function AppShell() {
     override && override.pathname === pathname ? override.title : getDefaultPageTitle(pathname);
   const isRootTab = ROOT_TAB_PATHS.has(pathname);
   const isSearchPage = pathname === "/search";
+  const contentWidth = getContentWidthClass(pathname);
 
   function handleBack() {
     const parentPath = getParentBackPath(pathname);
@@ -187,13 +210,15 @@ export function AppShell() {
 
   return (
     <HeaderTitleContext value={{ setTitleOverride }}>
-      <div className="min-h-dvh bg-[var(--surface-bg)] pb-20 text-[var(--text-primary)]">
+      <div className="min-h-dvh bg-[var(--surface-bg)] pb-20 text-[var(--text-primary)] lg:pb-0 lg:pl-64 xl:pl-72">
         <header className="sticky top-0 z-10 border-b border-[var(--surface-border)]/60 bg-[var(--surface-bg)]/90 backdrop-blur-md">
-          <div className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 py-3">
+          <div
+            className={`mx-auto flex ${contentWidth} items-center justify-between gap-3 px-4 py-3 lg:px-8 lg:py-4`}
+          >
             {isRootTab ? (
               <div className="flex min-w-0 items-center gap-2.5">
-                <Modulo7Logo className="h-7 w-7 shrink-0 text-[var(--text-primary)]" />
-                <h1 className="truncate text-xl font-bold tracking-tight text-[var(--text-primary)]">
+                <Modulo7Logo className="h-7 w-7 shrink-0 text-[var(--text-primary)] lg:hidden" />
+                <h1 className="truncate text-xl font-bold tracking-tight text-[var(--text-primary)] lg:text-2xl">
                   {pageTitle}
                 </h1>
               </div>
@@ -236,7 +261,7 @@ export function AppShell() {
           {!isOnline ? (
             <div
               aria-live="polite"
-              className="mx-auto flex max-w-md items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)]"
+              className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:px-8 lg:text-xs`}
             >
               <span className="inline-flex shrink-0 items-center gap-1.5 font-medium">
                 <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--danger)]" />
@@ -251,7 +276,7 @@ export function AppShell() {
           ) : activeDownload ? (
             <div
               aria-live="polite"
-              className="mx-auto max-w-md space-y-1 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)]"
+              className={`mx-auto ${contentWidth} space-y-1 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:px-8 lg:text-xs`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[var(--text-primary)]">
@@ -277,7 +302,7 @@ export function AppShell() {
           {patExpired ? (
             <output
               aria-live="polite"
-              className="mx-auto flex max-w-md items-center justify-between gap-2 border-t border-[var(--danger-border)]/70 bg-[var(--danger-soft)] px-4 py-1.5 text-[11px] text-[var(--danger)]"
+              className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--danger-border)]/70 bg-[var(--danger-soft)] px-4 py-1.5 text-[11px] text-[var(--danger)] lg:px-8 lg:text-xs`}
             >
               <span className="font-medium">Tu token de Módulo 7 venció</span>
               <button
@@ -291,7 +316,7 @@ export function AppShell() {
           ) : null}
         </header>
 
-        <main className="mx-auto max-w-md px-4 py-4">
+        <main className={`mx-auto ${contentWidth} px-4 py-4 lg:px-8 lg:py-6`}>
           <Outlet />
         </main>
 

@@ -139,7 +139,7 @@ export function SearchPage() {
                 <h2 className="text-xs font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
                   {label} ({items.length})
                 </h2>
-                <ul className="space-y-2.5">
+                <ul className="space-y-2.5 md:grid md:grid-cols-2 md:gap-2.5 md:space-y-0">
                   {items.map((item) => {
                     if (item.kind === "file") {
                       return (

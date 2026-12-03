@@ -19,16 +19,32 @@ const COMMON_ZOOM_JUMP = 0.25;
 const MIN_PINCH_COMMIT_DELTA = 0.05;
 const MAX_PINCH_COMMIT_STEPS = 12;
 
+function getViewerAvailableWidth(viewportWidth: number): number {
+  // Mirrors AppShell's responsive column for file routes:
+  // < md: max-w-md (448px) + px-4 · md: max-w-3xl (768px) + px-4
+  // ≥ lg: sidebar (16rem / 18rem at xl) + max-w-5xl (1024px) + px-8.
+  if (viewportWidth >= 1024) {
+    const sidebarWidth = viewportWidth >= 1280 ? 288 : 256;
+    return Math.min(viewportWidth - sidebarWidth - 64, 1024 - 64);
+  }
+  if (viewportWidth >= 768) {
+    return Math.min(viewportWidth - 32, 768 - 32);
+  }
+  return Math.min(viewportWidth - 32, 416);
+}
+
 function computeDefaultPdfZoom(): number {
   if (typeof window === "undefined") {
     return 1.38;
   }
-  // AppShell main column is max-w-md (448px) with px-4 (32px total horizontal padding).
   // @iamjariwala/react-doc-viewer renders PDF pages at `containerWidth - 100`,
   // so compensating by `availableWidth / (availableWidth - 100)` removes side gaps.
-  const availableWidth = Math.min(window.innerWidth - 32, 416);
+  const availableWidth = getViewerAvailableWidth(window.innerWidth);
   const compensated = availableWidth / Math.max(availableWidth - 100, 180);
-  return Number(Math.min(1.5, Math.max(1.2, compensated)).toFixed(2));
+  // On wide (tablet/desktop) columns the compensation tends to 1; avoid forcing
+  // the mobile minimum, which would overflow horizontally.
+  const minZoom = window.innerWidth >= 768 ? 1 : 1.2;
+  return Number(Math.min(1.5, Math.max(minZoom, compensated)).toFixed(2));
 }
 
 function getTouchDistance(touches: TouchList): number {

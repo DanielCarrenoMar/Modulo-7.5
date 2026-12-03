@@ -276,7 +276,7 @@ export function CalendarPage() {
                 <div aria-hidden="true" className="h-px flex-1 bg-[var(--surface-border)]" />
               </div>
 
-              <ul className="space-y-3">
+              <ul className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
                 {group.events.map((event) => {
                   const formattedDueDate = (
                     Reflect.construct(Date, [event.dueAt]) as Date
@@ -287,9 +287,9 @@ export function CalendarPage() {
                   const calendarAction = resolveCalendarAction(event, strategy);
 
                   return (
-                    <li key={event.uid}>
-                      <Card className="space-y-2.5">
-                        <div>
+                    <li key={event.uid} className="md:h-full">
+                      <Card className="flex flex-col gap-2.5 md:h-full">
+                        <div className="flex-1">
                           <div className="flex items-start justify-between gap-2">
                             <p className="text-sm font-semibold text-[var(--text-primary)]">
                               {event.title}

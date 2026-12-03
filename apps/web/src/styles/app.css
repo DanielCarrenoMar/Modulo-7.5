@@ -104,6 +104,14 @@
   flex-direction: column;
 }
 
+/* Desktop: no bottom navigation bar (sidebar instead), so the viewer can grow. */
+@media (min-width: 64rem) {
+  .modulo7-viewer-shell {
+    height: calc(100dvh - 10.5rem);
+    min-height: 28rem;
+  }
+}
+
 .modulo7-viewer-shell[data-fullscreen-fallback="true"] {
   position: fixed;
   inset: 0;
