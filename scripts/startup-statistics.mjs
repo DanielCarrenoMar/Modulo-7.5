@@ -34,18 +34,23 @@ function findBrowserPath() {
     return process.env.CHROME_PATH;
   }
 
+  const localAppData = process.env.LOCALAPPDATA;
   const candidates =
     process.platform === "win32"
       ? [
           "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
           "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+          localAppData && join(localAppData, "Google", "Chrome", "Application", "chrome.exe"),
           "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
           "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-        ]
+          localAppData && join(localAppData, "imput", "Helium", "Application", "chrome.exe"),
+          "C:\\Program Files\\imput\\Helium\\Application\\chrome.exe",
+        ].filter(Boolean)
       : process.platform === "darwin"
         ? [
             "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
             "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+            "/Applications/Helium.app/Contents/MacOS/Helium",
           ]
         : [
             "/usr/bin/google-chrome",
@@ -121,12 +126,26 @@ async function startPreviewServer(port) {
 
 function stopProcessTree(proc) {
   if (!proc || proc.pid === undefined) {
-    return;
+    return Promise.resolve();
   }
   if (process.platform === "win32") {
-    spawn("taskkill", ["/pid", String(proc.pid), "/t", "/f"], { stdio: "ignore" });
-  } else {
-    proc.kill("SIGKILL");
+    return new Promise((resolve) => {
+      const killer = spawn("taskkill", ["/pid", String(proc.pid), "/t", "/f"], {
+        stdio: "ignore",
+      });
+      killer.on("error", () => resolve());
+      killer.on("exit", () => resolve());
+    });
+  }
+  proc.kill("SIGKILL");
+  return Promise.resolve();
+}
+
+function cleanupTempDir(dir) {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+  } catch {
+    // On Windows, browser helper processes may briefly hold locks on temp profile files.
   }
 }
 
@@ -292,7 +311,7 @@ async function runSingleNavigation(browserPath, userDataDir, targetUrl, waitAfte
     metrics.wallMs = wallMs;
     return metrics;
   } finally {
-    proc.kill("SIGKILL");
+    await stopProcessTree(proc);
     await new Promise((r) => setTimeout(r, 250));
   }
 }
@@ -357,7 +376,7 @@ async function main() {
       try {
         coldResults.push(await runSingleNavigation(browserPath, dir, targetUrl));
       } finally {
-        rmSync(dir, { recursive: true, force: true });
+        cleanupTempDir(dir);
       }
     }
 
@@ -371,7 +390,7 @@ async function main() {
         warmResults.push(await runSingleNavigation(browserPath, warmDir, targetUrl, 500));
       }
     } finally {
-      rmSync(warmDir, { recursive: true, force: true });
+      cleanupTempDir(warmDir);
     }
 
     console.log("\n=== Estadisticas de Arranque (@modulo7/web) ===");
