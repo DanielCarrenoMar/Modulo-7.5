@@ -48,8 +48,26 @@ export default defineConfig({
       workbox: {
         importScripts: ["/push-sw.js"],
         globPatterns: ["**/*.{js,mjs,css,html,ico,png,svg,ttf,woff2}"],
+        globIgnores: ["**/DocumentFileViewer-*", "**/pdf.worker*"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: "/index.html",
+        runtimeCaching: [
+          {
+            urlPattern:
+              /\/assets\/(?:DocumentFileViewer-|pdf\.worker)[^?#]*\.(?:js|mjs|css)(?:\?.*)?$/,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "document-viewer-assets",
+              expiration: {
+                maxEntries: 10,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+        ],
       },
     }),
   ],
