@@ -129,6 +129,7 @@ describe("calendar editing, days remaining, and week separators", () => {
     const dateInput = within(dialog).getByLabelText("Fecha");
     const weightInput = within(dialog).getByLabelText("Ponderación (%)");
     const descriptionInput = within(dialog).getByLabelText("Descripción");
+    expect(descriptionInput).toHaveAttribute("rows", "6");
 
     await user.clear(nameInput);
     await user.type(nameInput, "Entrega Editada");

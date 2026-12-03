@@ -142,7 +142,7 @@ export function EditCalendarEventModal({ event, onCancel, onSave }: EditCalendar
           <label className="block text-xs font-medium text-[var(--text-secondary)]">
             Descripción
             <textarea
-              rows={3}
+              rows={6}
               value={description}
               onChange={(changeEvent) => {
                 setDescription(changeEvent.target.value);
