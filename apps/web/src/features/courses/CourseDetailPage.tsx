@@ -1,6 +1,7 @@
 import {
   MODULO7_ORIGIN,
   sanitizeExternalUrl,
+  type CanvasAssignment,
   type CanvasConference,
   type CanvasCourseTab,
   type CanvasFile,
@@ -14,6 +15,7 @@ import { isCanvasApiError } from "../../lib/canvas/errors.ts";
 import {
   canvasQueryKeys,
   courseAnnouncementsQueryOptions,
+  courseAssignmentsQueryOptions,
   courseCachedFileIdsQueryOptions,
   courseConferencesQueryOptions,
   courseDetailQueryOptions,
@@ -34,6 +36,7 @@ import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/offli
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { FileItemRow } from "../../ui/FileItemRow.tsx";
+import { ModuleItemIcon } from "../../ui/ModuleItemIcon.tsx";
 import { PersonCard } from "../../ui/PersonCard.tsx";
 import { formatFileTitleWithExtension } from "../files/fileHelpers.ts";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
@@ -41,7 +44,7 @@ import { ModuleGroupCard } from "./component/ModuleGroupCard.tsx";
 import { SanitizedHtml } from "./component/SanitizedHtml.tsx";
 
 type ConditionalCourseSection = "modules" | "announcements" | "people" | "conferences";
-type CourseSection = "home" | ConditionalCourseSection;
+type CourseSection = "home" | ConditionalCourseSection | "deliverables";
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
@@ -65,6 +68,9 @@ function parseCourseSection(value: string | undefined): CourseSection | null {
   }
   if (CONDITIONAL_COURSE_SECTIONS.some((section) => section.id === normalized)) {
     return normalized as ConditionalCourseSection;
+  }
+  if (normalized === "deliverables" || normalized === "entregables") {
+    return "deliverables";
   }
   return null;
 }
@@ -96,6 +102,93 @@ function getConferenceStatusLabel(conference: CanvasConference): string {
   return "Programada";
 }
 
+function parseOptionalTimestamp(value?: string | null): number | null {
+  if (!value) {
+    return null;
+  }
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function isActiveDeliverable(assignment: CanvasAssignment, nowMs: number): boolean {
+  if (assignment.published === false) {
+    return false;
+  }
+
+  if (
+    assignment.submission_types &&
+    assignment.submission_types.length > 0 &&
+    assignment.submission_types.every((type) => type === "none" || type === "not_graded")
+  ) {
+    return false;
+  }
+
+  const unlockMs = parseOptionalTimestamp(assignment.unlock_at);
+  if (unlockMs !== null && unlockMs > nowMs) {
+    return false;
+  }
+
+  const lockMs = parseOptionalTimestamp(assignment.lock_at);
+  if (lockMs !== null && lockMs <= nowMs) {
+    return false;
+  }
+
+  const dueMs = parseOptionalTimestamp(assignment.due_at);
+  if (dueMs !== null && dueMs < nowMs && lockMs === null) {
+    return false;
+  }
+
+  return true;
+}
+
+function getActiveDeliverables(
+  assignments: readonly CanvasAssignment[] | undefined,
+  nowMs: number,
+): CanvasAssignment[] {
+  if (!assignments) {
+    return [];
+  }
+
+  return assignments
+    .filter((assignment) => isActiveDeliverable(assignment, nowMs))
+    .sort((left, right) => {
+      const leftDue = parseOptionalTimestamp(left.due_at);
+      const rightDue = parseOptionalTimestamp(right.due_at);
+      if (leftDue !== null && rightDue !== null && leftDue !== rightDue) {
+        return leftDue - rightDue;
+      }
+      if (leftDue !== null && rightDue === null) {
+        return -1;
+      }
+      if (leftDue === null && rightDue !== null) {
+        return 1;
+      }
+      return left.name.localeCompare(right.name);
+    });
+}
+
+function getDeliverableStatusLabel(assignment: CanvasAssignment): string {
+  const state = assignment.submission?.workflow_state;
+  if (state === "graded") {
+    return "Calificado";
+  }
+  if (state === "submitted" || state === "pending_review" || assignment.submission?.submitted_at) {
+    return "Entregado";
+  }
+  return "Pendiente";
+}
+
+function formatDeliverableDueDate(dueAt: string | null): string {
+  if (!dueAt) {
+    return "Sin fecha límite";
+  }
+  const timestamp = parseOptionalTimestamp(dueAt);
+  if (timestamp === null) {
+    return "Sin fecha límite";
+  }
+  return `Vence: ${(Reflect.construct(Date, [timestamp]) as Date).toLocaleString("es-VE")}`;
+}
+
 export function CourseDetailPage() {
   const token = usePat() ?? "";
   const queryClient = useQueryClient();
@@ -120,12 +213,21 @@ export function CourseDetailPage() {
     ...courseTabsQueryOptions(token, courseId),
     enabled: Number.isFinite(courseId),
   });
+  const assignmentsQuery = useQuery({
+    ...courseAssignmentsQueryOptions(token, courseId),
+    enabled: Number.isFinite(courseId),
+  });
+
+  const activeDeliverables = getActiveDeliverables(assignmentsQuery.data, Date.now());
 
   const visibleSections: ReadonlyArray<{ id: CourseSection; label: string }> = [
     { id: "home", label: "Inicio" },
     ...CONDITIONAL_COURSE_SECTIONS.filter((section) =>
       Boolean(findAvailableTab(tabsQuery.data, section.id)),
     ),
+    ...(activeDeliverables.length > 0
+      ? [{ id: "deliverables" as const, label: "Pendientes" }]
+      : []),
   ];
 
   const isRequestedSectionVisible =
@@ -143,7 +245,10 @@ export function CourseDetailPage() {
       return;
     }
 
-    if (!tabsQuery.isPending && !isRequestedSectionVisible) {
+    const isSectionAvailabilityPending =
+      requestedSection === "deliverables" ? assignmentsQuery.isPending : tabsQuery.isPending;
+
+    if (!isSectionAvailabilityPending && !isRequestedSectionVisible) {
       void navigate(getCourseSectionPath(courseId, "home"), { replace: true });
       return;
     }
@@ -152,6 +257,7 @@ export function CourseDetailPage() {
       void navigate(getCourseSectionPath(courseId, requestedSection), { replace: true });
     }
   }, [
+    assignmentsQuery.isPending,
     courseId,
     isRequestedSectionVisible,
     navigate,
@@ -480,6 +586,46 @@ export function CourseDetailPage() {
                 </Card>
               );
             })}
+          </div>
+        )
+      ) : null}
+
+      {currentSection === "deliverables" ? (
+        assignmentsQuery.isPending ? (
+          <p className="text-sm text-[var(--text-secondary)]">Cargando pendientes...</p>
+        ) : (
+          <div className="space-y-3">
+            {activeDeliverables.map((assignment) => (
+              <Link
+                key={assignment.id}
+                to={`/courses/${courseId}/assignments/${assignment.id}`}
+                className="block rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 shadow-xs transition hover:border-[var(--brand-secondary)]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                    <ModuleItemIcon
+                      type={assignment.is_quiz_assignment ? "Quiz" : "Assignment"}
+                      title={assignment.name}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                        {assignment.name}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                        {formatDeliverableDueDate(assignment.due_at)}
+                        {typeof assignment.points_possible === "number" &&
+                        assignment.points_possible > 0
+                          ? ` · ${assignment.points_possible} pts`
+                          : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+                    {getDeliverableStatusLabel(assignment)}
+                  </span>
+                </div>
+              </Link>
+            ))}
           </div>
         )
       ) : null}

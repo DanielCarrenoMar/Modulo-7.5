@@ -168,17 +168,26 @@ describe("course detail view, in-app sanitized content, and external redirects",
     await openCourseDetail(user);
 
     await screen.findByRole("tab", { name: /^conferencias$/i });
+    await screen.findByRole("tab", { name: /^pendientes$/i });
     const fullTabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
-    expect(fullTabs).toEqual(["Inicio", "Módulos", "Anuncios", "Personas", "Conferencias"]);
+    expect(fullTabs).toEqual([
+      "Inicio",
+      "Módulos",
+      "Anuncios",
+      "Personas",
+      "Conferencias",
+      "Pendientes",
+    ]);
     expect(screen.queryByRole("tab", { name: /programa|syllabus/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /calificaciones|grades/i })).not.toBeInTheDocument();
 
     await user.click(within(screen.getByRole("banner")).getByRole("button", { name: /volver/i }));
     await user.click(getLinkOrButton(/Sistemas Distribuidos/i));
     await screen.findByRole("tab", { name: /^módulos$/i });
+    await screen.findByRole("tab", { name: /^pendientes$/i });
 
     const limitedTabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
-    expect(limitedTabs).toEqual(["Inicio", "Módulos"]);
+    expect(limitedTabs).toEqual(["Inicio", "Módulos", "Pendientes"]);
     expect(screen.queryByRole("tab", { name: /anuncios/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /personas/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /conferencias/i })).not.toBeInTheDocument();
@@ -186,7 +195,10 @@ describe("course detail view, in-app sanitized content, and external redirects",
 
   it("keeps Inicio visible when no conditional sections are enabled", async () => {
     const user = userEvent.setup();
-    mswServer.use(http.get("*/canvas/api/v1/courses/101/tabs", () => HttpResponse.json([])));
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/tabs", () => HttpResponse.json([])),
+      http.get("*/canvas/api/v1/courses/101/assignments", () => HttpResponse.json([])),
+    );
 
     await openCourseDetail(user);
     await screen.findByText(/arquitectura limpia, pruebas automatizadas/i);
@@ -615,6 +627,7 @@ describe("course detail view, in-app sanitized content, and external redirects",
     await openCourseDetail(user);
 
     await screen.findByRole("tab", { name: /^conferencias$/i });
+    await screen.findByRole("tab", { name: /^pendientes$/i });
     expect(screen.getByRole("tab", { name: /^inicio$/i })).toHaveAttribute("href", "/courses/101");
     expect(screen.getByRole("tab", { name: /^módulos$/i })).toHaveAttribute(
       "href",
@@ -631,6 +644,10 @@ describe("course detail view, in-app sanitized content, and external redirects",
     expect(screen.getByRole("tab", { name: /^conferencias$/i })).toHaveAttribute(
       "href",
       "/courses/101/conferences",
+    );
+    expect(screen.getByRole("tab", { name: /^pendientes$/i })).toHaveAttribute(
+      "href",
+      "/courses/101/deliverables",
     );
 
     await user.click(screen.getByRole("tab", { name: /^módulos$/i }));
@@ -765,5 +782,104 @@ describe("course detail view, in-app sanitized content, and external redirects",
     await waitFor(() => {
       expect(getExpandedModulesForCourse(101)).toEqual({});
     });
+  });
+
+  it("shows Pendientes section when the course has active deliverables and links to each assignment", async () => {
+    const user = userEvent.setup();
+    await openCourseDetail(user);
+
+    await openCourseSection(user, /^pendientes$/i);
+
+    const firstDeliverable = await screen.findByRole("link", {
+      name: /Entrega 1: Documento de Requisitos/i,
+    });
+    expect(firstDeliverable).toHaveAttribute("href", "/courses/101/assignments/9001");
+    expect(firstDeliverable).toHaveTextContent("Calificado");
+
+    const secondDeliverable = screen.getByRole("link", {
+      name: /Parcial 1 \(Supervisado\)/i,
+    });
+    expect(secondDeliverable).toHaveAttribute("href", "/courses/101/assignments/9002");
+    expect(secondDeliverable).toHaveTextContent("Pendiente");
+  });
+
+  it("hides Pendientes section when assignments are unpublished, locked, past due, or non-submittable", async () => {
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/assignments", () =>
+        HttpResponse.json([
+          {
+            id: 9901,
+            course_id: 101,
+            name: "Borrador futuro",
+            description: null,
+            due_at: "2099-12-10T23:59:00Z",
+            points_possible: 20,
+            submission_types: ["online_upload"],
+            html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/9901",
+            updated_at: "2026-11-15T18:30:00Z",
+            published: false,
+          },
+          {
+            id: 9902,
+            course_id: 101,
+            name: "Entrega vencida",
+            description: null,
+            due_at: "2020-01-10T23:59:00Z",
+            points_possible: 20,
+            submission_types: ["online_upload"],
+            html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/9902",
+            updated_at: "2020-01-01T18:30:00Z",
+            published: true,
+          },
+          {
+            id: 9903,
+            course_id: 101,
+            name: "Entrega cerrada",
+            description: null,
+            due_at: "2099-12-10T23:59:00Z",
+            lock_at: "2020-01-10T23:59:00Z",
+            points_possible: 20,
+            submission_types: ["online_upload"],
+            html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/9903",
+            updated_at: "2026-11-15T18:30:00Z",
+            published: true,
+          },
+          {
+            id: 9904,
+            course_id: 101,
+            name: "Actividad presencial sin entrega",
+            description: null,
+            due_at: "2099-12-10T23:59:00Z",
+            points_possible: 0,
+            submission_types: ["none"],
+            html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/9904",
+            updated_at: "2026-11-15T18:30:00Z",
+            published: true,
+          },
+        ]),
+      ),
+    );
+
+    setStoredPat("pat-ucab-valid-token");
+    window.history.replaceState({}, "", "/courses/101/deliverables");
+
+    render(<App />);
+
+    expect(await screen.findByText(/arquitectura limpia, pruebas automatizadas/i)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^inicio$/i })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: /^pendientes$/i })).not.toBeInTheDocument();
+  });
+
+  it("opens directly on Pendientes when navigating to /courses/:courseId/deliverables", async () => {
+    setStoredPat("pat-ucab-valid-token");
+    window.history.replaceState({}, "", "/courses/101/deliverables");
+
+    render(<App />);
+
+    expect(await screen.findByText("Entrega 1: Documento de Requisitos")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^pendientes$/i })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 });
