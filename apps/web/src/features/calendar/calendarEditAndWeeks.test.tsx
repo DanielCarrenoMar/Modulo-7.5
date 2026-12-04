@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -122,13 +122,13 @@ describe("calendar editing, days remaining, and week separators", () => {
     await screen.findByText("Entrega Original");
     expect(screen.getByText("Falta 1 día")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Editar Entrega Original" }));
+    await user.click(screen.getByText("Entrega Original"));
+    await screen.findByRole("heading", { name: "Entrega Original" });
 
-    const dialog = await screen.findByRole("dialog", { name: "Editar evento" });
-    const nameInput = within(dialog).getByLabelText("Nombre");
-    const dateInput = within(dialog).getByLabelText("Fecha");
-    const weightInput = within(dialog).getByLabelText("Ponderación (%)");
-    const descriptionInput = within(dialog).getByLabelText("Descripción");
+    const nameInput = screen.getByLabelText("Nombre");
+    const dateInput = screen.getByLabelText("Fecha");
+    const weightInput = screen.getByLabelText("Ponderación (%)");
+    const descriptionInput = screen.getByLabelText("Descripción");
     expect(descriptionInput).toHaveAttribute("rows", "6");
 
     await user.clear(nameInput);
@@ -139,9 +139,10 @@ describe("calendar editing, days remaining, and week separators", () => {
     await user.clear(descriptionInput);
     await user.type(descriptionInput, "Subir informe final y presentación");
 
-    await user.click(within(dialog).getByRole("button", { name: "Guardar cambios" }));
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
-    await screen.findByText("Entrega Editada");
+    await screen.findByRole("heading", { name: "Calendario de entregas" });
+    expect(await screen.findByText("Entrega Editada")).toBeInTheDocument();
     expect(screen.getByText("30%")).toBeInTheDocument();
     expect(screen.getByText("Subir informe final y presentación")).toBeInTheDocument();
     expect(screen.getByText("Faltan 8 días")).toBeInTheDocument();
@@ -204,20 +205,21 @@ describe("calendar editing, days remaining, and week separators", () => {
     await user.click(screen.getByRole("link", { name: /calendario/i }));
 
     await screen.findByText("Parcial I");
-    await user.click(screen.getByRole("button", { name: "Editar Parcial I" }));
+    await user.click(screen.getByText("Parcial I"));
+    await screen.findByRole("heading", { name: "Parcial I" });
 
-    const dialog = await screen.findByRole("dialog", { name: "Editar evento" });
-    await user.clear(within(dialog).getByLabelText("Nombre"));
-    await user.type(within(dialog).getByLabelText("Nombre"), "Parcial I Reprogramado");
-    fireEvent.change(within(dialog).getByLabelText("Fecha"), { target: { value: updatedDate } });
-    await user.clear(within(dialog).getByLabelText("Ponderación (%)"));
-    await user.type(within(dialog).getByLabelText("Ponderación (%)"), "25");
-    await user.clear(within(dialog).getByLabelText("Descripción"));
-    await user.type(within(dialog).getByLabelText("Descripción"), "Temas 1 al 4, aula 203");
+    await user.clear(screen.getByLabelText("Nombre"));
+    await user.type(screen.getByLabelText("Nombre"), "Parcial I Reprogramado");
+    fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: updatedDate } });
+    await user.clear(screen.getByLabelText("Ponderación (%)"));
+    await user.type(screen.getByLabelText("Ponderación (%)"), "25");
+    await user.clear(screen.getByLabelText("Descripción"));
+    await user.type(screen.getByLabelText("Descripción"), "Temas 1 al 4, aula 203");
 
-    await user.click(within(dialog).getByRole("button", { name: "Guardar cambios" }));
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
-    await screen.findByText("Parcial I Reprogramado");
+    await screen.findByRole("heading", { name: "Calendario de entregas" });
+    expect(await screen.findByText("Parcial I Reprogramado")).toBeInTheDocument();
     expect(screen.getByText("25%")).toBeInTheDocument();
     expect(screen.getByText("Temas 1 al 4, aula 203")).toBeInTheDocument();
     expect(screen.getByText("Faltan 10 días")).toBeInTheDocument();

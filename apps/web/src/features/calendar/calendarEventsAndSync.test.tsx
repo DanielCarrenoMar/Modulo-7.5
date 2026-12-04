@@ -1,5 +1,5 @@
 import { mapCourseColorToIcsColor, type LocalAiEvaluation } from "@modulo7/shared";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -18,22 +18,21 @@ import {
 } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
-function findActionWithinEventCard(titleText: string, labelPattern: RegExp): HTMLElement {
-  const titleNode = screen.getByText(titleText);
-  let current: HTMLElement | null = titleNode.parentElement;
+async function openEventDetailAndGetAction(
+  user: ReturnType<typeof userEvent.setup>,
+  titleText: string,
+  labelPattern: RegExp,
+): Promise<HTMLElement> {
+  await user.click(screen.getByText(titleText));
+  await screen.findByRole("heading", { name: titleText });
+  return screen.getByRole("button", { name: labelPattern });
+}
 
-  while (current && current !== document.body) {
-    const actions = Array.from(current.querySelectorAll("button, a")).filter((el) => {
-      const label = `${el.textContent ?? ""} ${el.getAttribute("aria-label") ?? ""}`;
-      return labelPattern.test(label);
-    });
-    if (actions.length === 1 && actions[0]) {
-      return actions[0] as HTMLElement;
-    }
-    current = current.parentElement;
-  }
-
-  throw Error(`Could not locate action matching ${String(labelPattern)} for "${titleText}"`);
+function swipeLeftOnCard(uid: string, deltaX: number) {
+  const card = screen.getByTestId(`swipeable-event-${uid}`);
+  fireEvent.pointerDown(card, { button: 0, clientX: 240, clientY: 20, pointerType: "touch" });
+  fireEvent.pointerMove(card, { clientX: 240 + deltaX, clientY: 20, pointerType: "touch" });
+  fireEvent.pointerUp(card, { clientX: 240 + deltaX, clientY: 20, pointerType: "touch" });
 }
 
 describe("calendar events: temporary .ics with COLOR, AI evaluations with weightPercent, 1-week rule, and event deletion", () => {
@@ -46,7 +45,8 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
       await user.click(screen.getByRole("link", { name: /calendario/i }));
       await screen.findByText("Entrega 1: Documento de Requisitos");
 
-      const addButton = findActionWithinEventCard(
+      const addButton = await openEventDetailAndGetAction(
+        user,
         "Entrega 1: Documento de Requisitos",
         /agregar al calendario/i,
       );
@@ -98,7 +98,8 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
       expect(screen.getByText(/35\s*%/)).toBeInTheDocument();
       expect(screen.queryByText("Evaluación IA vencida hace 10 días")).not.toBeInTheDocument();
 
-      const addButton = findActionWithinEventCard(
+      const addButton = await openEventDetailAndGetAction(
+        user,
         "Proyecto Final (Plan IA)",
         /agregar al calendario/i,
       );
@@ -113,7 +114,7 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     }
   });
 
-  it("deletes an event from Calendar UI, persists deletion across reload, and calls DELETE /calendar/events/:uid regardless of notification preferences", async () => {
+  it("deletes an event via swipe or detail page without confirmation modal, supports undo, persists deletion, and calls DELETE /calendar/events/:uid", async () => {
     const user = userEvent.setup();
     const deletedUids: string[] = [];
 
@@ -126,28 +127,48 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
 
     const firstRender = await authenticateWithPat(user);
 
-    // Navigate to Calendar (with all notification/feed preferences disabled) and delete "Laboratorio Raft"
+    // Navigate to Calendar and swipe left on "Laboratorio Raft" to reveal the trash button
     await user.click(screen.getByRole("link", { name: /calendario/i }));
     await screen.findByText("Laboratorio Raft");
 
-    const deleteButton = findActionWithinEventCard("Laboratorio Raft", /eliminar/i);
-    await user.click(deleteButton);
+    swipeLeftOnCard("assignment-9101@modulo7.ucab.edu.ve", -60);
+    await user.click(screen.getByRole("button", { name: "Eliminar Laboratorio Raft" }));
 
-    const cancelDialog = await screen.findByRole("dialog", { name: "¿Eliminar evento?" });
-    expect(within(cancelDialog).getByText(/Laboratorio Raft/)).toBeInTheDocument();
-    await user.click(within(cancelDialog).getByRole("button", { name: "Cancelar" }));
     expect(screen.queryByRole("dialog", { name: "¿Eliminar evento?" })).not.toBeInTheDocument();
-    expect(screen.getByText("Laboratorio Raft")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("swipeable-event-assignment-9101@modulo7.ucab.edu.ve"),
+    ).not.toBeInTheDocument();
+
+    // Bottom undo bar appears; clicking "Deshacer" restores the event without calling DELETE
+    const undoBanner = await screen.findByRole("status");
+    expect(undoBanner).toHaveTextContent(/Laboratorio Raft/);
+    await user.click(screen.getByRole("button", { name: "Deshacer" }));
+
+    expect(await screen.findByText("Laboratorio Raft")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(deletedUids).toEqual([]);
 
-    await user.click(deleteButton);
-    const confirmDialog = await screen.findByRole("dialog", { name: "¿Eliminar evento?" });
-    await user.click(within(confirmDialog).getByRole("button", { name: "Eliminar" }));
+    // Now delete from the event detail page without confirmation modal
+    const detailDeleteButton = await openEventDetailAndGetAction(
+      user,
+      "Laboratorio Raft",
+      /eliminar/i,
+    );
+    await user.click(detailDeleteButton);
 
-    await waitFor(() => {
-      expect(screen.queryByText("Laboratorio Raft")).not.toBeInTheDocument();
-    });
-    expect(deletedUids).toContain("assignment-9101@modulo7.ucab.edu.ve");
+    expect(screen.queryByRole("dialog", { name: "¿Eliminar evento?" })).not.toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Calendario de entregas" });
+    expect(
+      screen.queryByTestId("swipeable-event-assignment-9101@modulo7.ucab.edu.ve"),
+    ).not.toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent(/Laboratorio Raft/);
+
+    await waitFor(
+      () => {
+        expect(deletedUids).toContain("assignment-9101@modulo7.ucab.edu.ve");
+      },
+      { timeout: 7000 },
+    );
 
     // Verify deletion persists after remounting the app
     firstRender.unmount();
@@ -155,7 +176,7 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     await user.click(await screen.findByRole("link", { name: /calendario/i }));
     await screen.findByText("Entrega 1: Documento de Requisitos");
     expect(screen.queryByText("Laboratorio Raft")).not.toBeInTheDocument();
-  });
+  }, 15000);
 
   it("reconciles deleted calendar events bidirectionally with D1 when connection is restored", async () => {
     const user = userEvent.setup();
@@ -349,16 +370,21 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     expect(await screen.findByText("Proyecto IA Conservado")).toBeInTheDocument();
     expect(await screen.findByText("Quiz IA Eliminable")).toBeInTheDocument();
 
-    const deleteButton = findActionWithinEventCard("Quiz IA Eliminable", /eliminar/i);
-    await user.click(deleteButton);
-    const confirmDialog = await screen.findByRole("dialog", { name: "¿Eliminar evento?" });
-    await user.click(within(confirmDialog).getByRole("button", { name: "Eliminar" }));
+    swipeLeftOnCard("ai-eval-ai-remove-local-2@modulo7.ucab.edu.ve", -140);
 
     await waitFor(() => {
-      expect(screen.queryByText("Quiz IA Eliminable")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("swipeable-event-ai-eval-ai-remove-local-2@modulo7.ucab.edu.ve"),
+      ).not.toBeInTheDocument();
     });
     expect(screen.getByText("Proyecto IA Conservado")).toBeInTheDocument();
-    expect(deletedRequestUids).toContain("ai-eval-ai-remove-local-2@modulo7.ucab.edu.ve");
+
+    await waitFor(
+      () => {
+        expect(deletedRequestUids).toContain("ai-eval-ai-remove-local-2@modulo7.ucab.edu.ve");
+      },
+      { timeout: 7000 },
+    );
 
     expect((await getStoredAiEvaluations()).map((item) => item.id)).toEqual(["ai-keep-local-1"]);
     expect(await getDeletedCalendarEventUids()).toEqual([]);
@@ -417,15 +443,19 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     await user.click(screen.getByRole("link", { name: /calendario/i }));
     expect(await screen.findByText("Entrega IA Offline")).toBeInTheDocument();
 
-    const deleteButton = findActionWithinEventCard("Entrega IA Offline", /eliminar/i);
-    await user.click(deleteButton);
-    const confirmDialog = await screen.findByRole("dialog", { name: "¿Eliminar evento?" });
-    await user.click(within(confirmDialog).getByRole("button", { name: "Eliminar" }));
+    swipeLeftOnCard("ai-eval-ai-offline-delete-1@modulo7.ucab.edu.ve", -140);
 
     await waitFor(() => {
-      expect(screen.queryByText("Entrega IA Offline")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("swipeable-event-ai-eval-ai-offline-delete-1@modulo7.ucab.edu.ve"),
+      ).not.toBeInTheDocument();
     });
-    expect(await getStoredAiEvaluations()).toEqual([]);
+    await waitFor(
+      async () => {
+        expect(await getStoredAiEvaluations()).toEqual([]);
+      },
+      { timeout: 7000 },
+    );
     expect(await getDeletedCalendarEventUids()).toEqual([]);
 
     // Reconnect and remount: pending AI deletion should be replayed before GET merges remote state

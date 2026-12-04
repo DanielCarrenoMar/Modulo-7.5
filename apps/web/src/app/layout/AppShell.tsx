@@ -12,6 +12,7 @@ import {
   useLastSyncedAt,
 } from "../../lib/pwa/connectivity.ts";
 import { RenewTokenModal } from "../../features/auth/component/RenewTokenModal.tsx";
+import { CalendarUndoProvider } from "../../features/calendar/CalendarUndoContext.tsx";
 import {
   setStoredPat,
   useOfflineSyncEnabled,
@@ -68,6 +69,7 @@ function getDefaultPageTitle(pathname: string): string {
   if (matchPath("/courses/:courseId/assignments/:assignmentId", pathname)) return "Tarea";
   if (matchPath("/courses/:courseId/files/:fileId", pathname)) return "Archivo";
   if (matchPath("/courses/:courseId/:section?", pathname)) return "Materia";
+  if (matchPath("/calendar/events/:eventUid", pathname)) return "Evento";
   return "Módulo 7";
 }
 
@@ -86,6 +88,7 @@ function getParentBackPath(pathname: string): string | null {
   if (assignmentMatch?.params.courseId) return `/courses/${assignmentMatch.params.courseId}`;
 
   if (matchPath("/courses/:courseId/:section?", pathname)) return "/";
+  if (matchPath("/calendar/events/:eventUid", pathname)) return "/calendar";
   return null;
 }
 
@@ -101,6 +104,7 @@ function getContentWidthClass(pathname: string): string {
   if (
     matchPath("/courses/:courseId/pages/:pageUrl", pathname) ||
     matchPath("/courses/:courseId/assignments/:assignmentId", pathname) ||
+    matchPath("/calendar/events/:eventUid", pathname) ||
     (pathname !== "/courses/all" && matchPath("/courses/:courseId/:section?", pathname))
   ) {
     return "max-w-md md:max-w-2xl lg:max-w-4xl";
@@ -213,7 +217,8 @@ export function AppShell() {
 
   return (
     <HeaderTitleContext value={{ setTitleOverride }}>
-      <div className="min-h-dvh bg-[var(--surface-bg)] pb-20 text-[var(--text-primary)] lg:pb-0 lg:pl-64 xl:pl-72">
+      <CalendarUndoProvider>
+        <div className="min-h-dvh bg-[var(--surface-bg)] pb-20 text-[var(--text-primary)] lg:pb-0 lg:pl-64 xl:pl-72">
         <header className="sticky top-0 z-10 border-b border-[var(--surface-border)]/60 bg-[var(--surface-bg)]/90 backdrop-blur-md">
           <div
             className={`mx-auto flex ${contentWidth} items-center justify-between gap-3 px-4 py-3 lg:py-4 ${DESKTOP_CONTAINER_CLASS}`}
@@ -337,7 +342,8 @@ export function AppShell() {
             queryClient.clear();
           }}
         />
-      </div>
+        </div>
+      </CalendarUndoProvider>
     </HeaderTitleContext>
   );
 }

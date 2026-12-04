@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { LandingPage } from "../features/marketing/LandingPage.tsx";
 import { ActivityFeedPage } from "../features/activity/ActivityFeedPage.tsx";
 import { OnboardingPage } from "../features/auth/OnboardingPage.tsx";
+import { CalendarEventDetailPage } from "../features/calendar/CalendarEventDetailPage.tsx";
 import { CalendarPage } from "../features/calendar/CalendarPage.tsx";
 import { AllCoursesPage } from "../features/courses/AllCoursesPage.tsx";
 import { AssignmentDetailView } from "../features/courses/AssignmentDetailView.tsx";
@@ -56,6 +57,7 @@ export function AppRoutes() {
         />
         <Route path="/courses/:courseId/files/:fileId" element={<FileViewerPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
+        <Route path="/calendar/events/:eventUid" element={<CalendarEventDetailPage />} />
         <Route path="/activity" element={<ActivityFeedPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/settings/appearance" element={<AppearanceSettingsPage />} />

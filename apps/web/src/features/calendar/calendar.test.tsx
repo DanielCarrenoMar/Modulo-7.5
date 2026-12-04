@@ -6,22 +6,9 @@ import { describe, expect, it } from "vitest";
 import { authenticateWithPat, setupIcsDownloadCapture } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
-function findAddToCalendarActionForEvent(titleText: string): HTMLElement {
-  const titleNode = screen.getByText(titleText);
-  let current: HTMLElement | null = titleNode.parentElement;
-
-  while (current && current !== document.body) {
-    const actions = Array.from(current.querySelectorAll("button, a")).filter((el) => {
-      const label = `${el.textContent ?? ""} ${el.getAttribute("aria-label") ?? ""}`;
-      return /agregar al calendario/i.test(label);
-    });
-    if (actions.length === 1 && actions[0]) {
-      return actions[0] as HTMLElement;
-    }
-    current = current.parentElement;
-  }
-
-  throw Error(`Could not locate "Agregar al calendario" action for "${titleText}"`);
+async function openEventDetail(user: ReturnType<typeof userEvent.setup>, titleText: string) {
+  await user.click(screen.getByText(titleText));
+  return await screen.findByRole("heading", { name: titleText });
 }
 
 function mockUserAgent(userAgent: string): () => void {
@@ -107,7 +94,7 @@ describe("deadlines calendar and default calendar integration", () => {
     expect(screen.queryByText("Tarea de materia no favorita")).not.toBeInTheDocument();
   });
 
-  it("renders a single add-to-calendar button per event without export or Google-only buttons", async () => {
+  it("hides action buttons on calendar cards and opens detail page with neutral add-to-calendar action", async () => {
     const user = userEvent.setup();
     const capture = setupIcsDownloadCapture();
 
@@ -119,11 +106,15 @@ describe("deadlines calendar and default calendar integration", () => {
       expect(screen.queryByRole("button", { name: /exportar/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: /google/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /guardar.*\.ics/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /agregar al calendario/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^editar/i })).not.toBeInTheDocument();
 
-      const addButtons = screen.getAllByRole("button", { name: /agregar al calendario/i });
-      expect(addButtons).toHaveLength(3);
+      await openEventDetail(user, "Entrega 1: Documento de Requisitos");
+      expect(screen.getByRole("button", { name: "Volver" })).toBeInTheDocument();
 
-      const singleButton = findAddToCalendarActionForEvent("Entrega 1: Documento de Requisitos");
+      const singleButton = screen.getByRole("button", { name: /agregar al calendario/i });
+      expect(singleButton.className).not.toContain("bg-[var(--brand-primary)]");
+
       await user.click(singleButton);
       const singleExport = await capture.getDownloadedIcs();
       expect(singleExport.content).toContain("BEGIN:VCALENDAR");
@@ -135,6 +126,9 @@ describe("deadlines calendar and default calendar integration", () => {
       expect(singleExport.content).toMatch(/DTEND;VALUE=DATE:\d{8}/);
       expect(singleExport.content).not.toContain("Abrir en Módulo 7");
       expect(singleExport.content).not.toContain("Laboratorio Raft");
+
+      await user.click(screen.getByRole("button", { name: "Volver" }));
+      await screen.findByRole("heading", { name: "Calendario de entregas" });
     } finally {
       capture.restore();
     }
@@ -151,7 +145,8 @@ describe("deadlines calendar and default calendar integration", () => {
       await user.click(screen.getByRole("link", { name: /calendario/i }));
       await screen.findByText("Entrega 1: Documento de Requisitos");
 
-      const action = findAddToCalendarActionForEvent("Entrega 1: Documento de Requisitos");
+      await openEventDetail(user, "Entrega 1: Documento de Requisitos");
+      const action = screen.getByRole("link", { name: /agregar al calendario/i });
       expect(action.tagName).toBe("A");
       expect(action).toHaveAttribute("target", "_blank");
       expect(action).toHaveAttribute("rel", "noopener noreferrer");
@@ -179,7 +174,8 @@ describe("deadlines calendar and default calendar integration", () => {
       await user.click(screen.getByRole("link", { name: /calendario/i }));
       await screen.findByText("Entrega 1: Documento de Requisitos");
 
-      const action = findAddToCalendarActionForEvent("Entrega 1: Documento de Requisitos");
+      await openEventDetail(user, "Entrega 1: Documento de Requisitos");
+      const action = screen.getByRole("link", { name: /agregar al calendario/i });
       expect(action.tagName).toBe("A");
       expect(action.hasAttribute("download")).toBe(false);
       const href = action.getAttribute("href") ?? "";
