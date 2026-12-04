@@ -3,31 +3,44 @@ import {
   normalizeDateOnlyToUtcMinus4,
   type CalendarDeadlineEvent,
 } from "@modulo7/shared";
+import { Trash } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { useCalendarUndo } from "./CalendarUndoContext.tsx";
-import { resolveCalendarAction } from "./calendarIntegrationStrategy.ts";
+import {
+  resolveCalendarAction,
+  type CalendarIntegrationAction,
+} from "./calendarIntegrationStrategy.ts";
 import { useCalendarEvents, type EditedCalendarEventFields } from "./useCalendarEvents.ts";
 
 const INPUT_CLASS =
   "mt-1 w-full rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-2 text-sm text-[var(--text-primary)]";
 
 const NEUTRAL_ACTION_BUTTON_CLASS =
-  "inline-flex items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-primary)]";
+  "inline-flex flex-1 items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-primary)]";
 
 const DELETE_BUTTON_CLASS =
-  "inline-flex items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:text-red-600";
+  "inline-flex shrink-0 items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] p-2 text-[var(--text-secondary)] transition hover:text-red-600";
+
+const SAVE_BUTTON_CLASS =
+  "inline-flex shrink-0 items-center justify-center rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60";
 
 interface CalendarEventDetailFormProps {
   event: CalendarDeadlineEvent;
-  onCancel: () => void;
+  calendarAction: CalendarIntegrationAction;
+  onDelete: () => void;
   onSave: (fields: EditedCalendarEventFields) => Promise<void>;
 }
 
-function CalendarEventDetailForm({ event, onCancel, onSave }: CalendarEventDetailFormProps) {
+function CalendarEventDetailForm({
+  event,
+  calendarAction,
+  onDelete,
+  onSave,
+}: CalendarEventDetailFormProps) {
   const initialDateInput = formatUtcMinus4DateInput(event.dueAt);
   const [title, setTitle] = useState(event.title);
   const [weightInput, setWeightInput] = useState(
@@ -83,19 +96,56 @@ function CalendarEventDetailForm({ event, onCancel, onSave }: CalendarEventDetai
   }
 
   return (
-    <Card className="space-y-4">
-      <p className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-        {event.color ? (
-          <span
-            aria-hidden="true"
-            className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-            style={{ backgroundColor: event.color }}
-          />
-        ) : null}
-        <span>{event.courseName}</span>
-      </p>
+    <form onSubmit={(submitEvent) => void handleSubmit(submitEvent)} className="space-y-4">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          aria-label={`Eliminar ${event.title}`}
+          title="Eliminar"
+          onClick={onDelete}
+          className={DELETE_BUTTON_CLASS}
+        >
+          <Trash weight="bold" aria-hidden="true" className="h-4 w-4" />
+        </button>
 
-      <form onSubmit={(submitEvent) => void handleSubmit(submitEvent)} className="space-y-3">
+        {calendarAction.kind === "link" ? (
+          <a
+            href={calendarAction.href}
+            target={calendarAction.openInNewTab ? "_blank" : undefined}
+            rel={calendarAction.openInNewTab ? "noopener noreferrer" : undefined}
+            className={NEUTRAL_ACTION_BUTTON_CLASS}
+          >
+            Agregar al calendario
+          </a>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              void calendarAction.execute();
+            }}
+            className={NEUTRAL_ACTION_BUTTON_CLASS}
+          >
+            Agregar al calendario
+          </button>
+        )}
+
+        <button type="submit" disabled={isSaving} className={SAVE_BUTTON_CLASS}>
+          {isSaving ? "Guardando..." : "Guardar cambios"}
+        </button>
+      </div>
+
+      <Card className="space-y-3">
+        <p className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+          {event.color ? (
+            <span
+              aria-hidden="true"
+              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: event.color }}
+            />
+          ) : null}
+          <span>{event.courseName}</span>
+        </p>
+
         <label className="block text-xs font-medium text-[var(--text-secondary)]">
           Nombre
           <input
@@ -156,26 +206,8 @@ function CalendarEventDetailForm({ event, onCancel, onSave }: CalendarEventDetai
             {error}
           </p>
         ) : null}
-
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={isSaving}
-            className="inline-flex items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
-          >
-            Cancelar
-          </button>
-          <button
-            type="submit"
-            disabled={isSaving}
-            className="inline-flex items-center justify-center rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
-          >
-            {isSaving ? "Guardando..." : "Guardar cambios"}
-          </button>
-        </div>
-      </form>
-    </Card>
+      </Card>
+    </form>
   );
 }
 
@@ -218,47 +250,14 @@ export function CalendarEventDetailPage() {
   const calendarAction = resolveCalendarAction(event, strategy);
 
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {calendarAction.kind === "link" ? (
-          <a
-            href={calendarAction.href}
-            target={calendarAction.openInNewTab ? "_blank" : undefined}
-            rel={calendarAction.openInNewTab ? "noopener noreferrer" : undefined}
-            className={NEUTRAL_ACTION_BUTTON_CLASS}
-          >
-            Agregar al calendario
-          </a>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              void calendarAction.execute();
-            }}
-            className={NEUTRAL_ACTION_BUTTON_CLASS}
-          >
-            Agregar al calendario
-          </button>
-        )}
-
-        <button
-          type="button"
-          aria-label={`Eliminar ${event.title}`}
-          onClick={() => {
-            requestDeleteEvent(event);
-            void navigate("/calendar", { replace: true });
-          }}
-          className={DELETE_BUTTON_CLASS}
-        >
-          Eliminar
-        </button>
-      </div>
-
+    <section>
       <CalendarEventDetailForm
         key={event.uid}
         event={event}
-        onCancel={() => {
-          void navigate("/calendar");
+        calendarAction={calendarAction}
+        onDelete={() => {
+          requestDeleteEvent(event);
+          void navigate("/calendar", { replace: true });
         }}
         onSave={async (fields) => {
           await saveEventEdit(event, fields);

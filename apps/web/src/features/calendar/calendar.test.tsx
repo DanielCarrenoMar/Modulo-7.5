@@ -111,9 +111,21 @@ describe("deadlines calendar and default calendar integration", () => {
 
       await openEventDetail(user, "Entrega 1: Documento de Requisitos");
       expect(screen.getByRole("button", { name: "Volver" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Cancelar" })).not.toBeInTheDocument();
 
+      const deleteButton = screen.getByRole("button", {
+        name: "Eliminar Entrega 1: Documento de Requisitos",
+      });
       const singleButton = screen.getByRole("button", { name: /agregar al calendario/i });
+      const saveButton = screen.getByRole("button", { name: "Guardar cambios" });
       expect(singleButton.className).not.toContain("bg-[var(--brand-primary)]");
+      expect(singleButton.className).toContain("flex-1");
+      expect(deleteButton.compareDocumentPosition(singleButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      expect(singleButton.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
 
       await user.click(singleButton);
       const singleExport = await capture.getDownloadedIcs();
