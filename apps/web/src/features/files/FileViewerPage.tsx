@@ -44,6 +44,7 @@ interface LoadedFileResource {
   mimeType: string;
   fileType: string;
   sizeBytes: number;
+  updatedAt?: string;
   blob: Blob | null;
   objectUrl: string | null;
   fileData?: string | ArrayBuffer;
@@ -76,6 +77,7 @@ async function buildResourceFromBlob(
   displayName: string,
   mimeType: string,
   sizeBytes: number,
+  updatedAt?: string,
 ): Promise<LoadedFileResource> {
   const fileType = resolveDocViewerFileType(mimeType, displayName);
   const objectUrl = safeCreateObjectUrl(blob);
@@ -90,12 +92,32 @@ async function buildResourceFromBlob(
     mimeType,
     fileType,
     sizeBytes,
+    updatedAt,
     blob,
     objectUrl,
     fileData,
     quotaExceeded: false,
     downloadFailed: false,
   };
+}
+
+function isSameCachedResource(
+  previous: LoadedFileResource | null | undefined,
+  storedBlob: StoredFileBlob,
+  displayName: string,
+  mimeType: string,
+): previous is LoadedFileResource {
+  if (!previous?.blob) {
+    return false;
+  }
+  const updatedAtSame =
+    !previous.updatedAt || !storedBlob.updatedAt || previous.updatedAt === storedBlob.updatedAt;
+  return (
+    updatedAtSame &&
+    previous.sizeBytes === storedBlob.sizeBytes &&
+    previous.displayName === displayName &&
+    previous.mimeType === mimeType
+  );
 }
 
 function hasFileMetadataChanged(freshMeta: CanvasFile, storedBlob: StoredFileBlob): boolean {
@@ -133,6 +155,7 @@ async function revalidateCachedFileInBackground(
       freshMeta.display_name,
       downloadResult.contentType,
       freshMeta.size > 0 ? freshMeta.size : downloadResult.blob.size,
+      freshMeta.updated_at,
     );
     onUpdated(nextResource);
   } catch {
@@ -146,6 +169,7 @@ async function loadFileResource(
   fileId: number,
   autoDownloadLimitBytes: number,
   onBackgroundUpdated?: (resource: LoadedFileResource) => void,
+  previousResource?: LoadedFileResource | null,
 ): Promise<LoadedFileResource | null> {
   const [storedBlob, storedFile] = await Promise.all([
     getStoredFileBlob(fileId),
@@ -166,11 +190,16 @@ async function loadFileResource(
       );
     }
 
+    if (isSameCachedResource(previousResource, storedBlob, displayName, mimeType)) {
+      return previousResource;
+    }
+
     return await buildResourceFromBlob(
       storedBlob.blob,
       displayName,
       mimeType,
       storedBlob.sizeBytes,
+      storedBlob.updatedAt,
     );
   }
 
@@ -233,6 +262,7 @@ async function loadFileResource(
     fileMeta.display_name,
     downloadResult.contentType,
     fileMeta.size > 0 ? fileMeta.size : downloadResult.blob.size,
+    fileMeta.updated_at,
   );
 }
 
@@ -263,7 +293,6 @@ export function FileViewerPage() {
     manualDownloadResult?.resourceKey === currentResourceKey ? manualDownloadResult : null;
 
   const fileQueryKey = [
-    "offline",
     "file-viewer",
     courseId,
     fileId,
@@ -274,6 +303,7 @@ export function FileViewerPage() {
   const fileQuery = useQuery({
     queryKey: fileQueryKey,
     queryFn: async () => {
+      const previousResource = queryClient.getQueryData<LoadedFileResource | null>(fileQueryKey);
       const resource = await loadFileResource(
         token,
         courseId,
@@ -286,8 +316,9 @@ export function FileViewerPage() {
           });
           void queryClient.invalidateQueries({ queryKey: canvasQueryKeys.storageUsage() });
         },
+        previousResource,
       );
-      if (resource?.blob) {
+      if (resource?.blob && resource !== previousResource) {
         void queryClient.invalidateQueries({
           queryKey: canvasQueryKeys.courseCachedFileIds(courseId),
         });
@@ -297,8 +328,9 @@ export function FileViewerPage() {
     },
     gcTime: 0,
     staleTime: 0,
-    // Prevent recreating objectUrl on window focus/restore, which resets react-doc-viewer's PDF numPages to 0.
+    // Prevent recreating objectUrl on window focus/restore or reconnect, which resets react-doc-viewer's PDF numPages to 0.
     refetchOnWindowFocus: false,
+    refetchOnReconnect: (query) => !query.state.data?.blob,
   });
 
   const modulesQuery = useQuery({

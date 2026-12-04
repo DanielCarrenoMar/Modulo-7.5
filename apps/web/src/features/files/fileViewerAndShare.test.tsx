@@ -421,6 +421,56 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
     }
   });
 
+  it("keeps the PDF viewer intact without recreating the object URL when transitioning offline to online", async () => {
+    const user = userEvent.setup();
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL");
+
+    mswServer.use(
+      http.get("*/canvas/download", () => {
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    try {
+      await authenticateWithPat(user);
+      await openCourse101FirstModule(user);
+      await user.click(getLinkOrButton(/Guía de Arquitectura Limpia\.pdf/i));
+
+      await waitFor(
+        () => {
+          expect(
+            screen.getByRole("region", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i }),
+          ).toBeInTheDocument();
+          expect(screen.getByTestId("react-doc-viewer")).toBeInTheDocument();
+        },
+        { timeout: 5000 },
+      );
+
+      const countBeforeOffline = createObjectUrlSpy.mock.calls.length;
+      expect(countBeforeOffline).toBeGreaterThanOrEqual(1);
+
+      setNavigatorOnline(false);
+      await screen.findByText(/sin conexión/i);
+
+      setNavigatorOnline(true);
+      await waitFor(() => {
+        expect(screen.queryByText(/sin conexión/i)).not.toBeInTheDocument();
+      });
+
+      await new Promise((resolve) => {
+        setTimeout(resolve, 150);
+      });
+
+      expect(createObjectUrlSpy).toHaveBeenCalledTimes(countBeforeOffline);
+    } finally {
+      setNavigatorOnline(true);
+      createObjectUrlSpy.mockRestore();
+    }
+  });
+
   it("navigates to previous and next course files with arrows flanking 'Abrir / Compartir'", async () => {
     const user = userEvent.setup();
     installExtraFileTypesFixture();

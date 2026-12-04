@@ -162,7 +162,14 @@ export function AppShell() {
       return;
     }
     if (!wasOnline) {
-      void queryClient.invalidateQueries({ refetchType: "active" });
+      void queryClient.invalidateQueries({
+        refetchType: "active",
+        predicate: (query) =>
+          !(
+            query.queryKey[0] === "file-viewer" &&
+            Boolean((query.state.data as { blob?: Blob | null } | null)?.blob)
+          ),
+      });
     }
     if (!token) {
       return;
