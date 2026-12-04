@@ -1,6 +1,6 @@
 import type { CalendarDeadlineEvent } from "@modulo7/shared";
 import { Trash } from "@phosphor-icons/react";
-import { useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { Link } from "react-router";
 import { Card } from "../../../ui/Card.tsx";
 
@@ -16,6 +16,7 @@ const REVEAL_THRESHOLD_PX = 36;
 const FULL_DELETE_THRESHOLD_PX = 128;
 const MAX_SWIPE_PX = 160;
 const DRAG_ACTIVATION_PX = 8;
+const SLIDE_OUT_DURATION_MS = 240;
 
 export function SwipeableCalendarEventCard({
   event,
@@ -25,6 +26,7 @@ export function SwipeableCalendarEventCard({
 }: SwipeableCalendarEventCardProps) {
   const [offsetX, setOffsetX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [isRemoving, setIsRemoving] = useState(false);
 
   const startXRef = useRef(0);
   const startYRef = useRef(0);
@@ -33,14 +35,34 @@ export function SwipeableCalendarEventCard({
   const horizontalLockedRef = useRef<boolean | null>(null);
   const didSwipeRef = useRef(false);
   const pointerActiveRef = useRef(false);
+  const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (deleteTimerRef.current !== null) {
+        clearTimeout(deleteTimerRef.current);
+      }
+    };
+  }, []);
 
   function updateOffset(nextOffset: number) {
     currentOffsetRef.current = nextOffset;
     setOffsetX(nextOffset);
   }
 
+  function triggerAnimatedDelete() {
+    if (isRemoving) {
+      return;
+    }
+    setIsRemoving(true);
+    deleteTimerRef.current = setTimeout(() => {
+      deleteTimerRef.current = null;
+      onDelete(event);
+    }, SLIDE_OUT_DURATION_MS);
+  }
+
   function handlePointerDown(pointerEvent: PointerEvent<HTMLDivElement>) {
-    if (pointerEvent.button !== 0 && pointerEvent.pointerType === "mouse") {
+    if (isRemoving || (pointerEvent.button !== 0 && pointerEvent.pointerType === "mouse")) {
       return;
     }
     pointerActiveRef.current = true;
@@ -91,8 +113,7 @@ export function SwipeableCalendarEventCard({
 
     const finalOffset = currentOffsetRef.current;
     if (finalOffset <= -FULL_DELETE_THRESHOLD_PX) {
-      updateOffset(0);
-      onDelete(event);
+      triggerAnimatedDelete();
       return;
     }
 
@@ -127,17 +148,15 @@ export function SwipeableCalendarEventCard({
       onPointerCancel={finishSwipe}
     >
       <div
-        aria-hidden={offsetX === 0}
+        aria-hidden={offsetX === 0 && !isRemoving}
         className="absolute inset-0 flex items-center justify-end rounded-2xl bg-red-600 pr-4"
       >
         <button
           type="button"
           aria-label={`Eliminar ${event.title}`}
-          tabIndex={offsetX === 0 ? -1 : 0}
-          onClick={() => {
-            updateOffset(0);
-            onDelete(event);
-          }}
+          tabIndex={offsetX === 0 || isRemoving ? -1 : 0}
+          disabled={isRemoving}
+          onClick={triggerAnimatedDelete}
           className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-white transition hover:bg-red-700"
         >
           <Trash weight="bold" aria-hidden="true" className="h-5 w-5" />
@@ -145,8 +164,10 @@ export function SwipeableCalendarEventCard({
       </div>
 
       <div
-        className={`relative z-10 md:h-full ${isDragging ? "" : "transition-transform duration-200 ease-out"}`}
-        style={{ transform: `translate3d(${offsetX}px, 0, 0)` }}
+        className={`relative z-10 md:h-full ${isDragging ? "" : "transition-transform duration-200 ease-out"} ${isRemoving ? "pointer-events-none" : ""}`}
+        style={{
+          transform: isRemoving ? "translate3d(-100%, 0, 0)" : `translate3d(${offsetX}px, 0, 0)`,
+        }}
       >
         <Link
           to={`/calendar/events/${encodeURIComponent(event.uid)}`}

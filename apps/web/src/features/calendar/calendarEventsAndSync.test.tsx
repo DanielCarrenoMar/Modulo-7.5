@@ -135,9 +135,11 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     await user.click(screen.getByRole("button", { name: "Eliminar Laboratorio Raft" }));
 
     expect(screen.queryByRole("dialog", { name: "¿Eliminar evento?" })).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("swipeable-event-assignment-9101@modulo7.ucab.edu.ve"),
-    ).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("swipeable-event-assignment-9101@modulo7.ucab.edu.ve"),
+      ).not.toBeInTheDocument();
+    });
 
     // Bottom undo bar appears; clicking "Deshacer" restores the event without calling DELETE
     const undoBanner = await screen.findByRole("status");
