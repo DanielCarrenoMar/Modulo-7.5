@@ -1,6 +1,8 @@
+import { X } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { courseDetailQueryOptions } from "../../lib/canvas/queries.ts";
 import {
   createOfflineSearchIndex,
   loadOfflineSearchDocuments,
@@ -28,9 +30,15 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 export function SearchPage() {
   const token = usePat() ?? "";
+  const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const rawCourseId = searchParams.get("courseId");
+  const parsedCourseId = rawCourseId ? Number(rawCourseId) : NaN;
+  const selectedCourseId =
+    rawCourseId && Number.isInteger(parsedCourseId) && parsedCourseId > 0 ? parsedCourseId : null;
 
   useEffect(() => {
     const input = inputRef.current;
@@ -60,6 +68,27 @@ export function SearchPage() {
     queryFn: () => loadOfflineSearchDocuments(token),
   });
 
+  const courseQuery = useQuery({
+    ...courseDetailQueryOptions(token, selectedCourseId ?? 0),
+    enabled: selectedCourseId !== null,
+  });
+
+  const selectedCourseName = useMemo(() => {
+    if (selectedCourseId === null) {
+      return null;
+    }
+    const indexedCourse = (documentsQuery.data ?? []).find(
+      (doc) => doc.courseId === selectedCourseId,
+    );
+    return courseQuery.data?.name ?? indexedCourse?.courseName ?? `Materia ${selectedCourseId}`;
+  }, [courseQuery.data?.name, documentsQuery.data, selectedCourseId]);
+
+  function clearCourseFilter() {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("courseId");
+    setSearchParams(nextParams, { replace: true });
+  }
+
   const searchIndex = useMemo(
     () => createOfflineSearchIndex(documentsQuery.data ?? []),
     [documentsQuery.data],
@@ -68,10 +97,16 @@ export function SearchPage() {
   const trimmedInputQuery = query.trim();
   const trimmedQuery = trimmedInputQuery ? debouncedQuery.trim() : "";
   const isDebouncing = trimmedInputQuery !== "" && trimmedInputQuery !== trimmedQuery;
-  const matches = useMemo(
-    () => (trimmedQuery ? searchIndex.search(trimmedQuery) : []),
-    [searchIndex, trimmedQuery],
-  );
+  const matches = useMemo(() => {
+    if (!trimmedQuery) {
+      return [];
+    }
+    const results = searchIndex.search(trimmedQuery);
+    if (selectedCourseId === null) {
+      return results;
+    }
+    return results.filter((item) => item.courseId === selectedCourseId);
+  }, [searchIndex, selectedCourseId, trimmedQuery]);
 
   const groupedResults: Record<OfflineSearchKind, OfflineSearchDocument[]> = {
     course: [],
@@ -88,6 +123,21 @@ export function SearchPage() {
 
   return (
     <section className="space-y-4">
+      {selectedCourseId !== null && selectedCourseName ? (
+        <div className="flex flex-wrap items-center gap-2" aria-label="Filtros de búsqueda">
+          <span className="text-xs font-medium text-[var(--text-secondary)]">Filtrar por:</span>
+          <button
+            type="button"
+            onClick={clearCourseFilter}
+            aria-label={`Quitar filtro de ${selectedCourseName}`}
+            className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-3.5 py-1.5 text-xs font-medium text-[var(--brand-secondary)] transition hover:brightness-95 active:scale-95"
+          >
+            <span className="truncate">{selectedCourseName}</span>
+            <X weight="bold" aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+          </button>
+        </div>
+      ) : null}
+
       <form
         className="relative"
         onSubmit={(event) => {
@@ -117,15 +167,23 @@ export function SearchPage() {
 
       {!trimmedInputQuery ? (
         <EmptyState
-          title="Búsqueda general"
-          description="Busca al instante y sin conexión en tus materias favoritas: archivos, evaluaciones, tareas, personas, módulos y páginas."
+          title={selectedCourseName ? `Buscar en ${selectedCourseName}` : "Búsqueda general"}
+          description={
+            selectedCourseName
+              ? "Busca al instante y sin conexión dentro de esta materia: archivos, evaluaciones, tareas, personas, módulos y páginas."
+              : "Busca al instante y sin conexión en tus materias favoritas: archivos, evaluaciones, tareas, personas, módulos y páginas."
+          }
         />
       ) : isDebouncing || (documentsQuery.isPending && matches.length === 0) ? (
         <p className="text-sm text-[var(--text-secondary)]">Buscando...</p>
       ) : matches.length === 0 ? (
         <EmptyState
           title="Sin resultados"
-          description={`No encontramos contenido en tus materias favoritas que coincida con «${trimmedQuery}».`}
+          description={
+            selectedCourseName
+              ? `No encontramos contenido en «${selectedCourseName}» que coincida con «${trimmedQuery}».`
+              : `No encontramos contenido en tus materias favoritas que coincida con «${trimmedQuery}».`
+          }
         />
       ) : (
         <div className="space-y-5">

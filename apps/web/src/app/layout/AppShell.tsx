@@ -73,6 +73,23 @@ function getDefaultPageTitle(pathname: string): string {
   return "Módulo 7";
 }
 
+function getActiveCourseId(pathname: string): number | null {
+  if (pathname === "/courses/all") {
+    return null;
+  }
+  const match =
+    matchPath("/courses/:courseId/pages/:pageUrl", pathname) ??
+    matchPath("/courses/:courseId/assignments/:assignmentId", pathname) ??
+    matchPath("/courses/:courseId/files/:fileId", pathname) ??
+    matchPath("/courses/:courseId/:section?", pathname);
+  const rawCourseId = match?.params.courseId;
+  if (!rawCourseId) {
+    return null;
+  }
+  const parsed = Number(rawCourseId);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
 function getParentBackPath(pathname: string): string | null {
   if (pathname === "/settings/storage/usage") return "/settings/storage";
   if (pathname.startsWith("/settings/")) return "/settings";
@@ -115,8 +132,7 @@ function getContentWidthClass(pathname: string): string {
   return "max-w-md md:max-w-3xl lg:max-w-5xl xl:max-w-6xl";
 }
 
-const DESKTOP_CONTAINER_CLASS =
-  "lg:mx-0 lg:max-w-none lg:px-10 xl:max-w-none xl:px-12";
+const DESKTOP_CONTAINER_CLASS = "lg:mx-0 lg:max-w-none lg:px-10 xl:max-w-none xl:px-12";
 
 export function AppShell() {
   const { pathname } = useLocation();
@@ -200,6 +216,9 @@ export function AppShell() {
     override && override.pathname === pathname ? override.title : getDefaultPageTitle(pathname);
   const isRootTab = ROOT_TAB_PATHS.has(pathname);
   const isSearchPage = pathname === "/search";
+  const activeCourseId = getActiveCourseId(pathname);
+  const searchLinkTarget =
+    activeCourseId !== null ? `/search?courseId=${activeCourseId}` : "/search";
   const contentWidth = getContentWidthClass(pathname);
 
   function handleBack() {
@@ -219,129 +238,129 @@ export function AppShell() {
     <HeaderTitleContext value={{ setTitleOverride }}>
       <CalendarUndoProvider>
         <div className="min-h-dvh bg-[var(--surface-bg)] pb-20 text-[var(--text-primary)] lg:pb-0 lg:pl-64 xl:pl-72">
-        <header className="sticky top-0 z-10 border-b border-[var(--surface-border)]/60 bg-[var(--surface-bg)]/90 backdrop-blur-md">
-          <div
-            className={`mx-auto flex ${contentWidth} items-center justify-between gap-3 px-4 py-3 lg:py-4 ${DESKTOP_CONTAINER_CLASS}`}
-          >
-            {isRootTab ? (
-              <div className="flex min-w-0 items-center gap-2.5">
-                <Modulo7Logo className="h-7 w-7 shrink-0 text-[var(--text-primary)] lg:hidden" />
-                <h1 className="truncate text-xl font-bold tracking-tight text-[var(--text-primary)] lg:text-2xl">
-                  {pageTitle}
-                </h1>
+          <header className="sticky top-0 z-10 border-b border-[var(--surface-border)]/60 bg-[var(--surface-bg)]/90 backdrop-blur-md">
+            <div
+              className={`mx-auto flex ${contentWidth} items-center justify-between gap-3 px-4 py-3 lg:py-4 ${DESKTOP_CONTAINER_CLASS}`}
+            >
+              {isRootTab ? (
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Modulo7Logo className="h-7 w-7 shrink-0 text-[var(--text-primary)] lg:hidden" />
+                  <h1 className="truncate text-xl font-bold tracking-tight text-[var(--text-primary)] lg:text-2xl">
+                    {pageTitle}
+                  </h1>
+                </div>
+              ) : (
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <button
+                    type="button"
+                    aria-label="Volver"
+                    onClick={handleBack}
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--surface-border)]/80 bg-[var(--surface-card)] text-[var(--text-primary)] shadow-xs transition hover:bg-[var(--surface-elevated)] active:scale-95"
+                  >
+                    <ArrowLeft weight="bold" aria-hidden="true" className="h-4 w-4" />
+                  </button>
+                  <h1 className="truncate text-lg font-bold tracking-tight text-[var(--text-primary)]">
+                    {pageTitle}
+                  </h1>
+                </div>
+              )}
+
+              {!isSearchPage ? (
+                <NavLink
+                  to={searchLinkTarget}
+                  aria-label="Buscar"
+                  title="Buscar"
+                  className={({ isActive }) =>
+                    `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                      isActive
+                        ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
+                        : "text-[var(--text-primary)] hover:bg-[var(--surface-card)]"
+                    }`
+                  }
+                >
+                  <MagnifyingGlass weight="bold" aria-hidden="true" className="h-5 w-5" />
+                </NavLink>
+              ) : (
+                <span aria-hidden="true" className="h-10 w-10 shrink-0" />
+              )}
+            </div>
+
+            {!isOnline ? (
+              <div
+                aria-live="polite"
+                className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
+              >
+                <span className="inline-flex shrink-0 items-center gap-1.5 font-medium">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--danger)]" />
+                  <span>Sin conexión</span>
+                </span>
+                {lastSyncedLabel ? (
+                  <span className="truncate text-right">
+                    Última sincronización: {lastSyncedLabel}
+                  </span>
+                ) : null}
               </div>
-            ) : (
-              <div className="flex min-w-0 flex-1 items-center gap-3">
+            ) : activeDownload ? (
+              <div
+                aria-live="polite"
+                className={`mx-auto ${contentWidth} space-y-1 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 animate-pulse rounded-full bg-emerald-500"
+                    />
+                    <span>Descargando</span>
+                  </span>
+                  <span className="min-w-0 truncate text-right" title={activeDownload.name}>
+                    {activeDownload.name}
+                  </span>
+                </div>
+                <progress
+                  aria-label={`Descargando ${activeDownload.name}`}
+                  max={100}
+                  value={activeDownload.percent ?? undefined}
+                  className="block h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-elevated)] [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-[var(--brand-primary)] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-[var(--surface-elevated)] [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-[var(--brand-primary)] [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-150"
+                />
+              </div>
+            ) : null}
+
+            {patExpired ? (
+              <output
+                aria-live="polite"
+                className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--danger-border)]/70 bg-[var(--danger-soft)] px-4 py-1.5 text-[11px] text-[var(--danger)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
+              >
+                <span className="font-medium">Tu token de Módulo 7 venció</span>
                 <button
                   type="button"
-                  aria-label="Volver"
-                  onClick={handleBack}
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--surface-border)]/80 bg-[var(--surface-card)] text-[var(--text-primary)] shadow-xs transition hover:bg-[var(--surface-elevated)] active:scale-95"
+                  onClick={() => setDismissedForToken(null)}
+                  className="shrink-0 font-semibold underline"
                 >
-                  <ArrowLeft weight="bold" aria-hidden="true" className="h-4 w-4" />
+                  Renovar
                 </button>
-                <h1 className="truncate text-lg font-bold tracking-tight text-[var(--text-primary)]">
-                  {pageTitle}
-                </h1>
-              </div>
-            )}
+              </output>
+            ) : null}
+          </header>
 
-            {!isSearchPage ? (
-              <NavLink
-                to="/search"
-                aria-label="Buscar"
-                title="Buscar"
-                className={({ isActive }) =>
-                  `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
-                    isActive
-                      ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
-                      : "text-[var(--text-primary)] hover:bg-[var(--surface-card)]"
-                  }`
-                }
-              >
-                <MagnifyingGlass weight="bold" aria-hidden="true" className="h-5 w-5" />
-              </NavLink>
-            ) : (
-              <span aria-hidden="true" className="h-10 w-10 shrink-0" />
-            )}
-          </div>
+          <main className={`mx-auto ${contentWidth} px-4 py-4 lg:py-6 ${DESKTOP_CONTAINER_CLASS}`}>
+            <Outlet />
+          </main>
 
-          {!isOnline ? (
-            <div
-              aria-live="polite"
-              className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
-            >
-              <span className="inline-flex shrink-0 items-center gap-1.5 font-medium">
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--danger)]" />
-                <span>Sin conexión</span>
-              </span>
-              {lastSyncedLabel ? (
-                <span className="truncate text-right">
-                  Última sincronización: {lastSyncedLabel}
-                </span>
-              ) : null}
-            </div>
-          ) : activeDownload ? (
-            <div
-              aria-live="polite"
-              className={`mx-auto ${contentWidth} space-y-1 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[var(--text-primary)]">
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 animate-pulse rounded-full bg-emerald-500"
-                  />
-                  <span>Descargando</span>
-                </span>
-                <span className="min-w-0 truncate text-right" title={activeDownload.name}>
-                  {activeDownload.name}
-                </span>
-              </div>
-              <progress
-                aria-label={`Descargando ${activeDownload.name}`}
-                max={100}
-                value={activeDownload.percent ?? undefined}
-                className="block h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-elevated)] [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-[var(--brand-primary)] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-[var(--surface-elevated)] [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-[var(--brand-primary)] [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-150"
-              />
-            </div>
-          ) : null}
+          <BottomNav />
 
-          {patExpired ? (
-            <output
-              aria-live="polite"
-              className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--danger-border)]/70 bg-[var(--danger-soft)] px-4 py-1.5 text-[11px] text-[var(--danger)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
-            >
-              <span className="font-medium">Tu token de Módulo 7 venció</span>
-              <button
-                type="button"
-                onClick={() => setDismissedForToken(null)}
-                className="shrink-0 font-semibold underline"
-              >
-                Renovar
-              </button>
-            </output>
-          ) : null}
-        </header>
-
-        <main className={`mx-auto ${contentWidth} px-4 py-4 lg:py-6 ${DESKTOP_CONTAINER_CLASS}`}>
-          <Outlet />
-        </main>
-
-        <BottomNav />
-
-        <RenewTokenModal
-          open={patExpired && !renewModalDismissed}
-          onDismiss={() => setDismissedForToken(token)}
-          onRenewed={() => {
-            setDismissedForToken(null);
-            void queryClient.invalidateQueries();
-          }}
-          onLogout={() => {
-            setStoredPat(null);
-            queryClient.clear();
-          }}
-        />
+          <RenewTokenModal
+            open={patExpired && !renewModalDismissed}
+            onDismiss={() => setDismissedForToken(token)}
+            onRenewed={() => {
+              setDismissedForToken(null);
+              void queryClient.invalidateQueries();
+            }}
+            onLogout={() => {
+              setStoredPat(null);
+              queryClient.clear();
+            }}
+          />
         </div>
       </CalendarUndoProvider>
     </HeaderTitleContext>

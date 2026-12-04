@@ -328,4 +328,32 @@ describe("offline global search across favorite courses via MiniSearch", () => {
       createIndexSpy.mockRestore();
     }
   });
+
+  it("applies a removable rounded course filter label when opening search from a course page", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+
+    await user.click(screen.getByRole("link", { name: /ingeniería de software ii/i }));
+    expect(await screen.findByRole("tab", { name: "Inicio" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: /buscar/i }));
+
+    expect(screen.getByText("Filtrar por:")).toBeInTheDocument();
+    const filterButton = screen.getByRole("button", {
+      name: /quitar filtro de ingeniería de software ii/i,
+    });
+    expect(filterButton).toHaveClass("rounded-full");
+    expect(filterButton).toHaveTextContent("Ingeniería de Software II");
+
+    const searchInput = screen.getByRole("searchbox", { name: /búsqueda general/i });
+    await user.type(searchInput, "Raft");
+
+    expect(await screen.findByText("Sin resultados")).toBeInTheDocument();
+    expect(screen.queryByText("Laboratorio Raft")).not.toBeInTheDocument();
+
+    await user.click(filterButton);
+
+    expect(screen.queryByText("Filtrar por:")).not.toBeInTheDocument();
+    expect((await screen.findAllByText("Laboratorio Raft")).length).toBeGreaterThan(0);
+  });
 });
