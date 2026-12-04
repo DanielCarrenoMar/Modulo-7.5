@@ -8,26 +8,26 @@
 ![Cloudflare](https://img.shields.io/badge/Cloudflare-F38020?style=flat&logo=cloudflare&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-Local--First-5A0FC8?style=flat)
 
-Aplicación Web Progresiva (PWA) móvil, rápida y _local-first_ para estudiantes que utilizan **Módulo 7** (`modulo7.ucab.edu.ve`, Canvas LMS) en la [UCAB](https://www.ucab.edu.ve/). Consulta tus materias, materiales, calificaciones en base 20 y calendario incluso sin conexión, manteniendo tu _Personal Access Token_ (PAT) bajo tu control.
+Aplicación Web Progresiva (PWA) rápida y local-first para estudiantes de la [UCAB](https://www.ucab.edu.ve/). Consulta sin conexión, extrae evaluaciones con su fecha y porcentaje de los documentos usando IA, y recibe notificaciones cada vez que suben contenido o califican tu trabajo. No te volverás a olvidar de la entrega de alguna tarea o fecha de evaluación.
 
 > 👀 [Pruébalo aquí](https://modulo-7-5-web.danielcm.workers.dev/)
 
 ## Características ⭐
 
 - **Dashboard de materias y favoritos:** Muestra tus cursos favoritos sincronizados con Canvas y permite activar o desactivar favoritos desde _"Todas las materias"_.
-- **Modo offline (_local-first_):** PWA instalable con almacenamiento en IndexedDB (`Dexie.js`). Descarga automáticamente los contenidos y archivos de tus cursos favoritos hasta el límite configurable (10 MB por defecto).
-- **Visor integrado y archivos ocultos:** Visor de PDFs (`PDF.js`) e imágenes dentro de la app, soporte para compartir archivos nativamente y detección de documentos no referenciados en módulos (_"Otros archivos del curso"_).
-- **Buscador global offline:** Búsqueda instantánea sin internet sobre archivos, evaluaciones, tareas, personas, módulos y páginas mediante `MiniSearch`.
-- **Calificaciones en base 20 y novedades:** Conversión automática a escala 0–20 con estadísticas de sección (`score_statistics`) y detección local de cambios en tareas (fecha límite, puntaje o instrucciones).
-- **Calendario y feed `.ics`:** Próximas entregas, botón individual para agregar eventos con color de materia (RFC 7986) y feed `.ics` suscribible (`webcal://`, _opt-in_) compatible con Google Calendar y Apple Calendar.
-- **Notificaciones Web Push (_opt-in_):** Alertas en segundo plano para calificaciones nuevas y recordatorios configurables de entrega mediante Cloudflare Cron Triggers y D1.
-- **Extracción de evaluaciones con IA (BYOK):** Flujo en 4 pasos para detectar cronogramas y porcentajes desde documentos del curso usando tu propia API Key (Gemini, OpenRouter, OpenAI, Anthropic o proveedores compatibles con OpenAI).
-- **Entrega multiarchivo de tareas:** Sube múltiples archivos en un solo lote para entregas `online_upload`, además de redirección directa a `modulo7.ucab.edu.ve` para exámenes supervisados y foros.
+- **Modo offline:** PWA instalable con almacenamiento en IndexedDB. Descarga automáticamente los contenidos y archivos de tus cursos favoritos.
+- **Buscador global:** Búsqueda instantánea sobre archivos, evaluaciones, tareas, personas, módulos y páginas.
+- **Calificaciones en base 20 y novedades:** Conversión automática a escala 0–20 con estadísticas de sección y detección local de cambios en tareas.
+- **Calendario:** Próximas entregas con opción a agregar a tu calendario personal.
+- **Notificaciones:** Alertas en segundo plano para calificaciones nuevas y recordatorios configurables de entrega.
+- **Extracción de evaluaciones con IA:** Flujo en 4 pasos para detectar cronogramas y porcentajes desde documentos del curso usando tu propia API Key.
+- **Entrega multiarchivo de tareas:** Sube múltiples archivos en un solo lote para entregas, además de redirección directa a `modulo7.ucab.edu.ve` para exámenes supervisados y foros.
 - **Temas y paletas locales:** Modo claro, oscuro o sistema junto con paletas predefinidas y editor de paletas personalizadas guardadas exclusivamente en tu dispositivo.
+- **Seguridad:** Por defecto esta app no guarda ninguna información tuya ni tu token de acceso, aunque se puede activar para tener funciones como sincronización entre sesiones, notificaciones, etc.
 
 ## Cómo funciona
 
-- **Privacidad por diseño:** El PAT es ingresado por cada estudiante (sin token por defecto en producción) y permanece en el dispositivo. Si activas notificaciones Push o el feed `.ics` suscribible (_opt-in_), el token se almacena cifrado con **AES-256-GCM** en Cloudflare D1 y se elimina si desactivas ambas funciones.
+- **Privacidad por diseño:** El PAT es ingresado por cada estudiante y permanece en el dispositivo. Si activas notificaciones Push o el feed `.ics` suscribible (_opt-in_), el token se almacena cifrado con **AES-256-GCM** en Cloudflare D1 y se elimina si desactivas ambas funciones.
 - **Proxy CORS controlado:** Las peticiones hacia `modulo7.ucab.edu.ve` pasan por un Cloudflare Worker con allowlist estricta de orígenes, validación anti-SSRF en descargas/subidas y política de métodos restringida (lectura, favoritos y subida de entregas).
 - **Monorepo (`pnpm` workspaces):**
 
