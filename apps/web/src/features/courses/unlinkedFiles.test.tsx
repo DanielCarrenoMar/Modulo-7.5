@@ -88,9 +88,10 @@ describe("unlinked course files ('Otros archivos del curso') and 403 graceful de
     const linkedFileTitle = await screen.findByText("Guía de Arquitectura Limpia.pdf");
     const linkedFileLink = linkedFileTitle.closest("a");
     expect(linkedFileLink).not.toBeNull();
-    expect(
-      linkedFileLink?.querySelector('[data-testid="module-item-icon-File"]'),
-    ).toHaveAttribute("data-file-kind", "pdf");
+    expect(linkedFileLink?.querySelector('[data-testid="module-item-icon-File"]')).toHaveAttribute(
+      "data-file-kind",
+      "pdf",
+    );
   });
 
   it("continues showing cached 'Otros archivos del curso' when offline", async () => {

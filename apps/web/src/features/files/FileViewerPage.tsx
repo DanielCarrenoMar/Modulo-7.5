@@ -292,13 +292,7 @@ export function FileViewerPage() {
   const activeManualDownloadResult =
     manualDownloadResult?.resourceKey === currentResourceKey ? manualDownloadResult : null;
 
-  const fileQueryKey = [
-    "file-viewer",
-    courseId,
-    fileId,
-    token,
-    autoDownloadLimitBytes,
-  ] as const;
+  const fileQueryKey = ["file-viewer", courseId, fileId, token, autoDownloadLimitBytes] as const;
 
   const fileQuery = useQuery({
     queryKey: fileQueryKey,

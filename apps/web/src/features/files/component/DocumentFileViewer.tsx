@@ -249,10 +249,7 @@ function clearPdfSearchInput(container: HTMLElement) {
   if (!searchInput || searchInput.value === "") {
     return;
   }
-  const nativeSetter = Object.getOwnPropertyDescriptor(
-    HTMLInputElement.prototype,
-    "value",
-  )?.set;
+  const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
   nativeSetter?.call(searchInput, "");
   searchInput.dispatchEvent(new Event("input", { bubbles: true }));
 }

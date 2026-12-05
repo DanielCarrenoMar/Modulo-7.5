@@ -137,7 +137,10 @@ export function toggleExpandedModule(courseId: number, moduleId: number): void {
   writeExpandedModulesMap(nextMap);
 }
 
-export function reconcileExpandedModules(courseId: number, validModuleIds: readonly number[]): void {
+export function reconcileExpandedModules(
+  courseId: number,
+  validModuleIds: readonly number[],
+): void {
   if (!Number.isFinite(courseId)) {
     return;
   }

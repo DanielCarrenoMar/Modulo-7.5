@@ -59,7 +59,12 @@ function MockDocViewer({ documents }: { documents: Array<{ fileType?: string }> 
             onChange={(event) => mockSearchChange(event.target.value)}
             aria-label="Search in document"
           />
-          <button type="button" className="rdv-toolbar-btn" title="Close search" />
+          <button
+            type="button"
+            className="rdv-toolbar-btn"
+            title="Close search"
+            aria-label="Close search"
+          />
         </div>
         <div className="rdv-pdf-document">
           <div className="react-pdf__Page" data-page-number="1">
