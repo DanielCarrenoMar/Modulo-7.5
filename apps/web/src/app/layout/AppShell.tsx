@@ -74,6 +74,12 @@ function getDefaultPageTitle(pathname: string): string {
   if (pathname === "/settings/notifications") return "Notificaciones y calendario";
   if (pathname === "/settings/ai") return "IA";
   if (pathname === "/settings/privacy") return "Sesión y privacidad";
+  if (pathname === "/settings/privacy-policy" || pathname === "/privacy") {
+    return "Política de Privacidad";
+  }
+  if (pathname === "/settings/terms" || pathname === "/terms") {
+    return "Condiciones de Servicio";
+  }
   if (pathname === "/search") return "Buscar";
   if (matchPath("/courses/:courseId/pages/:pageUrl", pathname)) return "Página";
   if (matchPath("/courses/:courseId/assignments/:assignmentId", pathname)) return "Tarea";
@@ -103,6 +109,9 @@ function getActiveCourseId(pathname: string): number | null {
 function getParentBackPath(pathname: string): string | null {
   if (pathname === "/settings/storage/usage") return "/settings/storage";
   if (pathname.startsWith("/settings/")) return "/settings";
+  if (pathname === "/privacy" || pathname === "/terms") {
+    return "/settings";
+  }
   if (pathname === "/courses/all") return "/";
 
   const fileMatch = matchPath("/courses/:courseId/files/:fileId", pathname);

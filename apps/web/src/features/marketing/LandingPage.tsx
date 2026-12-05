@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
 import { Card } from "../../ui/Card.tsx";
 
@@ -52,6 +53,22 @@ export function LandingPage({ onContinue }: LandingPageProps) {
         >
           Entendido, continuar
         </button>
+
+        <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-[11px] text-[var(--text-secondary)]">
+          <Link
+            to="/privacy"
+            className="underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
+          >
+            Política de Privacidad
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link
+            to="/terms"
+            className="underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
+          >
+            Condiciones de Servicio
+          </Link>
+        </p>
       </Card>
     </main>
   );

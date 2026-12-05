@@ -10,6 +10,7 @@ import {
 } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { useAiProviderConfig } from "../../lib/ai/config.ts";
 import { AI_PROVIDER_CATALOG } from "../../lib/ai/models.ts";
 import { storageUsageQueryOptions } from "../../lib/canvas/queries.ts";
@@ -305,9 +306,24 @@ export function SettingsPage() {
         />
       </SettingsGroup>
 
-      <p className="pt-2 text-center text-xs text-[var(--text-secondary)]">
-        v1.0.0-Beta. Desarrollada por Daniel Carreño y Juan Acevedo
-      </p>
+      <div className="space-y-1.5 pt-2 text-center text-xs text-[var(--text-secondary)]">
+        <p>v1.0.0-Beta. Desarrollada por Daniel Carreño y Juan Acevedo</p>
+        <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          <Link
+            to="/settings/privacy-policy"
+            className="font-medium text-[var(--brand-primary)] underline-offset-2 hover:underline"
+          >
+            Política de Privacidad
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link
+            to="/settings/terms"
+            className="font-medium text-[var(--brand-primary)] underline-offset-2 hover:underline"
+          >
+            Condiciones de Servicio
+          </Link>
+        </p>
+      </div>
 
       {showConsentModal ? (
         <dialog

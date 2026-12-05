@@ -12,6 +12,8 @@ import { CourseDetailPage } from "../features/courses/CourseDetailPage.tsx";
 import { CoursePageView } from "../features/courses/CoursePageView.tsx";
 import { CoursesDashboardPage } from "../features/courses/CoursesDashboardPage.tsx";
 import { FileViewerPage } from "../features/files/FileViewerPage.tsx";
+import { PrivacyPolicyPage } from "../features/legal/PrivacyPolicyPage.tsx";
+import { TermsOfServicePage } from "../features/legal/TermsOfServicePage.tsx";
 import { SearchPage } from "../features/search/SearchPage.tsx";
 import { AiSettingsPage } from "../features/settings/AiSettingsPage.tsx";
 import { AppearanceSettingsPage } from "../features/settings/AppearanceSettingsPage.tsx";
@@ -32,6 +34,9 @@ export function AppRoutes() {
   if (!pat) {
     return (
       <Routes>
+        <Route path="/privacy" element={<PrivacyPolicyPage standalone />} />
+        <Route path="/terms" element={<TermsOfServicePage standalone />} />
+        <Route path="/legal" element={<Navigate to="/privacy" replace />} />
         <Route
           path="*"
           element={
@@ -74,6 +79,11 @@ export function AppRoutes() {
         <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
         <Route path="/settings/ai" element={<AiSettingsPage />} />
         <Route path="/settings/privacy" element={<PrivacySettingsPage />} />
+        <Route path="/settings/privacy-policy" element={<PrivacyPolicyPage />} />
+        <Route path="/settings/terms" element={<TermsOfServicePage />} />
+        <Route path="/privacy" element={<PrivacyPolicyPage />} />
+        <Route path="/terms" element={<TermsOfServicePage />} />
+        <Route path="/legal" element={<Navigate to="/settings/privacy-policy" replace />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
