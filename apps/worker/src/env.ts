@@ -5,7 +5,6 @@ export interface WorkerEnv {
   ALLOWED_ORIGINS?: string;
   CANVAS_ORIGIN?: string;
   DB?: D1Database;
-  ENCRYPTION_KEY?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;

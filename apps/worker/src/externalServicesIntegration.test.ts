@@ -239,7 +239,6 @@ describe("S3, S4, S5: D1 schema, user_id without encrypted_pat, 24h last_seen_at
       now: () => currentNowMs,
     });
 
-    // Opt-in without requiring ENCRYPTION_KEY
     const subscribeRes = await worker.fetch(
       createRequest("https://worker.test/push/subscribe", {
         method: "POST",

@@ -14,7 +14,6 @@ import { createWorkerHandler, type WebPushDispatchMessage, type WorkerEnv } from
 import { createRequest, createResponse } from "../test/http.ts";
 import { createInMemoryWorkerStore } from "../test/mockStore.ts";
 
-const TEST_ENCRYPTION_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
 const TEST_PAT = "7042~ucabPushSecretToken987654";
 
 const SAMPLE_SUBSCRIPTION: WebPushSubscriptionPayload = {
@@ -71,7 +70,6 @@ function createCanvasFetchMock() {
 describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletion, dynamic .ics feed, and cron trigger", () => {
   const baseEnv: WorkerEnv = {
     ALLOWED_ORIGINS: "http://localhost:5173",
-    ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
     VAPID_PUBLIC_KEY: "BTestPublicKey",
     VAPID_PRIVATE_KEY: "TestPrivateKey",
     VAPID_SUBJECT: "mailto:soporte@modulo7.ucab.edu.ve",
