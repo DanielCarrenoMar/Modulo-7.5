@@ -62,19 +62,40 @@ export interface CalendarDeadlineEvent {
   dueAt: string;
   description?: string;
   url?: string;
-  source: "canvas_assignment" | "ai_evaluation";
+  source: "canvas_assignment" | "custom_event";
   weightPercent?: number;
   color?: string;
 }
 
-export interface LocalAiEvaluation {
+export interface CustomCalendarEvent {
   id: string;
-  courseId: number;
-  courseName: string;
+  courseId?: number;
+  courseName?: string;
   title: string;
   date: string;
   weightPercent: number | null;
-  notes?: string;
+  description?: string;
+}
+
+export interface SharedCalendarEventPayload {
+  title: string;
+  dueAt: string;
+  description?: string;
+  weightPercent?: number | null;
+  courseId?: number;
+  courseName?: string;
+}
+
+export interface SharedCalendarMessagePayload {
+  version: number;
+  calendarName?: string;
+  events: SharedCalendarEventPayload[];
+}
+
+export interface SerializeSharedCalendarMessageInput {
+  version?: number;
+  calendarName?: string;
+  events: readonly SharedCalendarEventPayload[];
 }
 
 export interface CalendarEventOverride {

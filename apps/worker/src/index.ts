@@ -15,6 +15,7 @@ import {
   handleGetServerSyncStatus,
   handlePushPreferences,
   handlePushSubscribe,
+  handleUpdateActivityLastSeen,
   runScheduledNotifications,
 } from "./routes/pushAndCalendar.ts";
 import { applyCorsHeaders, handleCorsPreflight, resolveAllowedOrigin } from "./security/cors.ts";
@@ -78,7 +79,11 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
           : Response.json({ error: "D1 store not configured" }, { status: 503 });
       } else if (url.pathname === "/server-sync" && method === "GET") {
         response = store
-          ? await handleGetServerSyncStatus(request, env, store, fetchImpl)
+          ? await handleGetServerSyncStatus(request, env, store, fetchImpl, nowMs)
+          : Response.json({ error: "D1 store not configured" }, { status: 503 });
+      } else if (url.pathname === "/activity/last-seen" && method === "PUT") {
+        response = store
+          ? await handleUpdateActivityLastSeen(request, env, store, fetchImpl, nowMs)
           : Response.json({ error: "D1 store not configured" }, { status: 503 });
       } else if (url.pathname === "/push/preferences" && method === "GET") {
         response = store
@@ -90,7 +95,7 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
           : Response.json({ error: "D1 store not configured" }, { status: 503 });
       } else if (url.pathname === "/calendar/events" && method === "GET") {
         response = store
-          ? await handleGetCalendarEvents(request, env, store, fetchImpl)
+          ? await handleGetCalendarEvents(request, env, store, fetchImpl, nowMs)
           : Response.json({ error: "D1 store not configured" }, { status: 503 });
       } else if (url.pathname === "/calendar/events" && method === "PUT") {
         response = store

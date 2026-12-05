@@ -3,6 +3,10 @@ const ASSIGNMENT_UPLOAD_PREFLIGHT_PATH_PATTERN =
   /^\/canvas\/api\/v1\/courses\/(\d+)\/assignments\/(\d+)\/submissions\/self\/files$/;
 const ASSIGNMENT_SUBMISSION_PATH_PATTERN =
   /^\/canvas\/api\/v1\/courses\/(\d+)\/assignments\/(\d+)\/submissions$/;
+const CONVERSATIONS_COLLECTION_PATH_PATTERN = /^\/canvas\/api\/v1\/conversations$/;
+const CONVERSATION_ADD_MESSAGE_PATH_PATTERN =
+  /^\/canvas\/api\/v1\/conversations\/(\d+)\/add_message$/;
+const CONVERSATION_ITEM_PATH_PATTERN = /^\/canvas\/api\/v1\/conversations\/(\d+)$/;
 
 export function isCanvasProxyMethodAllowed(method: string, pathname: string): boolean {
   const normalizedMethod = method.toUpperCase();
@@ -13,8 +17,13 @@ export function isCanvasProxyMethodAllowed(method: string, pathname: string): bo
     return (
       FAVORITE_COURSE_PATH_PATTERN.test(pathname) ||
       ASSIGNMENT_UPLOAD_PREFLIGHT_PATH_PATTERN.test(pathname) ||
-      ASSIGNMENT_SUBMISSION_PATH_PATTERN.test(pathname)
+      ASSIGNMENT_SUBMISSION_PATH_PATTERN.test(pathname) ||
+      CONVERSATIONS_COLLECTION_PATH_PATTERN.test(pathname) ||
+      CONVERSATION_ADD_MESSAGE_PATH_PATTERN.test(pathname)
     );
+  }
+  if (normalizedMethod === "PUT") {
+    return CONVERSATION_ITEM_PATH_PATTERN.test(pathname);
   }
   if (normalizedMethod === "DELETE") {
     return FAVORITE_COURSE_PATH_PATTERN.test(pathname);

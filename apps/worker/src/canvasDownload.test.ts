@@ -239,7 +239,9 @@ describe("worker /canvas/download anti-SSRF proxy", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("Content-Type")).toBe("application/vnd.modulo7.direct-download+json");
+    expect(response.headers.get("Content-Type")).toBe(
+      "application/vnd.modulo7.direct-download+json",
+    );
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:5173");
     await expect(response.json()).resolves.toEqual({ directUrl: signedInstFsUrl });

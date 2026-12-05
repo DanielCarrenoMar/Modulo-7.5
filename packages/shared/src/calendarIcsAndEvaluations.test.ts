@@ -5,14 +5,14 @@ import {
   fixtureUserColors,
 } from "./fixtures/canvas.ts";
 import {
-  aiEvaluationsToCalendarEvents,
   assignmentsToCalendarEvents,
+  customEventsToCalendarEvents,
   filterCalendarEventsByAge,
   generateIcsCalendar,
   mapCourseColorToIcsColor,
   normalizeDateOnlyToUtcMinus4,
   type CalendarDeadlineEvent,
-  type LocalAiEvaluation,
+  type CustomCalendarEvent,
 } from "./index.ts";
 
 const CSS3_COLOR_NAME_PATTERN = /^[a-z]+$/;
@@ -121,9 +121,9 @@ describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evalua
     expect(ics).toContain(`COLOR:${expectedOrange}\r\n`);
   });
 
-  it("converts local AI evaluations with optional weightPercent and excludes evaluations older than 1 week", () => {
+  it("converts custom events with optional weightPercent and excludes events older than 1 week", () => {
     const now = Date.parse("2026-11-26T12:00:00Z");
-    const evaluations: LocalAiEvaluation[] = [
+    const customEvents: CustomCalendarEvent[] = [
       {
         id: "eval-old",
         courseId: 101,
@@ -131,7 +131,7 @@ describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evalua
         title: "Quiz vencido hace 10 días",
         date: "2026-11-16T12:00:00Z",
         weightPercent: 10,
-        notes: "Evaluación antigua",
+        description: "Evaluación antigua",
       },
       {
         id: "eval-recent",
@@ -140,7 +140,7 @@ describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evalua
         title: "Parcial 1",
         date: "2026-11-22T12:00:00Z",
         weightPercent: 30,
-        notes: "Tema 1 y 2",
+        description: "Tema 1 y 2",
       },
       {
         id: "eval-future-weighted",
@@ -160,7 +160,7 @@ describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evalua
       },
     ];
 
-    const events = aiEvaluationsToCalendarEvents(evaluations, {
+    const events = customEventsToCalendarEvents(customEvents, {
       now,
       courseColorById,
     });
@@ -172,7 +172,7 @@ describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evalua
     ]);
 
     const parcial = requireDefined(events[0], "Expected Parcial 1");
-    expect(parcial.source).toBe("ai_evaluation");
+    expect(parcial.source).toBe("custom_event");
     expect(parcial.weightPercent).toBe(30);
     expect(parcial.color).toBe("#2A7F62");
 
@@ -205,22 +205,22 @@ describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evalua
         color: "#2A7F62",
       },
       {
-        uid: "ai-eval-old@modulo7.ucab.edu.ve",
+        uid: "custom-event-old@modulo7.ucab.edu.ve",
         courseId: 102,
         courseName: "Sistemas Distribuidos",
         title: "Evaluación IA antigua (9 días)",
         dueAt: "2026-11-17T12:00:00Z",
-        source: "ai_evaluation",
+        source: "custom_event",
         weightPercent: 15,
         color: "#C25E00",
       },
       {
-        uid: "ai-eval-valid@modulo7.ucab.edu.ve",
+        uid: "custom-event-valid@modulo7.ucab.edu.ve",
         courseId: 101,
         courseName: "Ingeniería de Software II",
         title: "Exposición Final",
         dueAt: "2026-12-02T14:00:00Z",
-        source: "ai_evaluation",
+        source: "custom_event",
         weightPercent: 25,
         color: "#2A7F62",
       },
@@ -239,12 +239,12 @@ describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evalua
     expect(ics).not.toContain("Evaluación IA antigua (9 días)");
   });
 
-  it("normalizes date-only AI evaluation dates (YYYY-MM-DD) to 00:00 UTC-4", () => {
+  it("normalizes date-only custom event dates (YYYY-MM-DD) to 00:00 UTC-4", () => {
     expect(normalizeDateOnlyToUtcMinus4("2026-12-10")).toBe("2026-12-10T00:00:00-04:00");
     expect(normalizeDateOnlyToUtcMinus4("2026-12-10T15:00:00Z")).toBe("2026-12-10T15:00:00Z");
 
     const now = Date.parse("2026-12-01T12:00:00Z");
-    const evaluations: LocalAiEvaluation[] = [
+    const customEvents: CustomCalendarEvent[] = [
       {
         id: "eval-date-only",
         courseId: 101,
@@ -255,7 +255,7 @@ describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evalua
       },
     ];
 
-    const events = aiEvaluationsToCalendarEvents(evaluations, { now });
+    const events = customEventsToCalendarEvents(customEvents, { now });
     expect(events).toHaveLength(1);
     expect(events[0]?.dueAt).toBe("2026-12-10T00:00:00-04:00");
     expect(Date.parse(events[0]!.dueAt)).toBe(Date.parse("2026-12-10T04:00:00.000Z"));

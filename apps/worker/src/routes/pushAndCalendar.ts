@@ -1,12 +1,8 @@
 import {
-  aiEvaluationsToCalendarEvents,
-  assignmentsToCalendarEvents,
+  customEventsToCalendarEvents,
   generateIcsCalendar,
-  isAiEvaluationEventUid,
-  parseAiEvaluationIdFromUid,
-  type CanvasAssignment,
-  type CanvasCourse,
-  type LocalAiEvaluation,
+  parseCustomEventIdFromUid,
+  type CustomCalendarEvent,
   type PushPreferences,
   type WebPushSubscriptionPayload,
 } from "@modulo7/shared";
@@ -15,15 +11,25 @@ interface CanvasSelfProfile {
   id: number;
 }
 
-interface CanvasSelfColors {
-  custom_colors?: Record<string, string>;
-}
 import type { WorkerStore, StoredUserRecord } from "../db/repositories.ts";
 import { resolveCanvasOrigin, type WebPushDispatchMessage, type WorkerEnv } from "../env.ts";
 import { createResponse } from "../httpUtils.ts";
-import { fetchCanvasJson, fetchCanvasJsonResult } from "../services/canvasUpstream.ts";
-import { decryptPat, encryptPat } from "../services/crypto.ts";
-import { detectDueReminders, detectGradeUpdates } from "../services/gradeMonitor.ts";
+import { fetchCanvasJsonResult } from "../services/canvasUpstream.ts";
+import { detectDueReminders } from "../services/gradeMonitor.ts";
+
+const LAST_SEEN_THROTTLE_MS = 24 * 60 * 60 * 1000;
+
+function resolveNextLastSeenAt(previousLastSeenAt: string | null, nowMs: number): string {
+  const nowIso = Reflect.construct(Date, [nowMs]).toISOString();
+  if (!previousLastSeenAt) {
+    return nowIso;
+  }
+  const prevMs = Date.parse(previousLastSeenAt);
+  if (Number.isNaN(prevMs) || nowMs - prevMs >= LAST_SEEN_THROTTLE_MS) {
+    return nowIso;
+  }
+  return previousLastSeenAt;
+}
 
 const DEFAULT_PREFERENCES: PushPreferences = {
   gradeNotificationsEnabled: false,
@@ -44,13 +50,21 @@ function generateOpaqueFeedToken(): string {
 function mergeUniqueEventUids(existing: readonly string[], incoming?: readonly string[]): string[] {
   const merged = new Set<string>();
   for (const uid of existing) {
-    if (typeof uid === "string" && uid.trim().length > 0 && !isAiEvaluationEventUid(uid)) {
+    if (
+      typeof uid === "string" &&
+      uid.trim().length > 0 &&
+      parseCustomEventIdFromUid(uid) === null
+    ) {
       merged.add(uid);
     }
   }
   if (Array.isArray(incoming)) {
     for (const uid of incoming) {
-      if (typeof uid === "string" && uid.trim().length > 0 && !isAiEvaluationEventUid(uid)) {
+      if (
+        typeof uid === "string" &&
+        uid.trim().length > 0 &&
+        parseCustomEventIdFromUid(uid) === null
+      ) {
         merged.add(uid);
       }
     }
@@ -58,20 +72,20 @@ function mergeUniqueEventUids(existing: readonly string[], incoming?: readonly s
   return Array.from(merged);
 }
 
-function mergeUniqueAiEvaluations(
-  existing: readonly LocalAiEvaluation[],
-  incoming?: readonly LocalAiEvaluation[],
-): LocalAiEvaluation[] {
-  const merged = new Map<string, LocalAiEvaluation>();
-  for (const evaluation of existing) {
-    if (evaluation && typeof evaluation.id === "string" && evaluation.id.trim().length > 0) {
-      merged.set(evaluation.id, evaluation);
+function mergeUniqueCustomEvents(
+  existing: readonly CustomCalendarEvent[],
+  incoming?: readonly CustomCalendarEvent[],
+): CustomCalendarEvent[] {
+  const merged = new Map<string, CustomCalendarEvent>();
+  for (const event of existing) {
+    if (event && typeof event.id === "string" && event.id.trim().length > 0) {
+      merged.set(event.id, event);
     }
   }
   if (Array.isArray(incoming)) {
-    for (const evaluation of incoming) {
-      if (evaluation && typeof evaluation.id === "string" && evaluation.id.trim().length > 0) {
-        merged.set(evaluation.id, evaluation);
+    for (const event of incoming) {
+      if (event && typeof event.id === "string" && event.id.trim().length > 0) {
+        merged.set(event.id, event);
       }
     }
   }
@@ -113,9 +127,6 @@ async function authenticateCanvasUser(
   if (!pat) {
     return Response.json({ error: "Missing Authorization Bearer token" }, { status: 401 });
   }
-  if (!env.ENCRYPTION_KEY) {
-    return Response.json({ error: "Server encryption key is not configured" }, { status: 500 });
-  }
 
   const canvasOrigin = resolveCanvasOrigin(env);
   const profileResult = await fetchCanvasJsonResult<CanvasSelfProfile>(
@@ -143,79 +154,6 @@ async function authenticateCanvasUser(
   return { pat, userId: String(profileResult.data.id) };
 }
 
-function parseCanvasCourseColors(
-  userColors: CanvasSelfColors | null,
-  overrides: Readonly<Record<number, string>>,
-): Record<number, string> {
-  const merged: Record<number, string> = {};
-  if (userColors?.custom_colors) {
-    for (const [key, value] of Object.entries(userColors.custom_colors)) {
-      const match = key.match(/^course_(\d+)$/);
-      if (match && typeof value === "string" && value.trim()) {
-        merged[Number(match[1])] = value.trim();
-      }
-    }
-  }
-  for (const [courseId, color] of Object.entries(overrides)) {
-    if (typeof color === "string" && color.trim()) {
-      merged[Number(courseId)] = color.trim();
-    }
-  }
-  return merged;
-}
-
-async function fetchUserCoursesAndAssignments(
-  canvasOrigin: string,
-  pat: string,
-  fetchImpl: typeof fetch,
-  includeScoreStatistics: boolean,
-): Promise<{
-  ok: boolean;
-  courses: CanvasCourse[];
-  courseNameById: Record<number, string>;
-  assignments: CanvasAssignment[];
-}> {
-  const coursesResult = await fetchCanvasJsonResult<CanvasCourse[]>(
-    canvasOrigin,
-    "/api/v1/users/self/favorites/courses?per_page=100",
-    pat,
-    fetchImpl,
-  );
-  if (!coursesResult.ok) {
-    return { ok: false, courses: [], courseNameById: {}, assignments: [] };
-  }
-  const courses = coursesResult.data ?? [];
-
-  const courseNameById: Record<number, string> = {};
-  for (const course of courses) {
-    courseNameById[course.id] = course.name;
-  }
-
-  const query = includeScoreStatistics
-    ? "?include[]=score_statistics&per_page=100"
-    : "?per_page=100";
-
-  const assignmentLists = await Promise.all(
-    courses.map((course) =>
-      fetchCanvasJson<CanvasAssignment[]>(
-        canvasOrigin,
-        `/api/v1/courses/${course.id}/assignments${query}`,
-        pat,
-        fetchImpl,
-      ),
-    ),
-  );
-
-  const assignments: CanvasAssignment[] = [];
-  for (const list of assignmentLists) {
-    if (Array.isArray(list)) {
-      assignments.push(...list);
-    }
-  }
-
-  return { ok: true, courses, courseNameById, assignments };
-}
-
 export async function handlePushSubscribe(
   request: Request,
   env: WorkerEnv,
@@ -232,7 +170,7 @@ export async function handlePushSubscribe(
     subscription?: WebPushSubscriptionPayload | null;
     preferences?: Partial<PushPreferences>;
     courseColors?: Record<number, string>;
-    aiEvaluations?: LocalAiEvaluation[];
+    customEvents?: CustomCalendarEvent[];
     deletedEventUids?: string[];
   };
   try {
@@ -244,7 +182,6 @@ export async function handlePushSubscribe(
   const existing = await store.getUserById(auth.userId);
   const preferences = normalizePreferences(body.preferences, existing?.preferences);
 
-  const encryptedPat = await encryptPat(auth.pat, env.ENCRYPTION_KEY as string);
   const feedToken = preferences.calendarFeedEnabled
     ? (existing?.feedToken ?? generateOpaqueFeedToken())
     : null;
@@ -252,19 +189,21 @@ export async function handlePushSubscribe(
     existing?.deletedEventUids ?? [],
     body.deletedEventUids,
   );
-  const aiEvaluations = mergeUniqueAiEvaluations(existing?.aiEvaluations ?? [], body.aiEvaluations);
+  const customEvents = mergeUniqueCustomEvents(existing?.customEvents ?? [], body.customEvents);
+  const nowIso = Reflect.construct(Date, [nowMs]).toISOString();
 
   const record: StoredUserRecord = {
     userId: auth.userId,
-    encryptedPat,
     subscription:
       body.subscription !== undefined ? body.subscription : (existing?.subscription ?? null),
     preferences,
     feedToken,
     courseColors: body.courseColors ?? existing?.courseColors ?? {},
-    aiEvaluations,
+    customEvents,
     deletedEventUids,
-    updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
+    lastSeenAt: resolveNextLastSeenAt(existing?.lastSeenAt ?? null, nowMs),
+    lastSeenActivityAt: existing?.lastSeenActivityAt ?? null,
+    updatedAt: nowIso,
   };
 
   await store.upsertUser(record);
@@ -274,7 +213,7 @@ export async function handlePushSubscribe(
     feedToken,
     preferences,
     deletedEventUids,
-    aiEvaluations,
+    customEvents,
   });
 }
 
@@ -335,20 +274,20 @@ export async function handlePushPreferences(
   }
 
   const preferences = normalizePreferences(body, existing.preferences);
-  const encryptedPat = await encryptPat(auth.pat, env.ENCRYPTION_KEY as string);
   const feedToken = preferences.calendarFeedEnabled
     ? (existing.feedToken ?? generateOpaqueFeedToken())
     : null;
 
   const record: StoredUserRecord = {
     userId: auth.userId,
-    encryptedPat,
     subscription: existing.subscription,
     preferences,
     feedToken,
     courseColors: existing.courseColors,
-    aiEvaluations: existing.aiEvaluations,
+    customEvents: existing.customEvents,
     deletedEventUids: mergeUniqueEventUids(existing.deletedEventUids),
+    lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
+    lastSeenActivityAt: existing.lastSeenActivityAt,
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   };
 
@@ -361,6 +300,7 @@ export async function handleGetServerSyncStatus(
   env: WorkerEnv,
   store: WorkerStore,
   fetchImpl: typeof fetch,
+  nowMs = Date.now(),
 ): Promise<Response> {
   const auth = await authenticateCanvasUser(request, env, fetchImpl);
   if (auth instanceof Response) {
@@ -373,15 +313,28 @@ export async function handleGetServerSyncStatus(
       ok: true,
       enabled: false,
       updatedAt: null,
+      lastSeenAt: null,
+      lastSeenActivityAt: null,
       subscribed: false,
       feedToken: null,
       preferences: DEFAULT_PREFERENCES,
       stats: {
         deletedEventUidsCount: 0,
-        aiEvaluationsCount: 0,
+        customEventsCount: 0,
         gradeStatesCount: 0,
         sentRemindersCount: 0,
       },
+    });
+  }
+
+  const nextLastSeenAt = resolveNextLastSeenAt(existing.lastSeenAt, nowMs);
+  let currentUpdatedAt = existing.updatedAt;
+  if (nextLastSeenAt !== existing.lastSeenAt) {
+    currentUpdatedAt = Reflect.construct(Date, [nowMs]).toISOString();
+    await store.upsertUser({
+      ...existing,
+      lastSeenAt: nextLastSeenAt,
+      updatedAt: currentUpdatedAt,
     });
   }
 
@@ -394,17 +347,62 @@ export async function handleGetServerSyncStatus(
   return Response.json({
     ok: true,
     enabled: true,
-    updatedAt: existing.updatedAt,
+    updatedAt: currentUpdatedAt,
+    lastSeenAt: nextLastSeenAt,
+    lastSeenActivityAt: existing.lastSeenActivityAt,
     subscribed: Boolean(existing.subscription),
     feedToken: preferences.calendarFeedEnabled ? existing.feedToken : null,
     preferences,
     stats: {
       deletedEventUidsCount: mergeUniqueEventUids(existing.deletedEventUids).length,
-      aiEvaluationsCount: existing.aiEvaluations.length,
+      customEventsCount: existing.customEvents.length,
       gradeStatesCount: gradeStates.length,
       sentRemindersCount: sentReminderKeys.length,
     },
   });
+}
+
+export async function handleUpdateActivityLastSeen(
+  request: Request,
+  env: WorkerEnv,
+  store: WorkerStore,
+  fetchImpl: typeof fetch,
+  nowMs: number,
+): Promise<Response> {
+  const auth = await authenticateCanvasUser(request, env, fetchImpl);
+  if (auth instanceof Response) {
+    return auth;
+  }
+
+  let body: { lastSeenActivityAt?: unknown };
+  try {
+    body = (await request.json()) as { lastSeenActivityAt?: unknown };
+  } catch {
+    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  if (
+    typeof body.lastSeenActivityAt !== "string" ||
+    body.lastSeenActivityAt.trim().length === 0 ||
+    Number.isNaN(Date.parse(body.lastSeenActivityAt))
+  ) {
+    return Response.json({ error: "Invalid lastSeenActivityAt timestamp" }, { status: 400 });
+  }
+
+  const existing = await store.getUserById(auth.userId);
+  if (!existing) {
+    return Response.json({ error: "Server sync is not enabled for this user" }, { status: 404 });
+  }
+
+  const nextLastSeenActivityAt = body.lastSeenActivityAt.trim();
+  await store.upsertUser({
+    ...existing,
+    lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
+    lastSeenActivityAt: nextLastSeenActivityAt,
+    updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
+  });
+
+  return Response.json({ ok: true, lastSeenActivityAt: nextLastSeenActivityAt });
 }
 
 export async function handleDeleteServerSync(
@@ -427,6 +425,7 @@ export async function handleGetCalendarEvents(
   env: WorkerEnv,
   store: WorkerStore,
   fetchImpl: typeof fetch,
+  nowMs = Date.now(),
 ): Promise<Response> {
   const auth = await authenticateCanvasUser(request, env, fetchImpl);
   if (auth instanceof Response) {
@@ -439,7 +438,17 @@ export async function handleGetCalendarEvents(
       ok: true,
       synced: false,
       deletedEventUids: [],
-      aiEvaluations: [],
+      customEvents: [],
+      lastSeenActivityAt: null,
+    });
+  }
+
+  const nextLastSeenAt = resolveNextLastSeenAt(existing.lastSeenAt, nowMs);
+  if (nextLastSeenAt !== existing.lastSeenAt) {
+    await store.upsertUser({
+      ...existing,
+      lastSeenAt: nextLastSeenAt,
+      updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
     });
   }
 
@@ -447,7 +456,8 @@ export async function handleGetCalendarEvents(
     ok: true,
     synced: true,
     deletedEventUids: mergeUniqueEventUids(existing.deletedEventUids),
-    aiEvaluations: existing.aiEvaluations,
+    customEvents: existing.customEvents,
+    lastSeenActivityAt: existing.lastSeenActivityAt,
   });
 }
 
@@ -464,7 +474,7 @@ export async function handleCalendarEventsSync(
   }
 
   let body: {
-    aiEvaluations?: LocalAiEvaluation[];
+    customEvents?: CustomCalendarEvent[];
     courseColors?: Record<number, string>;
     deletedEventUids?: string[];
   };
@@ -479,19 +489,18 @@ export async function handleCalendarEventsSync(
     return Response.json({ error: "Sync is not enabled for this user" }, { status: 404 });
   }
 
-  const encryptedPat = await encryptPat(auth.pat, env.ENCRYPTION_KEY as string);
   const deletedEventUids = mergeUniqueEventUids(existing.deletedEventUids, body.deletedEventUids);
-  const aiEvaluations = mergeUniqueAiEvaluations(existing.aiEvaluations, body.aiEvaluations);
+  const customEvents = mergeUniqueCustomEvents(existing.customEvents, body.customEvents);
   await store.upsertUser({
     ...existing,
-    encryptedPat,
-    aiEvaluations,
+    customEvents,
     courseColors: body.courseColors ?? existing.courseColors,
     deletedEventUids,
+    lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   });
 
-  return Response.json({ ok: true, deletedEventUids, aiEvaluations });
+  return Response.json({ ok: true, deletedEventUids, customEvents });
 }
 
 export async function handleCalendarEventDelete(
@@ -512,17 +521,16 @@ export async function handleCalendarEventDelete(
     return Response.json({ ok: true, uid });
   }
 
-  const aiEvaluationId = parseAiEvaluationIdFromUid(uid);
+  const customEventId = parseCustomEventIdFromUid(uid);
   const canvasDeletedEventUids = mergeUniqueEventUids(existing.deletedEventUids);
 
-  if (aiEvaluationId !== null) {
-    const nextAiEvaluations = existing.aiEvaluations.filter(
-      (evaluation) => evaluation.id !== aiEvaluationId,
-    );
+  if (customEventId !== null) {
+    const nextCustomEvents = existing.customEvents.filter((event) => event.id !== customEventId);
     await store.upsertUser({
       ...existing,
-      aiEvaluations: nextAiEvaluations,
+      customEvents: nextCustomEvents,
       deletedEventUids: canvasDeletedEventUids,
+      lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
       updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
     });
 
@@ -535,6 +543,7 @@ export async function handleCalendarEventDelete(
   await store.upsertUser({
     ...existing,
     deletedEventUids: Array.from(deletedSet),
+    lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   });
 
@@ -543,16 +552,12 @@ export async function handleCalendarEventDelete(
 
 export async function handleCalendarFeedIcs(
   feedToken: string,
-  env: WorkerEnv,
+  _env: WorkerEnv,
   store: WorkerStore,
-  fetchImpl: typeof fetch,
+  _fetchImpl: typeof fetch,
   nowMs: number,
   method = "GET",
 ): Promise<Response> {
-  if (!env.ENCRYPTION_KEY) {
-    return Response.json({ error: "Server encryption key is not configured" }, { status: 500 });
-  }
-
   const user = await store.getUserByFeedToken(feedToken);
   if (!user || !user.preferences.calendarFeedEnabled) {
     return Response.json({ error: "Calendar feed not found" }, { status: 404 });
@@ -568,40 +573,13 @@ export async function handleCalendarFeedIcs(
     return createResponse(null, { status: 200, headers });
   }
 
-  let pat: string;
-  try {
-    pat = await decryptPat(user.encryptedPat, env.ENCRYPTION_KEY);
-  } catch {
-    return Response.json({ error: "Unable to decrypt stored credentials" }, { status: 500 });
-  }
-
-  const canvasOrigin = resolveCanvasOrigin(env);
-
-  const [coursesData, userColors] = await Promise.all([
-    fetchUserCoursesAndAssignments(canvasOrigin, pat, fetchImpl, false),
-    fetchCanvasJson<CanvasSelfColors>(canvasOrigin, "/api/v1/users/self/colors", pat, fetchImpl),
-  ]);
-
-  if (!coursesData.ok) {
-    return Response.json({ error: "Upstream Canvas request failed" }, { status: 502 });
-  }
-
-  const { courseNameById, assignments } = coursesData;
-  const courseColorById = parseCanvasCourseColors(userColors, user.courseColors);
   const deletedUids = new Set(user.deletedEventUids);
-
-  const canvasEvents = assignmentsToCalendarEvents(assignments, courseNameById, {
+  const customEvents = customEventsToCalendarEvents(user.customEvents, {
     now: nowMs,
-    courseColorById,
+    courseColorById: user.courseColors,
   }).filter((event) => !deletedUids.has(event.uid));
-  const aiEvents = aiEvaluationsToCalendarEvents(user.aiEvaluations, {
-    now: nowMs,
-    courseColorById,
-  });
 
-  const combinedEvents = [...canvasEvents, ...aiEvents];
-
-  const icsContent = generateIcsCalendar(combinedEvents, {
+  const icsContent = generateIcsCalendar(customEvents, {
     calendarName: "Modulo 7.5",
     now: nowMs,
   });
@@ -613,114 +591,55 @@ export async function handleCalendarFeedIcs(
 }
 
 export async function runScheduledNotifications(
-  env: WorkerEnv,
+  _env: WorkerEnv,
   store: WorkerStore,
-  fetchImpl: typeof fetch,
+  _fetchImpl: typeof fetch,
   sendWebPush: (message: WebPushDispatchMessage) => Promise<void>,
   nowMs: number,
 ): Promise<void> {
-  if (!env.ENCRYPTION_KEY) {
-    return;
-  }
-
-  const nowIso = Reflect.construct(Date, [nowMs]).toISOString();
-  const canvasOrigin = resolveCanvasOrigin(env);
   const users = await store.listActiveUsers();
 
   for (const user of users) {
-    const wantsGrades = user.preferences.gradeNotificationsEnabled;
     const wantsReminders = user.preferences.remindersEnabled;
-    if ((!wantsGrades && !wantsReminders) || !user.subscription) {
+    if (!wantsReminders || !user.subscription) {
       continue;
     }
 
-    let pat: string;
-    try {
-      pat = await decryptPat(user.encryptedPat, env.ENCRYPTION_KEY);
-    } catch {
-      continue;
+    const customEvents = customEventsToCalendarEvents(user.customEvents, {
+      now: nowMs,
+      courseColorById: user.courseColors,
+    });
+
+    const sentKeys = await store.getSentReminderKeys(user.userId);
+    const reminders = detectDueReminders(customEvents, sentKeys, {
+      now: nowMs,
+      remindersEnabled: true,
+      reminderWindowsHours: user.preferences.reminderWindowsHours,
+    });
+
+    for (const reminder of reminders) {
+      await sendWebPush({
+        subscription: user.subscription,
+        payload: {
+          kind: "due_reminder",
+          title: reminder.title,
+          body: reminder.body,
+          tag: `reminder-${reminder.reminderKey}`,
+          url: "/calendar",
+          data: {
+            eventUid: reminder.eventUid,
+            courseId: reminder.courseId,
+            windowHours: reminder.windowHours,
+          },
+        },
+      });
     }
 
-    const { courseNameById, assignments } = await fetchUserCoursesAndAssignments(
-      canvasOrigin,
-      pat,
-      fetchImpl,
-      wantsGrades,
-    );
-
-    if (wantsGrades) {
-      const previousStates = await store.getGradeStates(user.userId);
-      const { updates, nextStates } = detectGradeUpdates(
+    if (reminders.length > 0) {
+      await store.markRemindersSent(
         user.userId,
-        assignments,
-        previousStates,
-        courseNameById,
-        nowIso,
+        reminders.map((reminder) => reminder.reminderKey),
       );
-
-      for (const update of updates) {
-        await sendWebPush({
-          subscription: user.subscription,
-          payload: {
-            kind: "grade_update",
-            title: update.title,
-            body: update.body,
-            tag: `grade-${update.assignmentId}-${update.stateHash}`,
-            url: `/courses/${update.courseId}`,
-            data: {
-              assignmentId: update.assignmentId,
-              courseId: update.courseId,
-              scoreBase20: update.scoreBase20,
-              scoreStatisticsBase20: update.scoreStatisticsBase20,
-            },
-          },
-        });
-      }
-
-      await store.upsertGradeStates(user.userId, nextStates);
-    }
-
-    if (wantsReminders) {
-      const deletedUids = new Set(user.deletedEventUids);
-      const canvasEvents = assignmentsToCalendarEvents(assignments, courseNameById, {
-        now: nowMs,
-      }).filter((event) => !deletedUids.has(event.uid));
-      const aiEvents = aiEvaluationsToCalendarEvents(user.aiEvaluations, {
-        now: nowMs,
-      });
-      const events = [...canvasEvents, ...aiEvents];
-
-      const sentKeys = await store.getSentReminderKeys(user.userId);
-      const reminders = detectDueReminders(events, sentKeys, {
-        now: nowMs,
-        remindersEnabled: true,
-        reminderWindowsHours: user.preferences.reminderWindowsHours,
-      });
-
-      for (const reminder of reminders) {
-        await sendWebPush({
-          subscription: user.subscription,
-          payload: {
-            kind: "due_reminder",
-            title: reminder.title,
-            body: reminder.body,
-            tag: `reminder-${reminder.reminderKey}`,
-            url: "/calendar",
-            data: {
-              eventUid: reminder.eventUid,
-              courseId: reminder.courseId,
-              windowHours: reminder.windowHours,
-            },
-          },
-        });
-      }
-
-      if (reminders.length > 0) {
-        await store.markRemindersSent(
-          user.userId,
-          reminders.map((reminder) => reminder.reminderKey),
-        );
-      }
     }
   }
 }

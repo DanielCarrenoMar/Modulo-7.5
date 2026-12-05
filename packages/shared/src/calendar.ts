@@ -2,7 +2,10 @@ import type { CanvasAssignment } from "./types/canvas.ts";
 import type {
   CalendarDeadlineEvent,
   CalendarEventOverride,
-  LocalAiEvaluation,
+  CustomCalendarEvent,
+  SerializeSharedCalendarMessageInput,
+  SharedCalendarEventPayload,
+  SharedCalendarMessagePayload,
 } from "./types/domain.ts";
 
 export interface AssignmentsToCalendarEventsOptions {
@@ -11,7 +14,7 @@ export interface AssignmentsToCalendarEventsOptions {
   courseColorById?: Readonly<Record<number, string>>;
 }
 
-export interface AiEvaluationsToCalendarEventsOptions {
+export interface CustomEventsToCalendarEventsOptions {
   now?: number;
   maxOverdueMs?: number;
   courseColorById?: Readonly<Record<number, string>>;
@@ -433,28 +436,28 @@ export function filterCalendarEventsByAge(
   });
 }
 
-const AI_EVALUATION_UID_PREFIX = "ai-eval-";
-const AI_EVALUATION_UID_SUFFIX = "@modulo7.ucab.edu.ve";
+const CUSTOM_EVENT_UID_PREFIX = "custom-event-";
+const CUSTOM_EVENT_UID_SUFFIX = "@modulo7.ucab.edu.ve";
 
-export function formatAiEvaluationEventUid(evaluationId: string): string {
-  return `${AI_EVALUATION_UID_PREFIX}${evaluationId}${AI_EVALUATION_UID_SUFFIX}`;
+export function formatCustomEventUid(eventId: string): string {
+  return `${CUSTOM_EVENT_UID_PREFIX}${eventId}${CUSTOM_EVENT_UID_SUFFIX}`;
 }
 
-export function parseAiEvaluationIdFromUid(uid: string): string | null {
-  if (!uid.startsWith(AI_EVALUATION_UID_PREFIX) || !uid.endsWith(AI_EVALUATION_UID_SUFFIX)) {
+export function parseCustomEventIdFromUid(uid: string): string | null {
+  if (!uid.startsWith(CUSTOM_EVENT_UID_PREFIX) || !uid.endsWith(CUSTOM_EVENT_UID_SUFFIX)) {
     return null;
   }
-  const id = uid.slice(AI_EVALUATION_UID_PREFIX.length, -AI_EVALUATION_UID_SUFFIX.length);
+  const id = uid.slice(CUSTOM_EVENT_UID_PREFIX.length, -CUSTOM_EVENT_UID_SUFFIX.length);
   return id.length > 0 ? id : null;
 }
 
-export function isAiEvaluationEventUid(uid: string): boolean {
-  return parseAiEvaluationIdFromUid(uid) !== null;
+export function isCustomEventUid(uid: string): boolean {
+  return parseCustomEventIdFromUid(uid) !== null;
 }
 
-export function aiEvaluationsToCalendarEvents(
-  evaluations: readonly LocalAiEvaluation[],
-  options?: AiEvaluationsToCalendarEventsOptions,
+export function customEventsToCalendarEvents(
+  customEvents: readonly CustomCalendarEvent[],
+  options?: CustomEventsToCalendarEventsOptions,
 ): CalendarDeadlineEvent[] {
   const nowMs = options?.now ?? Date.now();
   const maxOverdueMs = options?.maxOverdueMs ?? ONE_WEEK_MS;
@@ -462,26 +465,38 @@ export function aiEvaluationsToCalendarEvents(
 
   const items: Array<{ timestamp: number; event: CalendarDeadlineEvent }> = [];
 
-  for (const evaluation of evaluations) {
-    const normalizedDueAt = normalizeDateOnlyToUtcMinus4(evaluation.date);
+  for (const customEvent of customEvents) {
+    const normalizedDueAt = normalizeDateOnlyToUtcMinus4(customEvent.date);
     const timestamp = parseTimestamp(normalizedDueAt);
     if (timestamp === null || timestamp < minTimestamp) {
       continue;
     }
 
-    const color = options?.courseColorById?.[evaluation.courseId];
+    const courseId = typeof customEvent.courseId === "number" ? customEvent.courseId : 0;
+    const courseName =
+      typeof customEvent.courseName === "string" && customEvent.courseName.trim().length > 0
+        ? customEvent.courseName.trim()
+        : "Evento personal";
+    const color =
+      typeof customEvent.courseId === "number"
+        ? options?.courseColorById?.[customEvent.courseId]
+        : undefined;
     const hasWeight =
-      typeof evaluation.weightPercent === "number" && Number.isFinite(evaluation.weightPercent);
+      typeof customEvent.weightPercent === "number" && Number.isFinite(customEvent.weightPercent);
+    const description =
+      typeof customEvent.description === "string" && customEvent.description.trim().length > 0
+        ? customEvent.description.trim()
+        : undefined;
 
     const event: CalendarDeadlineEvent = {
-      uid: formatAiEvaluationEventUid(evaluation.id),
-      courseId: evaluation.courseId,
-      courseName: evaluation.courseName,
-      title: evaluation.title,
+      uid: formatCustomEventUid(customEvent.id),
+      courseId,
+      courseName,
+      title: customEvent.title,
       dueAt: normalizedDueAt,
-      source: "ai_evaluation",
-      ...(hasWeight ? { weightPercent: evaluation.weightPercent as number } : {}),
-      ...(evaluation.notes ? { description: evaluation.notes } : {}),
+      source: "custom_event",
+      ...(hasWeight ? { weightPercent: customEvent.weightPercent as number } : {}),
+      ...(description ? { description } : {}),
       ...(color ? { color } : {}),
     };
 
@@ -496,6 +511,149 @@ export function aiEvaluationsToCalendarEvents(
   });
 
   return items.map((item) => item.event);
+}
+
+const SHARED_CALENDAR_VERSION = 1;
+const SHARED_CALENDAR_START_MARKER = "---M7-CALENDAR-START---";
+const SHARED_CALENDAR_END_MARKER = "---M7-CALENDAR-END---";
+
+function normalizeSharedCalendarEventPayload(
+  event: SharedCalendarEventPayload,
+): SharedCalendarEventPayload {
+  return {
+    title: event.title.trim(),
+    dueAt: normalizeDateOnlyToUtcMinus4(event.dueAt),
+    ...(typeof event.description === "string" && event.description.trim().length > 0
+      ? { description: event.description.trim() }
+      : {}),
+    ...(typeof event.weightPercent === "number" && Number.isFinite(event.weightPercent)
+      ? { weightPercent: event.weightPercent }
+      : event.weightPercent === null
+        ? { weightPercent: null }
+        : {}),
+    ...(typeof event.courseId === "number" ? { courseId: event.courseId } : {}),
+    ...(typeof event.courseName === "string" && event.courseName.trim().length > 0
+      ? { courseName: event.courseName.trim() }
+      : {}),
+  };
+}
+
+export function serializeSharedCalendarMessage(
+  payload: SerializeSharedCalendarMessageInput,
+): string {
+  const normalizedEvents = payload.events.map(normalizeSharedCalendarEventPayload);
+  const calendarName =
+    typeof payload.calendarName === "string" && payload.calendarName.trim().length > 0
+      ? payload.calendarName.trim()
+      : "Calendario compartido";
+
+  const summaryHeader = `${calendarName} (${normalizedEvents.length} ${normalizedEvents.length === 1 ? "evento" : "eventos"})`;
+  const summaryLines = normalizedEvents.map((event) => {
+    const coursePart = event.courseName ? ` (${event.courseName})` : "";
+    const datePart = formatUtcMinus4DateInput(event.dueAt) || event.dueAt;
+    const weightPart = typeof event.weightPercent === "number" ? ` [${event.weightPercent}%]` : "";
+    return `• ${event.title}${coursePart} — ${datePart}${weightPart}`;
+  });
+
+  const blockPayload: SharedCalendarMessagePayload = {
+    version: SHARED_CALENDAR_VERSION,
+    ...(payload.calendarName && payload.calendarName.trim().length > 0
+      ? { calendarName: payload.calendarName.trim() }
+      : {}),
+    events: normalizedEvents,
+  };
+
+  return [
+    summaryHeader,
+    ...summaryLines,
+    "",
+    SHARED_CALENDAR_START_MARKER,
+    JSON.stringify(blockPayload),
+    SHARED_CALENDAR_END_MARKER,
+  ].join("\n");
+}
+
+export function parseSharedCalendarMessage(
+  messageBody: string,
+): SharedCalendarMessagePayload | null {
+  if (!messageBody) {
+    return null;
+  }
+
+  const startIdx = messageBody.indexOf(SHARED_CALENDAR_START_MARKER);
+  if (startIdx === -1) {
+    return null;
+  }
+  const contentStart = startIdx + SHARED_CALENDAR_START_MARKER.length;
+  const endIdx = messageBody.indexOf(SHARED_CALENDAR_END_MARKER, contentStart);
+  if (endIdx === -1) {
+    return null;
+  }
+
+  const rawJson = messageBody.slice(contentStart, endIdx).trim();
+  if (!rawJson) {
+    return null;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return null;
+  }
+
+  if (typeof parsed !== "object" || parsed === null) {
+    return null;
+  }
+
+  const record = parsed as Record<string, unknown>;
+  if (record.version !== SHARED_CALENDAR_VERSION || !Array.isArray(record.events)) {
+    return null;
+  }
+
+  const events: SharedCalendarEventPayload[] = [];
+  for (const item of record.events) {
+    if (typeof item !== "object" || item === null) {
+      return null;
+    }
+    const evt = item as Record<string, unknown>;
+    if (typeof evt.title !== "string" || evt.title.trim().length === 0) {
+      return null;
+    }
+    if (typeof evt.dueAt !== "string" || parseTimestamp(evt.dueAt) === null) {
+      return null;
+    }
+    events.push({
+      title: evt.title.trim(),
+      dueAt: evt.dueAt,
+      ...(typeof evt.description === "string" && evt.description.trim().length > 0
+        ? { description: evt.description.trim() }
+        : {}),
+      ...(typeof evt.weightPercent === "number" && Number.isFinite(evt.weightPercent)
+        ? { weightPercent: evt.weightPercent }
+        : evt.weightPercent === null
+          ? { weightPercent: null }
+          : {}),
+      ...(typeof evt.courseId === "number" && Number.isFinite(evt.courseId)
+        ? { courseId: evt.courseId }
+        : {}),
+      ...(typeof evt.courseName === "string" && evt.courseName.trim().length > 0
+        ? { courseName: evt.courseName.trim() }
+        : {}),
+    });
+  }
+
+  if (events.length === 0) {
+    return null;
+  }
+
+  return {
+    version: SHARED_CALENDAR_VERSION,
+    ...(typeof record.calendarName === "string" && record.calendarName.trim().length > 0
+      ? { calendarName: record.calendarName.trim() }
+      : {}),
+    events,
+  };
 }
 
 export interface CalendarEventWeekGroup {

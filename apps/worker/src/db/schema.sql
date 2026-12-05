@@ -1,12 +1,13 @@
 CREATE TABLE IF NOT EXISTS users (
   user_id TEXT PRIMARY KEY,
-  encrypted_pat TEXT NOT NULL,
   subscription_json TEXT,
   preferences_json TEXT NOT NULL,
   feed_token TEXT UNIQUE,
   course_colors_json TEXT NOT NULL DEFAULT '{}',
-  ai_evaluations_json TEXT NOT NULL DEFAULT '[]',
+  custom_events_json TEXT NOT NULL DEFAULT '[]',
   deleted_event_uids_json TEXT NOT NULL DEFAULT '[]',
+  last_seen_at TEXT,
+  last_seen_activity_at TEXT,
   updated_at TEXT NOT NULL
 );
 

@@ -1,6 +1,6 @@
 import {
   mapCourseColorToIcsColor,
-  type LocalAiEvaluation,
+  type CustomCalendarEvent,
   type WebPushSubscriptionPayload,
 } from "@modulo7/shared";
 import {
@@ -81,7 +81,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     vi.restoreAllMocks();
   });
 
-  it("encrypts PAT with AES-256-GCM on POST /push/subscribe and deletes user + encrypted PAT when both notifications and feed are disabled", async () => {
+  it("registers user by userId without storing PAT on POST /push/subscribe and deletes user on DELETE /server-sync", async () => {
     const store = createInMemoryWorkerStore();
     const fetchImpl = createCanvasFetchMock();
     const worker = createWorkerHandler({
@@ -120,10 +120,11 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(typeof subscribeBody.feedToken).toBe("string");
     expect((subscribeBody.feedToken ?? "").length).toBeGreaterThanOrEqual(16);
 
-    // Stored PAT must be encrypted, never plaintext
+    // Stored record uses userId and never stores PAT
     const storedAfterSubscribe = store.snapshot().users;
     expect(storedAfterSubscribe).toHaveLength(1);
-    expect(storedAfterSubscribe[0]?.encryptedPat).not.toContain(TEST_PAT);
+    expect(storedAfterSubscribe[0]?.userId).toBe(String(fixtureProfile.id));
+    expect(JSON.stringify(storedAfterSubscribe[0])).not.toContain(TEST_PAT);
 
     // Disabling notifications and feed via PATCH keeps user record in D1; DELETE /server-sync deletes user + encrypted PAT
     const disablePrefsResponse = await worker.fetch(
@@ -171,38 +172,10 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(feedAfterDisable.status).toBe(404);
   });
 
-  it("serves dynamic GET /calendar/:feedToken.ics with Canvas + AI events, RFC 7986 COLOR, weightPercent, deletions, and 1-week cutoff", async () => {
+  it("serves dynamic GET /calendar/:feedToken.ics with custom events, RFC 7986 COLOR, weightPercent, and 1-week cutoff", async () => {
     const store = createInMemoryWorkerStore();
     const nowMs = Date.parse("2026-11-26T12:00:00Z");
-    const baseFetch = createCanvasFetchMock();
-
-    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
-      const rawUrl = typeof input === "string" ? input : "url" in input ? input.url : input.href;
-      const url = URL.parse(rawUrl);
-      if (url?.pathname === "/api/v1/courses/101/assignments") {
-        return createResponse(
-          JSON.stringify([
-            ...(fixtureAssignmentsByCourse[101] ?? []),
-            {
-              id: 9991,
-              course_id: 101,
-              name: "Entrega vencida hace 10 días",
-              description: null,
-              due_at: "2026-11-16T12:00:00Z",
-              points_possible: 20,
-              html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/9991",
-              updated_at: "2026-11-10T00:00:00Z",
-              published: true,
-            },
-          ]),
-          {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          },
-        );
-      }
-      return baseFetch(input, init);
-    });
+    const fetchImpl = createCanvasFetchMock();
 
     const worker = createWorkerHandler({
       fetchImpl,
@@ -234,19 +207,27 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(subscribeRes.status).toBe(200);
     const { feedToken } = (await subscribeRes.json()) as { feedToken: string };
 
-    // 2. Sync local AI evaluations (one valid with weightPercent, one older than 1 week) and course colors
-    const aiEvaluations: LocalAiEvaluation[] = [
+    // 2. Sync local custom events (one valid with weightPercent, one older than 1 week) and course colors
+    const customEvents: CustomCalendarEvent[] = [
       {
-        id: "ai-proyecto-final",
+        id: "custom-proyecto-final",
         courseId: 101,
         courseName: "Ingeniería de Software II",
         title: "Proyecto Final (Plan IA)",
         date: "2027-01-15T23:59:00Z",
         weightPercent: 35,
-        notes: "Extraído del plan de evaluación",
+        description: "Extraído del plan de evaluación",
       },
       {
-        id: "ai-old-quiz",
+        id: "custom-entrega-2",
+        courseId: 102,
+        courseName: "Sistemas Distribuidos",
+        title: "Laboratorio Raft",
+        date: "2026-12-08T23:59:00Z",
+        weightPercent: 20,
+      },
+      {
+        id: "custom-old-quiz",
         courseId: 102,
         courseName: "Sistemas Distribuidos",
         title: "Quiz IA vencido hace 9 días",
@@ -264,7 +245,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          aiEvaluations,
+          customEvents,
           courseColors: {
             101: "#2A7F62",
             102: "#C25E00",
@@ -275,20 +256,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     );
     expect(syncRes.status).toBe(200);
 
-    // 3. Delete one Canvas event from the synced calendar
-    const deleteEventRes = await worker.fetch(
-      createRequest("https://worker.test/calendar/events/assignment-9002%40modulo7.ucab.edu.ve", {
-        method: "DELETE",
-        headers: {
-          Origin: "http://localhost:5173",
-          Authorization: `Bearer ${TEST_PAT}`,
-        },
-      }),
-      baseEnv,
-    );
-    expect(deleteEventRes.status).toBe(200);
-
-    // 4. Fetch the public subscribable .ics feed (no Authorization header needed)
+    // 3. Fetch the public subscribable .ics feed (no Authorization header needed)
     const feedRes = await worker.fetch(
       createRequest(`https://worker.test/calendar/${feedToken}.ics`, {
         method: "GET",
@@ -304,25 +272,20 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(ics).toContain("NAME:Modulo 7.5\r\n");
     expect(ics).toContain("X-WR-CALNAME:Modulo 7.5\r\n");
     expect(ics).toContain("END:VCALENDAR");
-    // Includes active Canvas assignments
-    expect(ics).toContain("Entrega 1: Documento de Requisitos");
-    expect(ics).toContain("Laboratorio Raft");
-    // Includes synced AI evaluations with weightPercent
+    // Includes synced custom events with weightPercent
     expect(ics).toContain("Proyecto Final (Plan IA)");
     expect(ics).toContain("35%");
+    expect(ics).toContain("Laboratorio Raft");
     // Includes RFC 7986 COLOR mapped from Módulo 7 course colors
     expect(ics).toContain(`COLOR:${mapCourseColorToIcsColor("#2A7F62")}`);
     expect(ics).toContain(`COLOR:${mapCourseColorToIcsColor("#C25E00")}`);
-    // Excludes user-deleted event
-    expect(ics).not.toContain("Parcial 1 (Supervisado)");
-    // Excludes both Canvas and AI events older than 1 week
-    expect(ics).not.toContain("Entrega vencida hace 10 días");
+    // Excludes custom events older than 1 week
     expect(ics).not.toContain("Quiz IA vencido hace 9 días");
     // Never leaks PAT
     expect(ics).not.toContain(TEST_PAT);
   });
 
-  it("cron trigger queries include[]=score_statistics, dispatches idempotent base-20 grade push and opt-in reminders without leaking PAT", async () => {
+  it("cron trigger dispatches idempotent opt-in due reminders for custom events without storing or leaking PAT", async () => {
     const store = createInMemoryWorkerStore();
     const fetchImpl = createCanvasFetchMock();
     const dispatchedMessages: WebPushDispatchMessage[] = [];
@@ -334,7 +297,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    // 2026-12-04T22:00:00Z is ~6 hours before 2026-12-05T03:59:00Z (Entrega 1 due_at)
+    // 2026-12-04T22:00:00Z is ~6 hours before 2026-12-05T03:59:00Z
     const nowMs = Date.parse("2026-12-04T22:00:00Z");
 
     const worker = createWorkerHandler({
@@ -355,11 +318,21 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
         body: JSON.stringify({
           subscription: SAMPLE_SUBSCRIPTION,
           preferences: {
-            gradeNotificationsEnabled: true,
+            gradeNotificationsEnabled: false,
             remindersEnabled: true,
             reminderWindowsHours: [6],
             calendarFeedEnabled: false,
           },
+          customEvents: [
+            {
+              id: "reminder-1",
+              courseId: 101,
+              courseName: "Ingeniería de Software II",
+              title: "Entrega 1: Documento de Requisitos",
+              date: "2026-12-05T03:59:00Z",
+              weightPercent: 15,
+            },
+          ],
         }),
       }),
       baseEnv,
@@ -371,34 +344,19 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       noRetry: () => {},
     } as ScheduledController;
 
-    // First cron run: sends grade update (base 20 + score_statistics) and 6h reminder
+    // First cron run: sends 6h reminder for custom event
     await worker.scheduled(fakeController, baseEnv);
 
-    const requestedUrls = fetchImpl.mock.calls.map(([input]) =>
-      typeof input === "string" ? input : "url" in input ? input.url : input.href,
-    );
-    expect(
-      requestedUrls.some(
-        (url) =>
-          url.includes("include%5B%5D=score_statistics") ||
-          url.includes("include[]=score_statistics"),
-      ),
-    ).toBe(true);
-
-    const gradeMessages = dispatchedMessages.filter((msg) => msg.payload.kind === "grade_update");
     const reminderMessages = dispatchedMessages.filter(
       (msg) => msg.payload.kind === "due_reminder",
     );
 
-    expect(gradeMessages).toHaveLength(1);
-    expect(gradeMessages[0]?.payload.body).toContain("17.50 / 20");
-    expect(gradeMessages[0]?.payload.body).toContain("15.20");
     expect(reminderMessages).toHaveLength(1);
     expect(reminderMessages[0]?.payload.body).toContain("Entrega 1: Documento de Requisitos");
 
     // Second cron run with same data must be idempotent (0 new notifications)
     await worker.scheduled(fakeController, baseEnv);
-    expect(dispatchedMessages).toHaveLength(2);
+    expect(dispatchedMessages).toHaveLength(1);
 
     // Ensure PAT never leaked into push payloads or console output
     const serializedMessages = JSON.stringify(dispatchedMessages);
@@ -567,7 +525,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       enabled: false,
       stats: {
         deletedEventUidsCount: 0,
-        aiEvaluationsCount: 0,
+        customEventsCount: 0,
         gradeStatesCount: 0,
         sentRemindersCount: 0,
       },
@@ -588,11 +546,12 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       ok: true,
       synced: false,
       deletedEventUids: [],
-      aiEvaluations: [],
+      customEvents: [],
+      lastSeenActivityAt: null,
     });
 
-    const initialAiEval: LocalAiEvaluation = {
-      id: "ai-remote-1",
+    const initialCustomEvent: CustomCalendarEvent = {
+      id: "custom-remote-1",
       courseId: 101,
       courseName: "Ingeniería de Software II",
       title: "Parcial I (IA)",
@@ -617,14 +576,14 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
             calendarFeedEnabled: false,
           },
           deletedEventUids: ["assignment-101@modulo7.ucab.edu.ve"],
-          aiEvaluations: [initialAiEval],
+          customEvents: [initialCustomEvent],
         }),
       }),
       baseEnv,
     );
 
-    const incomingAiEval: LocalAiEvaluation = {
-      id: "ai-local-2",
+    const incomingCustomEvent: CustomCalendarEvent = {
+      id: "custom-local-2",
       courseId: 102,
       courseName: "Sistemas Distribuidos",
       title: "Quiz II (IA)",
@@ -642,7 +601,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
         },
         body: JSON.stringify({
           deletedEventUids: ["assignment-202@modulo7.ucab.edu.ve"],
-          aiEvaluations: [incomingAiEval],
+          customEvents: [incomingCustomEvent],
         }),
       }),
       baseEnv,
@@ -654,7 +613,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
         "assignment-101@modulo7.ucab.edu.ve",
         "assignment-202@modulo7.ucab.edu.ve",
       ],
-      aiEvaluations: [initialAiEval, incomingAiEval],
+      customEvents: [initialCustomEvent, incomingCustomEvent],
     });
 
     const emptyPutRes = await worker.fetch(
@@ -666,7 +625,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          aiEvaluations: [],
+          customEvents: [],
         }),
       }),
       baseEnv,
@@ -678,7 +637,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
         "assignment-101@modulo7.ucab.edu.ve",
         "assignment-202@modulo7.ucab.edu.ve",
       ],
-      aiEvaluations: [initialAiEval, incomingAiEval],
+      customEvents: [initialCustomEvent, incomingCustomEvent],
     });
 
     const afterEvents = await worker.fetch(
@@ -699,7 +658,8 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
         "assignment-101@modulo7.ucab.edu.ve",
         "assignment-202@modulo7.ucab.edu.ve",
       ],
-      aiEvaluations: [initialAiEval, incomingAiEval],
+      customEvents: [initialCustomEvent, incomingCustomEvent],
+      lastSeenActivityAt: null,
     });
 
     const afterStatus = await worker.fetch(
@@ -718,25 +678,15 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       enabled: true,
       stats: {
         deletedEventUidsCount: 2,
-        aiEvaluationsCount: 2,
+        customEventsCount: 2,
       },
     });
   });
 
-  it("supports HEAD /calendar/:feedToken.ics and returns 502 on upstream Canvas failure", async () => {
+  it("supports HEAD /calendar/:feedToken.ics and GET /calendar/:feedToken.ics without Canvas upstream dependency", async () => {
     const store = createInMemoryWorkerStore();
-    let canvasAvailable = true;
-    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
-      if (!canvasAvailable) {
-        const rawUrl = typeof input === "string" ? input : "url" in input ? input.url : input.href;
-        if (rawUrl.includes("/api/v1/users/self/favorites/courses")) {
-          return createResponse("Upstream error", { status: 503 });
-        }
-      }
-      return createCanvasFetchMock()(input);
-    });
     const worker = createWorkerHandler({
-      fetchImpl,
+      fetchImpl: createCanvasFetchMock(),
       store,
       now: () => Date.parse("2026-11-26T12:00:00Z"),
     });
@@ -772,15 +722,14 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(headResponse.headers.get("Cache-Control")).toBe("private, max-age=300");
     expect(await headResponse.text()).toBe("");
 
-    canvasAvailable = false;
-    const failedGet = await worker.fetch(
+    const getResponse = await worker.fetch(
       createRequest(`https://worker.test/calendar/${feedToken}.ics`, { method: "GET" }),
       baseEnv,
     );
-    expect(failedGet.status).toBe(502);
+    expect(getResponse.status).toBe(200);
   });
 
-  it("removes AI evaluation items from aiEvaluations on DELETE without adding AI UIDs to deletedEventUids", async () => {
+  it("removes custom event items from customEvents on DELETE without adding custom UIDs to deletedEventUids", async () => {
     const store = createInMemoryWorkerStore();
     const worker = createWorkerHandler({
       fetchImpl: createCanvasFetchMock(),
@@ -804,9 +753,9 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
             reminderWindowsHours: [],
             calendarFeedEnabled: true,
           },
-          aiEvaluations: [
+          customEvents: [
             {
-              id: "ai-keep-1",
+              id: "custom-keep-1",
               courseId: 101,
               courseName: "Ingeniería de Software II",
               title: "Evaluación IA Conservada",
@@ -814,7 +763,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
               weightPercent: 20,
             },
             {
-              id: "ai-delete-2",
+              id: "custom-delete-2",
               courseId: 101,
               courseName: "Ingeniería de Software II",
               title: "Evaluación IA Eliminable",
@@ -824,7 +773,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
           ],
           deletedEventUids: [
             "assignment-9002@modulo7.ucab.edu.ve",
-            "ai-eval-ai-legacy@modulo7.ucab.edu.ve",
+            "custom-event-custom-legacy@modulo7.ucab.edu.ve",
           ],
         }),
       }),
@@ -833,10 +782,10 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(subscribeRes.status).toBe(200);
     const { feedToken } = (await subscribeRes.json()) as { feedToken: string };
 
-    // Deleting an AI evaluation removes it from aiEvaluations and never stores its UID in deletedEventUids
-    const deleteAiRes = await worker.fetch(
+    // Deleting a custom event removes it from customEvents and never stores its UID in deletedEventUids
+    const deleteCustomRes = await worker.fetch(
       createRequest(
-        "https://worker.test/calendar/events/ai-eval-ai-delete-2%40modulo7.ucab.edu.ve",
+        "https://worker.test/calendar/events/custom-event-custom-delete-2%40modulo7.ucab.edu.ve",
         {
           method: "DELETE",
           headers: {
@@ -847,7 +796,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       ),
       baseEnv,
     );
-    expect(deleteAiRes.status).toBe(200);
+    expect(deleteCustomRes.status).toBe(200);
 
     const eventsRes = await worker.fetch(
       createRequest("https://worker.test/calendar/events", {
@@ -862,18 +811,18 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(eventsRes.status).toBe(200);
     const eventsPayload = (await eventsRes.json()) as {
       deletedEventUids: string[];
-      aiEvaluations: LocalAiEvaluation[];
+      customEvents: CustomCalendarEvent[];
     };
 
-    expect(eventsPayload.aiEvaluations.map((item) => item.id)).toEqual(["ai-keep-1"]);
+    expect(eventsPayload.customEvents.map((item) => item.id)).toEqual(["custom-keep-1"]);
     expect(eventsPayload.deletedEventUids).toEqual(["assignment-9002@modulo7.ucab.edu.ve"]);
 
     // Verify stored user record directly as well
     const storedUser = await store.getUserById(String(fixtureProfile.id));
-    expect(storedUser?.aiEvaluations.map((item) => item.id)).toEqual(["ai-keep-1"]);
+    expect(storedUser?.customEvents.map((item) => item.id)).toEqual(["custom-keep-1"]);
     expect(storedUser?.deletedEventUids).toEqual(["assignment-9002@modulo7.ucab.edu.ve"]);
 
-    // Verify ICS feed reflects the removal of the AI item and keeps the other AI item
+    // Verify ICS feed reflects the removal of the custom event and keeps the other custom event
     const feedRes = await worker.fetch(
       createRequest(`https://worker.test/calendar/${feedToken}.ics`, { method: "GET" }),
       baseEnv,

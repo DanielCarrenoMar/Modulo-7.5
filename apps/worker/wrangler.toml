@@ -25,6 +25,7 @@ VAPID_PUBLIC_KEY = "BA9WoIuBtQAFITTmJH01QlmARJBwoxf024gWqWwRGLIcczKrt3r-2mD7Y_CZ
 binding = "DB"
 database_name = "modulo75-db"
 database_id = "3ca3301c-00a3-4378-9faf-f055939b1b25"
+migrations_dir = "migrations"
 
 [triggers]
 crons = ["*/15 * * * *"]
@@ -38,3 +39,4 @@ VAPID_PUBLIC_KEY = "BA9WoIuBtQAFITTmJH01QlmARJBwoxf024gWqWwRGLIcczKrt3r-2mD7Y_CZ
 binding = "DB"
 database_name = "modulo75-db-preview"
 database_id = "91330e0e-2a3a-47c0-8928-0dbb1d3d5f66"
+migrations_dir = "migrations"

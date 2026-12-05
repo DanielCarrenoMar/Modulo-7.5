@@ -1,5 +1,5 @@
 import type {
-  LocalAiEvaluation,
+  CustomCalendarEvent,
   PushPreferences,
   WebPushSubscriptionPayload,
 } from "@modulo7/shared";
@@ -16,13 +16,14 @@ export interface StoredGradeState {
 
 export interface StoredUserRecord {
   userId: string;
-  encryptedPat: string;
   subscription: WebPushSubscriptionPayload | null;
   preferences: PushPreferences;
   feedToken: string | null;
   courseColors: Record<number, string>;
-  aiEvaluations: LocalAiEvaluation[];
+  customEvents: CustomCalendarEvent[];
   deletedEventUids: string[];
+  lastSeenAt: string | null;
+  lastSeenActivityAt: string | null;
   updatedAt: string;
 }
 
@@ -40,13 +41,14 @@ export interface WorkerStore {
 
 interface D1UserRow {
   user_id: string;
-  encrypted_pat: string;
   subscription_json: string | null;
   preferences_json: string;
   feed_token: string | null;
   course_colors_json: string;
-  ai_evaluations_json: string;
+  custom_events_json: string;
   deleted_event_uids_json: string;
+  last_seen_at: string | null;
+  last_seen_activity_at: string | null;
   updated_at: string;
 }
 
@@ -64,18 +66,33 @@ interface D1ReminderRow {
   reminder_key: string;
 }
 
+function parseJsonField<T>(raw: string | null | undefined, fallback: T): T {
+  if (typeof raw !== "string" || raw.trim().length === 0) {
+    return fallback;
+  }
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 function mapUserRow(row: D1UserRow): StoredUserRecord {
   return {
     userId: row.user_id,
-    encryptedPat: row.encrypted_pat,
-    subscription: row.subscription_json
-      ? (JSON.parse(row.subscription_json) as WebPushSubscriptionPayload)
-      : null,
-    preferences: JSON.parse(row.preferences_json) as PushPreferences,
-    feedToken: row.feed_token,
-    courseColors: JSON.parse(row.course_colors_json) as Record<number, string>,
-    aiEvaluations: JSON.parse(row.ai_evaluations_json) as LocalAiEvaluation[],
-    deletedEventUids: JSON.parse(row.deleted_event_uids_json) as string[],
+    subscription: parseJsonField<WebPushSubscriptionPayload | null>(row.subscription_json, null),
+    preferences: parseJsonField<PushPreferences>(row.preferences_json, {
+      gradeNotificationsEnabled: false,
+      remindersEnabled: false,
+      reminderWindowsHours: [24, 6, 2],
+      calendarFeedEnabled: false,
+    }),
+    feedToken: row.feed_token ?? null,
+    courseColors: parseJsonField<Record<number, string>>(row.course_colors_json, {}),
+    customEvents: parseJsonField<CustomCalendarEvent[]>(row.custom_events_json, []),
+    deletedEventUids: parseJsonField<string[]>(row.deleted_event_uids_json, []),
+    lastSeenAt: row.last_seen_at ?? null,
+    lastSeenActivityAt: row.last_seen_activity_at ?? null,
     updatedAt: row.updated_at,
   };
 }
@@ -104,28 +121,31 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
       await db
         .prepare(
           `INSERT INTO users (
-            user_id, encrypted_pat, subscription_json, preferences_json,
-            feed_token, course_colors_json, ai_evaluations_json, deleted_event_uids_json, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            user_id, subscription_json, preferences_json,
+            feed_token, course_colors_json, custom_events_json, deleted_event_uids_json,
+            last_seen_at, last_seen_activity_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(user_id) DO UPDATE SET
-            encrypted_pat = excluded.encrypted_pat,
             subscription_json = excluded.subscription_json,
             preferences_json = excluded.preferences_json,
             feed_token = excluded.feed_token,
             course_colors_json = excluded.course_colors_json,
-            ai_evaluations_json = excluded.ai_evaluations_json,
+            custom_events_json = excluded.custom_events_json,
             deleted_event_uids_json = excluded.deleted_event_uids_json,
+            last_seen_at = excluded.last_seen_at,
+            last_seen_activity_at = excluded.last_seen_activity_at,
             updated_at = excluded.updated_at`,
         )
         .bind(
           record.userId,
-          record.encryptedPat,
           record.subscription ? JSON.stringify(record.subscription) : null,
           JSON.stringify(record.preferences),
           record.feedToken,
           JSON.stringify(record.courseColors),
-          JSON.stringify(record.aiEvaluations),
+          JSON.stringify(record.customEvents),
           JSON.stringify(record.deletedEventUids),
+          record.lastSeenAt,
+          record.lastSeenActivityAt,
           record.updatedAt,
         )
         .run();
