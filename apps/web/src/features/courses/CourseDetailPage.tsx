@@ -6,12 +6,18 @@ import {
   type CanvasCourseTab,
   type CanvasFile,
 } from "@modulo7/shared";
-import { ArrowUpRight } from "@phosphor-icons/react";
+import { ArrowUpRight, Notebook } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { isCanvasApiError } from "../../lib/canvas/errors.ts";
+import {
+  exportCourseToNotebook,
+  useGoogleDriveSession,
+  type ExportCourseToNotebookResult,
+} from "../../lib/googleDrive/driveClient.ts";
+import { getStoredFileBlob, getStoredFilesForCourses } from "../../lib/storage/db.ts";
 import {
   canvasQueryKeys,
   courseAnnouncementsQueryOptions,
@@ -202,6 +208,52 @@ export function CourseDetailPage() {
   const expandedModuleIds = useExpandedModules(courseId);
   const [downloadingFileId, setDownloadingFileId] = useState<number | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const driveSession = useGoogleDriveSession();
+  const [isExportingNotebook, setIsExportingNotebook] = useState(false);
+  const [notebookExportResult, setNotebookExportResult] =
+    useState<ExportCourseToNotebookResult | null>(null);
+  const [notebookExportError, setNotebookExportError] = useState<string | null>(null);
+
+  async function handleExportToNotebook(): Promise<void> {
+    if (!driveSession) {
+      setNotebookExportError(
+        "Conecta tu cuenta de Google Drive en Ajustes para exportar este curso a Notebook.",
+      );
+      return;
+    }
+    setNotebookExportError(null);
+    setIsExportingNotebook(true);
+    try {
+      const courseName = courseQuery.data?.name ?? `Curso ${courseId}`;
+      const storedFiles = await getStoredFilesForCourses([courseId]);
+      const sourceFiles = await Promise.all(
+        storedFiles.slice(0, 20).map(async (file) => {
+          const cachedBlob = await getStoredFileBlob(file.id);
+          return {
+            id: file.id,
+            name: file.display_name || file.filename,
+            mimeType: file["content-type"] || "application/octet-stream",
+            content:
+              cachedBlob?.blob ??
+              `Referencia de archivo: ${file.display_name || file.filename} (${courseName})`,
+          };
+        }),
+      );
+      const result = await exportCourseToNotebook({
+        accessToken: driveSession.accessToken,
+        courseId,
+        courseName,
+        files: sourceFiles,
+      });
+      setNotebookExportResult(result);
+    } catch (error) {
+      setNotebookExportError(
+        error instanceof Error ? error.message : "No se pudo exportar el curso a Notebook.",
+      );
+    } finally {
+      setIsExportingNotebook(false);
+    }
+  }
 
   function toggleModule(moduleId: number) {
     toggleExpandedModule(courseId, moduleId);
@@ -218,7 +270,9 @@ export function CourseDetailPage() {
     enabled: Number.isFinite(courseId),
   });
 
-  const activeDeliverables = getActiveDeliverables(assignmentsQuery.data, Date.now());
+  const [nowMs] = useState(() => Date.now());
+  const activeDeliverables = getActiveDeliverables(assignmentsQuery.data, nowMs);
+  const hasModulesTab = Boolean(findAvailableTab(tabsQuery.data, "modules"));
 
   const visibleSections: ReadonlyArray<{ id: CourseSection; label: string }> = [
     { id: "home", label: "Inicio" },
@@ -318,17 +372,17 @@ export function CourseDetailPage() {
       return;
     }
 
-    if (tabsQuery.isSuccess && !visibleSections.some((section) => section.id === "modules")) {
+    if (tabsQuery.isSuccess && !hasModulesTab) {
       clearExpandedModulesForCourse(courseId);
     }
   }, [
     courseId,
     courseQuery.error,
+    hasModulesTab,
     modulesQuery.data,
     modulesQuery.error,
     modulesQuery.isSuccess,
     tabsQuery.isSuccess,
-    visibleSections,
   ]);
 
   async function handleManualDownload(file: CanvasFile) {
@@ -377,26 +431,64 @@ export function CourseDetailPage() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Secciones del curso">
-        {visibleSections.map((tab) => {
-          const isSelected = currentSection === tab.id;
-          return (
-            <Link
-              key={tab.id}
-              to={getCourseSectionPath(courseId, tab.id)}
-              role="tab"
-              aria-selected={isSelected}
-              className={`rounded-xl px-3.5 py-2 text-xs font-medium transition ${
-                isSelected
-                  ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                  : "border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--brand-secondary)]"
-              }`}
-            >
-              {tab.label}
-            </Link>
-          );
-        })}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Secciones del curso">
+          {visibleSections.map((tab) => {
+            const isSelected = currentSection === tab.id;
+            return (
+              <Link
+                key={tab.id}
+                to={getCourseSectionPath(courseId, tab.id)}
+                role="tab"
+                aria-selected={isSelected}
+                className={`rounded-xl px-3.5 py-2 text-xs font-medium transition ${
+                  isSelected
+                    ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                    : "border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--brand-secondary)]"
+                }`}
+              >
+                {tab.label}
+              </Link>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          disabled={isExportingNotebook}
+          onClick={() => {
+            void handleExportToNotebook();
+          }}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)] disabled:opacity-60"
+        >
+          <Notebook aria-hidden="true" className="h-4 w-4 text-[var(--brand-primary)]" />
+          {isExportingNotebook ? "Exportando..." : "Exportar a Notebook"}
+        </button>
       </div>
+
+      {notebookExportResult ? (
+        <Card className="flex flex-wrap items-center justify-between gap-2 border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)]/30">
+          <p className="text-xs font-medium text-[var(--text-primary)]">
+            {notebookExportResult.mode === "reused"
+              ? `Cuaderno listo reutilizando ${notebookExportResult.fileCount} archivos sincronizados en "${notebookExportResult.folderName}".`
+              : `Cuaderno exportado en "${notebookExportResult.folderName}" (${notebookExportResult.fileCount} archivos).`}
+          </p>
+          <a
+            href={notebookExportResult.notebookUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs font-semibold text-[var(--brand-primary)] underline"
+          >
+            Ir a la app
+          </a>
+        </Card>
+      ) : null}
+
+      {notebookExportError ? (
+        <Card className="border-rose-500/40 bg-rose-500/10">
+          <p className="text-xs font-medium text-rose-500">{notebookExportError}</p>
+        </Card>
+      ) : null}
 
       {currentSection === "home" ? (
         frontPageQuery.isPending ? (

@@ -7,7 +7,7 @@ import {
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
 import {
   EXPANDED_MODULES_STORAGE_KEY,
@@ -785,22 +785,28 @@ describe("course detail view, in-app sanitized content, and external redirects",
   });
 
   it("shows Pendientes section when the course has active deliverables and links to each assignment", async () => {
-    const user = userEvent.setup();
-    await openCourseDetail(user);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2026-12-01T12:00:00Z"));
+    try {
+      const user = userEvent.setup();
+      await openCourseDetail(user);
 
-    await openCourseSection(user, /^pendientes$/i);
+      await openCourseSection(user, /^pendientes$/i);
 
-    const firstDeliverable = await screen.findByRole("link", {
-      name: /Entrega 1: Documento de Requisitos/i,
-    });
-    expect(firstDeliverable).toHaveAttribute("href", "/courses/101/assignments/9001");
-    expect(firstDeliverable).toHaveTextContent("Calificado");
+      const firstDeliverable = await screen.findByRole("link", {
+        name: /Entrega 1: Documento de Requisitos/i,
+      });
+      expect(firstDeliverable).toHaveAttribute("href", "/courses/101/assignments/9001");
+      expect(firstDeliverable).toHaveTextContent("Calificado");
 
-    const secondDeliverable = screen.getByRole("link", {
-      name: /Parcial 1 \(Supervisado\)/i,
-    });
-    expect(secondDeliverable).toHaveAttribute("href", "/courses/101/assignments/9002");
-    expect(secondDeliverable).toHaveTextContent("Pendiente");
+      const secondDeliverable = screen.getByRole("link", {
+        name: /Parcial 1 \(Supervisado\)/i,
+      });
+      expect(secondDeliverable).toHaveAttribute("href", "/courses/101/assignments/9002");
+      expect(secondDeliverable).toHaveTextContent("Pendiente");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("hides Pendientes section when assignments are unpublished, locked, past due, or non-submittable", async () => {
@@ -865,21 +871,29 @@ describe("course detail view, in-app sanitized content, and external redirects",
 
     render(<App />);
 
-    expect(await screen.findByText(/arquitectura limpia, pruebas automatizadas/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/arquitectura limpia, pruebas automatizadas/i),
+    ).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^inicio$/i })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("tab", { name: /^pendientes$/i })).not.toBeInTheDocument();
   });
 
   it("opens directly on Pendientes when navigating to /courses/:courseId/deliverables", async () => {
-    setStoredPat("pat-ucab-valid-token");
-    window.history.replaceState({}, "", "/courses/101/deliverables");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2026-12-01T12:00:00Z"));
+    try {
+      setStoredPat("pat-ucab-valid-token");
+      window.history.replaceState({}, "", "/courses/101/deliverables");
 
-    render(<App />);
+      render(<App />);
 
-    expect(await screen.findByText("Entrega 1: Documento de Requisitos")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /^pendientes$/i })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+      expect(await screen.findByText("Entrega 1: Documento de Requisitos")).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: /^pendientes$/i })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

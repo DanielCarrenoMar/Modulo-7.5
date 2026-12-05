@@ -147,7 +147,7 @@ describe("S2: Export course to Notebook from CourseDetailPage", () => {
             /ingeniería de software ii/i.test(folder.name),
         ),
       ).toBe(true);
+      expect(uploadCalls).toBeGreaterThan(0);
     });
-    expect(uploadCalls).toBeGreaterThan(0);
   });
 });
