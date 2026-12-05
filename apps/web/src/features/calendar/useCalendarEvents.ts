@@ -1,11 +1,11 @@
 import {
-  aiEvaluationsToCalendarEvents,
   applyCalendarEventOverrides,
   assignmentsToCalendarEvents,
-  parseAiEvaluationIdFromUid,
+  customEventsToCalendarEvents,
+  parseCustomEventIdFromUid,
   type CalendarDeadlineEvent,
   type CalendarEventOverride,
-  type LocalAiEvaluation,
+  type CustomCalendarEvent,
 } from "@modulo7/shared";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -17,16 +17,16 @@ import {
 import { deleteCalendarEventOnWorker, syncCalendarEventsOnWorker } from "../../lib/push/pushApi.ts";
 import {
   addDeletedCalendarEventUid,
-  addPendingDeletedAiEvaluationId,
-  addPendingUpdatedAiEvaluationId,
+  addPendingDeletedCustomEventId,
+  addPendingUpdatedCustomEventId,
+  deleteCustomEvent,
   getCalendarEventOverrides,
   getDeletedCalendarEventUids,
-  getStoredAiEvaluations,
-  removeAiEvaluation,
+  getStoredCustomEvents,
   removeCalendarEventOverride,
-  removePendingUpdatedAiEvaluationId,
+  removePendingUpdatedCustomEventId,
   saveCalendarEventOverride,
-  updateAiEvaluation,
+  updateCustomEvent,
 } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { syncCalendarEventsWithWorker } from "../../lib/sync/offlineSync.ts";
@@ -79,19 +79,19 @@ export async function commitCalendarEventDeletion(
   token: string,
   queryClient: QueryClient,
 ): Promise<void> {
-  const aiEvaluationId = parseAiEvaluationIdFromUid(uid);
-  if (aiEvaluationId !== null) {
-    const remaining = await removeAiEvaluation(aiEvaluationId);
-    await removePendingUpdatedAiEvaluationId(aiEvaluationId);
-    queryClient.setQueryData<LocalAiEvaluation[]>(["calendar", "ai-evaluations"], remaining);
+  const customEventId = parseCustomEventIdFromUid(uid);
+  if (customEventId !== null) {
+    const remaining = await deleteCustomEvent(customEventId);
+    await removePendingUpdatedCustomEventId(customEventId);
+    queryClient.setQueryData<CustomCalendarEvent[]>(["calendar", "custom-events"], remaining);
     if (token) {
       try {
         await deleteCalendarEventOnWorker(token, uid);
       } catch {
-        await addPendingDeletedAiEvaluationId(aiEvaluationId);
+        await addPendingDeletedCustomEventId(customEventId);
       }
     } else {
-      await addPendingDeletedAiEvaluationId(aiEvaluationId);
+      await addPendingDeletedCustomEventId(customEventId);
     }
     return;
   }
@@ -124,12 +124,12 @@ export function useCalendarEvents() {
       return;
     }
     let cancelled = false;
-    void syncCalendarEventsWithWorker(token).then(({ deletedEventUids, aiEvaluations }) => {
+    void syncCalendarEventsWithWorker(token).then(({ deletedEventUids, customEvents }) => {
       if (!cancelled) {
         queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], deletedEventUids);
-        queryClient.setQueryData<LocalAiEvaluation[]>(
-          ["calendar", "ai-evaluations"],
-          aiEvaluations,
+        queryClient.setQueryData<CustomCalendarEvent[]>(
+          ["calendar", "custom-events"],
+          customEvents,
         );
       }
     });
@@ -141,9 +141,9 @@ export function useCalendarEvents() {
   const assignmentsQuery = useQuery(favoriteAssignmentsQueryOptions(token));
   const favoriteCoursesQuery = useQuery(favoriteCoursesQueryOptions(token));
   const userColorsQuery = useQuery(userColorsQueryOptions(token));
-  const aiEvaluationsQuery = useQuery({
-    queryKey: ["calendar", "ai-evaluations"],
-    queryFn: getStoredAiEvaluations,
+  const customEventsQuery = useQuery({
+    queryKey: ["calendar", "custom-events"],
+    queryFn: getStoredCustomEvents,
   });
   const deletedUidsQuery = useQuery({
     queryKey: ["calendar", "deleted-uids"],
@@ -171,11 +171,11 @@ export function useCalendarEvents() {
       )
     : [];
 
-  const aiEvents = aiEvaluationsQuery.data
-    ? aiEvaluationsToCalendarEvents(aiEvaluationsQuery.data, { courseColorById })
+  const customEvents = customEventsQuery.data
+    ? customEventsToCalendarEvents(customEventsQuery.data, { courseColorById })
     : [];
 
-  const events = [...canvasEvents, ...aiEvents].sort((left, right) => {
+  const events = [...canvasEvents, ...customEvents].sort((left, right) => {
     const leftTime = Date.parse(left.dueAt);
     const rightTime = Date.parse(right.dueAt);
     if (leftTime !== rightTime) {
@@ -188,31 +188,28 @@ export function useCalendarEvents() {
     targetEvent: CalendarDeadlineEvent,
     fields: EditedCalendarEventFields,
   ): Promise<void> {
-    const aiEvaluationId = parseAiEvaluationIdFromUid(targetEvent.uid);
-    if (aiEvaluationId !== null) {
-      const updatedEvaluation: LocalAiEvaluation = {
-        id: aiEvaluationId,
-        courseId: targetEvent.courseId,
-        courseName: targetEvent.courseName,
+    const customEventId = parseCustomEventIdFromUid(targetEvent.uid);
+    if (customEventId !== null) {
+      const updatedEvent: CustomCalendarEvent = {
+        id: customEventId,
+        ...(targetEvent.courseId > 0 ? { courseId: targetEvent.courseId } : {}),
+        ...(targetEvent.courseName ? { courseName: targetEvent.courseName } : {}),
         title: fields.title,
         date: fields.dateInput,
         weightPercent: fields.weightPercent,
-        ...(fields.description ? { notes: fields.description } : {}),
+        ...(fields.description ? { description: fields.description } : {}),
       };
-      const nextEvaluations = await updateAiEvaluation(updatedEvaluation);
-      queryClient.setQueryData<LocalAiEvaluation[]>(
-        ["calendar", "ai-evaluations"],
-        nextEvaluations,
-      );
+      const nextEvents = await updateCustomEvent(updatedEvent);
+      queryClient.setQueryData<CustomCalendarEvent[]>(["calendar", "custom-events"], nextEvents);
       if (token) {
         try {
-          await syncCalendarEventsOnWorker(token, { aiEvaluations: [updatedEvaluation] });
-          await removePendingUpdatedAiEvaluationId(aiEvaluationId);
+          await syncCalendarEventsOnWorker(token, { customEvents: [updatedEvent] });
+          await removePendingUpdatedCustomEventId(customEventId);
         } catch {
-          await addPendingUpdatedAiEvaluationId(aiEvaluationId);
+          await addPendingUpdatedCustomEventId(customEventId);
         }
       } else {
-        await addPendingUpdatedAiEvaluationId(aiEvaluationId);
+        await addPendingUpdatedCustomEventId(customEventId);
       }
       return;
     }
@@ -231,9 +228,31 @@ export function useCalendarEvents() {
     );
   }
 
+  async function createCustomEvent(newEvent: Omit<CustomCalendarEvent, "id">): Promise<void> {
+    const id =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? `manual-${crypto.randomUUID()}`
+        : `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const record: CustomCalendarEvent = {
+      id,
+      ...newEvent,
+    };
+    const nextEvents = await updateCustomEvent(record);
+    queryClient.setQueryData<CustomCalendarEvent[]>(["calendar", "custom-events"], nextEvents);
+    if (token) {
+      try {
+        await syncCalendarEventsOnWorker(token, { customEvents: [record] });
+      } catch {
+        await addPendingUpdatedCustomEventId(id);
+      }
+    } else {
+      await addPendingUpdatedCustomEventId(id);
+    }
+  }
+
   const isLoading =
     assignmentsQuery.isPending ||
-    aiEvaluationsQuery.isPending ||
+    customEventsQuery.isPending ||
     deletedUidsQuery.isPending ||
     overridesQuery.isPending;
 
@@ -245,8 +264,9 @@ export function useCalendarEvents() {
     courseColorById,
     isLoading,
     saveEventEdit,
-    invalidateAiEvaluations: () => {
-      void queryClient.invalidateQueries({ queryKey: ["calendar", "ai-evaluations"] });
+    createCustomEvent,
+    invalidateCustomEvents: () => {
+      void queryClient.invalidateQueries({ queryKey: ["calendar", "custom-events"] });
     },
   };
 }

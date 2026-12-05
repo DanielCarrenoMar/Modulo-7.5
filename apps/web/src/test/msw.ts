@@ -210,6 +210,8 @@ export const defaultCanvasHandlers = [
       ok: true,
       enabled: false,
       updatedAt: null,
+      lastSeenAt: null,
+      lastSeenActivityAt: null,
       subscribed: false,
       feedToken: null,
       preferences: {
@@ -220,21 +222,31 @@ export const defaultCanvasHandlers = [
       },
       stats: {
         deletedEventUidsCount: 0,
-        aiEvaluationsCount: 0,
+        customEventsCount: 0,
         gradeStatesCount: 0,
         sentRemindersCount: 0,
       },
     }),
   ),
+  http.put("*/activity/last-seen", async ({ request }) => {
+    const body = (await request.json().catch(() => ({}))) as { lastSeenActivityAt?: string };
+    return HttpResponse.json({
+      ok: true,
+      lastSeenActivityAt: body.lastSeenActivityAt ?? new Date().toISOString(),
+    });
+  }),
   http.delete("*/server-sync", () => HttpResponse.json({ ok: true, deleted: true })),
   http.get("*/calendar/events", () =>
     HttpResponse.json({
       ok: true,
       synced: false,
       deletedEventUids: [],
-      aiEvaluations: [],
+      customEvents: [],
+      lastSeenActivityAt: null,
     }),
   ),
+  http.get("*/canvas/api/v1/conversations", () => HttpResponse.json([])),
+  http.get("*/canvas/api/v1/search/recipients", () => HttpResponse.json([])),
 ];
 
 export const mswServer = setupServer(...defaultCanvasHandlers);

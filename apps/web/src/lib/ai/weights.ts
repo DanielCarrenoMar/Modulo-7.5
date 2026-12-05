@@ -105,7 +105,13 @@ function isIgnoredPercentageContext(
   return false;
 }
 
-function isSameLine(text: string, aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
+function isSameLine(
+  text: string,
+  aStart: number,
+  aEnd: number,
+  bStart: number,
+  bEnd: number,
+): boolean {
   const betweenStart = Math.min(aEnd, bEnd);
   const betweenEnd = Math.max(aStart, bStart);
   if (betweenEnd - betweenStart > SAME_LINE_MAX_DISTANCE) {

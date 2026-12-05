@@ -1,4 +1,4 @@
-import { mapCourseColorToIcsColor, type LocalAiEvaluation } from "@modulo7/shared";
+import { mapCourseColorToIcsColor, type CustomCalendarEvent } from "@modulo7/shared";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -8,8 +8,8 @@ import { clearAiProviderConfig, saveAiProviderConfig } from "../../lib/ai/config
 import {
   addDeletedCalendarEventUid,
   getDeletedCalendarEventUids,
-  getStoredAiEvaluations,
-  saveAiEvaluations,
+  getStoredCustomEvents,
+  saveCustomEvents,
 } from "../../lib/storage/db.ts";
 import {
   authenticateWithPat,
@@ -69,7 +69,7 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     const tenDaysAgoIso = (Reflect.construct(Date, [now - 10 * dayMs]) as Date).toISOString();
     const inFourDaysIso = (Reflect.construct(Date, [now + 4 * dayMs]) as Date).toISOString();
 
-    const aiEvaluations: LocalAiEvaluation[] = [
+    const customEvents: CustomCalendarEvent[] = [
       {
         id: "ai-old-eval",
         courseId: 101,
@@ -85,12 +85,12 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
         title: "Proyecto Final (Plan IA)",
         date: inFourDaysIso,
         weightPercent: 35,
-        notes: "Defensa presencial",
+        description: "Defensa presencial",
       },
     ];
 
     try {
-      await saveAiEvaluations(aiEvaluations);
+      await saveCustomEvents(customEvents);
       await authenticateWithPat(user);
       await user.click(screen.getByRole("link", { name: /calendario/i }));
 
@@ -232,7 +232,7 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     const remoteDueIso = (Reflect.construct(Date, [now + 2 * dayMs]) as Date).toISOString();
     const localDueIso = (Reflect.construct(Date, [now + 5 * dayMs]) as Date).toISOString();
 
-    const remoteEval: LocalAiEvaluation = {
+    const remoteEval: CustomCalendarEvent = {
       id: "ai-d1-remote-1",
       courseId: 101,
       courseName: "Ingeniería de Software II",
@@ -240,7 +240,7 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
       date: remoteDueIso,
       weightPercent: 25,
     };
-    const localEval: LocalAiEvaluation = {
+    const localEval: CustomCalendarEvent = {
       id: "ai-local-only-2",
       courseId: 102,
       courseName: "Sistemas Distribuidos",
@@ -257,7 +257,7 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
           ok: true,
           synced: true,
           deletedEventUids: [],
-          aiEvaluations: [remoteEval],
+          customEvents: [remoteEval],
         }),
       ),
       http.put("*/calendar/events", async ({ request }) => {
@@ -266,12 +266,12 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
         return HttpResponse.json({
           ok: true,
           deletedEventUids: body.deletedEventUids ?? [],
-          aiEvaluations: body.aiEvaluations ?? [remoteEval],
+          customEvents: body.customEvents ?? [remoteEval],
         });
       }),
     );
 
-    await saveAiEvaluations([localEval]);
+    await saveCustomEvents([localEval]);
     await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /calendario/i }));
 
@@ -281,7 +281,7 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     await waitFor(() => {
       expect(syncedPayloads.length).toBeGreaterThanOrEqual(1);
     });
-    expect(syncedPayloads[0]?.aiEvaluations).toEqual(
+    expect(syncedPayloads[0]?.customEvents).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: "ai-d1-remote-1" }),
         expect.objectContaining({ id: "ai-local-only-2" }),
@@ -335,13 +335,13 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     }
   });
 
-  it("removes deleted AI evaluation from stored aiEvaluations without adding its UID to deletedEventUids", async () => {
+  it("removes deleted custom event from stored customEvents without adding its UID to deletedEventUids", async () => {
     const user = userEvent.setup();
     const dayMs = 24 * 60 * 60 * 1000;
     const now = Date.now();
     const deletedRequestUids: string[] = [];
 
-    const aiKeep: LocalAiEvaluation = {
+    const aiKeep: CustomCalendarEvent = {
       id: "ai-keep-local-1",
       courseId: 101,
       courseName: "Ingeniería de Software II",
@@ -349,7 +349,7 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
       date: (Reflect.construct(Date, [now + 4 * dayMs]) as Date).toISOString(),
       weightPercent: 30,
     };
-    const aiRemove: LocalAiEvaluation = {
+    const aiRemove: CustomCalendarEvent = {
       id: "ai-remove-local-2",
       courseId: 101,
       courseName: "Ingeniería de Software II",
@@ -365,30 +365,30 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
       }),
     );
 
-    await saveAiEvaluations([aiKeep, aiRemove]);
+    await saveCustomEvents([aiKeep, aiRemove]);
     const firstRender = await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /calendario/i }));
 
     expect(await screen.findByText("Proyecto IA Conservado")).toBeInTheDocument();
     expect(await screen.findByText("Quiz IA Eliminable")).toBeInTheDocument();
 
-    swipeLeftOnCard("ai-eval-ai-remove-local-2@modulo7.ucab.edu.ve", -140);
+    swipeLeftOnCard("custom-event-ai-remove-local-2@modulo7.ucab.edu.ve", -140);
 
     await waitFor(() => {
       expect(
-        screen.queryByTestId("swipeable-event-ai-eval-ai-remove-local-2@modulo7.ucab.edu.ve"),
+        screen.queryByTestId("swipeable-event-custom-event-ai-remove-local-2@modulo7.ucab.edu.ve"),
       ).not.toBeInTheDocument();
     });
     expect(screen.getByText("Proyecto IA Conservado")).toBeInTheDocument();
 
     await waitFor(
       () => {
-        expect(deletedRequestUids).toContain("ai-eval-ai-remove-local-2@modulo7.ucab.edu.ve");
+        expect(deletedRequestUids).toContain("custom-event-ai-remove-local-2@modulo7.ucab.edu.ve");
       },
       { timeout: 7000 },
     );
 
-    expect((await getStoredAiEvaluations()).map((item) => item.id)).toEqual(["ai-keep-local-1"]);
+    expect((await getStoredCustomEvents()).map((item) => item.id)).toEqual(["ai-keep-local-1"]);
     expect(await getDeletedCalendarEventUids()).toEqual([]);
 
     // Verify deletion persists after remounting
@@ -399,12 +399,12 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     expect(screen.queryByText("Quiz IA Eliminable")).not.toBeInTheDocument();
   });
 
-  it("replays offline AI evaluation deletion on reconnect without resurrecting it or using deletedEventUids", async () => {
+  it("replays offline custom event deletion on reconnect without resurrecting it or using deletedEventUids", async () => {
     const user = userEvent.setup();
     const dayMs = 24 * 60 * 60 * 1000;
     const now = Date.now();
     let deleteShouldFail = true;
-    const remoteAiEvaluations: LocalAiEvaluation[] = [
+    const remoteCustomEvents: CustomCalendarEvent[] = [
       {
         id: "ai-offline-delete-1",
         courseId: 101,
@@ -422,7 +422,7 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
           ok: true,
           synced: true,
           deletedEventUids: [],
-          aiEvaluations: [...remoteAiEvaluations],
+          customEvents: [...remoteCustomEvents],
         }),
       ),
       http.delete("*/calendar/events/:uid", ({ params }) => {
@@ -431,11 +431,11 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
           return HttpResponse.json({ error: "offline" }, { status: 503 });
         }
         deletedRequestUids.push(uid);
-        const index = remoteAiEvaluations.findIndex(
-          (item) => `ai-eval-${item.id}@modulo7.ucab.edu.ve` === uid,
+        const index = remoteCustomEvents.findIndex(
+          (item) => `custom-event-${item.id}@modulo7.ucab.edu.ve` === uid,
         );
         if (index >= 0) {
-          remoteAiEvaluations.splice(index, 1);
+          remoteCustomEvents.splice(index, 1);
         }
         return HttpResponse.json({ ok: true, uid });
       }),
@@ -445,32 +445,34 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     await user.click(screen.getByRole("link", { name: /calendario/i }));
     expect(await screen.findByText("Entrega IA Offline")).toBeInTheDocument();
 
-    swipeLeftOnCard("ai-eval-ai-offline-delete-1@modulo7.ucab.edu.ve", -140);
+    swipeLeftOnCard("custom-event-ai-offline-delete-1@modulo7.ucab.edu.ve", -140);
 
     await waitFor(() => {
       expect(
-        screen.queryByTestId("swipeable-event-ai-eval-ai-offline-delete-1@modulo7.ucab.edu.ve"),
+        screen.queryByTestId(
+          "swipeable-event-custom-event-ai-offline-delete-1@modulo7.ucab.edu.ve",
+        ),
       ).not.toBeInTheDocument();
     });
     await waitFor(
       async () => {
-        expect(await getStoredAiEvaluations()).toEqual([]);
+        expect(await getStoredCustomEvents()).toEqual([]);
       },
       { timeout: 7000 },
     );
     expect(await getDeletedCalendarEventUids()).toEqual([]);
 
-    // Reconnect and remount: pending AI deletion should be replayed before GET merges remote state
+    // Reconnect and remount: pending custom event deletion should be replayed before GET merges remote state
     deleteShouldFail = false;
     firstRender.unmount();
     render(<App />);
     await user.click(await screen.findByRole("link", { name: /calendario/i }));
 
     await waitFor(() => {
-      expect(deletedRequestUids).toContain("ai-eval-ai-offline-delete-1@modulo7.ucab.edu.ve");
+      expect(deletedRequestUids).toContain("custom-event-ai-offline-delete-1@modulo7.ucab.edu.ve");
     });
     expect(screen.queryByText("Entrega IA Offline")).not.toBeInTheDocument();
-    expect(await getStoredAiEvaluations()).toEqual([]);
+    expect(await getStoredCustomEvents()).toEqual([]);
     expect(await getDeletedCalendarEventUids()).toEqual([]);
   });
 });

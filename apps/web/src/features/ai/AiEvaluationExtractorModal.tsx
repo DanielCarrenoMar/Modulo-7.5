@@ -1,20 +1,17 @@
 import {
-  aiEvaluationsToCalendarEvents,
+  customEventsToCalendarEvents,
   generateIcsCalendar,
   normalizeDateOnlyToUtcMinus4,
   type AiProviderConfig,
   type CanvasCourse,
+  type CustomCalendarEvent,
   type EvaluationCandidate,
-  type LocalAiEvaluation,
   type StructuredExtractionResult,
 } from "@modulo7/shared";
 import { useState } from "react";
-import type {
-  AiExtractionDocument,
-  AiExtractionRequestOptions,
-} from "../../lib/ai/providers.ts";
+import type { AiExtractionDocument, AiExtractionRequestOptions } from "../../lib/ai/providers.ts";
 import { syncCalendarEventsOnWorker } from "../../lib/push/pushApi.ts";
-import { mergeAiEvaluations } from "../../lib/storage/db.ts";
+import { mergeCustomEvents } from "../../lib/storage/db.ts";
 import { getStoredPat, getStoredPushPreferences } from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
 import { FileItemRow } from "../../ui/FileItemRow.tsx";
@@ -32,7 +29,7 @@ export interface AiEvaluationExtractorModalProps {
     documents: AiExtractionDocument[],
     options?: Pick<AiExtractionRequestOptions, "courseName">,
   ) => Promise<StructuredExtractionResult>;
-  onSaved?: (evaluations: LocalAiEvaluation[]) => void;
+  onSaved?: (evaluations: CustomCalendarEvent[]) => void;
   onClose?: () => void;
 }
 
@@ -267,7 +264,7 @@ export function AiEvaluationExtractorModal({
     setDrafts((previous) => previous.filter((_, currentIndex) => currentIndex !== index));
   }
 
-  function toLocalEvaluations(): LocalAiEvaluation[] {
+  function toCustomEvents(): CustomCalendarEvent[] {
     return drafts
       .filter((draft) => draft.title.trim().length > 0 && draft.date.trim().length > 0)
       .map((draft) => ({
@@ -277,7 +274,7 @@ export function AiEvaluationExtractorModal({
         title: draft.title.trim(),
         date: normalizeDateOnlyToUtcMinus4(draft.date),
         weightPercent: draft.weightPercent,
-        ...(draft.notes.trim().length > 0 ? { notes: draft.notes.trim() } : {}),
+        ...(draft.notes.trim().length > 0 ? { description: draft.notes.trim() } : {}),
       }));
   }
 
@@ -285,7 +282,7 @@ export function AiEvaluationExtractorModal({
     if (isSaving) {
       return;
     }
-    const evaluations = toLocalEvaluations();
+    const evaluations = toCustomEvents();
     if (evaluations.length === 0) {
       setErrorMessage("Debe haber al menos una evaluación válida para guardar.");
       return;
@@ -297,13 +294,13 @@ export function AiEvaluationExtractorModal({
     setErrorMessage(null);
     setIsSaving(true);
     try {
-      const merged = await mergeAiEvaluations(evaluations);
+      const merged = await mergeCustomEvents(evaluations);
       onSaved?.(evaluations);
 
       if (preferences.calendarFeedEnabled && pat) {
         try {
           await syncCalendarEventsOnWorker(pat, {
-            aiEvaluations: merged,
+            customEvents: merged,
             ...(Object.keys(resolvedColorById).length > 0
               ? { courseColors: resolvedColorById }
               : {}),
@@ -324,12 +321,12 @@ export function AiEvaluationExtractorModal({
   }
 
   function handleAddToCalendar(): void {
-    const evaluations = toLocalEvaluations();
+    const evaluations = toCustomEvents();
     if (evaluations.length === 0) {
       return;
     }
 
-    const events = aiEvaluationsToCalendarEvents(evaluations, {
+    const events = customEventsToCalendarEvents(evaluations, {
       ...(Object.keys(resolvedColorById).length > 0 ? { courseColorById: resolvedColorById } : {}),
       maxOverdueMs: Number.POSITIVE_INFINITY,
     });

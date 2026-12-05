@@ -1,5 +1,6 @@
 import {
   Bell,
+  CloudArrowUp,
   CloudCheck,
   HardDrives,
   Palette,
@@ -20,7 +21,7 @@ import {
 import { useLastSyncedAt } from "../../lib/pwa/connectivity.ts";
 import {
   getDeletedCalendarEventUids,
-  getStoredAiEvaluations,
+  getStoredCustomEvents,
   mergeDeletedCalendarEventUids,
 } from "../../lib/storage/db.ts";
 import {
@@ -46,11 +47,12 @@ import {
 } from "./component/SettingsShared.tsx";
 
 const SHARED_DATA_ITEMS = [
-  "Tu token personal de Módulo 7 (almacenado cifrado con AES-256-GCM en el servidor).",
+  "Tu identificador de usuario de Módulo 7 (user_id, sin guardar tu token personal).",
+  "Marca de última conexión (last_seen_at), actualizada como máximo cada 24h.",
+  "Última lectura de novedades (last_seen_activity_at) para sincronizar no leídos entre dispositivos.",
+  "Eventos personalizados del calendario y colores de materias si activas el feed suscribible (.ics).",
   "Lista de eventos del calendario eliminados para mantenerlos ocultos entre sesiones.",
-  "Evaluaciones locales y colores de materias si activas el feed suscribible (.ics).",
   "Preferencias de alertas y suscripción Web Push si activas notificaciones o recordatorios.",
-  "Estados de calificaciones y recordatorios enviados para evitar alertas duplicadas.",
 ] as const;
 
 function formatSettingsDateTime(isoTimestamp: string | null): string | undefined {
@@ -124,15 +126,15 @@ export function SettingsPage() {
     setIsSubmittingServerSync(true);
     setServerSyncError(null);
     try {
-      const [aiEvaluations, deletedEventUids] = await Promise.all([
-        getStoredAiEvaluations(),
+      const [customEvents, deletedEventUids] = await Promise.all([
+        getStoredCustomEvents(),
         getDeletedCalendarEventUids(),
       ]);
       const preferences = getStoredPushPreferences();
       const response = await subscribePushOnWorker(token, {
         subscription: null,
         preferences,
-        aiEvaluations: preferences.calendarFeedEnabled ? aiEvaluations : undefined,
+        customEvents: preferences.calendarFeedEnabled ? customEvents : undefined,
         deletedEventUids,
       });
 
@@ -242,6 +244,12 @@ export function SettingsPage() {
           title="Almacenamiento local"
           subtitle={localStorageSubtitle}
           value={formatStorageBytes(totalStorageBytes)}
+        />
+        <SettingsNavRow
+          to="/settings/google-drive"
+          icon={CloudArrowUp}
+          iconColorClassName="bg-blue-500"
+          title="Google Drive"
         />
         <div className="flex items-center gap-3.5 px-4 py-3">
           <SettingsIconBadge icon={CloudCheck} colorClassName="bg-indigo-500" />
@@ -380,9 +388,9 @@ export function SettingsPage() {
               </h2>
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                 Si desactivas el almacenamiento remoto, se borrarán permanentemente todos los datos
-                de tu usuario almacenados en el servidor (token cifrado, evaluaciones IA
-                sincronizadas, eventos eliminados, preferencias de notificaciones, feed .ics e
-                historial de alertas).
+                de tu usuario almacenados en el servidor (identificador user_id, marcas de
+                actividad, eventos personalizados sincronizados, eventos eliminados, colores de
+                materias, preferencias de notificaciones y feed .ics).
               </p>
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                 Tus datos guardados localmente en este dispositivo no se verán afectados.

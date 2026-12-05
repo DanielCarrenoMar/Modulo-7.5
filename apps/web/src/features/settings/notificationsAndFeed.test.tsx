@@ -148,7 +148,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
           },
           stats: {
             deletedEventUidsCount: 0,
-            aiEvaluationsCount: 0,
+            customEventsCount: 0,
             gradeStatesCount: 0,
             sentRemindersCount: 0,
           },
@@ -203,7 +203,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
           name: /activar sincronización con servidor privado/i,
         }),
       ).toBeInTheDocument();
-      expect(screen.getByText(/cifrado con AES-256-GCM/i)).toBeInTheDocument();
+      expect(screen.getByText(/user_id/i)).toBeInTheDocument();
       expect(screen.getByText(/eventos del calendario eliminados/i)).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: /aceptar y activar/i }));

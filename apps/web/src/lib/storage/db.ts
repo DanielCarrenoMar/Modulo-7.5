@@ -1,5 +1,5 @@
 import {
-  isAiEvaluationEventUid,
+  isCustomEventUid,
   type AssignmentDiffRecord,
   type CalendarEventOverride,
   type CanvasAnnouncement,
@@ -11,7 +11,7 @@ import {
   type CanvasFile,
   type CanvasModule,
   type CanvasPage,
-  type LocalAiEvaluation,
+  type CustomCalendarEvent,
 } from "@modulo7/shared";
 import Dexie, { type Table } from "dexie";
 
@@ -1042,61 +1042,61 @@ export async function getStoredCourseConferences(courseId: number): Promise<Stor
   return withDbRecovery((db) => db.conferences.where("courseId").equals(courseId).toArray());
 }
 
-const AI_EVALUATIONS_META_KEY = "aiEvaluations";
-const PENDING_DELETED_AI_EVALUATION_IDS_META_KEY = "pendingDeletedAiEvaluationIds";
-const PENDING_UPDATED_AI_EVALUATION_IDS_META_KEY = "pendingUpdatedAiEvaluationIds";
+const CUSTOM_EVENTS_META_KEY = "customEvents";
+const PENDING_DELETED_CUSTOM_EVENT_IDS_META_KEY = "pendingDeletedCustomEventIds";
+const PENDING_UPDATED_CUSTOM_EVENT_IDS_META_KEY = "pendingUpdatedCustomEventIds";
 const DELETED_CALENDAR_EVENT_UIDS_META_KEY = "deletedCalendarEventUids";
 const CALENDAR_EVENT_OVERRIDES_META_KEY = "calendarEventOverrides";
 
-export async function saveAiEvaluations(evaluations: readonly LocalAiEvaluation[]): Promise<void> {
-  await saveMetaValue(AI_EVALUATIONS_META_KEY, [...evaluations]);
+export async function saveCustomEvents(events: readonly CustomCalendarEvent[]): Promise<void> {
+  await saveMetaValue(CUSTOM_EVENTS_META_KEY, [...events]);
 }
 
-export async function getStoredAiEvaluations(): Promise<LocalAiEvaluation[]> {
-  const stored = await getMetaValue<LocalAiEvaluation[]>(AI_EVALUATIONS_META_KEY);
+export async function getStoredCustomEvents(): Promise<CustomCalendarEvent[]> {
+  const stored = await getMetaValue<CustomCalendarEvent[]>(CUSTOM_EVENTS_META_KEY);
   return Array.isArray(stored) ? stored : [];
 }
 
-export async function removeAiEvaluation(evaluationId: string): Promise<LocalAiEvaluation[]> {
-  const existing = await getStoredAiEvaluations();
-  const next = existing.filter((item) => item.id !== evaluationId);
+export async function deleteCustomEvent(eventId: string): Promise<CustomCalendarEvent[]> {
+  const existing = await getStoredCustomEvents();
+  const next = existing.filter((item) => item.id !== eventId);
   if (next.length !== existing.length) {
-    await saveAiEvaluations(next);
+    await saveCustomEvents(next);
   }
   return next;
 }
 
-export async function getPendingDeletedAiEvaluationIds(): Promise<string[]> {
-  const stored = await getMetaValue<string[]>(PENDING_DELETED_AI_EVALUATION_IDS_META_KEY);
+export async function getPendingDeletedCustomEventIds(): Promise<string[]> {
+  const stored = await getMetaValue<string[]>(PENDING_DELETED_CUSTOM_EVENT_IDS_META_KEY);
   return Array.isArray(stored)
     ? stored.filter((id) => typeof id === "string" && id.trim().length > 0)
     : [];
 }
 
-export async function addPendingDeletedAiEvaluationId(evaluationId: string): Promise<string[]> {
-  const existing = await getPendingDeletedAiEvaluationIds();
-  if (existing.includes(evaluationId)) {
+export async function addPendingDeletedCustomEventId(eventId: string): Promise<string[]> {
+  const existing = await getPendingDeletedCustomEventIds();
+  if (existing.includes(eventId)) {
     return existing;
   }
-  const next = [...existing, evaluationId];
-  await saveMetaValue(PENDING_DELETED_AI_EVALUATION_IDS_META_KEY, next);
+  const next = [...existing, eventId];
+  await saveMetaValue(PENDING_DELETED_CUSTOM_EVENT_IDS_META_KEY, next);
   return next;
 }
 
-export async function removePendingDeletedAiEvaluationId(evaluationId: string): Promise<string[]> {
-  const existing = await getPendingDeletedAiEvaluationIds();
-  const next = existing.filter((id) => id !== evaluationId);
+export async function removePendingDeletedCustomEventId(eventId: string): Promise<string[]> {
+  const existing = await getPendingDeletedCustomEventIds();
+  const next = existing.filter((id) => id !== eventId);
   if (next.length !== existing.length) {
-    await saveMetaValue(PENDING_DELETED_AI_EVALUATION_IDS_META_KEY, next);
+    await saveMetaValue(PENDING_DELETED_CUSTOM_EVENT_IDS_META_KEY, next);
   }
   return next;
 }
 
-export async function mergeAiEvaluations(
-  evaluations: readonly LocalAiEvaluation[],
-): Promise<LocalAiEvaluation[]> {
-  const existing = await getStoredAiEvaluations();
-  const byId = new Map<string, LocalAiEvaluation>();
+export async function mergeCustomEvents(
+  events: readonly CustomCalendarEvent[],
+): Promise<CustomCalendarEvent[]> {
+  const existing = await getStoredCustomEvents();
+  const byId = new Map<string, CustomCalendarEvent>();
   for (const item of existing) {
     if (item && typeof item.id === "string" && item.id.trim().length > 0) {
       byId.set(item.id, item);
@@ -1104,7 +1104,7 @@ export async function mergeAiEvaluations(
   }
 
   let changed = false;
-  for (const incoming of evaluations) {
+  for (const incoming of events) {
     if (!incoming || typeof incoming.id !== "string" || incoming.id.trim().length === 0) {
       continue;
     }
@@ -1117,7 +1117,7 @@ export async function mergeAiEvaluations(
 
   const next = Array.from(byId.values());
   if (changed) {
-    await saveAiEvaluations(next);
+    await saveCustomEvents(next);
   }
   return next;
 }
@@ -1126,14 +1126,14 @@ export async function getDeletedCalendarEventUids(): Promise<string[]> {
   const stored = await getMetaValue<string[]>(DELETED_CALENDAR_EVENT_UIDS_META_KEY);
   return Array.isArray(stored)
     ? stored.filter(
-        (uid) => typeof uid === "string" && uid.trim().length > 0 && !isAiEvaluationEventUid(uid),
+        (uid) => typeof uid === "string" && uid.trim().length > 0 && !isCustomEventUid(uid),
       )
     : [];
 }
 
 export async function addDeletedCalendarEventUid(uid: string): Promise<string[]> {
   const existing = await getDeletedCalendarEventUids();
-  if (isAiEvaluationEventUid(uid) || existing.includes(uid)) {
+  if (isCustomEventUid(uid) || existing.includes(uid)) {
     return existing;
   }
   const next = [...existing, uid];
@@ -1145,7 +1145,7 @@ export async function mergeDeletedCalendarEventUids(uids: readonly string[]): Pr
   const rawStored = await getMetaValue<string[]>(DELETED_CALENDAR_EVENT_UIDS_META_KEY);
   const existing = Array.isArray(rawStored) ? rawStored : [];
   const next = existing.filter(
-    (uid) => typeof uid === "string" && uid.trim().length > 0 && !isAiEvaluationEventUid(uid),
+    (uid) => typeof uid === "string" && uid.trim().length > 0 && !isCustomEventUid(uid),
   );
   const seen = new Set(next);
   let changed = next.length !== existing.length;
@@ -1154,7 +1154,7 @@ export async function mergeDeletedCalendarEventUids(uids: readonly string[]): Pr
     if (
       typeof uid === "string" &&
       uid.trim().length > 0 &&
-      !isAiEvaluationEventUid(uid) &&
+      !isCustomEventUid(uid) &&
       !seen.has(uid)
     ) {
       seen.add(uid);
@@ -1169,8 +1169,10 @@ export async function mergeDeletedCalendarEventUids(uids: readonly string[]): Pr
   return next;
 }
 
-export async function updateAiEvaluation(updated: LocalAiEvaluation): Promise<LocalAiEvaluation[]> {
-  const existing = await getStoredAiEvaluations();
+export async function updateCustomEvent(
+  updated: CustomCalendarEvent,
+): Promise<CustomCalendarEvent[]> {
+  const existing = await getStoredCustomEvents();
   let found = false;
   const next = existing.map((item) => {
     if (item.id === updated.id) {
@@ -1182,32 +1184,32 @@ export async function updateAiEvaluation(updated: LocalAiEvaluation): Promise<Lo
   if (!found) {
     next.push(updated);
   }
-  await saveAiEvaluations(next);
+  await saveCustomEvents(next);
   return next;
 }
 
-export async function getPendingUpdatedAiEvaluationIds(): Promise<string[]> {
-  const stored = await getMetaValue<string[]>(PENDING_UPDATED_AI_EVALUATION_IDS_META_KEY);
+export async function getPendingUpdatedCustomEventIds(): Promise<string[]> {
+  const stored = await getMetaValue<string[]>(PENDING_UPDATED_CUSTOM_EVENT_IDS_META_KEY);
   return Array.isArray(stored)
     ? stored.filter((id) => typeof id === "string" && id.trim().length > 0)
     : [];
 }
 
-export async function addPendingUpdatedAiEvaluationId(evaluationId: string): Promise<string[]> {
-  const existing = await getPendingUpdatedAiEvaluationIds();
-  if (existing.includes(evaluationId)) {
+export async function addPendingUpdatedCustomEventId(eventId: string): Promise<string[]> {
+  const existing = await getPendingUpdatedCustomEventIds();
+  if (existing.includes(eventId)) {
     return existing;
   }
-  const next = [...existing, evaluationId];
-  await saveMetaValue(PENDING_UPDATED_AI_EVALUATION_IDS_META_KEY, next);
+  const next = [...existing, eventId];
+  await saveMetaValue(PENDING_UPDATED_CUSTOM_EVENT_IDS_META_KEY, next);
   return next;
 }
 
-export async function removePendingUpdatedAiEvaluationId(evaluationId: string): Promise<string[]> {
-  const existing = await getPendingUpdatedAiEvaluationIds();
-  const next = existing.filter((id) => id !== evaluationId);
+export async function removePendingUpdatedCustomEventId(eventId: string): Promise<string[]> {
+  const existing = await getPendingUpdatedCustomEventIds();
+  const next = existing.filter((id) => id !== eventId);
   if (next.length !== existing.length) {
-    await saveMetaValue(PENDING_UPDATED_AI_EVALUATION_IDS_META_KEY, next);
+    await saveMetaValue(PENDING_UPDATED_CUSTOM_EVENT_IDS_META_KEY, next);
   }
   return next;
 }

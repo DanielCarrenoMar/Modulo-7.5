@@ -109,15 +109,13 @@ export function CalendarUndoProvider({ children }: { children: ReactNode }) {
     <CalendarUndoContext value={value}>
       {children}
       {pendingDeletion ? (
-        <div
-          role="status"
+        <output
           aria-live="polite"
           className="pointer-events-none fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 lg:bottom-6 lg:pl-64 xl:pl-72"
         >
           <div className="pointer-events-auto flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border border-[var(--surface-card)]/20 bg-[var(--text-primary)] px-4 py-3 text-[var(--surface-card)] shadow-lg">
             <p className="truncate text-xs font-medium text-[var(--surface-card)]">
-              Eliminado:{" "}
-              <span className="font-semibold">{pendingDeletion.event.title}</span>
+              Eliminado: <span className="font-semibold">{pendingDeletion.event.title}</span>
             </p>
             <button
               type="button"
@@ -127,7 +125,7 @@ export function CalendarUndoProvider({ children }: { children: ReactNode }) {
               Deshacer
             </button>
           </div>
-        </div>
+        </output>
       ) : null}
     </CalendarUndoContext>
   );

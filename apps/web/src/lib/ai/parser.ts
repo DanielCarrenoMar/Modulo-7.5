@@ -42,7 +42,10 @@ function buildCourseNameVariants(courseName: string): string[] {
     return [];
   }
   const variants = new Set<string>([trimmed]);
-  const withoutParens = trimmed.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+  const withoutParens = trimmed
+    .replace(/\s*\([^)]*\)\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (withoutParens.length >= 3) {
     variants.add(withoutParens);
   }

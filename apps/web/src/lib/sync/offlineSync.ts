@@ -1,11 +1,11 @@
 import {
   detectAssignmentDiffs,
-  formatAiEvaluationEventUid,
+  formatCustomEventUid,
   type CanvasCourse,
   type CanvasCourseTab,
   type CanvasFile,
   type CanvasModule,
-  type LocalAiEvaluation,
+  type CustomCalendarEvent,
 } from "@modulo7/shared";
 import { createCanvasClient } from "../canvas/client.ts";
 import { isCanvasApiError } from "../canvas/errors.ts";
@@ -26,18 +26,18 @@ import {
 } from "../push/pushApi.ts";
 import {
   getDeletedCalendarEventUids,
-  getPendingDeletedAiEvaluationIds,
-  getPendingUpdatedAiEvaluationIds,
-  getStoredAiEvaluations,
+  getPendingDeletedCustomEventIds,
+  getPendingUpdatedCustomEventIds,
   getStoredCourse,
   getStoredCourseAssignments,
+  getStoredCustomEvents,
   getStoredFileBlob,
   getStoredImageBlob,
-  mergeAiEvaluations,
+  mergeCustomEvents,
   mergeDeletedCalendarEventUids,
   onDatabaseReset,
-  removePendingDeletedAiEvaluationId,
-  removePendingUpdatedAiEvaluationId,
+  removePendingDeletedCustomEventId,
+  removePendingUpdatedCustomEventId,
   saveAssignmentDiffs,
   saveCourseAnnouncements,
   saveCourseAssignments,
@@ -572,50 +572,50 @@ async function syncSingleFavoriteCourse(
 
 export interface CalendarEventsSyncResult {
   deletedEventUids: string[];
-  aiEvaluations: LocalAiEvaluation[];
+  customEvents: CustomCalendarEvent[];
 }
 
 export async function syncCalendarEventsWithWorker(
   token: string,
 ): Promise<CalendarEventsSyncResult> {
-  const [localDeleted, localAiEvaluations, pendingDeletedAiIds, pendingUpdatedAiIds] =
+  const [localDeleted, localCustomEvents, pendingDeletedCustomIds, pendingUpdatedCustomIds] =
     await Promise.all([
       getDeletedCalendarEventUids(),
-      getStoredAiEvaluations(),
-      getPendingDeletedAiEvaluationIds(),
-      getPendingUpdatedAiEvaluationIds(),
+      getStoredCustomEvents(),
+      getPendingDeletedCustomEventIds(),
+      getPendingUpdatedCustomEventIds(),
     ]);
   if (!token || !getNavigatorOnline()) {
     return {
       deletedEventUids: localDeleted,
-      aiEvaluations: localAiEvaluations,
+      customEvents: localCustomEvents,
     };
   }
 
   try {
-    const remainingPendingDeletedAiIds = new Set(pendingDeletedAiIds);
-    for (const evaluationId of pendingDeletedAiIds) {
+    const remainingPendingDeletedCustomIds = new Set(pendingDeletedCustomIds);
+    for (const eventId of pendingDeletedCustomIds) {
       try {
-        await deleteCalendarEventOnWorker(token, formatAiEvaluationEventUid(evaluationId));
-        await removePendingDeletedAiEvaluationId(evaluationId);
-        remainingPendingDeletedAiIds.delete(evaluationId);
+        await deleteCalendarEventOnWorker(token, formatCustomEventUid(eventId));
+        await removePendingDeletedCustomEventId(eventId);
+        remainingPendingDeletedCustomIds.delete(eventId);
       } catch {
         // Keep pending so remote GET does not resurrect it before deletion succeeds.
       }
     }
 
-    const remainingPendingUpdatedAiIds = new Set(pendingUpdatedAiIds);
-    const pendingUpdatedToPush = localAiEvaluations.filter(
-      (evaluation) =>
-        remainingPendingUpdatedAiIds.has(evaluation.id) &&
-        !remainingPendingDeletedAiIds.has(evaluation.id),
+    const remainingPendingUpdatedCustomIds = new Set(pendingUpdatedCustomIds);
+    const pendingUpdatedToPush = localCustomEvents.filter(
+      (event) =>
+        remainingPendingUpdatedCustomIds.has(event.id) &&
+        !remainingPendingDeletedCustomIds.has(event.id),
     );
     if (pendingUpdatedToPush.length > 0) {
       try {
-        await syncCalendarEventsOnWorker(token, { aiEvaluations: pendingUpdatedToPush });
-        for (const evaluation of pendingUpdatedToPush) {
-          await removePendingUpdatedAiEvaluationId(evaluation.id);
-          remainingPendingUpdatedAiIds.delete(evaluation.id);
+        await syncCalendarEventsOnWorker(token, { customEvents: pendingUpdatedToPush });
+        for (const event of pendingUpdatedToPush) {
+          await removePendingUpdatedCustomEventId(event.id);
+          remainingPendingUpdatedCustomIds.delete(event.id);
         }
       } catch {
         // Keep pending so remote GET does not overwrite local edits before sync succeeds.
@@ -626,66 +626,64 @@ export async function syncCalendarEventsWithWorker(
     if (!remote.synced) {
       return {
         deletedEventUids: localDeleted,
-        aiEvaluations: localAiEvaluations,
+        customEvents: localCustomEvents,
       };
     }
 
     setStoredServerSyncEnabled(true);
     const remoteDeleted = Array.isArray(remote.deletedEventUids) ? remote.deletedEventUids : [];
-    const remoteAiEvaluations = Array.isArray(remote.aiEvaluations)
-      ? remote.aiEvaluations.filter(
-          (evaluation) =>
-            !remainingPendingDeletedAiIds.has(evaluation.id) &&
-            !remainingPendingUpdatedAiIds.has(evaluation.id),
+    const remoteCustomEvents = Array.isArray(remote.customEvents)
+      ? remote.customEvents.filter(
+          (event) =>
+            !remainingPendingDeletedCustomIds.has(event.id) &&
+            !remainingPendingUpdatedCustomIds.has(event.id),
         )
       : [];
 
-    const [mergedDeleted, mergedAiEvaluations] = await Promise.all([
+    const [mergedDeleted, mergedCustomEvents] = await Promise.all([
       mergeDeletedCalendarEventUids(remoteDeleted),
-      mergeAiEvaluations(remoteAiEvaluations),
+      mergeCustomEvents(remoteCustomEvents),
     ]);
 
     const remoteDeletedSet = new Set(remoteDeleted);
     const hasPendingLocalDeletions = localDeleted.some((uid) => !remoteDeletedSet.has(uid));
 
-    const remoteAiIdSet = new Set(remoteAiEvaluations.map((evaluation) => evaluation.id));
-    const hasPendingLocalAiEvaluations = localAiEvaluations.some(
-      (evaluation) => !remoteAiIdSet.has(evaluation.id),
+    const remoteCustomIdSet = new Set(remoteCustomEvents.map((event) => event.id));
+    const hasPendingLocalCustomEvents = localCustomEvents.some(
+      (event) => !remoteCustomIdSet.has(event.id),
     );
 
-    if (hasPendingLocalDeletions || hasPendingLocalAiEvaluations) {
+    if (hasPendingLocalDeletions || hasPendingLocalCustomEvents) {
       const updated = await syncCalendarEventsOnWorker(token, {
         ...(hasPendingLocalDeletions ? { deletedEventUids: mergedDeleted } : {}),
-        ...(hasPendingLocalAiEvaluations ? { aiEvaluations: mergedAiEvaluations } : {}),
+        ...(hasPendingLocalCustomEvents ? { customEvents: mergedCustomEvents } : {}),
       });
       const finalDeleted =
         Array.isArray(updated.deletedEventUids) && updated.deletedEventUids.length > 0
           ? await mergeDeletedCalendarEventUids(updated.deletedEventUids)
           : mergedDeleted;
-      const updatedAiEvaluations = Array.isArray(updated.aiEvaluations)
-        ? updated.aiEvaluations.filter(
-            (evaluation) => !remainingPendingDeletedAiIds.has(evaluation.id),
-          )
+      const updatedCustomEvents = Array.isArray(updated.customEvents)
+        ? updated.customEvents.filter((event) => !remainingPendingDeletedCustomIds.has(event.id))
         : [];
-      const finalAiEvaluations =
-        updatedAiEvaluations.length > 0
-          ? await mergeAiEvaluations(updatedAiEvaluations)
-          : mergedAiEvaluations;
+      const finalCustomEvents =
+        updatedCustomEvents.length > 0
+          ? await mergeCustomEvents(updatedCustomEvents)
+          : mergedCustomEvents;
 
       return {
         deletedEventUids: finalDeleted,
-        aiEvaluations: finalAiEvaluations,
+        customEvents: finalCustomEvents,
       };
     }
 
     return {
       deletedEventUids: mergedDeleted,
-      aiEvaluations: mergedAiEvaluations,
+      customEvents: mergedCustomEvents,
     };
   } catch {
     return {
       deletedEventUids: localDeleted,
-      aiEvaluations: localAiEvaluations,
+      customEvents: localCustomEvents,
     };
   }
 }

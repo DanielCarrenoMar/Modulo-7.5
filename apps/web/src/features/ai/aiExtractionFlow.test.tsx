@@ -2,7 +2,7 @@ import {
   mapCourseColorToIcsColor,
   type AiProviderConfig,
   type EvaluationCandidate,
-  type LocalAiEvaluation,
+  type CustomCalendarEvent,
   type StructuredExtractionResult,
 } from "@modulo7/shared";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -11,7 +11,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import * as candidatesLib from "../../lib/ai/candidates.ts";
 import { clearAiProviderConfig, saveAiProviderConfig } from "../../lib/ai/config.ts";
-import { getStoredAiEvaluations } from "../../lib/storage/db.ts";
+import { getStoredCustomEvents } from "../../lib/storage/db.ts";
 import { setStoredPat, setStoredPushPreferences } from "../../lib/storage/preferences.ts";
 import { setupIcsDownloadCapture } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
@@ -69,7 +69,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
     }));
 
     try {
-      const savedCallback = vi.fn<(items: LocalAiEvaluation[]) => void>();
+      const savedCallback = vi.fn<(items: CustomCalendarEvent[]) => void>();
       render(
         <AiEvaluationExtractorModal
           courseId={101}
@@ -108,7 +108,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       await user.click(screen.getByRole("button", { name: /guardar/i }));
 
       await waitFor(async () => {
-        const stored = await getStoredAiEvaluations();
+        const stored = await getStoredCustomEvents();
         expect(stored.length).toBeGreaterThan(0);
         expect(stored[0]?.weightPercent).toBe(30);
         expect(stored[0]?.date).toBe("2026-05-12T00:00:00-04:00");
@@ -249,7 +249,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
         courseName="Ingeniería de Software II"
         candidates={candidatesWithMultipleDates}
         providerConfig={sampleProviderConfig}
-        extractEvaluations={vi.fn()}
+        extractEvaluations={vi.fn<() => Promise<{ ok: true; evaluations: [] }>>()}
       />,
     );
 
@@ -272,7 +272,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
         courseName="Ingeniería de Software II"
         candidates={[sampleCandidates[1]!]}
         providerConfig={sampleProviderConfig}
-        extractEvaluations={vi.fn()}
+        extractEvaluations={vi.fn<() => Promise<{ ok: true; evaluations: [] }>>()}
       />,
     );
 
@@ -332,7 +332,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
             },
           ]}
           courseColorById={{ 101: "#2A7F62" }}
-          onEvaluationsSaved={vi.fn()}
+          onEvaluationsSaved={vi.fn<() => void>()}
         />,
       );
 
@@ -413,7 +413,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
         courseColorById={{ 101: "#2A7F62", 202: "#1B77AD" }}
         candidates={multiCourseCandidates}
         providerConfig={sampleProviderConfig}
-        extractEvaluations={vi.fn()}
+        extractEvaluations={vi.fn<() => Promise<{ ok: true; evaluations: [] }>>()}
       />,
     );
 
@@ -462,7 +462,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
             { id: 202, name: "Redes de Computadores", course_code: "RED-1", is_favorite: true },
           ]}
           courseColorById={{ 101: "#2A7F62", 202: "#1B77AD" }}
-          onEvaluationsSaved={vi.fn()}
+          onEvaluationsSaved={vi.fn<() => void>()}
         />,
       );
 
@@ -498,7 +498,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
             { id: 101, name: "Ingeniería de Software II", course_code: "ISW-2", is_favorite: true },
           ]}
           courseColorById={{ 101: "#2A7F62" }}
-          onEvaluationsSaved={vi.fn()}
+          onEvaluationsSaved={vi.fn<() => void>()}
         />,
       );
 
@@ -518,7 +518,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
 
   it("closes the modal without showing a confirmation banner when saving evaluations", async () => {
     const user = userEvent.setup();
-    const onClose = vi.fn();
+    const onClose = vi.fn<() => void>();
     const extractEvaluations = vi.fn<
       (
         config: AiProviderConfig,

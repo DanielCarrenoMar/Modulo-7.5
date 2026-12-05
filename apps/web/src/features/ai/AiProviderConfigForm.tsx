@@ -98,7 +98,6 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
   useEffect(() => {
     const trimmedKey = apiKey.trim();
     if (!trimmedKey) {
-      setModelsFeedback(null);
       return;
     }
     if (provider === "openai_compatible" && !baseUrl.trim()) {

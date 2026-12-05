@@ -533,7 +533,10 @@ describe("Step 3 — multi-provider BYOK adapters and structured output validati
       extractWeightPercentForEvaluation(docs, { title: "Parcial 1", date: "2026-05-15" }),
     ).toBe(25);
     expect(
-      extractWeightPercentForEvaluation(docs, { title: "Entrega 1: Prototipo", date: "2026-06-12" }),
+      extractWeightPercentForEvaluation(docs, {
+        title: "Entrega 1: Prototipo",
+        date: "2026-06-12",
+      }),
     ).toBe(12.5);
     expect(
       extractWeightPercentForEvaluation(docs, { title: "Taller Final", date: "2026-07-10" }),

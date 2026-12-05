@@ -106,7 +106,9 @@ describe("deadlines calendar and default calendar integration", () => {
       expect(screen.queryByRole("button", { name: /exportar/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: /google/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /guardar.*\.ics/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /agregar al calendario/i })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /agregar al calendario/i }),
+      ).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /^editar/i })).not.toBeInTheDocument();
 
       await openEventDetail(user, "Entrega 1: Documento de Requisitos");
@@ -120,12 +122,12 @@ describe("deadlines calendar and default calendar integration", () => {
       const saveButton = screen.getByRole("button", { name: "Guardar cambios" });
       expect(singleButton.className).not.toContain("bg-[var(--brand-primary)]");
       expect(singleButton.className).toContain("flex-1");
-      expect(deleteButton.compareDocumentPosition(singleButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      );
-      expect(singleButton.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      );
+      expect(
+        deleteButton.compareDocumentPosition(singleButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(
+        singleButton.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
       await user.click(singleButton);
       const singleExport = await capture.getDownloadedIcs();

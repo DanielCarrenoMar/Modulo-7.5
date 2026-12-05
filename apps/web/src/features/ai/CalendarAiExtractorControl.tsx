@@ -51,13 +51,11 @@ export function CalendarAiExtractorControl({
   const [candidatesByCourseId, setCandidatesByCourseId] = useState<
     Record<number, EvaluationCandidate[]>
   >({});
-  const [isLoadingCandidates, setIsLoadingCandidates] = useState(false);
   const [scanningStatus, setScanningStatus] = useState<{
     courseName: string;
     documentTitle?: string;
   } | null>(null);
 
-  const courseIdsKey = courses.map((course) => course.id).join(",");
   const hasMissingCourseCandidates = courses.some(
     (course) => candidatesByCourseId[course.id] === undefined,
   );
@@ -81,12 +79,10 @@ export function CalendarAiExtractorControl({
       (course) => candidatesByCourseId[course.id] === undefined,
     );
     if (missingCourses.length === 0) {
-      setIsLoadingCandidates(false);
       return;
     }
 
     let cancelled = false;
-    setIsLoadingCandidates(true);
 
     void (async () => {
       try {
@@ -175,7 +171,6 @@ export function CalendarAiExtractorControl({
         }
       } finally {
         if (!cancelled) {
-          setIsLoadingCandidates(false);
           setScanningStatus(null);
         }
       }
@@ -184,7 +179,7 @@ export function CalendarAiExtractorControl({
     return () => {
       cancelled = true;
     };
-  }, [mode, courseIdsKey, candidatesByCourseId, courses]);
+  }, [mode, candidatesByCourseId, courses]);
 
   const inRouter = useInRouterContext();
 
@@ -277,7 +272,7 @@ export function CalendarAiExtractorControl({
               </p>
             </Card>
           </dialog>
-        ) : isLoadingCandidates || hasMissingCourseCandidates ? (
+        ) : hasMissingCourseCandidates ? (
           <dialog
             open
             aria-modal="true"

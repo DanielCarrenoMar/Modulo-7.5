@@ -21,7 +21,7 @@ import {
 } from "../../lib/push/pushApi.ts";
 import {
   getDeletedCalendarEventUids,
-  getStoredAiEvaluations,
+  getStoredCustomEvents,
   mergeDeletedCalendarEventUids,
 } from "../../lib/storage/db.ts";
 import {
@@ -190,14 +190,14 @@ export function NotificationSettingsPage() {
             }
           }
         }
-        const [aiEvaluations, deletedEventUids] = await Promise.all([
-          getStoredAiEvaluations(),
+        const [customEvents, deletedEventUids] = await Promise.all([
+          getStoredCustomEvents(),
           getDeletedCalendarEventUids(),
         ]);
         response = await subscribePushOnWorker(token, {
           subscription,
           preferences: next,
-          aiEvaluations: next.calendarFeedEnabled ? aiEvaluations : undefined,
+          customEvents: next.calendarFeedEnabled ? customEvents : undefined,
           deletedEventUids,
         });
         if (Array.isArray(response.deletedEventUids)) {
@@ -206,21 +206,21 @@ export function NotificationSettingsPage() {
         if (options?.needsPushSubscription && subscription) {
           setHasSubscribedPush(true);
         }
-        if (next.calendarFeedEnabled && (aiEvaluations.length > 0 || deletedEventUids.length > 0)) {
+        if (next.calendarFeedEnabled && (customEvents.length > 0 || deletedEventUids.length > 0)) {
           await syncCalendarEventsOnWorker(token, {
-            aiEvaluations,
+            customEvents,
             deletedEventUids,
           });
         }
       } else {
         response = await updatePushPreferencesOnWorker(token, next);
         if (options?.syncCalendarEvents && next.calendarFeedEnabled) {
-          const [aiEvaluations, deletedEventUids] = await Promise.all([
-            getStoredAiEvaluations(),
+          const [customEvents, deletedEventUids] = await Promise.all([
+            getStoredCustomEvents(),
             getDeletedCalendarEventUids(),
           ]);
           const syncResponse = await syncCalendarEventsOnWorker(token, {
-            aiEvaluations,
+            customEvents,
             deletedEventUids,
           });
           if (Array.isArray(syncResponse.deletedEventUids)) {

@@ -4,8 +4,8 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import {
   getCalendarEventOverrides,
-  getStoredAiEvaluations,
-  saveAiEvaluations,
+  getStoredCustomEvents,
+  saveCustomEvents,
 } from "../../lib/storage/db.ts";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
@@ -166,7 +166,7 @@ describe("calendar editing, days remaining, and week separators", () => {
     const updatedDate = dateInputAtUtcMinus4Offset(now, 10);
     const syncedPayloads: unknown[] = [];
 
-    await saveAiEvaluations([
+    await saveCustomEvents([
       {
         id: "eval-edit-1",
         courseId: 101,
@@ -174,7 +174,7 @@ describe("calendar editing, days remaining, and week separators", () => {
         title: "Parcial I",
         date: initialDate,
         weightPercent: 20,
-        notes: "Temas 1 al 3",
+        description: "Temas 1 al 3",
       },
     ]);
 
@@ -186,17 +186,17 @@ describe("calendar editing, days remaining, and week separators", () => {
           ok: true,
           synced: true,
           deletedEventUids: [],
-          aiEvaluations: [],
+          customEvents: [],
         }),
       ),
       http.put("*/calendar/events", async ({ request }) => {
-        const body = (await request.json()) as { aiEvaluations?: unknown[] };
+        const body = (await request.json()) as { customEvents?: unknown[] };
         syncedPayloads.push(body);
         return HttpResponse.json({
           ok: true,
           synced: true,
           deletedEventUids: [],
-          aiEvaluations: body.aiEvaluations ?? [],
+          customEvents: body.customEvents ?? [],
         });
       }),
     );
@@ -225,7 +225,7 @@ describe("calendar editing, days remaining, and week separators", () => {
     expect(screen.getByText("Faltan 10 días")).toBeInTheDocument();
 
     await waitFor(async () => {
-      const stored = await getStoredAiEvaluations();
+      const stored = await getStoredCustomEvents();
       expect(stored).toEqual([
         {
           id: "eval-edit-1",
@@ -234,7 +234,7 @@ describe("calendar editing, days remaining, and week separators", () => {
           title: "Parcial I Reprogramado",
           date: updatedDate,
           weightPercent: 25,
-          notes: "Temas 1 al 4, aula 203",
+          description: "Temas 1 al 4, aula 203",
         },
       ]);
     });

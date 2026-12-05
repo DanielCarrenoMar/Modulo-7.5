@@ -1,5 +1,5 @@
 import type {
-  LocalAiEvaluation,
+  CustomCalendarEvent,
   PushPreferences,
   WebPushSubscriptionPayload,
 } from "@modulo7/shared";
@@ -174,19 +174,21 @@ export interface PushSyncResponse {
   feedToken?: string | null;
   preferences?: PushPreferences;
   deletedEventUids?: string[];
-  aiEvaluations?: LocalAiEvaluation[];
+  customEvents?: CustomCalendarEvent[];
 }
 
 export interface ServerSyncStatusResponse {
   ok: boolean;
   enabled: boolean;
   updatedAt: string | null;
+  lastSeenAt?: string | null;
+  lastSeenActivityAt?: string | null;
   subscribed: boolean;
   feedToken: string | null;
   preferences: PushPreferences;
   stats: {
     deletedEventUidsCount: number;
-    aiEvaluationsCount: number;
+    customEventsCount: number;
     gradeStatesCount: number;
     sentRemindersCount: number;
   };
@@ -196,7 +198,8 @@ export interface CalendarEventsSyncResponse {
   ok: boolean;
   synced?: boolean;
   deletedEventUids?: string[];
-  aiEvaluations?: LocalAiEvaluation[];
+  customEvents?: CustomCalendarEvent[];
+  lastSeenActivityAt?: string | null;
 }
 
 async function workerJsonRequest<T>(
@@ -228,7 +231,7 @@ export async function subscribePushOnWorker(
     subscription: WebPushSubscriptionPayload | null;
     preferences: PushPreferences;
     courseColors?: Record<number, string>;
-    aiEvaluations?: LocalAiEvaluation[];
+    customEvents?: CustomCalendarEvent[];
     deletedEventUids?: string[];
   },
 ): Promise<PushSyncResponse> {
@@ -267,12 +270,24 @@ export async function getCalendarEventsFromWorker(
 export async function syncCalendarEventsOnWorker(
   token: string,
   payload: {
-    aiEvaluations?: LocalAiEvaluation[];
+    customEvents?: CustomCalendarEvent[];
     courseColors?: Record<number, string>;
     deletedEventUids?: string[];
   },
 ): Promise<CalendarEventsSyncResponse> {
   return workerJsonRequest<CalendarEventsSyncResponse>("/calendar/events", token, "PUT", payload);
+}
+
+export async function updateActivityLastSeenOnWorker(
+  token: string,
+  lastSeenActivityAt: string,
+): Promise<{ ok: boolean; lastSeenActivityAt: string }> {
+  return workerJsonRequest<{ ok: boolean; lastSeenActivityAt: string }>(
+    "/activity/last-seen",
+    token,
+    "PUT",
+    { lastSeenActivityAt },
+  );
 }
 
 export async function deleteCalendarEventOnWorker(
