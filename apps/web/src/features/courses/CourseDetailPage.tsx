@@ -40,6 +40,7 @@ import {
 } from "../../lib/state/globalState.ts";
 import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
 import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
+import { Button } from "../../ui/Button.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { FileItemRow } from "../../ui/FileItemRow.tsx";
@@ -212,17 +213,14 @@ export function CourseDetailPage() {
   const [isExportingNotebook, setIsExportingNotebook] = useState(false);
   const [notebookExportResult, setNotebookExportResult] =
     useState<ExportCourseToNotebookResult | null>(null);
-  const [notebookExportError, setNotebookExportError] = useState<string | null>(null);
 
   async function handleExportToNotebook(): Promise<void> {
     if (!driveSession) {
-      const message =
-        "Conecta tu cuenta de Google Drive en Ajustes para exportar este curso a Notebook.";
-      setNotebookExportError(message);
-      toast.error(message);
+      toast.error(
+        "Conecta tu cuenta de Google Drive en Ajustes para exportar este curso a Notebook.",
+      );
       return;
     }
-    setNotebookExportError(null);
     setIsExportingNotebook(true);
     try {
       const courseName = courseQuery.data?.name ?? `Curso ${courseId}`;
@@ -249,7 +247,6 @@ export function CourseDetailPage() {
       setNotebookExportResult(result);
     } catch (error) {
       const message = getErrorMessage(error, "No se pudo exportar el curso a Notebook.");
-      setNotebookExportError(message);
       toast.error(message);
     } finally {
       setIsExportingNotebook(false);
@@ -453,17 +450,16 @@ export function CourseDetailPage() {
           })}
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           disabled={isExportingNotebook}
+          icon={<Notebook className="h-4 w-4 text-[var(--brand-primary)]" />}
           onClick={() => {
             void handleExportToNotebook();
           }}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)] disabled:opacity-60"
         >
-          <Notebook aria-hidden="true" className="h-4 w-4 text-[var(--brand-primary)]" />
           {isExportingNotebook ? "Exportando..." : "Exportar a Notebook"}
-        </button>
+        </Button>
       </div>
 
       {notebookExportResult ? (
@@ -481,12 +477,6 @@ export function CourseDetailPage() {
           >
             Ir a la app
           </a>
-        </Card>
-      ) : null}
-
-      {notebookExportError ? (
-        <Card className="border-rose-500/40 bg-rose-500/10">
-          <p className="text-xs font-medium text-rose-500">{notebookExportError}</p>
         </Card>
       ) : null}
 

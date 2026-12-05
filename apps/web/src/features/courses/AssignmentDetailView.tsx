@@ -87,8 +87,6 @@ export function AssignmentDetailView() {
   const [rejectedMessages, setRejectedMessages] = useState<string[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submissionError, setSubmissionError] = useState<string | null>(null);
-  const [submissionSuccess, setSubmissionSuccess] = useState<string | null>(null);
 
   const assignmentsQuery = useQuery(courseAssignmentsQueryOptions(token, courseId));
   const diffsQuery = useQuery({
@@ -123,8 +121,6 @@ export function AssignmentDetailView() {
     if (!assignment || incomingFiles.length === 0) {
       return;
     }
-    setSubmissionError(null);
-    setSubmissionSuccess(null);
 
     const { validFiles, rejectedFiles } = validateAssignmentUploadFiles(
       incomingFiles,
@@ -190,8 +186,6 @@ export function AssignmentDetailView() {
     }
 
     setIsSubmitting(true);
-    setSubmissionError(null);
-    setSubmissionSuccess(null);
 
     const client = createCanvasClient(token);
     const confirmedFileIds: number[] = [];
@@ -232,10 +226,9 @@ export function AssignmentDetailView() {
         queryKey: courseAssignmentsQueryOptions(token, courseId).queryKey,
       });
       setQueue([]);
-      setSubmissionSuccess("Entrega enviada correctamente.");
+      toast.info("Entrega enviada correctamente.");
     } catch (error) {
       const message = getErrorMessage(error, "No se pudo completar la entrega de archivos.");
-      setSubmissionError(message);
       toast.error(message);
     } finally {
       setIsSubmitting(false);
@@ -367,18 +360,6 @@ export function AssignmentDetailView() {
                     </li>
                   ))}
                 </ul>
-              ) : null}
-
-              {submissionError ? (
-                <output className="block rounded-md border border-red-300 bg-red-50 p-3 text-xs text-red-700">
-                  {submissionError}
-                </output>
-              ) : null}
-
-              {submissionSuccess ? (
-                <output className="block rounded-md border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-700">
-                  {submissionSuccess}
-                </output>
               ) : null}
 
               <div className="flex items-center justify-between gap-3">

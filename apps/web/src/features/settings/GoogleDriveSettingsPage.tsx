@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "../../lib/toast/toastStore.ts";
 import {
   GOOGLE_DRIVE_ROOT_FOLDER_NAME,
   GOOGLE_DRIVE_SCOPE,
@@ -19,13 +20,11 @@ export function GoogleDriveSettingsPage() {
 
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
   const [authUrl, setAuthUrl] = useState<string | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
   const [isStartingAuth, setIsStartingAuth] = useState(false);
 
   const isSessionActive = session !== null;
 
   async function handleStartLogin(): Promise<void> {
-    setAuthError(null);
     setIsStartingAuth(true);
     try {
       const url = await fetchGoogleDriveAuthUrl();
@@ -33,7 +32,7 @@ export function GoogleDriveSettingsPage() {
       setShowLoginPrompt(true);
     } catch {
       setShowLoginPrompt(true);
-      setAuthError(null);
+      toast.error("No se pudo iniciar la conexión con Google Drive.");
     } finally {
       setIsStartingAuth(false);
     }
@@ -165,7 +164,6 @@ export function GoogleDriveSettingsPage() {
               Para duplicar documentos en Google Drive primero debes iniciar sesión con el alcance{" "}
               <code>drive.file</code>.
             </p>
-            {authError ? <p className="text-xs text-rose-500">{authError}</p> : null}
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"

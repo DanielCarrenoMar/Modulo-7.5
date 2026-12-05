@@ -1,7 +1,7 @@
 import { Star } from "@phosphor-icons/react";
 import type { CanvasCourse } from "@modulo7/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link } from "react-router";
 import { createCanvasClient } from "../../lib/canvas/client.ts";
 import {
@@ -13,6 +13,7 @@ import {
 import { pruneExpandedModulesForCourses } from "../../lib/state/globalState.ts";
 import { setCourseFavoriteStatus } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
+import { toast } from "../../lib/toast/toastStore.ts";
 import { BackLink } from "../../ui/BackLink.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { resolveCourseColor } from "./courseVisuals.ts";
@@ -25,7 +26,6 @@ interface ToggleFavoriteVariables {
 export function AllCoursesPage() {
   const token = usePat() ?? "";
   const queryClient = useQueryClient();
-  const [syncError, setSyncError] = useState<string | null>(null);
 
   const allCoursesQuery = useQuery(allCoursesQueryOptions(token));
   const favoriteCoursesQuery = useQuery(favoriteCoursesQueryOptions(token));
@@ -53,7 +53,6 @@ export function AllCoursesPage() {
       return updated;
     },
     onMutate: async ({ course, nextFavorite }) => {
-      setSyncError(null);
       await queryClient.cancelQueries({ queryKey: canvasQueryKeys.favoriteCourses(token) });
       await queryClient.cancelQueries({ queryKey: canvasQueryKeys.allCourses(token) });
 
@@ -92,7 +91,7 @@ export function AllCoursesPage() {
       if (context?.previousAllCourses !== undefined) {
         queryClient.setQueryData(canvasQueryKeys.allCourses(token), context.previousAllCourses);
       }
-      setSyncError("No se pudo actualizar favoritos en Módulo 7. Intenta de nuevo.");
+      toast.error("No se pudo actualizar favoritos en Módulo 7. Intenta de nuevo.");
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: canvasQueryKeys.favoriteCourses(token) });
@@ -112,15 +111,6 @@ export function AllCoursesPage() {
       <div className="flex justify-end">
         <BackLink to="/" label="Volver" />
       </div>
-
-      {syncError ? (
-        <p
-          role="alert"
-          className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2 text-xs font-medium text-[var(--danger)]"
-        >
-          {syncError}
-        </p>
-      ) : null}
 
       {allCoursesQuery.isPending ? (
         <p className="text-sm text-[var(--text-secondary)]">Cargando listado de materias...</p>
