@@ -4,6 +4,10 @@ import { handleAiProxy } from "./routes/aiProxy.ts";
 import { handleCanvasDownload } from "./routes/canvasDownload.ts";
 import { handleCanvasProxy } from "./routes/canvasProxy.ts";
 import { handleCanvasUpload } from "./routes/canvasUpload.ts";
+import {
+  handleGoogleDriveAuthExchange,
+  handleGoogleDriveAuthUrl,
+} from "./routes/googleDriveAuth.ts";
 import { handleHealth } from "./routes/health.ts";
 import {
   handleCalendarEventDelete,
@@ -58,6 +62,10 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
 
       if (url.pathname === "/health" && method === "GET") {
         response = handleHealth();
+      } else if (url.pathname === "/google-drive/auth/url" && method === "GET") {
+        response = handleGoogleDriveAuthUrl(url, env);
+      } else if (url.pathname === "/google-drive/auth/exchange" && method === "POST") {
+        response = await handleGoogleDriveAuthExchange(request, env, fetchImpl, nowMs);
       } else if (url.pathname === "/ai/proxy") {
         response = await handleAiProxy(request, fetchImpl);
       } else if (url.pathname === "/canvas/download") {
