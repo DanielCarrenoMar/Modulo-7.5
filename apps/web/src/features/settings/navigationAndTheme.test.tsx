@@ -24,18 +24,20 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
 
     const homeLink = screen.getByRole("link", { name: /inicio|materias/i });
     const calendarLink = screen.getByRole("link", { name: /calendario/i });
+    const chatLink = screen.getByRole("link", { name: /chat/i });
     const activityLink = screen.getByRole("link", { name: /novedades/i });
     const settingsLink = screen.getByRole("link", { name: /ajustes/i });
     const searchLink = screen.getByRole("link", { name: /buscar/i });
 
     expect(nav).toContainElement(homeLink);
     expect(nav).toContainElement(calendarLink);
-    expect(nav).toContainElement(activityLink);
+    expect(nav).toContainElement(chatLink);
     expect(nav).toContainElement(settingsLink);
     expect(header).toContainElement(searchLink);
+    expect(header).toContainElement(activityLink);
     expect(header).not.toContainElement(settingsLink);
 
-    for (const link of [homeLink, calendarLink, activityLink, settingsLink]) {
+    for (const link of [homeLink, calendarLink, chatLink, settingsLink]) {
       expect(link.querySelector("svg")).not.toBeNull();
     }
 

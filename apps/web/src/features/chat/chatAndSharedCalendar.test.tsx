@@ -61,8 +61,111 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
 
     await user.click(chatTab);
     expect(await screen.findByRole("heading", { level: 1, name: /chat/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /nuevo chat/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: /buscar personas o chats/i })).toBeInTheDocument();
     expect(await screen.findByText("María Gómez")).toBeInTheDocument();
     expect(screen.getByText(/¿Ya subieron el documento de arquitectura\?/)).toBeInTheDocument();
+  });
+
+  it("shows all recipients without existing conversations, filters via search bar, and starts a new conversation on click", async () => {
+    const user = userEvent.setup();
+    const createdPayloads: Array<{ recipients?: string[]; body?: string }> = [];
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () => HttpResponse.json(MOCK_CONVERSATIONS)),
+      http.get("*/canvas/api/v1/search/recipients", () =>
+        HttpResponse.json([
+          { id: "3002", name: "Prof. Carlos Ruiz", full_name: "Prof. Carlos Ruiz", type: "user" },
+          { id: "3003", name: "Ana Pérez", full_name: "Ana Pérez", type: "user" },
+        ]),
+      ),
+      http.post("*/canvas/api/v1/conversations", async ({ request }) => {
+        const body = (await request.json()) as { recipients?: string[]; body?: string };
+        createdPayloads.push(body);
+        return HttpResponse.json([
+          {
+            id: 702,
+            subject: "",
+            workflow_state: "read",
+            last_message: body.body ?? "",
+            last_message_at: "2026-12-05T12:00:00Z",
+            participants: [
+              { id: fixtureProfile.id, name: fixtureProfile.name },
+              { id: 3002, name: "Prof. Carlos Ruiz" },
+            ],
+            messages: [
+              {
+                id: 9101,
+                created_at: "2026-12-05T12:00:00Z",
+                body: body.body ?? "",
+                author_id: fixtureProfile.id,
+              },
+            ],
+          },
+        ]);
+      }),
+      http.get("*/canvas/api/v1/conversations/702", () =>
+        HttpResponse.json({
+          id: 702,
+          subject: "",
+          workflow_state: "read",
+          participants: [
+            { id: fixtureProfile.id, name: fixtureProfile.name },
+            { id: 3002, name: "Prof. Carlos Ruiz" },
+          ],
+          messages: [
+            {
+              id: 9101,
+              created_at: "2026-12-05T12:00:00Z",
+              body: "Hola profesor, tengo una duda.",
+              author_id: fixtureProfile.id,
+            },
+          ],
+        }),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+
+    expect(await screen.findByText("María Gómez")).toBeInTheDocument();
+    expect(await screen.findByText("Prof. Carlos Ruiz")).toBeInTheDocument();
+    expect(await screen.findByText("Ana Pérez")).toBeInTheDocument();
+
+    const searchInput = screen.getByRole("searchbox", { name: /buscar personas o chats/i });
+    await user.type(searchInput, "Carlos");
+    expect(screen.getByText("Prof. Carlos Ruiz")).toBeInTheDocument();
+    expect(screen.queryByText("Ana Pérez")).not.toBeInTheDocument();
+
+    await user.click(screen.getByText("Prof. Carlos Ruiz"));
+    const composer = await screen.findByPlaceholderText(/escribe un mensaje/i);
+    await user.type(composer, "Hola profesor, tengo una duda.");
+    await user.click(screen.getByRole("button", { name: /enviar/i }));
+
+    await waitFor(() => {
+      expect(createdPayloads).toEqual([
+        { recipients: ["3002"], body: "Hola profesor, tengo una duda." },
+      ]);
+    });
+  });
+
+  it("loads users from favorite course people even when search/recipients returns empty", async () => {
+    const user = userEvent.setup();
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () => HttpResponse.json([])),
+      http.get("*/canvas/api/v1/search/recipients", () => HttpResponse.json([])),
+      http.get("*/canvas/api/v1/courses/101/users", () =>
+        HttpResponse.json([
+          { id: 4001, name: "Laura Méndez", enrollments: [{ type: "StudentEnrollment" }] },
+        ]),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+
+    expect(await screen.findByText("Laura Méndez")).toBeInTheDocument();
   });
 
   it("opens a conversation, renders sent/received bubbles, sends a text message, and supports contact picker", async () => {

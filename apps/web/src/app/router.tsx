@@ -5,6 +5,7 @@ import { ActivityFeedPage } from "../features/activity/ActivityFeedPage.tsx";
 import { OnboardingPage } from "../features/auth/OnboardingPage.tsx";
 import { CalendarEventDetailPage } from "../features/calendar/CalendarEventDetailPage.tsx";
 import { CalendarPage } from "../features/calendar/CalendarPage.tsx";
+import { ChatPage } from "../features/chat/ChatPage.tsx";
 import { AllCoursesPage } from "../features/courses/AllCoursesPage.tsx";
 import { AssignmentDetailView } from "../features/courses/AssignmentDetailView.tsx";
 import { CourseDetailPage } from "../features/courses/CourseDetailPage.tsx";
@@ -15,6 +16,7 @@ import { SearchPage } from "../features/search/SearchPage.tsx";
 import { AiSettingsPage } from "../features/settings/AiSettingsPage.tsx";
 import { AppearanceSettingsPage } from "../features/settings/AppearanceSettingsPage.tsx";
 import { CoursesViewSettingsPage } from "../features/settings/CoursesViewSettingsPage.tsx";
+import { GoogleDriveSettingsPage } from "../features/settings/GoogleDriveSettingsPage.tsx";
 import { NotificationSettingsPage } from "../features/settings/NotificationSettingsPage.tsx";
 import { PrivacySettingsPage } from "../features/settings/PrivacySettingsPage.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
@@ -58,11 +60,14 @@ export function AppRoutes() {
         <Route path="/courses/:courseId/files/:fileId" element={<FileViewerPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/calendar/events/:eventUid" element={<CalendarEventDetailPage />} />
+        <Route path="/chat" element={<ChatPage />} />
+        <Route path="/chat/:conversationId" element={<ChatPage />} />
         <Route path="/activity" element={<ActivityFeedPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/settings/appearance" element={<AppearanceSettingsPage />} />
         <Route path="/settings/storage" element={<StorageSettingsPage />} />
         <Route path="/settings/storage/usage" element={<StorageUsagePage />} />
+        <Route path="/settings/google-drive" element={<GoogleDriveSettingsPage />} />
         <Route path="/settings/server-storage" element={<Navigate to="/settings" replace />} />
         <Route path="/settings/courses" element={<CoursesViewSettingsPage />} />
         <Route path="/settings/notifications" element={<NotificationSettingsPage />} />

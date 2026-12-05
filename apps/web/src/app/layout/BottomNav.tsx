@@ -1,4 +1,4 @@
-import { Bell, BookOpen, CalendarBlank, GearSix, type Icon } from "@phosphor-icons/react";
+import { BookOpen, CalendarBlank, ChatCircleDots, GearSix, type Icon } from "@phosphor-icons/react";
 import { NavLink } from "react-router";
 import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
 
@@ -12,7 +12,7 @@ interface NavItem {
 const NAV_ITEMS: readonly NavItem[] = [
   { to: "/", label: "Materias", end: true, icon: BookOpen },
   { to: "/calendar", label: "Calendario", end: false, icon: CalendarBlank },
-  { to: "/activity", label: "Novedades", end: false, icon: Bell },
+  { to: "/chat", label: "Chat", end: false, icon: ChatCircleDots },
   { to: "/settings", label: "Ajustes", end: false, icon: GearSix },
 ];
 

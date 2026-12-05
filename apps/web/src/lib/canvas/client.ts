@@ -414,5 +414,85 @@ export function createCanvasClient(token: string) {
         },
       );
     },
+    listConversations(): Promise<CanvasConversation[]> {
+      return requestJson<CanvasConversation[]>("/conversations?per_page=50");
+    },
+    getConversation(conversationId: number): Promise<CanvasConversation> {
+      return requestJson<CanvasConversation>(`/conversations/${conversationId}`);
+    },
+    markConversationRead(conversationId: number): Promise<CanvasConversation> {
+      return requestJson<CanvasConversation>(`/conversations/${conversationId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ conversation: { workflow_state: "read" } }),
+      });
+    },
+    addConversationMessage(conversationId: number, body: string): Promise<CanvasConversation> {
+      return requestJson<CanvasConversation>(`/conversations/${conversationId}/add_message`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ body }),
+      });
+    },
+    createConversation(
+      recipients: string[],
+      body: string,
+      subject?: string,
+    ): Promise<CanvasConversation[]> {
+      return requestJson<CanvasConversation[]>("/conversations", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          recipients,
+          body,
+          ...(subject ? { subject } : {}),
+        }),
+      });
+    },
+    searchRecipients(search?: string): Promise<CanvasRecipient[]> {
+      const query = search?.trim()
+        ? `?per_page=30&search=${encodeURIComponent(search.trim())}`
+        : "?per_page=30";
+      return requestJson<CanvasRecipient[]>(`/search/recipients${query}`);
+    },
   };
+}
+
+export interface CanvasConversationParticipant {
+  id: number;
+  name: string;
+  full_name?: string;
+  avatar_url?: string | null;
+}
+
+export interface CanvasConversationMessage {
+  id: number;
+  created_at: string;
+  body: string;
+  author_id: number;
+}
+
+export interface CanvasConversation {
+  id: number;
+  subject?: string;
+  workflow_state: "read" | "unread" | "archived" | string;
+  last_message?: string;
+  last_message_at?: string;
+  message_count?: number;
+  participants?: CanvasConversationParticipant[];
+  messages?: CanvasConversationMessage[];
+}
+
+export interface CanvasRecipient {
+  id: string | number;
+  name: string;
+  full_name?: string;
+  avatar_url?: string | null;
+  type?: string;
 }
