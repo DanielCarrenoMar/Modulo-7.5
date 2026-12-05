@@ -14,14 +14,8 @@ import { useCalendarEvents } from "./useCalendarEvents.ts";
 
 export function CalendarPage() {
   const navigate = useNavigate();
-  const {
-    events,
-    nowMs,
-    favoriteCourses,
-    courseColorById,
-    isLoading,
-    invalidateCustomEvents,
-  } = useCalendarEvents();
+  const { events, nowMs, favoriteCourses, courseColorById, isLoading, invalidateCustomEvents } =
+    useCalendarEvents();
   const { pendingDeletionUids, requestDeleteEvent } = useCalendarUndo();
 
   const visibleEvents = events.filter((event) => !pendingDeletionUids.has(event.uid));

@@ -125,7 +125,9 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
       noValidate
       className="space-y-4"
     >
-      <div className={isCreateMode ? "flex items-center justify-end gap-2" : "flex items-center gap-2"}>
+      <div
+        className={isCreateMode ? "flex items-center justify-end gap-2" : "flex items-center gap-2"}
+      >
         {props.mode === "edit" ? (
           <>
             <button
@@ -167,7 +169,13 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
         ) : null}
 
         <Button type="submit" variant="primary" disabled={isSaving} className="shrink-0">
-          {isSaving ? (isCreateMode ? "Creando..." : "Guardando...") : isCreateMode ? "Crear" : "Guardar"}
+          {isSaving
+            ? isCreateMode
+              ? "Creando..."
+              : "Guardando..."
+            : isCreateMode
+              ? "Crear"
+              : "Guardar"}
         </Button>
       </div>
 
