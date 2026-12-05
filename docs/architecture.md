@@ -106,6 +106,7 @@ Reglas de diseño en `apps/web`:
 - **Dependencias unidireccionales:** `app/` → `features/` → (`lib/` + `ui/` + `@modulo7/shared`). Una feature no importa internos de otra feature.
 - **Puente limpio hacia Local-First (Fase 2):** los hooks de `features/` consumen `lib/canvas/queries.ts`. En Fase 2, el almacenamiento local en `lib/storage/db.ts` se integra detrás de esos mismos `queryFn` (_stale-while-revalidate_ + cálculo de `assignmentDiffs`) sin reescribir pantallas ni componentes.
 - **Compatibilidad estricta con React Compiler (`oxlint`):** evitar `useEffect` para derivar estado o leer `localStorage` (`set-state-in-effect: error`); usar inicializadores puros en `useState(() => ...)` y `useSyncExternalStore` para estado externo (`localStorage`, `matchMedia`, `navigator.onLine`).
+- **Notificaciones y errores transitorios con Toast Unificado:** toda notificación transitoria, confirmación de acción o mensaje de error no bloqueante (como errores de red, validaciones de acciones rápidas o avisos de configuración pendiente) debe usar **siempre** el sistema de toast unificado (`toast` de `lib/toast/toastStore.ts` o `useToast` de `lib/toast/useToast.ts`, renderizado globalmente por `ui/toast/ToastViewport.tsx`). No crear banners/toasts paralelos ni duplicar el mensaje en tarjetas o alertas inline fuera de formularios/modales donde la validación pertenezca a un campo específico.
 
 ### 2.3 Arquitectura Interna de `apps/worker` (Edge Clean con Inyección Funcional)
 
@@ -114,7 +115,7 @@ Worker liviano sin frameworks pesados, estructurado con funciones fábrica y dep
 ```text
 apps/worker/src/
 ├── index.ts                     # Entrypoint Cloudflare: export default { fetch, scheduled } + createWorkerHandler(deps)
-├── env.ts                       # Tipos WorkerEnv (ALLOWED_ORIGINS, CANVAS_ORIGIN, DB?, VAPID_*, ENCRYPTION_KEY?)
+├── env.ts                       # Tipos WorkerEnv (ALLOWED_ORIGINS, CANVAS_ORIGIN, DB?, VAPID_*)
 ├── router.ts                    # Enrutador funcional liviano (match método + path + params)
 │
 ├── security/                    # Invariantes críticas probadas de forma aislada
@@ -133,7 +134,6 @@ apps/worker/src/
 │
 ├── services/                    # Lógica de aplicación compartida entre HTTP y Cron
 │   ├── canvasUpstream.ts        # Llamadas a CANVAS_ORIGIN con fetchImpl inyectable
-│   ├── crypto.ts                # [Fase 3] Cifrado/descifrado AES-256-GCM (Web Crypto API) para PAT en D1
 │   ├── gradeMonitor.ts          # [Fase 3] Comparación de notas/score_statistics y payloads Push
 │   └── webPush.ts               # [Fase 3] Firma VAPID y envío de notificaciones
 │
