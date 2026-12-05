@@ -8,6 +8,7 @@ import {
   courseAssignmentsQueryOptions,
 } from "../../lib/canvas/queries.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
+import { getErrorMessage, toast } from "../../lib/toast/toastStore.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { validateAssignmentUploadFiles } from "./assignmentUploadValidation.ts";
@@ -233,9 +234,9 @@ export function AssignmentDetailView() {
       setQueue([]);
       setSubmissionSuccess("Entrega enviada correctamente.");
     } catch (error) {
-      setSubmissionError(
-        error instanceof Error ? error.message : "No se pudo completar la entrega de archivos.",
-      );
+      const message = getErrorMessage(error, "No se pudo completar la entrega de archivos.");
+      setSubmissionError(message);
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }

@@ -19,6 +19,7 @@ import {
   subscribePushOnWorker,
 } from "../../lib/push/pushApi.ts";
 import { useLastSyncedAt } from "../../lib/pwa/connectivity.ts";
+import { toast } from "../../lib/toast/toastStore.ts";
 import {
   getDeletedCalendarEventUids,
   getStoredCustomEvents,
@@ -81,7 +82,6 @@ export function SettingsPage() {
   const [isSubmittingServerSync, setIsSubmittingServerSync] = useState(false);
   const [showConsentModal, setShowConsentModal] = useState(false);
   const [showDisableModal, setShowDisableModal] = useState(false);
-  const [serverSyncError, setServerSyncError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) {
@@ -124,7 +124,6 @@ export function SettingsPage() {
       return;
     }
     setIsSubmittingServerSync(true);
-    setServerSyncError(null);
     try {
       const [customEvents, deletedEventUids] = await Promise.all([
         getStoredCustomEvents(),
@@ -153,7 +152,7 @@ export function SettingsPage() {
       setShowConsentModal(false);
       await refreshStatusFromServer();
     } catch {
-      setServerSyncError("No se pudo activar la sincronización con el servidor privado.");
+      toast.error("No se pudo activar la sincronización con el servidor privado.");
     } finally {
       setIsSubmittingServerSync(false);
     }
@@ -164,7 +163,6 @@ export function SettingsPage() {
       return;
     }
     setIsSubmittingServerSync(true);
-    setServerSyncError(null);
     try {
       await deleteServerSyncOnWorker(token);
       setStoredServerSyncEnabled(false);
@@ -173,7 +171,7 @@ export function SettingsPage() {
       setServerUpdatedAt(null);
       setShowDisableModal(false);
     } catch {
-      setServerSyncError("No se pudieron eliminar los registros del servidor.");
+      toast.error("No se pudieron eliminar los registros del servidor.");
     } finally {
       setIsSubmittingServerSync(false);
     }
@@ -183,7 +181,6 @@ export function SettingsPage() {
     if (isSubmittingServerSync) {
       return;
     }
-    setServerSyncError(null);
     if (!serverSyncEnabled) {
       setShowConsentModal(true);
       return;
@@ -283,12 +280,6 @@ export function SettingsPage() {
           </button>
         </div>
       </SettingsGroup>
-
-      {serverSyncError ? (
-        <p role="alert" className="px-2 text-xs text-red-600">
-          {serverSyncError}
-        </p>
-      ) : null}
 
       <SettingsGroup title="Extras">
         <SettingsNavRow

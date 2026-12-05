@@ -4,6 +4,7 @@ import { BrowserRouter, MemoryRouter } from "react-router";
 import { createQueryClient } from "./app/queryClient.ts";
 import { AppRoutes } from "./app/router.tsx";
 import { ThemeProvider } from "./lib/theme/ThemeProvider.tsx";
+import { ToastViewport } from "./ui/toast/ToastViewport.tsx";
 
 interface RouterShellProps {
   children: ReactNode;
@@ -26,6 +27,7 @@ export function App() {
         <RouterShell>
           <AppRoutes />
         </RouterShell>
+        <ToastViewport />
       </ThemeProvider>
     </QueryClientProvider>
   );

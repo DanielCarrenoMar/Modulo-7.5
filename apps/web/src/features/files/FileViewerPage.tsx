@@ -14,6 +14,7 @@ import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { getStoredFileBlob, getStoredFileById, type StoredFileBlob } from "../../lib/storage/db.ts";
 import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
 import { downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
+import { toast } from "../../lib/toast/toastStore.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 const LazyDocumentFileViewer = lazy(async () => {
@@ -275,14 +276,8 @@ export function FileViewerPage() {
   const params = useParams();
   const courseId = Number(params.courseId);
   const fileId = Number(params.fileId);
-  const [shareErrorState, setShareErrorState] = useState<{
-    resourceKey: string;
-    message: string;
-  } | null>(null);
   const [isManualDownloading, setIsManualDownloading] = useState(false);
   const currentResourceKey = `${courseId}:${fileId}`;
-  const shareError =
-    shareErrorState?.resourceKey === currentResourceKey ? shareErrorState.message : null;
   const [manualDownloadResult, setManualDownloadResult] = useState<{
     resourceKey: string;
     quotaExceeded: boolean;
@@ -394,14 +389,10 @@ export function FileViewerPage() {
     if (!resource?.blob) {
       return;
     }
-    setShareErrorState(null);
     try {
       await shareOrDownloadBlob(resource.blob, resource.displayName, resource.mimeType);
     } catch {
-      setShareErrorState({
-        resourceKey: currentResourceKey,
-        message: "No se pudo abrir ni compartir el archivo.",
-      });
+      toast.error("No se pudo abrir ni compartir el archivo.");
     }
   }
 
@@ -462,12 +453,6 @@ export function FileViewerPage() {
             <CaretRight size={16} weight="bold" aria-hidden="true" />
           </button>
         </div>
-      ) : null}
-
-      {shareError ? (
-        <p role="alert" className="text-xs text-[var(--danger)]">
-          {shareError}
-        </p>
       ) : null}
 
       {fileQuery.isPending ? (

@@ -35,6 +35,7 @@ import {
   usePushPreferences,
   useServerSyncEnabled,
 } from "../../lib/storage/preferences.ts";
+import { toast } from "../../lib/toast/toastStore.ts";
 import { Card } from "../../ui/Card.tsx";
 import { NotificationPermissionGuide } from "./component/NotificationPermissionGuide.tsx";
 import { SettingsGroup } from "./component/SettingsShared.tsx";
@@ -89,7 +90,6 @@ export function NotificationSettingsPage() {
   const preferences = usePushPreferences();
   const feedToken = useFeedToken();
   const serverSyncEnabled = useServerSyncEnabled();
-  const [syncError, setSyncError] = useState<string | null>(null);
   const [hasSubscribedPush, setHasSubscribedPush] = useState(false);
   const [hasActiveDeviceSubscription, setHasActiveDeviceSubscription] = useState<boolean | null>(
     null,
@@ -166,7 +166,6 @@ export function NotificationSettingsPage() {
       return;
     }
     hasLocalEditRef.current = true;
-    setSyncError(null);
 
     try {
       let response;
@@ -182,11 +181,11 @@ export function NotificationSettingsPage() {
           setPermissionState(nextPermission);
           if (!subscription) {
             if (nextPermission === "denied") {
-              setSyncError(
+              toast.error(
                 "El permiso de notificaciones está bloqueado. Habilítalo en los ajustes del navegador o de Android.",
               );
             } else if (nextPermission === "unsupported") {
-              setSyncError("Este navegador no soporta notificaciones push.");
+              toast.error("Este navegador no soporta notificaciones push.");
             }
           }
         }
@@ -239,7 +238,7 @@ export function NotificationSettingsPage() {
         setStoredPushPreferences(options.rollback.preferences);
         setStoredFeedToken(options.rollback.feedToken);
       }
-      setSyncError("No se pudo sincronizar la configuración con el servidor.");
+      toast.error("No se pudo sincronizar la configuración con el servidor.");
     }
   }
 
@@ -319,7 +318,6 @@ export function NotificationSettingsPage() {
   }
 
   async function handleRequestPermission() {
-    setSyncError(null);
     if (typeof window !== "undefined" && "Notification" in window && window.Notification) {
       if (window.Notification.permission === "default") {
         await window.Notification.requestPermission();
@@ -328,16 +326,15 @@ export function NotificationSettingsPage() {
     const nextPermission = getNotificationPermissionState();
     setPermissionState(nextPermission);
     if (nextPermission === "denied") {
-      setSyncError(
+      toast.error(
         "El permiso de notificaciones está bloqueado. Habilítalo en los ajustes del navegador o de Android.",
       );
     } else if (nextPermission === "unsupported") {
-      setSyncError("Este navegador no soporta la API de notificaciones.");
+      toast.error("Este navegador no soporta la API de notificaciones.");
     }
   }
 
   async function handleTestNotification() {
-    setSyncError(null);
     const shown = await showLocalNotification("Módulo 7", {
       body: "Las notificaciones están activas en este dispositivo.",
       tag: "modulo7-test-notification",
@@ -346,13 +343,13 @@ export function NotificationSettingsPage() {
     setPermissionState(nextPermission);
     if (!shown) {
       if (nextPermission === "denied") {
-        setSyncError(
+        toast.error(
           "El permiso de notificaciones está bloqueado. Habilítalo en los ajustes del navegador o de Android.",
         );
       } else if (nextPermission === "unsupported") {
-        setSyncError("Este navegador no soporta la API de notificaciones.");
+        toast.error("Este navegador no soporta la API de notificaciones.");
       } else {
-        setSyncError("No se pudo mostrar la notificación de prueba.");
+        toast.error("No se pudo mostrar la notificación de prueba.");
       }
     }
   }
@@ -457,12 +454,6 @@ export function NotificationSettingsPage() {
           </div>
         ) : null}
       </SettingsGroup>
-
-      {syncError ? (
-        <p role="alert" className="px-2 text-xs text-red-600">
-          {syncError}
-        </p>
-      ) : null}
 
       {showServerSyncRequiredModal ? (
         <dialog

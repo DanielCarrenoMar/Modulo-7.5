@@ -18,6 +18,7 @@ import {
   type ExportCourseToNotebookResult,
 } from "../../lib/googleDrive/driveClient.ts";
 import { getStoredFileBlob, getStoredFilesForCourses } from "../../lib/storage/db.ts";
+import { getErrorMessage, toast } from "../../lib/toast/toastStore.ts";
 import {
   canvasQueryKeys,
   courseAnnouncementsQueryOptions,
@@ -207,7 +208,6 @@ export function CourseDetailPage() {
   const requestedSection = parseCourseSection(rawSection);
   const expandedModuleIds = useExpandedModules(courseId);
   const [downloadingFileId, setDownloadingFileId] = useState<number | null>(null);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
   const driveSession = useGoogleDriveSession();
   const [isExportingNotebook, setIsExportingNotebook] = useState(false);
   const [notebookExportResult, setNotebookExportResult] =
@@ -216,9 +216,10 @@ export function CourseDetailPage() {
 
   async function handleExportToNotebook(): Promise<void> {
     if (!driveSession) {
-      setNotebookExportError(
-        "Conecta tu cuenta de Google Drive en Ajustes para exportar este curso a Notebook.",
-      );
+      const message =
+        "Conecta tu cuenta de Google Drive en Ajustes para exportar este curso a Notebook.";
+      setNotebookExportError(message);
+      toast.error(message);
       return;
     }
     setNotebookExportError(null);
@@ -247,9 +248,9 @@ export function CourseDetailPage() {
       });
       setNotebookExportResult(result);
     } catch (error) {
-      setNotebookExportError(
-        error instanceof Error ? error.message : "No se pudo exportar el curso a Notebook.",
-      );
+      const message = getErrorMessage(error, "No se pudo exportar el curso a Notebook.");
+      setNotebookExportError(message);
+      toast.error(message);
     } finally {
       setIsExportingNotebook(false);
     }
@@ -386,13 +387,12 @@ export function CourseDetailPage() {
   ]);
 
   async function handleManualDownload(file: CanvasFile) {
-    setDownloadError(null);
     setDownloadingFileId(file.id);
     const result = await downloadAndCacheFile(token, courseId, file);
     setDownloadingFileId(null);
 
     if (!result.ok) {
-      setDownloadError(
+      toast.error(
         result.error === "quota_exceeded"
           ? "Espacio insuficiente en el dispositivo. Puedes liberar espacio en Ajustes."
           : "No se pudo descargar el archivo. Intenta nuevamente.",
@@ -515,12 +515,6 @@ export function CourseDetailPage() {
           <EmptyState title="Este curso aún no tiene módulos publicados" />
         ) : (
           <div className="space-y-4">
-            {downloadError ? (
-              <Card className="border-[var(--danger-border)] bg-[var(--danger-soft)] text-xs font-medium text-[var(--danger)]">
-                <div role="alert">{downloadError}</div>
-              </Card>
-            ) : null}
-
             {sortedModules.map((courseModule) => (
               <ModuleGroupCard
                 key={courseModule.id}
