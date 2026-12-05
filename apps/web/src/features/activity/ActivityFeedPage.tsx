@@ -8,9 +8,14 @@ import {
   type CanvasAssignment,
 } from "@modulo7/shared";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { favoriteAssignmentsQueryOptions } from "../../lib/canvas/queries.ts";
-import { usePat } from "../../lib/storage/preferences.ts";
+import { updateActivityLastSeenOnWorker } from "../../lib/push/pushApi.ts";
+import {
+  getStoredServerSyncEnabled,
+  setStoredLastSeenActivityAt,
+  usePat,
+} from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 
@@ -132,22 +137,18 @@ export function ActivityFeedPage() {
   const courseNameById = assignmentsQuery.data?.courseNameById ?? {};
 
   const entries: ActivityFeedEntry[] = [
-    ...diffItems.map(
-      (diff): ActivityFeedEntry => ({
-        kind: "diff",
-        key: `diff:${diff.id}`,
-        timestampMs: parseTimestampMs(diff.updatedAt || diff.detectedAt),
-        diff,
-      }),
-    ),
-    ...gradedItems.map(
-      (assignment): ActivityFeedEntry => ({
-        kind: "graded",
-        key: `graded:${assignment.id}`,
-        timestampMs: parseTimestampMs(assignment.submission?.graded_at ?? assignment.updated_at),
-        assignment,
-      }),
-    ),
+    ...diffItems.map((diff): ActivityFeedEntry => ({
+      kind: "diff",
+      key: `diff:${diff.id}`,
+      timestampMs: parseTimestampMs(diff.updatedAt || diff.detectedAt),
+      diff,
+    })),
+    ...gradedItems.map((assignment): ActivityFeedEntry => ({
+      kind: "graded",
+      key: `graded:${assignment.id}`,
+      timestampMs: parseTimestampMs(assignment.submission?.graded_at ?? assignment.updated_at),
+      assignment,
+    })),
   ].sort((left, right) => {
     if (right.timestampMs !== left.timestampMs) {
       return right.timestampMs - left.timestampMs;
@@ -156,6 +157,20 @@ export function ActivityFeedPage() {
   });
 
   const dayGroups = groupActivityEntriesByDay(entries, nowMs);
+
+  const maxEntryTimestampMs = entries.reduce(
+    (max, entry) => (entry.timestampMs > max ? entry.timestampMs : max),
+    0,
+  );
+
+  useEffect(() => {
+    const seenMs = Math.max(Date.now(), maxEntryTimestampMs + 1000);
+    const seenIso = (Reflect.construct(Date, [seenMs]) as Date).toISOString();
+    setStoredLastSeenActivityAt(seenIso);
+    if (token && getStoredServerSyncEnabled()) {
+      void updateActivityLastSeenOnWorker(token, seenIso).catch(() => {});
+    }
+  }, [token, maxEntryTimestampMs]);
 
   return (
     <section className="space-y-4">

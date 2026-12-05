@@ -27,6 +27,7 @@ const ACTIVE_PALETTE_ID_KEY = "modulo7:active-palette-id";
 const CUSTOM_PALETTES_KEY = "modulo7:custom-palettes";
 const PUSH_PREFERENCES_KEY = "modulo7:push-preferences";
 const SERVER_SYNC_ENABLED_KEY = "modulo7:server-sync-enabled";
+const LAST_SEEN_ACTIVITY_AT_KEY = "modulo7:last-seen-activity-at";
 
 export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   gradeNotificationsEnabled: false,
@@ -261,4 +262,23 @@ export function setStoredServerSyncEnabled(enabled: boolean): void {
 
 export function useServerSyncEnabled(): boolean {
   return useSyncExternalStore(subscribePreferences, getStoredServerSyncEnabled, () => false);
+}
+
+export function getStoredLastSeenActivityAt(): string | null {
+  const value = localStorage.getItem(LAST_SEEN_ACTIVITY_AT_KEY)?.trim();
+  return value && value.length > 0 ? value : null;
+}
+
+export function setStoredLastSeenActivityAt(isoTimestamp: string | null): void {
+  const trimmed = isoTimestamp?.trim() ?? "";
+  if (trimmed.length > 0) {
+    localStorage.setItem(LAST_SEEN_ACTIVITY_AT_KEY, trimmed);
+  } else {
+    localStorage.removeItem(LAST_SEEN_ACTIVITY_AT_KEY);
+  }
+  notifyListeners();
+}
+
+export function useLastSeenActivityAt(): string | null {
+  return useSyncExternalStore(subscribePreferences, getStoredLastSeenActivityAt, () => null);
 }

@@ -1,6 +1,6 @@
-import type { LocalAiEvaluation } from "@modulo7/shared";
-import { ArrowLeft, MagnifyingGlass } from "@phosphor-icons/react";
-import { useQueryClient } from "@tanstack/react-query";
+import type { CustomCalendarEvent } from "@modulo7/shared";
+import { ArrowLeft, Bell, MagnifyingGlass } from "@phosphor-icons/react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
@@ -15,12 +15,19 @@ import { RenewTokenModal } from "../../features/auth/component/RenewTokenModal.t
 import { CalendarUndoProvider } from "../../features/calendar/CalendarUndoContext.tsx";
 import {
   setStoredPat,
+  useLastSeenActivityAt,
   useOfflineSyncEnabled,
   useOfflineSyncOnCellular,
   usePat,
   usePatExpired,
 } from "../../lib/storage/preferences.ts";
+import { createCanvasClient } from "../../lib/canvas/client.ts";
 import { cancelInFlightRevalidations } from "../../lib/canvas/queries.ts";
+import {
+  getAllStoredAssignmentDiffs,
+  getStoredAssignmentsForCourses,
+  getStoredFavoriteCourses,
+} from "../../lib/storage/db.ts";
 import {
   cancelInFlightAutoOfflineSync,
   cancelInFlightOfflineSync,
@@ -49,17 +56,20 @@ export function useHeaderTitle(title: string | undefined) {
   }, [context, title]);
 }
 
-const ROOT_TAB_PATHS = new Set(["/", "/calendar", "/activity", "/settings"]);
+const ROOT_TAB_PATHS = new Set(["/", "/calendar", "/chat", "/activity", "/settings"]);
 
 function getDefaultPageTitle(pathname: string): string {
   if (pathname === "/") return "Mis materias";
   if (pathname === "/courses/all") return "Todas las materias";
   if (pathname === "/calendar") return "Calendario de entregas";
+  if (pathname === "/chat") return "Chat";
+  if (matchPath("/chat/:conversationId", pathname)) return "Conversación";
   if (pathname === "/activity") return "Novedades";
   if (pathname === "/settings") return "Ajustes";
   if (pathname === "/settings/appearance") return "Apariencia";
   if (pathname === "/settings/storage") return "Almacenamiento local";
   if (pathname === "/settings/storage/usage") return "Uso de almacenamiento";
+  if (pathname === "/settings/google-drive") return "Google Drive";
   if (pathname === "/settings/courses") return "Vista de materias";
   if (pathname === "/settings/notifications") return "Notificaciones y calendario";
   if (pathname === "/settings/ai") return "IA";
@@ -106,6 +116,7 @@ function getParentBackPath(pathname: string): string | null {
 
   if (matchPath("/courses/:courseId/:section?", pathname)) return "/";
   if (matchPath("/calendar/events/:eventUid", pathname)) return "/calendar";
+  if (matchPath("/chat/:conversationId", pathname)) return "/chat";
   return null;
 }
 
@@ -135,8 +146,15 @@ function getContentWidthClass(pathname: string): string {
 const DESKTOP_CONTAINER_CLASS = "lg:mx-0 lg:max-w-none lg:px-10 xl:max-w-none xl:px-12";
 
 export function AppShell() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
+  const lastNonActivityPathRef = useRef<string>("/");
+
+  useEffect(() => {
+    if (pathname !== "/activity") {
+      lastNonActivityPathRef.current = `${pathname}${search}`;
+    }
+  }, [pathname, search]);
   const queryClient = useQueryClient();
   const token = usePat();
   const patExpired = usePatExpired();
@@ -178,12 +196,12 @@ export function AppShell() {
       return;
     }
     let cancelled = false;
-    void syncCalendarEventsWithWorker(token).then(({ deletedEventUids, aiEvaluations }) => {
+    void syncCalendarEventsWithWorker(token).then(({ deletedEventUids, customEvents }) => {
       if (!cancelled) {
         queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], deletedEventUids);
-        queryClient.setQueryData<LocalAiEvaluation[]>(
-          ["calendar", "ai-evaluations"],
-          aiEvaluations,
+        queryClient.setQueryData<CustomCalendarEvent[]>(
+          ["calendar", "custom-events"],
+          customEvents,
         );
       }
     });
@@ -207,7 +225,7 @@ export function AppShell() {
       if (!cancelled) {
         void queryClient.invalidateQueries({ queryKey: ["offline"] });
         void queryClient.invalidateQueries({ queryKey: ["calendar", "deleted-uids"] });
-        void queryClient.invalidateQueries({ queryKey: ["calendar", "ai-evaluations"] });
+        void queryClient.invalidateQueries({ queryKey: ["calendar", "custom-events"] });
       }
     });
     return () => {
@@ -227,6 +245,61 @@ export function AppShell() {
   const searchLinkTarget =
     activeCourseId !== null ? `/search?courseId=${activeCourseId}` : "/search";
   const contentWidth = getContentWidthClass(pathname);
+
+  const lastSeenActivityAt = useLastSeenActivityAt();
+  const activityUnreadQuery = useQuery({
+    queryKey: ["activity", "unread-check", token ?? ""],
+    enabled: Boolean(token),
+    queryFn: async () => {
+      const storedCourses = await getStoredFavoriteCourses();
+      const diffs = await getAllStoredAssignmentDiffs();
+      if (storedCourses.length > 0) {
+        const storedAssignments = await getStoredAssignmentsForCourses(
+          storedCourses.map((course) => course.id),
+        );
+        if (storedAssignments.length > 0) {
+          return { assignments: storedAssignments, diffs };
+        }
+      }
+      const client = createCanvasClient(token ?? "");
+      const courses = await client.getFavoriteCourses();
+      const assignmentLists = await Promise.all(
+        courses.map((course) => client.getCourseAssignments(course.id)),
+      );
+      return { assignments: assignmentLists.flat(), diffs };
+    },
+  });
+  const lastSeenActivityMs = lastSeenActivityAt ? Date.parse(lastSeenActivityAt) : Number.NaN;
+  const hasUnreadActivity = (() => {
+    const assignments = activityUnreadQuery.data?.assignments ?? [];
+    const diffs = activityUnreadQuery.data?.diffs ?? [];
+    const timestamps: number[] = [];
+    for (const diff of diffs) {
+      const ms = Date.parse(diff.updatedAt || diff.detectedAt);
+      if (!Number.isNaN(ms)) {
+        timestamps.push(ms);
+      }
+    }
+    for (const assignment of assignments) {
+      if (
+        assignment.submission?.workflow_state === "graded" ||
+        assignment.submission?.score != null
+      ) {
+        const raw = assignment.submission?.graded_at ?? assignment.updated_at;
+        const ms = raw ? Date.parse(raw) : Number.NaN;
+        if (!Number.isNaN(ms)) {
+          timestamps.push(ms);
+        }
+      }
+    }
+    if (timestamps.length === 0) {
+      return false;
+    }
+    if (Number.isNaN(lastSeenActivityMs)) {
+      return true;
+    }
+    return timestamps.some((ts) => ts > lastSeenActivityMs);
+  })();
 
   function handleBack() {
     const parentPath = getParentBackPath(pathname);
@@ -272,24 +345,54 @@ export function AppShell() {
                 </div>
               )}
 
-              {!isSearchPage ? (
+              <div className="flex shrink-0 items-center gap-1">
+                {!isSearchPage ? (
+                  <NavLink
+                    to={searchLinkTarget}
+                    aria-label="Buscar"
+                    title="Buscar"
+                    className={({ isActive }) =>
+                      `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                        isActive
+                          ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
+                          : "text-[var(--text-primary)] hover:bg-[var(--surface-card)]"
+                      }`
+                    }
+                  >
+                    <MagnifyingGlass weight="bold" aria-hidden="true" className="h-5 w-5" />
+                  </NavLink>
+                ) : (
+                  <span aria-hidden="true" className="h-10 w-10 shrink-0" />
+                )}
+
                 <NavLink
-                  to={searchLinkTarget}
-                  aria-label="Buscar"
-                  title="Buscar"
+                  to="/activity"
+                  aria-label="Novedades"
+                  title="Novedades"
+                  onClick={(event) => {
+                    if (pathname === "/activity") {
+                      event.preventDefault();
+                      void navigate(lastNonActivityPathRef.current || "/");
+                    }
+                  }}
                   className={({ isActive }) =>
-                    `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                    `relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
                       isActive
                         ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
                         : "text-[var(--text-primary)] hover:bg-[var(--surface-card)]"
                     }`
                   }
                 >
-                  <MagnifyingGlass weight="bold" aria-hidden="true" className="h-5 w-5" />
+                  <Bell weight="bold" aria-hidden="true" className="h-5 w-5" />
+                  {hasUnreadActivity ? (
+                    <span
+                      data-testid="activity-unread-indicator"
+                      aria-hidden="true"
+                      className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[var(--brand-primary)]"
+                    />
+                  ) : null}
                 </NavLink>
-              ) : (
-                <span aria-hidden="true" className="h-10 w-10 shrink-0" />
-              )}
+              </div>
             </div>
 
             {!isOnline ? (

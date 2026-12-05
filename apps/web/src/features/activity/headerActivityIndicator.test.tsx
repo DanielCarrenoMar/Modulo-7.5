@@ -133,4 +133,28 @@ describe("S5: Activity bell relocated to header right of Search with unread indi
     });
     expect(typeof remoteActivitySyncPayloads[0]?.lastSeenActivityAt).toBe("string");
   });
+
+  it("navigates back to the previous page when clicking the Novedades icon while already on /activity", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+
+    // Go to Calendario first, then open Novedades from header
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /calendario de entregas/i }),
+    ).toBeInTheDocument();
+
+    const header = screen.getByRole("banner");
+    const activityLink = within(header).getByRole("link", { name: /novedades/i });
+    await user.click(activityLink);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /novedades/i }),
+    ).toBeInTheDocument();
+
+    // Clicking Novedades again returns to the previous page (Calendario)
+    await user.click(activityLink);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /calendario de entregas/i }),
+    ).toBeInTheDocument();
+  });
 });
