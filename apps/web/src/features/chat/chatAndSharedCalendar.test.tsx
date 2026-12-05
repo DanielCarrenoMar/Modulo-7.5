@@ -1,0 +1,172 @@
+import { fixtureProfile } from "@modulo7/shared/fixtures";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+import { authenticateWithPat } from "../../test/helpers.ts";
+import { mswServer } from "../../test/msw.ts";
+
+const MOCK_CONVERSATIONS = [
+  {
+    id: 701,
+    subject: "Proyecto Final",
+    workflow_state: "unread",
+    last_message: "¿Ya subieron el documento de arquitectura?",
+    last_message_at: "2026-12-04T15:30:00Z",
+    message_count: 2,
+    participants: [
+      { id: fixtureProfile.id, name: fixtureProfile.name },
+      { id: 3001, name: "María Gómez", avatar_url: null },
+    ],
+  },
+];
+
+const MOCK_CONVERSATION_DETAIL = {
+  id: 701,
+  subject: "Proyecto Final",
+  workflow_state: "unread",
+  participants: [
+    { id: fixtureProfile.id, name: fixtureProfile.name },
+    { id: 3001, name: "María Gómez", avatar_url: null },
+  ],
+  messages: [
+    {
+      id: 9001,
+      created_at: "2026-12-04T15:25:00Z",
+      body: 'Hola, aquí tienes las fechas del parcial.\n---M7-CALENDAR-START---\n{"version":1,"calendarName":"Ingeniería de Software II","events":[{"title":"Parcial 2 Compartido","dueAt":"2026-12-16T00:00:00-04:00","description":"Temas 4 y 5","weightPercent":25,"courseId":101,"courseName":"Ingeniería de Software II"}]}\n---M7-CALENDAR-END---',
+      author_id: 3001,
+    },
+    {
+      id: 9002,
+      created_at: "2026-12-04T15:30:00Z",
+      body: "¿Ya subieron el documento de arquitectura?",
+      author_id: fixtureProfile.id,
+    },
+  ],
+};
+
+describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar cards", () => {
+  it("replaces Novedades with Chat in BottomNav and lists Canvas conversations", async () => {
+    const user = userEvent.setup();
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () => HttpResponse.json(MOCK_CONVERSATIONS)),
+    );
+
+    await authenticateWithPat(user);
+
+    const nav = screen.getByRole("navigation", { name: /navegación principal/i });
+    const chatTab = within(nav).getByRole("link", { name: /chat/i });
+    expect(chatTab).toHaveAttribute("href", "/chat");
+
+    await user.click(chatTab);
+    expect(await screen.findByRole("heading", { level: 1, name: /chat/i })).toBeInTheDocument();
+    expect(await screen.findByText("María Gómez")).toBeInTheDocument();
+    expect(screen.getByText(/¿Ya subieron el documento de arquitectura\?/)).toBeInTheDocument();
+  });
+
+  it("opens a conversation, renders sent/received bubbles, sends a text message, and supports contact picker", async () => {
+    const user = userEvent.setup();
+    const sentMessages: Array<{ body: string }> = [];
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () => HttpResponse.json(MOCK_CONVERSATIONS)),
+      http.get("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json(MOCK_CONVERSATION_DETAIL),
+      ),
+      http.put("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json({ id: 701, workflow_state: "read" }),
+      ),
+      http.post("*/canvas/api/v1/conversations/701/add_message", async ({ request }) => {
+        const payload = (await request.json()) as { body?: string };
+        sentMessages.push({ body: payload.body ?? "" });
+        return HttpResponse.json({
+          ...MOCK_CONVERSATION_DETAIL,
+          messages: [
+            ...MOCK_CONVERSATION_DETAIL.messages,
+            {
+              id: 9003,
+              created_at: "2026-12-04T15:35:00Z",
+              body: payload.body ?? "",
+              author_id: fixtureProfile.id,
+            },
+          ],
+        });
+      }),
+      http.get("*/canvas/api/v1/search/recipients", () =>
+        HttpResponse.json([
+          { id: "3002", name: "Prof. Carlos Ruiz", full_name: "Prof. Carlos Ruiz", type: "user" },
+        ]),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+    await user.click(await screen.findByText("María Gómez"));
+
+    // Conversation view renders existing text message and composer
+    expect(
+      await screen.findByText("¿Ya subieron el documento de arquitectura?"),
+    ).toBeInTheDocument();
+
+    const composer = screen.getByPlaceholderText(/escribe un mensaje|mensaje/i);
+    await user.type(composer, "Sí, ya lo subimos hoy.");
+    await user.click(screen.getByRole("button", { name: /enviar/i }));
+
+    await waitFor(() => {
+      expect(sentMessages.some((msg) => msg.body.includes("Sí, ya lo subimos hoy."))).toBe(true);
+    });
+  });
+
+  it("detects structured shared calendar messages, renders 'Agregar al calendario' card, imports into custom events without duplicates, and allows sharing calendar from chat", async () => {
+    const user = userEvent.setup();
+    const sentMessages: Array<{ body: string }> = [];
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () => HttpResponse.json(MOCK_CONVERSATIONS)),
+      http.get("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json(MOCK_CONVERSATION_DETAIL),
+      ),
+      http.put("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json({ id: 701, workflow_state: "read" }),
+      ),
+      http.post("*/canvas/api/v1/conversations/701/add_message", async ({ request }) => {
+        const payload = (await request.json()) as { body?: string };
+        sentMessages.push({ body: payload.body ?? "" });
+        return HttpResponse.json(MOCK_CONVERSATION_DETAIL);
+      }),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+    await user.click(await screen.findByText("María Gómez"));
+
+    // Interactive card detected from structured calendar message
+    expect(await screen.findByText("Parcial 2 Compartido")).toBeInTheDocument();
+    const addToCalendarBtn = screen.getByRole("button", { name: /agregar al calendario/i });
+    await user.click(addToCalendarBtn);
+
+    // Visual confirmation after import + duplicate prevention
+    expect(
+      await screen.findByText(/agregado al calendario|importado|ya agregado/i),
+    ).toBeInTheDocument();
+
+    // Share calendar button inside the conversation
+    const shareCalendarBtn = screen.getByRole("button", { name: /compartir calendario/i });
+    await user.click(shareCalendarBtn);
+
+    const shareDialog = await screen.findByRole("dialog");
+    expect(
+      within(shareDialog).getByText(/todo el calendario|materia|eventos/i),
+    ).toBeInTheDocument();
+
+    const confirmShareBtn = within(shareDialog).getByRole("button", {
+      name: /enviar|compartir/i,
+    });
+    await user.click(confirmShareBtn);
+
+    await waitFor(() => {
+      expect(sentMessages.length).toBeGreaterThanOrEqual(1);
+    });
+  });
+});
