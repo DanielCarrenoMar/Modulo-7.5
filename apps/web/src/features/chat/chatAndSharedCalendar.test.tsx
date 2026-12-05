@@ -272,4 +272,49 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
       expect(sentMessages.length).toBeGreaterThanOrEqual(1);
     });
   });
+
+  it("includes sent conversations (scope=sent) and uses last_authored_message when newer or when last_message is null", async () => {
+    const user = userEvent.setup();
+    const requestedScopes: Array<string | null> = [];
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", ({ request }) => {
+        const scope = new URL(request.url).searchParams.get("scope");
+        requestedScopes.push(scope);
+        if (scope === "sent") {
+          return HttpResponse.json([
+            {
+              ...MOCK_CONVERSATIONS[0],
+              last_authored_message: "Mi respuesta más reciente.",
+              last_authored_message_at: "2026-12-05T11:00:00Z",
+            },
+            {
+              id: 703,
+              subject: "Consulta",
+              workflow_state: "read",
+              last_message: null,
+              last_message_at: null,
+              last_authored_message: "Hola, envié el avance.",
+              last_authored_message_at: "2026-12-05T10:00:00Z",
+              message_count: 1,
+              participants: [
+                { id: fixtureProfile.id, name: fixtureProfile.name },
+                { id: 3004, name: "Luis Martínez", avatar_url: null },
+              ],
+            },
+          ]);
+        }
+        return HttpResponse.json(MOCK_CONVERSATIONS);
+      }),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+
+    expect(await screen.findByText("Luis Martínez")).toBeInTheDocument();
+    expect(screen.getByText(/Hola, envié el avance\./)).toBeInTheDocument();
+    expect(screen.getByText(/Mi respuesta más reciente\./)).toBeInTheDocument();
+    expect(screen.getAllByText("María Gómez")).toHaveLength(1);
+    expect(requestedScopes).toContain("sent");
+  });
 });

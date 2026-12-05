@@ -46,7 +46,7 @@ function getParticipantInitials(name: string): string {
   return `${parts[0][0] ?? ""}${parts[1]?.[0] ?? ""}`.toUpperCase();
 }
 
-function formatMessageTime(isoDate: string | undefined): string {
+function formatMessageTime(isoDate: string | null | undefined): string {
   if (!isoDate) {
     return "";
   }

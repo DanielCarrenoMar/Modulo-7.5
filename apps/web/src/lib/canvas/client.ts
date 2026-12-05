@@ -414,8 +414,38 @@ export function createCanvasClient(token: string) {
         },
       );
     },
-    listConversations(): Promise<CanvasConversation[]> {
-      return requestJson<CanvasConversation[]>("/conversations?per_page=50");
+    async listConversations(): Promise<CanvasConversation[]> {
+      const [inbox, sent] = await Promise.all([
+        requestJson<CanvasConversation[]>("/conversations?per_page=50"),
+        requestJson<CanvasConversation[]>("/conversations?scope=sent&per_page=50"),
+      ]);
+      const byId = new Map<number, CanvasConversation>();
+      for (const rawConv of [...inbox, ...sent]) {
+        const conv = normalizeConversationLatestMessage(rawConv);
+        const existing = byId.get(conv.id);
+        if (!existing) {
+          byId.set(conv.id, conv);
+          continue;
+        }
+        const existingTime = Date.parse(existing.last_message_at ?? "");
+        const nextTime = Date.parse(conv.last_message_at ?? "");
+        const newer =
+          Number.isFinite(nextTime) && (!Number.isFinite(existingTime) || nextTime > existingTime)
+            ? conv
+            : existing;
+        byId.set(conv.id, {
+          ...newer,
+          workflow_state:
+            existing.workflow_state === "unread" || conv.workflow_state === "unread"
+              ? "unread"
+              : newer.workflow_state,
+        });
+      }
+      return Array.from(byId.values()).sort((a, b) => {
+        const timeA = Date.parse(a.last_message_at ?? "");
+        const timeB = Date.parse(b.last_message_at ?? "");
+        return (Number.isFinite(timeB) ? timeB : 0) - (Number.isFinite(timeA) ? timeA : 0);
+      });
     },
     getConversation(conversationId: number): Promise<CanvasConversation> {
       return requestJson<CanvasConversation>(`/conversations/${conversationId}`);
@@ -482,11 +512,32 @@ export interface CanvasConversation {
   id: number;
   subject?: string;
   workflow_state: "read" | "unread" | "archived" | string;
-  last_message?: string;
-  last_message_at?: string;
+  last_message?: string | null;
+  last_message_at?: string | null;
+  last_authored_message?: string | null;
+  last_authored_message_at?: string | null;
   message_count?: number;
   participants?: CanvasConversationParticipant[];
   messages?: CanvasConversationMessage[];
+}
+
+function normalizeConversationLatestMessage(conv: CanvasConversation): CanvasConversation {
+  const receivedAt = Date.parse(conv.last_message_at ?? "");
+  const authoredAt = Date.parse(conv.last_authored_message_at ?? "");
+  const hasAuthoredText = Boolean(conv.last_authored_message);
+  const useAuthored =
+    (Number.isFinite(authoredAt) && (!Number.isFinite(receivedAt) || authoredAt > receivedAt)) ||
+    (!conv.last_message && hasAuthoredText);
+
+  if (!useAuthored) {
+    return conv;
+  }
+
+  return {
+    ...conv,
+    last_message: conv.last_authored_message ?? conv.last_message,
+    last_message_at: conv.last_authored_message_at ?? conv.last_message_at,
+  };
 }
 
 export interface CanvasRecipient {
