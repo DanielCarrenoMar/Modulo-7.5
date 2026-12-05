@@ -1,9 +1,14 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { toast } from "../../lib/toast/toastStore.ts";
 import {
   GOOGLE_DRIVE_ROOT_FOLDER_NAME,
   GOOGLE_DRIVE_SCOPE,
+  clearStoredGoogleDriveOAuthState,
+  exchangeGoogleDriveAuthCode,
   fetchGoogleDriveAuthUrl,
+  getGoogleDriveRedirectUri,
+  getStoredGoogleDriveOAuthState,
   setStoredGoogleDriveDuplicationEnabled,
   setStoredGoogleDriveLimitMb,
   setStoredGoogleDriveSession,
@@ -18,11 +23,53 @@ export function GoogleDriveSettingsPage() {
   const duplicationEnabled = useGoogleDriveDuplicationEnabled();
   const driveLimitMb = useGoogleDriveLimitMb();
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
   const [authUrl, setAuthUrl] = useState<string | null>(null);
   const [isStartingAuth, setIsStartingAuth] = useState(false);
+  const handledCodeRef = useRef<string | null>(null);
 
   const isSessionActive = session !== null;
+  const isCompletingAuth = Boolean(searchParams.get("code")) && !isSessionActive;
+
+  useEffect(() => {
+    const oauthError = searchParams.get("error");
+    const code = searchParams.get("code");
+    if (oauthError) {
+      clearStoredGoogleDriveOAuthState();
+      setSearchParams({}, { replace: true });
+      toast.error("No se completó la autorización con Google Drive.");
+      return;
+    }
+
+    if (!code || handledCodeRef.current === code) {
+      return;
+    }
+
+    const expectedState = getStoredGoogleDriveOAuthState();
+    const returnedState = searchParams.get("state");
+    if (expectedState && returnedState !== expectedState) {
+      clearStoredGoogleDriveOAuthState();
+      setSearchParams({}, { replace: true });
+      toast.error("La respuesta de Google Drive no coincide con la sesión iniciada.");
+      return;
+    }
+
+    handledCodeRef.current = code;
+    void exchangeGoogleDriveAuthCode(code, getGoogleDriveRedirectUri())
+      .then((newSession) => {
+        clearStoredGoogleDriveOAuthState();
+        setStoredGoogleDriveSession(newSession);
+        setShowLoginPrompt(false);
+        setSearchParams({}, { replace: true });
+        toast.info("Google Drive conectado correctamente.");
+      })
+      .catch(() => {
+        clearStoredGoogleDriveOAuthState();
+        setSearchParams({}, { replace: true });
+        toast.error("No se pudo completar la conexión con Google Drive.");
+      });
+  }, [searchParams, setSearchParams]);
 
   async function handleStartLogin(): Promise<void> {
     setIsStartingAuth(true);
@@ -78,13 +125,13 @@ export function GoogleDriveSettingsPage() {
           ) : (
             <button
               type="button"
-              disabled={isStartingAuth}
+              disabled={isStartingAuth || isCompletingAuth}
               onClick={() => {
                 void handleStartLogin();
               }}
               className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
             >
-              Conectar Google Drive
+              {isCompletingAuth ? "Conectando..." : "Conectar Google Drive"}
             </button>
           )}
         </div>
@@ -177,8 +224,6 @@ export function GoogleDriveSettingsPage() {
               {authUrl ? (
                 <a
                   href={authUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
                   className="rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-xs font-semibold text-[var(--brand-primary-fg)]"
                 >
                   Continuar con Google

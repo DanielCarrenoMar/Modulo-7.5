@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { getStoredAutoDownloadLimitMb } from "../../lib/storage/preferences.ts";
+import { App } from "../../App.tsx";
+import { getStoredAutoDownloadLimitMb, setStoredPat } from "../../lib/storage/preferences.ts";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
@@ -115,5 +116,33 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
     const header = screen.getByRole("banner");
     expect(within(header).getByRole("button", { name: /volver/i })).toBeInTheDocument();
     expect(screen.getByText(/modulo 7\.5/i)).toBeInTheDocument();
+  });
+
+  it("completes Google Drive OAuth callback by exchanging code and activating the session", async () => {
+    sessionStorage.setItem("modulo7:google-drive-oauth-state", "state-xyz");
+
+    mswServer.use(
+      http.post("*/google-drive/auth/exchange", async ({ request }) => {
+        const body = (await request.json()) as { code?: string };
+        expect(body.code).toBe("oauth-code-123");
+        return HttpResponse.json({
+          accessToken: "ya29.mock-token",
+          expiresAt: Date.now() + 3_600_000,
+          email: "dacarreno.24@est.ucab.edu.ve",
+        });
+      }),
+    );
+
+    setStoredPat("pat-valid-token");
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/google-drive?code=oauth-code-123&state=state-xyz",
+    );
+    render(<App />);
+
+    expect(
+      await screen.findByText(/sesión activa \(dacarreno\.24@est\.ucab\.edu\.ve\)/i),
+    ).toBeInTheDocument();
   });
 });

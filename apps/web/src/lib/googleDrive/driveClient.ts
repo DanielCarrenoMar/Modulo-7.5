@@ -163,19 +163,81 @@ function getWorkerBaseUrl(): string {
   return "";
 }
 
-export async function fetchGoogleDriveAuthUrl(): Promise<string> {
-  const response = await fetch(`${getWorkerBaseUrl()}/google-drive/auth/url`, {
+const DRIVE_OAUTH_STATE_KEY = "modulo7:google-drive-oauth-state";
+
+export function getGoogleDriveRedirectUri(): string {
+  return `${window.location.origin}/settings/google-drive`;
+}
+
+export function getStoredGoogleDriveOAuthState(): string | null {
+  try {
+    return sessionStorage.getItem(DRIVE_OAUTH_STATE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function clearStoredGoogleDriveOAuthState(): void {
+  try {
+    sessionStorage.removeItem(DRIVE_OAUTH_STATE_KEY);
+  } catch {
+    // Ignore storage unavailability
+  }
+}
+
+export async function fetchGoogleDriveAuthUrl(redirectUri?: string): Promise<string> {
+  const endpoint = new URL(`${getWorkerBaseUrl()}/google-drive/auth/url`, window.location.origin);
+  const resolvedRedirectUri = redirectUri ?? getGoogleDriveRedirectUri();
+  endpoint.searchParams.set("redirect_uri", resolvedRedirectUri);
+
+  const response = await fetch(endpoint.toString(), {
     method: "GET",
     headers: { Accept: "application/json" },
   });
   if (!response.ok) {
     throw Error(`Unable to start Google Drive OAuth (${response.status})`);
   }
-  const data = (await response.json()) as { url?: string };
+  const data = (await response.json()) as { url?: string; state?: string };
   if (!data.url) {
     throw Error("Google Drive OAuth URL missing in response");
   }
+  if (typeof data.state === "string" && data.state.length > 0) {
+    try {
+      sessionStorage.setItem(DRIVE_OAUTH_STATE_KEY, data.state);
+    } catch {
+      // Ignore storage unavailability
+    }
+  }
   return data.url;
+}
+
+export async function exchangeGoogleDriveAuthCode(
+  code: string,
+  redirectUri?: string,
+): Promise<GoogleDriveSession> {
+  const response = await fetch(`${getWorkerBaseUrl()}/google-drive/auth/exchange`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      code,
+      redirectUri: redirectUri ?? getGoogleDriveRedirectUri(),
+    }),
+  });
+  if (!response.ok) {
+    throw Error(`Unable to complete Google Drive OAuth (${response.status})`);
+  }
+  const data = (await response.json()) as Partial<GoogleDriveSession>;
+  if (typeof data.accessToken !== "string" || typeof data.expiresAt !== "number") {
+    throw Error("Invalid Google Drive OAuth session response");
+  }
+  return {
+    accessToken: data.accessToken,
+    expiresAt: data.expiresAt,
+    ...(typeof data.email === "string" ? { email: data.email } : {}),
+  };
 }
 
 export async function findOrCreateDriveFolder(
