@@ -2,11 +2,13 @@ import {
   formatUtcMinus4DateInput,
   normalizeDateOnlyToUtcMinus4,
   type CalendarDeadlineEvent,
+  type CustomCalendarEvent,
 } from "@modulo7/shared";
 import { Trash } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
+import { Button, getButtonClassName } from "../../ui/Button.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { useCalendarUndo } from "./CalendarUndoContext.tsx";
@@ -19,35 +21,39 @@ import { useCalendarEvents, type EditedCalendarEventFields } from "./useCalendar
 const INPUT_CLASS =
   "mt-1 w-full rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-2 text-sm text-[var(--text-primary)]";
 
-const NEUTRAL_ACTION_BUTTON_CLASS =
-  "inline-flex flex-1 items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-primary)]";
-
 const DELETE_BUTTON_CLASS =
-  "inline-flex shrink-0 items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] p-2 text-[var(--text-secondary)] transition hover:text-red-600";
+  "inline-flex min-h-9 shrink-0 items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] p-2 text-[var(--text-secondary)] transition hover:text-red-600";
 
-const SAVE_BUTTON_CLASS =
-  "inline-flex shrink-0 items-center justify-center rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60";
-
-interface CalendarEventDetailFormProps {
-  event: CalendarDeadlineEvent;
-  calendarAction: CalendarIntegrationAction;
-  onDelete: () => void;
-  onSave: (fields: EditedCalendarEventFields) => Promise<void>;
+interface CourseOption {
+  id: number;
+  name: string;
 }
 
-function CalendarEventDetailForm({
-  event,
-  calendarAction,
-  onDelete,
-  onSave,
-}: CalendarEventDetailFormProps) {
-  const initialDateInput = formatUtcMinus4DateInput(event.dueAt);
-  const [title, setTitle] = useState(event.title);
+type CalendarEventDetailFormProps =
+  | {
+      mode: "edit";
+      event: CalendarDeadlineEvent;
+      calendarAction: CalendarIntegrationAction;
+      onDelete: () => void;
+      onSave: (fields: EditedCalendarEventFields) => Promise<void>;
+    }
+  | {
+      mode: "create";
+      favoriteCourses: readonly CourseOption[];
+      onCreate: (newEvent: Omit<CustomCalendarEvent, "id">) => Promise<void>;
+    };
+
+function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
+  const isCreateMode = props.mode === "create";
+  const event = props.mode === "edit" ? props.event : undefined;
+  const initialDateInput = event ? formatUtcMinus4DateInput(event.dueAt) : "";
+  const [title, setTitle] = useState(event?.title ?? "");
   const [weightInput, setWeightInput] = useState(
-    typeof event.weightPercent === "number" ? String(event.weightPercent) : "",
+    typeof event?.weightPercent === "number" ? String(event.weightPercent) : "",
   );
-  const [description, setDescription] = useState(event.description ?? "");
+  const [description, setDescription] = useState(event?.description ?? "");
   const [dateInput, setDateInput] = useState(initialDateInput);
+  const [selectedCourseId, setSelectedCourseId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -77,13 +83,31 @@ function CalendarEventDetailForm({
     }
 
     const trimmedDescription = description.trim();
-    const nextDueAt =
-      trimmedDate === initialDateInput ? event.dueAt : normalizeDateOnlyToUtcMinus4(trimmedDate);
 
     setError(null);
     setIsSaving(true);
     try {
-      await onSave({
+      if (props.mode === "create") {
+        const parsedCourseId = selectedCourseId ? Number(selectedCourseId) : undefined;
+        const matchedCourse =
+          typeof parsedCourseId === "number"
+            ? props.favoriteCourses.find((course) => course.id === parsedCourseId)
+            : undefined;
+        await props.onCreate({
+          title: trimmedTitle,
+          date: trimmedDate,
+          weightPercent: parsedWeight,
+          ...(trimmedDescription.length > 0 ? { description: trimmedDescription } : {}),
+          ...(matchedCourse ? { courseId: matchedCourse.id, courseName: matchedCourse.name } : {}),
+        });
+        return;
+      }
+
+      const nextDueAt =
+        trimmedDate === initialDateInput
+          ? props.event.dueAt
+          : normalizeDateOnlyToUtcMinus4(trimmedDate);
+      await props.onSave({
         title: trimmedTitle,
         weightPercent: parsedWeight,
         description: trimmedDescription.length > 0 ? trimmedDescription : null,
@@ -96,55 +120,88 @@ function CalendarEventDetailForm({
   }
 
   return (
-    <form onSubmit={(submitEvent) => void handleSubmit(submitEvent)} className="space-y-4">
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          aria-label={`Eliminar ${event.title}`}
-          title="Eliminar"
-          onClick={onDelete}
-          className={DELETE_BUTTON_CLASS}
-        >
-          <Trash weight="bold" aria-hidden="true" className="h-4 w-4" />
-        </button>
+    <form
+      onSubmit={(submitEvent) => void handleSubmit(submitEvent)}
+      noValidate
+      className="space-y-4"
+    >
+      <div className={isCreateMode ? "flex items-center justify-end gap-2" : "flex items-center gap-2"}>
+        {props.mode === "edit" ? (
+          <>
+            <button
+              type="button"
+              aria-label={`Eliminar ${props.event.title}`}
+              title="Eliminar"
+              onClick={props.onDelete}
+              className={DELETE_BUTTON_CLASS}
+            >
+              <Trash weight="bold" aria-hidden="true" className="h-4 w-4" />
+            </button>
 
-        {calendarAction.kind === "link" ? (
-          <a
-            href={calendarAction.href}
-            target={calendarAction.openInNewTab ? "_blank" : undefined}
-            rel={calendarAction.openInNewTab ? "noopener noreferrer" : undefined}
-            className={NEUTRAL_ACTION_BUTTON_CLASS}
-          >
-            Agregar al calendario
-          </a>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              void calendarAction.execute();
-            }}
-            className={NEUTRAL_ACTION_BUTTON_CLASS}
-          >
-            Agregar al calendario
-          </button>
-        )}
+            {props.calendarAction.kind === "link" ? (
+              <a
+                href={props.calendarAction.href}
+                target={props.calendarAction.openInNewTab ? "_blank" : undefined}
+                rel={props.calendarAction.openInNewTab ? "noopener noreferrer" : undefined}
+                className={getButtonClassName("secondary", "flex-1")}
+              >
+                <span className="inline-flex items-center leading-none">Agregar al calendario</span>
+              </a>
+            ) : (
+              (() => {
+                const action = props.calendarAction;
+                return (
+                  <Button
+                    variant="secondary"
+                    className="flex-1"
+                    onClick={() => {
+                      void action.execute();
+                    }}
+                  >
+                    Agregar al calendario
+                  </Button>
+                );
+              })()
+            )}
+          </>
+        ) : null}
 
-        <button type="submit" disabled={isSaving} className={SAVE_BUTTON_CLASS}>
-          {isSaving ? "Guardando..." : "Guardar cambios"}
-        </button>
+        <Button type="submit" variant="primary" disabled={isSaving} className="shrink-0">
+          {isSaving ? (isCreateMode ? "Creando..." : "Guardando...") : isCreateMode ? "Crear" : "Guardar"}
+        </Button>
       </div>
 
       <Card className="space-y-3">
-        <p className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-          {event.color ? (
-            <span
-              aria-hidden="true"
-              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: event.color }}
-            />
-          ) : null}
-          <span>{event.courseName}</span>
-        </p>
+        {props.mode === "edit" ? (
+          <p className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+            {props.event.color ? (
+              <span
+                aria-hidden="true"
+                className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: props.event.color }}
+              />
+            ) : null}
+            <span>{props.event.courseName}</span>
+          </p>
+        ) : (
+          <label className="block text-xs font-medium text-[var(--text-secondary)]">
+            Materia asociada (opcional)
+            <select
+              value={selectedCourseId}
+              onChange={(changeEvent) => {
+                setSelectedCourseId(changeEvent.target.value);
+              }}
+              className={INPUT_CLASS}
+            >
+              <option value="">Sin materia asociada</option>
+              {props.favoriteCourses.map((course) => (
+                <option key={course.id} value={String(course.id)}>
+                  {course.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <label className="block text-xs font-medium text-[var(--text-secondary)]">
           Nombre
@@ -211,18 +268,38 @@ function CalendarEventDetailForm({
   );
 }
 
-export function CalendarEventDetailPage() {
+export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "edit" }) {
+  const isCreateMode = mode === "create";
   const { eventUid = "" } = useParams<{ eventUid: string }>();
   const decodedUid = decodeURIComponent(eventUid);
   const navigate = useNavigate();
-  const { events, strategy, isLoading, saveEventEdit } = useCalendarEvents();
+  const { events, strategy, favoriteCourses, isLoading, saveEventEdit, createCustomEvent } =
+    useCalendarEvents();
   const { pendingDeletionUids, requestDeleteEvent } = useCalendarUndo();
 
-  const event = events.find(
-    (candidate) => candidate.uid === decodedUid && !pendingDeletionUids.has(candidate.uid),
-  );
+  const event = isCreateMode
+    ? undefined
+    : events.find(
+        (candidate) => candidate.uid === decodedUid && !pendingDeletionUids.has(candidate.uid),
+      );
 
-  useHeaderTitle(event?.title);
+  useHeaderTitle(isCreateMode ? "Nuevo evento" : event?.title);
+
+  if (isCreateMode) {
+    return (
+      <section>
+        <CalendarEventDetailForm
+          key="new"
+          mode="create"
+          favoriteCourses={favoriteCourses}
+          onCreate={async (newEvent) => {
+            await createCustomEvent(newEvent);
+            void navigate("/calendar", { replace: true });
+          }}
+        />
+      </section>
+    );
+  }
 
   if (isLoading) {
     return <p className="text-sm text-[var(--text-secondary)]">Cargando evento...</p>;
@@ -253,6 +330,7 @@ export function CalendarEventDetailPage() {
     <section>
       <CalendarEventDetailForm
         key={event.uid}
+        mode="edit"
         event={event}
         calendarAction={calendarAction}
         onDelete={() => {

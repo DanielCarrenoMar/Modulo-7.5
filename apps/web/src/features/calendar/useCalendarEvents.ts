@@ -239,14 +239,14 @@ export function useCalendarEvents() {
     };
     const nextEvents = await updateCustomEvent(record);
     queryClient.setQueryData<CustomCalendarEvent[]>(["calendar", "custom-events"], nextEvents);
+    await addPendingUpdatedCustomEventId(id);
     if (token) {
-      try {
-        await syncCalendarEventsOnWorker(token, { customEvents: [record] });
-      } catch {
-        await addPendingUpdatedCustomEventId(id);
-      }
-    } else {
-      await addPendingUpdatedCustomEventId(id);
+      // Sync in the background so saving locally returns immediately without waiting for the server.
+      void syncCalendarEventsOnWorker(token, { customEvents: [record] })
+        .then(() => removePendingUpdatedCustomEventId(id))
+        .catch(() => {
+          // Keep pending ID so the next sync retries.
+        });
     }
   }
 

@@ -12,6 +12,7 @@ import {
   getStoredFilesForCourses,
   getStoredPagesForCourses,
 } from "../../lib/storage/db.ts";
+import { Button } from "../../ui/Button.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { Spinner } from "../auth/component/Spinner.tsx";
 import { AiEvaluationExtractorModal } from "./AiEvaluationExtractorModal.tsx";
@@ -186,14 +187,13 @@ export function CalendarAiExtractorControl({
   return (
     <>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          icon={<Sparkle className="h-4 w-4" weight="bold" />}
           onClick={handleOpenExtractor}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
         >
-          <Sparkle aria-hidden="true" className="h-4 w-4" weight="bold" />
           Extraer fechas de documentos
-        </button>
+        </Button>
       </div>
 
       {mode === "missing-provider" ? (

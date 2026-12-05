@@ -139,7 +139,7 @@ describe("calendar editing, days remaining, and week separators", () => {
     await user.clear(descriptionInput);
     await user.type(descriptionInput, "Subir informe final y presentación");
 
-    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
 
     await screen.findByRole("heading", { name: "Calendario de entregas" });
     expect(await screen.findByText("Entrega Editada")).toBeInTheDocument();
@@ -216,7 +216,7 @@ describe("calendar editing, days remaining, and week separators", () => {
     await user.clear(screen.getByLabelText("Descripción"));
     await user.type(screen.getByLabelText("Descripción"), "Temas 1 al 4, aula 203");
 
-    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
 
     await screen.findByRole("heading", { name: "Calendario de entregas" });
     expect(await screen.findByText("Parcial I Reprogramado")).toBeInTheDocument();

@@ -119,7 +119,7 @@ describe("deadlines calendar and default calendar integration", () => {
         name: "Eliminar Entrega 1: Documento de Requisitos",
       });
       const singleButton = screen.getByRole("button", { name: /agregar al calendario/i });
-      const saveButton = screen.getByRole("button", { name: "Guardar cambios" });
+      const saveButton = screen.getByRole("button", { name: "Guardar" });
       expect(singleButton.className).not.toContain("bg-[var(--brand-primary)]");
       expect(singleButton.className).toContain("flex-1");
       expect(

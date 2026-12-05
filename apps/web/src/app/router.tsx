@@ -59,6 +59,7 @@ export function AppRoutes() {
         />
         <Route path="/courses/:courseId/files/:fileId" element={<FileViewerPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
+        <Route path="/calendar/events/new" element={<CalendarEventDetailPage mode="create" />} />
         <Route path="/calendar/events/:eventUid" element={<CalendarEventDetailPage />} />
         <Route path="/chat" element={<ChatPage />} />
         <Route path="/chat/:conversationId" element={<ChatPage />} />
