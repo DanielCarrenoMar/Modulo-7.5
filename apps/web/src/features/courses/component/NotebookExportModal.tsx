@@ -1,21 +1,29 @@
 import type { CanvasFile } from "@modulo7/shared";
-import { Notebook, X } from "@phosphor-icons/react";
+import { MagnifyingGlass, Notebook, X } from "@phosphor-icons/react";
 import { useState } from "react";
 import { MAX_NOTEBOOK_EXPORT_FILES } from "../../../lib/notebook/notebookClient.ts";
 import { Button } from "../../../ui/Button.tsx";
 import { Card } from "../../../ui/Card.tsx";
+import { FileItemRow } from "../../../ui/FileItemRow.tsx";
+import { ChevronDownIcon } from "../../../ui/ModuleItemIcon.tsx";
 
 export interface NotebookModalFileItem {
   file: CanvasFile;
   isCached: boolean;
 }
 
+export interface NotebookModalModuleGroup {
+  id: string;
+  title: string;
+  files: readonly NotebookModalFileItem[];
+}
+
 interface NotebookExportModalProps {
   courseName: string;
-  files: readonly NotebookModalFileItem[];
+  groups: readonly NotebookModalModuleGroup[];
   isSubmitting: boolean;
   onClose: () => void;
-  onConfirm: (selectedFiles: CanvasFile[]) => void;
+  onConfirm: (selectedFiles: CanvasFile[], notebookName: string) => void;
 }
 
 function formatFileSize(bytes: number): string {
@@ -31,23 +39,113 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+interface SelectableFileRowProps {
+  item: NotebookModalFileItem;
+  isSelected: boolean;
+  isDisabled: boolean;
+  onToggle: (fileId: number) => void;
+}
+
 /**
- * Modal para seleccionar hasta 20 archivos de un curso (descargados o no)
- * antes de crear un cuaderno en Gemini Notebook.
+ * Envuelve FileItemRow para hacerlo seleccionable mediante checkbox,
+ * reutilizando los mismos íconos de tipo de archivo de la sección Módulos.
+ */
+function SelectableFileRow({ item, isSelected, isDisabled, onToggle }: SelectableFileRowProps) {
+  const { file, isCached } = item;
+  const checkboxId = `notebook-file-${file.id}`;
+  const displayName = file.display_name || file.filename || `Archivo ${file.id}`;
+  const sizeLabel = formatFileSize(file.size);
+  const subtitle = `${isCached ? "Descargado" : "Sin descargar"}${sizeLabel ? ` · ${sizeLabel}` : ""}`;
+
+  return (
+    <label
+      htmlFor={checkboxId}
+      aria-label={displayName}
+      className={`block rounded-xl transition ${isDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
+    >
+      <FileItemRow
+        as="div"
+        title={displayName}
+        subtitle={subtitle}
+        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm text-[var(--text-primary)] transition ${
+          isSelected
+            ? "border-[var(--brand-primary)] bg-[var(--brand-primary-soft)]/30"
+            : "border-[var(--surface-border)] bg-[var(--surface-elevated)] hover:border-[var(--brand-primary)]/50"
+        }`}
+        trailing={
+          <input
+            id={checkboxId}
+            type="checkbox"
+            aria-label={displayName}
+            checked={isSelected}
+            disabled={isDisabled}
+            onChange={() => {
+              onToggle(file.id);
+            }}
+            className="h-4 w-4 shrink-0 accent-[var(--brand-primary)]"
+          />
+        }
+      />
+    </label>
+  );
+}
+
+/**
+ * Modal para seleccionar hasta 20 archivos de un curso (agrupados por módulo,
+ * descargados o no) antes de crear un cuaderno en Gemini Notebook.
  */
 export function NotebookExportModal({
   courseName,
-  files,
+  groups,
   isSubmitting,
   onClose,
   onConfirm,
 }: NotebookExportModalProps) {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
+  const [notebookSuffix, setNotebookSuffix] = useState(courseName);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<string>>(() => new Set());
 
-  const selectableLimit = Math.min(files.length, MAX_NOTEBOOK_EXPORT_FILES);
-  const firstTwentyIds = files.slice(0, MAX_NOTEBOOK_EXPORT_FILES).map((item) => item.file.id);
+  const allFilesMap = new Map<number, NotebookModalFileItem>();
+  for (const group of groups) {
+    for (const item of group.files) {
+      if (!allFilesMap.has(item.file.id)) {
+        allFilesMap.set(item.file.id, item);
+      }
+    }
+  }
+  const allFiles = Array.from(allFilesMap.values());
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredGroups = groups
+    .map((group) => {
+      const files = normalizedQuery
+        ? group.files.filter(({ file }) => {
+            const name = (file.display_name || file.filename || "").toLowerCase();
+            return name.includes(normalizedQuery);
+          })
+        : group.files;
+      return { ...group, files };
+    })
+    .filter((group) => group.files.length > 0);
+
+  const visibleFilesMap = new Map<number, NotebookModalFileItem>();
+  for (const group of filteredGroups) {
+    for (const item of group.files) {
+      if (!visibleFilesMap.has(item.file.id)) {
+        visibleFilesMap.set(item.file.id, item);
+      }
+    }
+  }
+  const visibleFiles = Array.from(visibleFilesMap.values());
+
+  const targetList = normalizedQuery ? visibleFiles : allFiles;
+  const selectableLimit = Math.min(targetList.length, MAX_NOTEBOOK_EXPORT_FILES);
+  const firstSelectableIds = targetList
+    .slice(0, MAX_NOTEBOOK_EXPORT_FILES)
+    .map((item) => item.file.id);
   const allSelectableChosen =
-    selectableLimit > 0 && firstTwentyIds.every((id) => selectedIds.has(id));
+    selectableLimit > 0 && firstSelectableIds.every((id) => selectedIds.has(id));
   const limitReached = selectedIds.size >= MAX_NOTEBOOK_EXPORT_FILES;
 
   function toggleFile(fileId: number): void {
@@ -62,19 +160,52 @@ export function NotebookExportModal({
     });
   }
 
+  function toggleGroup(groupId: string): void {
+    setCollapsedGroupIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) {
+        next.delete(groupId);
+      } else {
+        next.add(groupId);
+      }
+      return next;
+    });
+  }
+
   function handleSelectAll(): void {
     if (allSelectableChosen) {
-      setSelectedIds(new Set());
+      if (!normalizedQuery) {
+        setSelectedIds(new Set());
+      } else {
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          for (const id of firstSelectableIds) {
+            next.delete(id);
+          }
+          return next;
+        });
+      }
       return;
     }
-    setSelectedIds(new Set(firstTwentyIds));
+
+    setSelectedIds((prev) => {
+      const next = new Set(normalizedQuery ? prev : []);
+      for (const { file } of targetList) {
+        if (next.size >= MAX_NOTEBOOK_EXPORT_FILES) {
+          break;
+        }
+        next.add(file.id);
+      }
+      return next;
+    });
   }
 
   function handleConfirm(): void {
-    const selectedFiles = files
+    const selectedFiles = allFiles
       .filter((item) => selectedIds.has(item.file.id))
       .map((item) => item.file);
-    onConfirm(selectedFiles);
+    const suffix = notebookSuffix.trim() || courseName;
+    onConfirm(selectedFiles, `M75-${suffix}`);
   }
 
   return (
@@ -86,19 +217,13 @@ export function NotebookExportModal({
     >
       <Card className="flex max-h-[90dvh] w-full max-w-lg flex-col gap-4 rounded-b-none sm:rounded-b-2xl">
         <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <h2
-              id="notebook-export-modal-title"
-              className="flex items-center gap-2 text-base font-bold text-[var(--text-primary)]"
-            >
-              <Notebook className="h-5 w-5 text-[var(--brand-primary)]" />
-              Crear cuaderno en Notebook
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Selecciona hasta {MAX_NOTEBOOK_EXPORT_FILES} archivos de {courseName} (descargados o
-              en línea).
-            </p>
-          </div>
+          <h2
+            id="notebook-export-modal-title"
+            className="flex items-center gap-2 text-base font-bold text-[var(--text-primary)]"
+          >
+            <Notebook className="h-5 w-5 text-[var(--brand-primary)]" />
+            Crear cuaderno en Notebook
+          </h2>
           <button
             type="button"
             aria-label="Cerrar"
@@ -110,6 +235,58 @@ export function NotebookExportModal({
           </button>
         </div>
 
+        <label className="block space-y-1">
+          <span className="block text-xs font-medium text-[var(--text-secondary)]">
+            Nombre del cuaderno
+          </span>
+          <div className="flex items-center overflow-hidden rounded-xl border border-[var(--surface-border)] bg-[var(--surface-input)] focus-within:border-[var(--brand-primary)]">
+            <span className="shrink-0 border-r border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-2 text-xs font-bold text-[var(--brand-primary)] select-none">
+              M75-
+            </span>
+            <input
+              type="text"
+              aria-label="Nombre del cuaderno"
+              value={notebookSuffix}
+              disabled={isSubmitting}
+              placeholder={courseName}
+              onChange={(event) => {
+                setNotebookSuffix(event.target.value);
+              }}
+              className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none disabled:opacity-50"
+            />
+          </div>
+        </label>
+
+        {allFiles.length > 0 ? (
+          <div className="relative">
+            <MagnifyingGlass className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
+            <input
+              type="search"
+              aria-label="Buscar archivos"
+              placeholder="Buscar archivos..."
+              value={searchQuery}
+              disabled={isSubmitting}
+              onChange={(event) => {
+                setSearchQuery(event.target.value);
+              }}
+              className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-input)] py-2 pr-8 pl-9 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--brand-primary)] focus:outline-none disabled:opacity-50"
+            />
+            {searchQuery.length > 0 ? (
+              <button
+                type="button"
+                aria-label="Limpiar búsqueda"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setSearchQuery("");
+                }}
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1 text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="flex items-center justify-between gap-2 border-y border-[var(--surface-border)] py-2.5">
           <span
             aria-live="polite"
@@ -117,7 +294,7 @@ export function NotebookExportModal({
           >
             {selectedIds.size}/{MAX_NOTEBOOK_EXPORT_FILES}
           </span>
-          {files.length > 0 ? (
+          {allFiles.length > 0 ? (
             <button
               type="button"
               disabled={isSubmitting}
@@ -129,49 +306,67 @@ export function NotebookExportModal({
           ) : null}
         </div>
 
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
-          {files.length === 0 ? (
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+          {allFiles.length === 0 ? (
             <p className="py-6 text-center text-xs text-[var(--text-secondary)]">
               Este curso no tiene archivos registrados. Se creará el cuaderno con un resumen del
               curso.
             </p>
+          ) : filteredGroups.length === 0 ? (
+            <p className="py-6 text-center text-xs text-[var(--text-secondary)]">
+              No se encontraron archivos que coincidan con &ldquo;{searchQuery.trim()}&rdquo;.
+            </p>
           ) : (
-            files.map(({ file, isCached }) => {
-              const isSelected = selectedIds.has(file.id);
-              const isDisabled = isSubmitting || (!isSelected && limitReached);
-              const displayName = file.display_name || file.filename || `Archivo ${file.id}`;
-              const sizeLabel = formatFileSize(file.size);
+            filteredGroups.map((group) => {
+              const isExpanded = normalizedQuery.length > 0 || !collapsedGroupIds.has(group.id);
+              const panelId = `notebook-module-panel-${group.id}`;
+              const countLabel =
+                group.files.length === 1 ? "1 archivo" : `${group.files.length} archivos`;
 
               return (
-                <label
-                  key={file.id}
-                  aria-label={displayName}
-                  className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 transition ${
-                    isSelected
-                      ? "border-[var(--brand-primary)] bg-[var(--brand-primary-soft)]/30"
-                      : "border-[var(--surface-border)] bg-[var(--surface-elevated)]"
-                  } ${isDisabled ? "cursor-not-allowed opacity-60" : "hover:border-[var(--brand-primary)]/50"}`}
-                >
-                  <input
-                    type="checkbox"
-                    aria-label={displayName}
-                    checked={isSelected}
-                    disabled={isDisabled}
-                    onChange={() => {
-                      toggleFile(file.id);
+                <Card key={group.id}>
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    aria-controls={panelId}
+                    onClick={() => {
+                      toggleGroup(group.id);
                     }}
-                    className="h-4 w-4 shrink-0 accent-[var(--brand-primary)]"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-semibold text-[var(--text-primary)]">
-                      {displayName}
+                    className="flex w-full items-center justify-between gap-3 text-left"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <ChevronDownIcon
+                        className={`h-4 w-4 shrink-0 text-[var(--text-secondary)] transition-transform duration-200 ${
+                          isExpanded ? "rotate-0" : "-rotate-90"
+                        }`}
+                      />
+                      <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                        {group.title}
+                      </span>
                     </span>
-                    <span className="block text-[11px] text-[var(--text-secondary)]">
-                      {isCached ? "Descargado" : "Sin descargar"}
-                      {sizeLabel ? ` · ${sizeLabel}` : ""}
+                    <span className="shrink-0 text-xs text-[var(--text-secondary)]">
+                      {countLabel}
                     </span>
-                  </span>
-                </label>
+                  </button>
+
+                  {isExpanded ? (
+                    <div id={panelId} className="mt-3 space-y-2">
+                      {group.files.map((item) => {
+                        const isSelected = selectedIds.has(item.file.id);
+                        const isDisabled = isSubmitting || (!isSelected && limitReached);
+                        return (
+                          <SelectableFileRow
+                            key={item.file.id}
+                            item={item}
+                            isSelected={isSelected}
+                            isDisabled={isDisabled}
+                            onToggle={toggleFile}
+                          />
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </Card>
               );
             })
           )}
@@ -182,7 +377,7 @@ export function NotebookExportModal({
             Cancelar
           </Button>
           <Button
-            disabled={isSubmitting || (files.length > 0 && selectedIds.size === 0)}
+            disabled={isSubmitting || (allFiles.length > 0 && selectedIds.size === 0)}
             onClick={handleConfirm}
           >
             {isSubmitting ? "Creando cuaderno..." : "Crear cuaderno"}

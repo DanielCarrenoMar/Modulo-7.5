@@ -28,6 +28,24 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
       http.get("*/canvas/api/v1/courses/:courseId/files", () => {
         return HttpResponse.json(twentyFiveFiles);
       }),
+      http.get("*/canvas/api/v1/courses/:courseId/modules", () => {
+        return HttpResponse.json([
+          {
+            id: 1,
+            name: "Módulo 1: Fundamentos",
+            position: 1,
+            items: [
+              {
+                id: 1001,
+                title: "Documento_1.pdf",
+                position: 1,
+                type: "File",
+                content_id: 900,
+              },
+            ],
+          },
+        ]);
+      }),
     );
 
     await authenticateWithPat(user);
@@ -50,11 +68,27 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
     await user.click(exportButton);
 
     const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("M75-")).toBeInTheDocument();
+    expect(within(dialog).getByRole("textbox", { name: /nombre del cuaderno/i })).toHaveValue(
+      "Ingeniería de Software II",
+    );
+    expect(within(dialog).queryByText(/selecciona hasta 20 archivos/i)).not.toBeInTheDocument();
     expect(within(dialog).getByText("0/20")).toBeInTheDocument();
+    expect(within(dialog).getByText("Módulo 1: Fundamentos")).toBeInTheDocument();
+    expect(within(dialog).getByText("Otros archivos")).toBeInTheDocument();
     expect(within(dialog).getByText("Documento_1.pdf")).toBeInTheDocument();
     expect(within(dialog).getByText("Documento_25.pdf")).toBeInTheDocument();
-    expect(within(dialog).getByText(/^Descargado/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/^Descargado · 1\.0 KB$/)).toBeInTheDocument();
     expect(within(dialog).getAllByText(/sin descargar/i).length).toBeGreaterThan(0);
+
+    // Collapsible module card toggle
+    const moduleToggle = within(dialog).getByRole("button", { name: /módulo 1: fundamentos/i });
+    expect(moduleToggle).toHaveAttribute("aria-expanded", "true");
+    await user.click(moduleToggle);
+    expect(moduleToggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(dialog).queryByText("Documento_1.pdf")).not.toBeInTheDocument();
+    await user.click(moduleToggle);
+    expect(within(dialog).getByText("Documento_1.pdf")).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: /seleccionar todos/i }));
     expect(within(dialog).getByText("20/20")).toBeInTheDocument();
@@ -65,6 +99,14 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
     expect(checkboxes[19]).toBeChecked();
     expect(checkboxes[20]).not.toBeChecked();
     expect(checkboxes[20]).toBeDisabled();
+
+    const searchInput = within(dialog).getByRole("searchbox", { name: /buscar archivos/i });
+    await user.type(searchInput, "Documento_25");
+    expect(within(dialog).getByText("Documento_25.pdf")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Documento_1.pdf")).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: /limpiar búsqueda/i }));
+    expect(within(dialog).getByText("Documento_1.pdf")).toBeInTheDocument();
   });
 
   it("creates a Gemini Notebook via the worker proxy without touching Google Drive and shows direct notebook link", async () => {
@@ -161,7 +203,7 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
     });
 
     expect(driveCalls).toBe(0);
-    expect(createNotebookBody).toEqual({ display_name: "Cuaderno - Ingeniería de Software II" });
+    expect(createNotebookBody).toEqual({ display_name: "M75-Ingeniería de Software II" });
     expect(uploadedSources).toEqual(["Guia_Requisitos.pdf"]);
     expect(createdTextSources).toHaveLength(1);
     expect(createdTextSources[0]?.displayName).toBe("Apuntes_Clase.txt");

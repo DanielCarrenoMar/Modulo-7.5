@@ -144,9 +144,10 @@ export async function exportCourseToGeminiNotebook(options: {
   accessToken: string;
   courseId: number;
   courseName: string;
+  notebookName?: string;
   files: readonly NotebookSourceInput[];
 }): Promise<CreateGeminiNotebookResult> {
-  const targetTitle = `Cuaderno - ${options.courseName}`;
+  const targetTitle = options.notebookName?.trim() || `M75-${options.courseName}`;
   const { notebookId, notebookName } = await createGeminiNotebook(options.accessToken, targetTitle);
 
   const sourcesToUpload: NotebookSourceInput[] =

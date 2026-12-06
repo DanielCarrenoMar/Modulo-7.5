@@ -1,10 +1,12 @@
 import {
+  classifyModuleItem,
   MODULO7_ORIGIN,
   sanitizeExternalUrl,
   type CanvasAssignment,
   type CanvasConference,
   type CanvasCourseTab,
   type CanvasFile,
+  type CanvasModule,
 } from "@modulo7/shared";
 import { ArrowUpRight, Notebook } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -49,6 +51,7 @@ import { EmptyState } from "../../ui/EmptyState.tsx";
 import {
   NotebookExportModal,
   type NotebookModalFileItem,
+  type NotebookModalModuleGroup,
 } from "./component/NotebookExportModal.tsx";
 import { FileItemRow } from "../../ui/FileItemRow.tsx";
 import { ModuleItemIcon } from "../../ui/ModuleItemIcon.tsx";
@@ -219,7 +222,7 @@ export function CourseDetailPage() {
   const driveSession = useGoogleDriveSession();
   const [isPreparingNotebookModal, setIsPreparingNotebookModal] = useState(false);
   const [isNotebookModalOpen, setIsNotebookModalOpen] = useState(false);
-  const [notebookModalFiles, setNotebookModalFiles] = useState<NotebookModalFileItem[]>([]);
+  const [notebookModalGroups, setNotebookModalGroups] = useState<NotebookModalModuleGroup[]>([]);
   const [isExportingNotebook, setIsExportingNotebook] = useState(false);
   const [notebookExportResult, setNotebookExportResult] =
     useState<CreateGeminiNotebookResult | null>(null);
@@ -242,7 +245,7 @@ export function CourseDetailPage() {
         return;
       }
 
-      const [storedFiles, remoteFilesResult, cachedIds] = await Promise.all([
+      const [storedFiles, remoteFilesResult, cachedIds, modules] = await Promise.all([
         getStoredFilesForCourses([courseId]),
         token
           ? queryClient
@@ -252,6 +255,11 @@ export function CourseDetailPage() {
         queryClient
           .fetchQuery(courseCachedFileIdsQueryOptions(courseId))
           .catch(() => [] as number[]),
+        token
+          ? queryClient
+              .fetchQuery(courseModulesQueryOptions(token, courseId))
+              .catch(() => [] as CanvasModule[])
+          : Promise.resolve([] as CanvasModule[]),
       ]);
 
       const cachedIdSet = new Set(cachedIds);
@@ -263,12 +271,57 @@ export function CourseDetailPage() {
         mergedById.set(file.id, file);
       }
 
-      const modalItems: NotebookModalFileItem[] = Array.from(mergedById.values()).map((file) => ({
-        file,
-        isCached: cachedIdSet.has(file.id),
-      }));
+      const sortedCourseModules = [...modules].sort((a, b) => a.position - b.position);
+      const assignedFileIds = new Set<number>();
+      const groups: NotebookModalModuleGroup[] = [];
 
-      setNotebookModalFiles(modalItems);
+      for (const courseModule of sortedCourseModules) {
+        const sortedItems = [...(courseModule.items ?? [])].sort((a, b) => a.position - b.position);
+        const moduleFiles: NotebookModalFileItem[] = [];
+        const seenInModule = new Set<number>();
+
+        for (const item of sortedItems) {
+          const action = classifyModuleItem(item, courseId);
+          if (action.kind !== "in_app_file" || seenInModule.has(action.fileId)) {
+            continue;
+          }
+          const file = mergedById.get(action.fileId);
+          if (!file) {
+            continue;
+          }
+          seenInModule.add(action.fileId);
+          assignedFileIds.add(action.fileId);
+          moduleFiles.push({
+            file,
+            isCached: cachedIdSet.has(file.id),
+          });
+        }
+
+        if (moduleFiles.length > 0) {
+          groups.push({
+            id: `module-${courseModule.id}`,
+            title: courseModule.name,
+            files: moduleFiles,
+          });
+        }
+      }
+
+      const unlinkedFiles: NotebookModalFileItem[] = Array.from(mergedById.values())
+        .filter((file) => !assignedFileIds.has(file.id))
+        .map((file) => ({
+          file,
+          isCached: cachedIdSet.has(file.id),
+        }));
+
+      if (unlinkedFiles.length > 0) {
+        groups.push({
+          id: "unlinked-files",
+          title: groups.length > 0 ? "Otros archivos" : "Archivos del curso",
+          files: unlinkedFiles,
+        });
+      }
+
+      setNotebookModalGroups(groups);
       setIsNotebookModalOpen(true);
     } catch (error) {
       const message = getErrorMessage(error, "No se pudieron cargar los archivos del curso.");
@@ -278,7 +331,10 @@ export function CourseDetailPage() {
     }
   }
 
-  async function handleConfirmExportToNotebook(selectedFiles: CanvasFile[]): Promise<void> {
+  async function handleConfirmExportToNotebook(
+    selectedFiles: CanvasFile[],
+    notebookName: string,
+  ): Promise<void> {
     const validSession = await ensureValidGoogleDriveSession();
     if (!validSession) {
       toast.error(
@@ -316,6 +372,7 @@ export function CourseDetailPage() {
         accessToken: validSession.accessToken,
         courseId,
         courseName,
+        notebookName,
         files: sourceFiles,
       });
       setNotebookExportResult(result);
@@ -545,13 +602,13 @@ export function CourseDetailPage() {
       {isNotebookModalOpen ? (
         <NotebookExportModal
           courseName={courseQuery.data?.name ?? `Curso ${courseId}`}
-          files={notebookModalFiles}
+          groups={notebookModalGroups}
           isSubmitting={isExportingNotebook}
           onClose={() => {
             setIsNotebookModalOpen(false);
           }}
-          onConfirm={(selectedFiles) => {
-            void handleConfirmExportToNotebook(selectedFiles);
+          onConfirm={(selectedFiles, notebookName) => {
+            void handleConfirmExportToNotebook(selectedFiles, notebookName);
           }}
         />
       ) : null}
