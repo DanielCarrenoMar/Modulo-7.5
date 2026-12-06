@@ -1,9 +1,12 @@
 import { PencilSimple } from "@phosphor-icons/react";
+import type { CoursesViewMode } from "@modulo7/shared";
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { Drawer } from "vaul";
 import {
+  setStoredCoursesView,
   setStoredCustomPalettes,
   useActivePaletteId,
+  useCoursesViewPreference,
   useCustomPalettes,
 } from "../../lib/storage/preferences.ts";
 import {
@@ -17,6 +20,7 @@ import {
 import { applyActivePalettePreference } from "../../lib/theme/ThemeProvider.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { PaletteColorPickerModal } from "./component/PaletteColorPickerModal.tsx";
+import { SettingsGroup } from "./component/SettingsShared.tsx";
 
 const PALETTE_TOKEN_FIELDS: ReadonlyArray<{
   key: keyof PaletteCoreTokens;
@@ -35,6 +39,23 @@ const LIGHT_PALETTE_TOKENS: PaletteCoreTokens =
   PREDEFINED_PALETTES.find((palette) => palette.id === "preset-claro")?.tokens ??
   DEFAULT_CUSTOM_PALETTE_TOKENS;
 
+const COURSES_VIEW_OPTIONS: ReadonlyArray<{
+  value: CoursesViewMode;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: "blocks",
+    label: "Bloques",
+    description: "Tarjetas con portada de cada materia.",
+  },
+  {
+    value: "list",
+    label: "Lista",
+    description: "Filas compactas con barra de color.",
+  },
+];
+
 interface PaletteEditorState {
   editingId: string | null;
   name: string;
@@ -45,6 +66,7 @@ interface PaletteEditorState {
 export function AppearanceSettingsPage() {
   const activePaletteId = useActivePaletteId();
   const customPalettes = useCustomPalettes();
+  const currentCoursesView = useCoursesViewPreference();
   const [editorState, setEditorState] = useState<PaletteEditorState | null>(null);
   const [activeColorField, setActiveColorField] = useState<keyof PaletteCoreTokens | null>(null);
 
@@ -250,6 +272,41 @@ export function AppearanceSettingsPage() {
           </button>
         </div>
       </Card>
+
+      <SettingsGroup
+        title="Diseño de materias"
+        footer="Elige si prefieres ver tus cursos en bloques con portada o en lista compacta."
+      >
+        <div className="grid grid-cols-2 gap-2.5 p-4">
+          {COURSES_VIEW_OPTIONS.map((option) => {
+            const isSelected = currentCoursesView === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => {
+                  setStoredCoursesView(option.value);
+                }}
+                className={`rounded-xl border px-3 py-3 text-left transition ${
+                  isSelected
+                    ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                    : "border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:border-[var(--brand-secondary)]"
+                }`}
+              >
+                <span className="block text-sm font-semibold">{option.label}</span>
+                <span
+                  className={`mt-1 block text-[11px] ${
+                    isSelected ? "text-[var(--brand-primary-fg)]/85" : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  {option.description}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </SettingsGroup>
 
       {editorState ? (
         <Drawer.Root

@@ -158,7 +158,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     });
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(screen.getByRole("link", { name: /vista de materias/i }));
+    await user.click(screen.getByRole("link", { name: /apariencia/i }));
     const blocksButton = screen.getByRole("button", { name: /bloques/i });
     const listButton = screen.getByRole("button", { name: /lista/i });
     expect(blocksButton).toHaveAttribute("aria-pressed", "true");
@@ -185,7 +185,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     expect(await screen.findByTestId("courses-list-view")).toBeInTheDocument();
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(screen.getByRole("link", { name: /vista de materias/i }));
+    await user.click(screen.getByRole("link", { name: /apariencia/i }));
     await user.click(screen.getByRole("button", { name: /bloques/i }));
     await user.click(screen.getByRole("link", { name: /inicio|materias/i }));
     expect(await screen.findByTestId("courses-blocks-view")).toBeInTheDocument();

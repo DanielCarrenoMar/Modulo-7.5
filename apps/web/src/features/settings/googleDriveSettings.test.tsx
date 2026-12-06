@@ -323,4 +323,26 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
       });
     }
   });
+
+  it("shows the linked Google account email in Settings > Servicios de Google only when a session with email is linked", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    const unlinkedCard = await screen.findByRole("link", { name: /servicios de google/i });
+    expect(unlinkedCard.textContent?.trim()).toBe("Servicios de Google");
+
+    localStorage.setItem(
+      "modulo7:google-drive-session",
+      JSON.stringify({
+        accessToken: "ya29.active-token",
+        expiresAt: Date.now() + 3_600_000,
+        email: "estudiante@ucab.edu.ve",
+      }),
+    );
+    window.dispatchEvent(new Event("storage"));
+
+    const linkedCard = await screen.findByRole("link", { name: /servicios de google/i });
+    expect(within(linkedCard).getByText("estudiante@ucab.edu.ve")).toBeInTheDocument();
+  });
 });

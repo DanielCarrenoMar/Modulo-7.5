@@ -15,14 +15,14 @@ describe("Telegram-inspired Settings sections, detailed storage viewer, and head
     const appearanceLink = screen.getByRole("link", { name: /apariencia/i });
     const storageLink = screen.getByRole("link", { name: /almacenamiento local/i });
     const serverStorageSwitch = screen.getByRole("switch", { name: /almacenamiento remoto/i });
-    const coursesViewLink = screen.getByRole("link", { name: /vista de materias/i });
     const privacyLink = screen.getByRole("link", { name: /sesión y privacidad/i });
 
+    expect(screen.queryByRole("link", { name: /vista de materias/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/paletas de colores locales/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/bloques con portada/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/token local y cierre/i)).not.toBeInTheDocument();
 
-    for (const sectionLink of [appearanceLink, storageLink, coursesViewLink, privacyLink]) {
+    for (const sectionLink of [appearanceLink, storageLink, privacyLink]) {
       expect(sectionLink).toBeInTheDocument();
       expect(sectionLink.querySelector("svg")).not.toBeNull();
     }

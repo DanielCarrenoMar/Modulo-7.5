@@ -7,7 +7,6 @@ import {
   Palette,
   ShieldCheck,
   Sparkle,
-  SquaresFour,
 } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -15,6 +14,7 @@ import { Link } from "react-router";
 import { useAiProviderConfig } from "../../lib/ai/config.ts";
 import { AI_PROVIDER_CATALOG } from "../../lib/ai/models.ts";
 import { storageUsageQueryOptions } from "../../lib/canvas/queries.ts";
+import { useGoogleDriveSession } from "../../lib/googleDrive/driveClient.ts";
 import {
   deleteServerSyncOnWorker,
   getServerSyncStatusFromWorker,
@@ -34,16 +34,12 @@ import {
   setStoredOfflineSyncOnCellular,
   setStoredPushPreferences,
   setStoredServerSyncEnabled,
-  useActivePaletteId,
-  useCoursesViewPreference,
-  useCustomPalettes,
   useOfflineSyncEnabled,
   useOfflineSyncOnCellular,
   usePat,
   useServerSyncEnabled,
 } from "../../lib/storage/preferences.ts";
 import { cancelInFlightAutoOfflineSync } from "../../lib/sync/offlineSync.ts";
-import { PREDEFINED_PALETTES } from "../../lib/theme/palettes.ts";
 import { Card } from "../../ui/Card.tsx";
 import {
   formatStorageBytes,
@@ -75,15 +71,13 @@ function formatSettingsDateTime(isoTimestamp: string | null): string | undefined
 export function SettingsPage() {
   const token = usePat() ?? "";
   const queryClient = useQueryClient();
-  const activePaletteId = useActivePaletteId();
-  const customPalettes = useCustomPalettes();
-  const currentCoursesView = useCoursesViewPreference();
   const offlineSyncEnabled = useOfflineSyncEnabled();
   const offlineSyncOnCellular = useOfflineSyncOnCellular();
   const isCellular = useIsCellularConnection();
   const serverSyncEnabled = useServerSyncEnabled();
   const lastSyncedAt = useLastSyncedAt();
   const aiProviderConfig = useAiProviderConfig();
+  const googleDriveSession = useGoogleDriveSession();
 
   const [serverUpdatedAt, setServerUpdatedAt] = useState<string | null>(null);
   const [isSubmittingServerSync, setIsSubmittingServerSync] = useState(false);
@@ -209,11 +203,6 @@ export function SettingsPage() {
   const totalStorageBytes =
     courseStorageUsage.reduce((acc, item) => acc + item.totalBytes, 0) + cachedRequestsBytes;
 
-  const activePaletteName =
-    [...PREDEFINED_PALETTES, ...customPalettes].find((palette) => palette.id === activePaletteId)
-      ?.name ?? "Sistema";
-
-  const coursesViewLabel = currentCoursesView === "blocks" ? "Bloques" : "Lista";
   const formattedLocalSync = formatSettingsDateTime(lastSyncedAt);
   const localStorageSubtitle =
     offlineSyncEnabled && formattedLocalSync
@@ -231,14 +220,6 @@ export function SettingsPage() {
           icon={Palette}
           iconColorClassName="bg-violet-500"
           title="Apariencia"
-          value={activePaletteName}
-        />
-        <SettingsNavRow
-          to="/settings/courses"
-          icon={SquaresFour}
-          iconColorClassName="bg-sky-500"
-          title="Vista de materias"
-          value={coursesViewLabel}
         />
         <SettingsNavRow
           to="/settings/notifications"
@@ -338,6 +319,7 @@ export function SettingsPage() {
           icon={CloudArrowUp}
           iconColorClassName="bg-blue-500"
           title="Servicios de Google"
+          subtitle={googleDriveSession?.email || undefined}
         />
       </SettingsGroup>
 

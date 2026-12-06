@@ -17,7 +17,6 @@ import { TermsOfServicePage } from "../features/legal/TermsOfServicePage.tsx";
 import { SearchPage } from "../features/search/SearchPage.tsx";
 import { AiSettingsPage } from "../features/settings/AiSettingsPage.tsx";
 import { AppearanceSettingsPage } from "../features/settings/AppearanceSettingsPage.tsx";
-import { CoursesViewSettingsPage } from "../features/settings/CoursesViewSettingsPage.tsx";
 import { GoogleDriveSettingsPage } from "../features/settings/GoogleDriveSettingsPage.tsx";
 import { NotificationSettingsPage } from "../features/settings/NotificationSettingsPage.tsx";
 import { PrivacySettingsPage } from "../features/settings/PrivacySettingsPage.tsx";
@@ -75,7 +74,7 @@ export function AppRoutes() {
         <Route path="/settings/storage/usage" element={<StorageUsagePage />} />
         <Route path="/settings/google-drive" element={<GoogleDriveSettingsPage />} />
         <Route path="/settings/server-storage" element={<Navigate to="/settings" replace />} />
-        <Route path="/settings/courses" element={<CoursesViewSettingsPage />} />
+        <Route path="/settings/courses" element={<Navigate to="/settings/appearance" replace />} />
         <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
         <Route path="/settings/ai" element={<AiSettingsPage />} />
         <Route path="/settings/privacy" element={<PrivacySettingsPage />} />

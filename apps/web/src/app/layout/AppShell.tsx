@@ -76,7 +76,6 @@ function getDefaultPageTitle(pathname: string): string {
   if (pathname === "/settings/storage") return "Almacenamiento local";
   if (pathname === "/settings/storage/usage") return "Uso de almacenamiento";
   if (pathname === "/settings/google-drive") return "Servicios de Google";
-  if (pathname === "/settings/courses") return "Vista de materias";
   if (pathname === "/settings/notifications") return "Notificaciones y calendario";
   if (pathname === "/settings/ai") return "IA";
   if (pathname === "/settings/privacy") return "Sesión y privacidad";
