@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { saveCourseFiles, saveFileBlob } from "../../lib/storage/db.ts";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
@@ -205,5 +205,94 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
     expect(uploadedSources).toEqual(["Guia_Requisitos.pdf"]);
     expect(createdTextSources).toHaveLength(1);
     expect(createdTextSources[0]?.displayName).toBe("Apuntes_Clase.txt");
+  });
+
+  it("uploads files to Google Drive and opens notebook.google.com/notebook/creating for enterprise/Workspace accounts", async () => {
+    const user = userEvent.setup();
+    let notebookApiCalls = 0;
+    const uploadedDriveFiles: string[] = [];
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+
+    localStorage.setItem(
+      "modulo7:google-drive-session",
+      JSON.stringify({
+        accessToken: "fake-google-token",
+        expiresAt: Date.now() + 3600_000,
+        email: "estudiante@est.ucab.edu.ve",
+      }),
+    );
+
+    const courseFiles = [
+      {
+        id: 9601,
+        display_name: "Clase_1.pdf",
+        filename: "clase_1.pdf",
+        size: 1024,
+        "content-type": "application/pdf",
+        url: "https://files.example.com/clase1.pdf",
+      },
+    ];
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/:courseId/files", () => {
+        return HttpResponse.json(courseFiles);
+      }),
+      http.post("*/notebook/notebooks", () => {
+        notebookApiCalls += 1;
+        return HttpResponse.json({ error: "Should not be called" }, { status: 500 });
+      }),
+      http.get("https://www.googleapis.com/drive/v3/files", () => {
+        return HttpResponse.json({ files: [] });
+      }),
+      http.post("https://www.googleapis.com/drive/v3/files", async ({ request }) => {
+        const body = (await request.json()) as { name?: string };
+        return HttpResponse.json({ id: `folder-${body.name ?? "root"}`, name: body.name });
+      }),
+      http.post("https://www.googleapis.com/upload/drive/v3/files", async ({ request }) => {
+        const rawBody = await request.text();
+        const match = rawBody.match(/"name":"([^"]+)"/);
+        if (match?.[1]) {
+          uploadedDriveFiles.push(match[1]);
+        }
+        return HttpResponse.json({ id: "drive-file-1", name: match?.[1] ?? "file" });
+      }),
+    );
+
+    try {
+      await authenticateWithPat(user);
+      await saveCourseFiles(101, courseFiles, {});
+      await saveFileBlob({
+        fileId: 9601,
+        courseId: 101,
+        blob: new Blob(["pdf-bytes"], { type: "application/pdf" }),
+        mimeType: "application/pdf",
+        sizeBytes: 9,
+        displayName: "Clase_1.pdf",
+        filename: "clase_1.pdf",
+        updatedAt: new Date().toISOString(),
+      });
+
+      await user.click(screen.getByText("Ingeniería de Software II"));
+      await user.click(await screen.findByRole("button", { name: /exportar.*notebook|cuaderno/i }));
+
+      const dialog = await screen.findByRole("dialog");
+      await user.click(within(dialog).getByRole("button", { name: /seleccionar todos/i }));
+      await user.click(within(dialog).getByRole("button", { name: /crear cuaderno/i }));
+
+      await waitFor(() => {
+        expect(openSpy).toHaveBeenCalledWith(
+          "https://notebook.google.com/notebook/creating",
+          "_blank",
+          "noopener,noreferrer",
+        );
+      });
+
+      const link = await screen.findByRole("link", { name: /abrir cuaderno/i });
+      expect(link).toHaveAttribute("href", "https://notebook.google.com/notebook/creating");
+      expect(notebookApiCalls).toBe(0);
+      expect(uploadedDriveFiles).toEqual(["Clase_1.pdf"]);
+    } finally {
+      openSpy.mockRestore();
+    }
   });
 });

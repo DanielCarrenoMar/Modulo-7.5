@@ -16,10 +16,12 @@ import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { isCanvasApiError } from "../../lib/canvas/errors.ts";
 import {
   ensureValidGoogleDriveSession,
+  exportCourseToNotebook,
   useGoogleDriveSession,
 } from "../../lib/googleDrive/driveClient.ts";
 import {
   exportCourseToGeminiNotebook,
+  WORKSPACE_NOTEBOOK_CREATING_URL,
   type CreateGeminiNotebookResult,
 } from "../../lib/notebook/notebookClient.ts";
 import { getStoredFileBlob, getStoredFilesForCourses } from "../../lib/storage/db.ts";
@@ -371,14 +373,29 @@ export function CourseDetailPage() {
 
       const result = await exportCourseToGeminiNotebook({
         accessToken: validSession.accessToken,
+        email: validSession.email,
         courseId,
         courseName,
         notebookName,
         files: sourceFiles,
+        onWorkspaceFallback: () =>
+          exportCourseToNotebook({
+            accessToken: validSession.accessToken,
+            courseId,
+            courseName,
+            notebookName,
+            notebookUrl: WORKSPACE_NOTEBOOK_CREATING_URL,
+            files: sourceFiles,
+          }),
       });
       setNotebookExportResult(result);
       setIsNotebookModalOpen(false);
-      if (result.failedCount > 0) {
+      if (result.mode === "drive-fallback") {
+        window.open(result.notebookUrl, "_blank", "noopener,noreferrer");
+        toast.info(
+          `Cuenta empresarial detectada: se subieron ${result.fileCount} fuente${result.fileCount === 1 ? "" : "s"} a Google Drive ("${result.notebookName}").`,
+        );
+      } else if (result.failedCount > 0) {
         toast.info(
           `Cuaderno creado con ${result.fileCount} fuentes (${result.failedCount} no se pudieron subir).`,
         );
@@ -620,7 +637,9 @@ export function CourseDetailPage() {
       {notebookExportResult ? (
         <Card className="flex flex-wrap items-center justify-between gap-2 border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)]/30">
           <p className="text-xs font-medium text-[var(--text-primary)]">
-            {`Cuaderno "${notebookExportResult.notebookName}" creado con ${notebookExportResult.fileCount} fuente${notebookExportResult.fileCount === 1 ? "" : "s"}.`}
+            {notebookExportResult.mode === "drive-fallback"
+              ? `Cuenta empresarial: ${notebookExportResult.fileCount} fuente${notebookExportResult.fileCount === 1 ? "" : "s"} subida${notebookExportResult.fileCount === 1 ? "" : "s"} a Google Drive ("${notebookExportResult.notebookName}").`
+              : `Cuaderno "${notebookExportResult.notebookName}" creado con ${notebookExportResult.fileCount} fuente${notebookExportResult.fileCount === 1 ? "" : "s"}.`}
           </p>
           <a
             href={notebookExportResult.notebookUrl}

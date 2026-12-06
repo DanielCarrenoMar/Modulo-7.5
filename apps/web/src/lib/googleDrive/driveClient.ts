@@ -666,8 +666,11 @@ export async function exportCourseToNotebook(options: {
   accessToken: string;
   courseId: number;
   courseName: string;
+  notebookName?: string;
+  notebookUrl?: string;
   files: readonly NotebookExportSourceFile[];
 }): Promise<ExportCourseToNotebookResult> {
+  const targetNotebookUrl = options.notebookUrl?.trim() || "https://notebooklm.google.com/";
   const { id: rootFolderId } = await findOrCreateDriveFolder(
     options.accessToken,
     GOOGLE_DRIVE_ROOT_FOLDER_NAME,
@@ -686,11 +689,11 @@ export async function exportCourseToNotebook(options: {
       folderId: courseFolderId,
       folderName: options.courseName,
       fileCount: existingFiles.length,
-      notebookUrl: "https://notebooklm.google.com/",
+      notebookUrl: targetNotebookUrl,
     };
   }
 
-  const notebookFolderName = `Cuaderno - ${options.courseName}`;
+  const notebookFolderName = options.notebookName?.trim() || `Cuaderno - ${options.courseName}`;
   const { id: notebookFolderId, created } = await findOrCreateDriveFolder(
     options.accessToken,
     notebookFolderName,
@@ -729,6 +732,6 @@ export async function exportCourseToNotebook(options: {
     folderId: notebookFolderId,
     folderName: notebookFolderName,
     fileCount: existingFiles.length + uploadedCount,
-    notebookUrl: "https://notebooklm.google.com/",
+    notebookUrl: targetNotebookUrl,
   };
 }

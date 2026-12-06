@@ -1,6 +1,7 @@
 import { getWorkerBaseUrl } from "../googleDrive/driveClient.ts";
 
 export const MAX_NOTEBOOK_EXPORT_FILES = 20;
+export const WORKSPACE_NOTEBOOK_CREATING_URL = "https://notebook.google.com/notebook/creating";
 
 export interface NotebookSourceInput {
   id?: number;
@@ -10,11 +11,19 @@ export interface NotebookSourceInput {
 }
 
 export interface CreateGeminiNotebookResult {
+  mode?: "notebook" | "drive-fallback";
   notebookId: string;
   notebookName: string;
   notebookUrl: string;
   fileCount: number;
   failedCount: number;
+}
+
+export interface WorkspaceNotebookFallbackResult {
+  folderId: string;
+  folderName: string;
+  fileCount: number;
+  notebookUrl: string;
 }
 
 interface NotebookApiResponse {
@@ -24,18 +33,51 @@ interface NotebookApiResponse {
 
 interface WorkerErrorPayload {
   error?: string;
+  code?: string;
 }
 
-async function readWorkerError(response: Response, fallback: string): Promise<string> {
+export class NotebookApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "NotebookApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function isWorkspaceGoogleAccount(email?: string): boolean {
+  const normalized = email?.trim().toLowerCase();
+  if (!normalized || !normalized.includes("@")) {
+    return false;
+  }
+  const domain = normalized.slice(normalized.lastIndexOf("@") + 1);
+  return domain !== "gmail.com" && domain !== "googlemail.com";
+}
+
+function isWorkspaceUnsupportedError(error: unknown): boolean {
+  if (!(error instanceof NotebookApiError)) {
+    return false;
+  }
+  if (error.status !== 403) {
+    return false;
+  }
+  return error.code === "WORKSPACE_ACCOUNT_NOT_SUPPORTED" || /workspace/i.test(error.message);
+}
+
+async function readWorkerError(response: Response, fallback: string): Promise<NotebookApiError> {
   try {
     const payload = (await response.json()) as WorkerErrorPayload;
     if (typeof payload.error === "string" && payload.error.trim().length > 0) {
-      return payload.error.trim();
+      const code = typeof payload.code === "string" ? payload.code.trim() : undefined;
+      return new NotebookApiError(payload.error.trim(), response.status, code);
     }
   } catch {
     // Ignore invalid JSON error bodies
   }
-  return `${fallback} (${response.status})`;
+  return new NotebookApiError(`${fallback} (${response.status})`, response.status);
 }
 
 export function extractNotebookId(resourceName: string): string {
@@ -64,7 +106,7 @@ export async function createGeminiNotebook(
   });
 
   if (!response.ok) {
-    throw Error(await readWorkerError(response, "No se pudo crear el cuaderno en Gemini Notebook"));
+    throw await readWorkerError(response, "No se pudo crear el cuaderno en Gemini Notebook");
   }
 
   const data = (await response.json()) as NotebookApiResponse;
@@ -103,7 +145,7 @@ export async function uploadNotebookBinarySource(
   });
 
   if (!response.ok) {
-    throw Error(await readWorkerError(response, `No se pudo subir "${file.name}"`));
+    throw await readWorkerError(response, `No se pudo subir "${file.name}"`);
   }
 }
 
@@ -133,23 +175,55 @@ export async function createNotebookTextSource(
   );
 
   if (!response.ok) {
-    throw Error(await readWorkerError(response, `No se pudo agregar "${displayName}"`));
+    throw await readWorkerError(response, `No se pudo agregar "${displayName}"`);
   }
 }
 
 /**
  * Crea un cuaderno en Gemini Notebook para un curso y sube las fuentes seleccionadas.
+ * Si la cuenta es de Google Workspace / empresarial, ejecuta el callback de respaldo
+ * para subir los documentos a Google Drive y abrir NotebookLM web.
  */
 export async function exportCourseToGeminiNotebook(options: {
   accessToken: string;
+  email?: string;
   courseId: number;
   courseName: string;
   notebookName?: string;
   files: readonly NotebookSourceInput[];
+  onWorkspaceFallback?: () => Promise<WorkspaceNotebookFallbackResult>;
 }): Promise<CreateGeminiNotebookResult> {
+  const runWorkspaceFallback = async (): Promise<CreateGeminiNotebookResult> => {
+    const fallback = await options.onWorkspaceFallback!();
+    return {
+      mode: "drive-fallback",
+      notebookId: fallback.folderId,
+      notebookName: fallback.folderName,
+      notebookUrl: fallback.notebookUrl || WORKSPACE_NOTEBOOK_CREATING_URL,
+      fileCount: fallback.fileCount,
+      failedCount: 0,
+    };
+  };
+
+  if (options.onWorkspaceFallback && isWorkspaceGoogleAccount(options.email)) {
+    return runWorkspaceFallback();
+  }
+
   const targetTitle =
     options.notebookName?.trim() || `M75-${options.courseId}-${options.courseName}`;
-  const { notebookId, notebookName } = await createGeminiNotebook(options.accessToken, targetTitle);
+
+  let notebookId: string;
+  let notebookName: string;
+  try {
+    const created = await createGeminiNotebook(options.accessToken, targetTitle);
+    notebookId = created.notebookId;
+    notebookName = created.notebookName;
+  } catch (error) {
+    if (options.onWorkspaceFallback && isWorkspaceUnsupportedError(error)) {
+      return runWorkspaceFallback();
+    }
+    throw error;
+  }
 
   const sourcesToUpload: NotebookSourceInput[] =
     options.files.length > 0
@@ -188,6 +262,7 @@ export async function exportCourseToGeminiNotebook(options: {
   }
 
   return {
+    mode: "notebook",
     notebookId,
     notebookName,
     notebookUrl: buildNotebookUrl(notebookId),
