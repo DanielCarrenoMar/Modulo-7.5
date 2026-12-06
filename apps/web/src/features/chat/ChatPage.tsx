@@ -61,6 +61,22 @@ function formatMessageTime(isoDate: string | null | undefined): string {
   });
 }
 
+function formatLastConnection(isoDate: string | null | undefined): string {
+  if (!isoDate) {
+    return "";
+  }
+  const timestamp = Date.parse(isoDate);
+  if (Number.isNaN(timestamp)) {
+    return "";
+  }
+  return (Reflect.construct(Date, [timestamp]) as Date).toLocaleString("es-VE", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 function buildDeterministicSharedEventId(
   title: string,
   dueAt: string,
@@ -377,7 +393,7 @@ export function ChatPage() {
       ? [...messages].reverse().find((msg) => msg.author_id === other.id)
       : undefined;
     const lastConnectionAt = lastOtherMessage?.created_at ?? conv?.last_message_at ?? null;
-    const lastConnectionLabel = formatMessageTime(lastConnectionAt);
+    const lastConnectionLabel = formatLastConnection(lastConnectionAt);
 
     return (
       <section className="flex flex-col gap-3">
