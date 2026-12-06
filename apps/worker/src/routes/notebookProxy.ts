@@ -14,7 +14,12 @@ interface GoogleApiErrorBody {
   };
 }
 
-function mapNotebookUpstreamError(status: number, rawBody: string): string {
+interface MappedNotebookError {
+  message: string;
+  code?: string;
+}
+
+function mapNotebookUpstreamError(status: number, rawBody: string): MappedNotebookError {
   let upstreamMessage = "";
   try {
     const parsed = JSON.parse(rawBody) as GoogleApiErrorBody;
@@ -24,21 +29,38 @@ function mapNotebookUpstreamError(status: number, rawBody: string): string {
   }
 
   if (status === 401) {
-    return "Tu sesión de Google expiró. Vuelve a iniciar sesión en Ajustes → Servicios de Google.";
+    return {
+      message:
+        "Tu sesión de Google expiró. Vuelve a iniciar sesión en Ajustes → Servicios de Google.",
+    };
   }
 
   if (status === 403) {
+    const isWorkspaceError = /WORKSPACE_ACCOUNT_NOT_SUPPORTED|workspace/i.test(rawBody);
+    const code = isWorkspaceError ? "WORKSPACE_ACCOUNT_NOT_SUPPORTED" : undefined;
+
     if (/scope|insufficient|permission/i.test(upstreamMessage)) {
-      return "Tu cuenta de Google no tiene permisos para Gemini Notebook o usa Google Workspace (solo cuentas personales en Public Preview). Vuelve a iniciar sesión en Ajustes → Servicios de Google.";
+      return {
+        message:
+          "Tu cuenta de Google no tiene permisos para Gemini Notebook o usa Google Workspace (solo cuentas personales en Public Preview). Vuelve a iniciar sesión en Ajustes → Servicios de Google.",
+        ...(code ? { code } : {}),
+      };
     }
-    return "Acceso denegado por Gemini Notebook API. Verifica que uses una cuenta personal de Google (no Workspace) y vuelve a iniciar sesión en Ajustes → Servicios de Google.";
+    return {
+      message:
+        "Acceso denegado por Gemini Notebook API. Verifica que uses una cuenta personal de Google (no Workspace) y vuelve a iniciar sesión en Ajustes → Servicios de Google.",
+      ...(code ? { code } : {}),
+    };
   }
 
   if (status === 404 && /account not found/i.test(upstreamMessage)) {
-    return "Debes iniciar sesión al menos una vez en notebooklm.google.com con tu cuenta de Google antes de crear cuadernos desde la app.";
+    return {
+      message:
+        "Debes iniciar sesión al menos una vez en notebooklm.google.com con tu cuenta de Google antes de crear cuadernos desde la app.",
+    };
   }
 
-  return upstreamMessage || `Error de Gemini Notebook API (HTTP ${status}).`;
+  return { message: upstreamMessage || `Error de Gemini Notebook API (HTTP ${status}).` };
 }
 
 async function forwardToNotebookApi(
@@ -51,8 +73,8 @@ async function forwardToNotebookApi(
   const status = upstreamRes.status as ContentfulStatusCode;
 
   if (!upstreamRes.ok) {
-    const message = mapNotebookUpstreamError(upstreamRes.status, text);
-    return c.json({ error: message }, status);
+    const mapped = mapNotebookUpstreamError(upstreamRes.status, text);
+    return c.json({ error: mapped.message, ...(mapped.code ? { code: mapped.code } : {}) }, status);
   }
 
   try {

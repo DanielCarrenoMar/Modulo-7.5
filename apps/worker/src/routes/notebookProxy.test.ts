@@ -162,4 +162,35 @@ describe("Gemini Notebook API proxy worker routes", () => {
     const body404 = (await res404.json()) as { error: string };
     expect(body404.error).toMatch(/notebooklm\.google\.com/i);
   });
+
+  it("includes WORKSPACE_ACCOUNT_NOT_SUPPORTED code on 403 workspace errors", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      Response.json(
+        {
+          error: {
+            code: 403,
+            message: "Workspace accounts are not supported.",
+            status: "PERMISSION_DENIED",
+            details: [{ reason: "WORKSPACE_ACCOUNT_NOT_SUPPORTED" }],
+          },
+        },
+        { status: 403 },
+      ),
+    );
+
+    const handler = createWorkerHandler({ fetchImpl: fetchMock });
+    const res = await handler.fetch(
+      new Request("https://worker.example.com/notebook/notebooks", {
+        method: "POST",
+        headers: { Authorization: "Bearer ya29.ucab", "Content-Type": "application/json" },
+        body: JSON.stringify({ display_name: "Test" }),
+      }),
+      TEST_ENV,
+    );
+
+    expect(res.status).toBe(403);
+    const body = (await res.json()) as { error: string; code?: string };
+    expect(body.code).toBe("WORKSPACE_ACCOUNT_NOT_SUPPORTED");
+    expect(body.error).toMatch(/Workspace/i);
+  });
 });
