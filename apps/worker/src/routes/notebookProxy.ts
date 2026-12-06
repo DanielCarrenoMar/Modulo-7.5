@@ -1,4 +1,7 @@
-import type { WorkerEnv } from "../env.ts";
+import { Hono, type Context } from "hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type { WorkerHonoEnv } from "../appEnv.ts";
+import { extractBearerToken } from "../middleware.ts";
 
 const NOTEBOOK_API_BASE = "https://notebook.googleapis.com/v1";
 const NOTEBOOK_UPLOAD_BASE = "https://notebook.googleapis.com/upload/v1";
@@ -9,13 +12,6 @@ interface GoogleApiErrorBody {
     message?: string;
     status?: string;
   };
-}
-
-function extractBearerToken(request: Request): string | null {
-  const authHeader = request.headers.get("Authorization") ?? "";
-  const match = authHeader.match(/^Bearer\s+(.+)$/i);
-  const token = match?.[1]?.trim();
-  return token && token.length > 0 ? token : null;
 }
 
 function mapNotebookUpstreamError(status: number, rawBody: string): string {
@@ -46,120 +42,108 @@ function mapNotebookUpstreamError(status: number, rawBody: string): string {
 }
 
 async function forwardToNotebookApi(
+  c: Context<WorkerHonoEnv>,
   targetUrl: string,
   init: RequestInit,
-  fetchImpl: typeof fetch,
 ): Promise<Response> {
-  const upstreamRes = await fetchImpl(targetUrl, init);
+  const upstreamRes = await c.get("fetchImpl")(targetUrl, init);
   const text = await upstreamRes.text();
+  const status = upstreamRes.status as ContentfulStatusCode;
 
   if (!upstreamRes.ok) {
     const message = mapNotebookUpstreamError(upstreamRes.status, text);
-    return Response.json({ error: message }, { status: upstreamRes.status });
+    return c.json({ error: message }, status);
   }
 
   try {
     const data = JSON.parse(text) as unknown;
-    return Response.json(data, { status: upstreamRes.status });
+    return c.json(data, status);
   } catch {
-    return new Response(text, {
-      status: upstreamRes.status,
-      headers: { "Content-Type": "application/json" },
-    });
+    return c.body(text, status, { "Content-Type": "application/json" });
   }
 }
 
-export async function handleNotebookProxy(
-  request: Request,
-  url: URL,
-  env: WorkerEnv,
-  fetchImpl: typeof fetch,
-): Promise<Response> {
-  const projectId = env.GOOGLE_CLOUD_PROJECT_ID?.trim();
+export const notebookRoutes = new Hono<WorkerHonoEnv>();
+
+notebookRoutes.use("*", async (c, next) => {
+  const projectId = c.env.GOOGLE_CLOUD_PROJECT_ID?.trim();
   if (!projectId) {
-    return Response.json(
+    return c.json(
       { error: "Gemini Notebook API project not configured (GOOGLE_CLOUD_PROJECT_ID)" },
-      { status: 503 },
+      503,
     );
   }
 
-  const accessToken = extractBearerToken(request);
+  const accessToken = extractBearerToken(c);
   if (!accessToken) {
-    return Response.json({ error: "Google OAuth access token is required" }, { status: 401 });
+    return c.json({ error: "Google OAuth access token is required" }, 401);
   }
 
-  const method = request.method.toUpperCase();
-  const baseHeaders: Record<string, string> = {
-    Authorization: `Bearer ${accessToken}`,
-    "x-goog-user-project": projectId,
-  };
+  c.set("notebookAuth", { projectId, accessToken });
+  await next();
+});
 
-  if (url.pathname === "/notebook/notebooks" && method === "POST") {
-    const bodyText = await request.text();
-    return forwardToNotebookApi(
-      `${NOTEBOOK_API_BASE}/notebooks`,
-      {
-        method: "POST",
-        headers: {
-          ...baseHeaders,
-          "Content-Type": "application/json",
-        },
-        body: bodyText,
+notebookRoutes.post("/notebooks", async (c) => {
+  const { projectId, accessToken } = c.get("notebookAuth");
+  const bodyText = await c.req.text();
+  return forwardToNotebookApi(c, `${NOTEBOOK_API_BASE}/notebooks`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "x-goog-user-project": projectId,
+      "Content-Type": "application/json",
+    },
+    body: bodyText,
+  });
+});
+
+notebookRoutes.post("/notebooks/:notebookId/sources/upload", async (c) => {
+  const { projectId, accessToken } = c.get("notebookAuth");
+  const notebookId = c.req.param("notebookId");
+  if (!notebookId) {
+    return c.json({ error: "Notebook ID is required" }, 400);
+  }
+
+  const displayName = c.req.query("displayName")?.trim() || "Fuente";
+  const contentType = c.req.header("Content-Type")?.trim() || "application/octet-stream";
+  const bodyBuffer = await c.req.arrayBuffer();
+
+  const targetUrl = new URL(
+    `${NOTEBOOK_UPLOAD_BASE}/notebooks/${encodeURIComponent(notebookId)}/sources:upload`,
+  );
+  targetUrl.searchParams.set("uploadType", "media");
+  targetUrl.searchParams.set("source.displayName", displayName);
+
+  return forwardToNotebookApi(c, targetUrl.toString(), {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "x-goog-user-project": projectId,
+      "Content-Type": contentType,
+    },
+    body: bodyBuffer,
+  });
+});
+
+notebookRoutes.post("/notebooks/:notebookId/sources", async (c) => {
+  const { projectId, accessToken } = c.get("notebookAuth");
+  const notebookId = c.req.param("notebookId");
+  if (!notebookId) {
+    return c.json({ error: "Notebook ID is required" }, 400);
+  }
+
+  const bodyText = await c.req.text();
+  return forwardToNotebookApi(
+    c,
+    `${NOTEBOOK_API_BASE}/notebooks/${encodeURIComponent(notebookId)}/sources`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "x-goog-user-project": projectId,
+        "Content-Type": "application/json",
       },
-      fetchImpl,
-    );
-  }
-
-  const uploadMatch = url.pathname.match(/^\/notebook\/notebooks\/([^/]+)\/sources\/upload$/);
-  if (uploadMatch && method === "POST") {
-    const notebookId = decodeURIComponent(uploadMatch[1] ?? "");
-    if (!notebookId) {
-      return Response.json({ error: "Notebook ID is required" }, { status: 400 });
-    }
-    const displayName = url.searchParams.get("displayName")?.trim() || "Fuente";
-    const contentType = request.headers.get("Content-Type")?.trim() || "application/octet-stream";
-    const bodyBuffer = await request.arrayBuffer();
-
-    const targetUrl = new URL(
-      `${NOTEBOOK_UPLOAD_BASE}/notebooks/${encodeURIComponent(notebookId)}/sources:upload`,
-    );
-    targetUrl.searchParams.set("uploadType", "media");
-    targetUrl.searchParams.set("source.displayName", displayName);
-
-    return forwardToNotebookApi(
-      targetUrl.toString(),
-      {
-        method: "POST",
-        headers: {
-          ...baseHeaders,
-          "Content-Type": contentType,
-        },
-        body: bodyBuffer,
-      },
-      fetchImpl,
-    );
-  }
-
-  const createSourceMatch = url.pathname.match(/^\/notebook\/notebooks\/([^/]+)\/sources$/);
-  if (createSourceMatch && method === "POST") {
-    const notebookId = decodeURIComponent(createSourceMatch[1] ?? "");
-    if (!notebookId) {
-      return Response.json({ error: "Notebook ID is required" }, { status: 400 });
-    }
-    const bodyText = await request.text();
-    return forwardToNotebookApi(
-      `${NOTEBOOK_API_BASE}/notebooks/${encodeURIComponent(notebookId)}/sources`,
-      {
-        method: "POST",
-        headers: {
-          ...baseHeaders,
-          "Content-Type": "application/json",
-        },
-        body: bodyText,
-      },
-      fetchImpl,
-    );
-  }
-
-  return Response.json({ error: "Not Found" }, { status: 404 });
-}
+      body: bodyText,
+    },
+  );
+});

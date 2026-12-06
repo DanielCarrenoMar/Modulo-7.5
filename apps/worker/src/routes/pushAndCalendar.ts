@@ -6,15 +6,11 @@ import {
   type PushPreferences,
   type WebPushSubscriptionPayload,
 } from "@modulo7/shared";
-
-interface CanvasSelfProfile {
-  id: number;
-}
-
+import { Hono, type Context } from "hono";
+import type { WorkerHonoEnv } from "../appEnv.ts";
 import type { WorkerStore, StoredUserRecord } from "../db/repositories.ts";
-import { resolveCanvasOrigin, type WebPushDispatchMessage, type WorkerEnv } from "../env.ts";
-import { createResponse } from "../httpUtils.ts";
-import { fetchCanvasJsonResult } from "../services/canvasUpstream.ts";
+import type { WebPushDispatchMessage, WorkerEnv } from "../env.ts";
+import { requireCanvasAuth, requireStore } from "../middleware.ts";
 import { detectDueReminders } from "../services/gradeMonitor.ts";
 
 const LAST_SEEN_THROTTLE_MS = 24 * 60 * 60 * 1000;
@@ -108,63 +104,12 @@ function normalizePreferences(
   };
 }
 
-function extractBearerPat(request: Request): string | null {
-  const auth = request.headers.get("Authorization")?.trim();
-  if (!auth) {
-    return null;
-  }
-  const match = auth.match(/^Bearer\s+(.+)$/i);
-  const token = match?.[1]?.trim();
-  return token && token.length > 0 ? token : null;
-}
+export const pushAndCalendarRoutes = new Hono<WorkerHonoEnv>();
 
-async function authenticateCanvasUser(
-  request: Request,
-  env: WorkerEnv,
-  fetchImpl: typeof fetch,
-): Promise<{ pat: string; userId: string } | Response> {
-  const pat = extractBearerPat(request);
-  if (!pat) {
-    return Response.json({ error: "Missing Authorization Bearer token" }, { status: 401 });
-  }
-
-  const canvasOrigin = resolveCanvasOrigin(env);
-  const profileResult = await fetchCanvasJsonResult<CanvasSelfProfile>(
-    canvasOrigin,
-    "/api/v1/users/self/profile",
-    pat,
-    fetchImpl,
-  );
-  if (!profileResult.ok) {
-    if (profileResult.kind === "unauthorized") {
-      return Response.json({ error: "Invalid Canvas token" }, { status: 401 });
-    }
-    return Response.json(
-      {
-        error: "Upstream Canvas request failed",
-        ...(profileResult.status !== undefined ? { upstreamStatus: profileResult.status } : {}),
-      },
-      { status: 502 },
-    );
-  }
-  if (!profileResult.data?.id) {
-    return Response.json({ error: "Invalid Canvas token" }, { status: 401 });
-  }
-
-  return { pat, userId: String(profileResult.data.id) };
-}
-
-export async function handlePushSubscribe(
-  request: Request,
-  env: WorkerEnv,
-  store: WorkerStore,
-  fetchImpl: typeof fetch,
-  nowMs: number,
-): Promise<Response> {
-  const auth = await authenticateCanvasUser(request, env, fetchImpl);
-  if (auth instanceof Response) {
-    return auth;
-  }
+pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, async (c) => {
+  const store = c.get("store")!;
+  const auth = c.get("canvasAuth");
+  const nowMs = c.get("nowMs");
 
   let body: {
     subscription?: WebPushSubscriptionPayload | null;
@@ -174,9 +119,9 @@ export async function handlePushSubscribe(
     deletedEventUids?: string[];
   };
   try {
-    body = (await request.json()) as typeof body;
+    body = await c.req.json<typeof body>();
   } catch {
-    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+    return c.json({ error: "Invalid JSON body" }, 400);
   }
 
   const existing = await store.getUserById(auth.userId);
@@ -207,7 +152,7 @@ export async function handlePushSubscribe(
   };
 
   await store.upsertUser(record);
-  return Response.json({
+  return c.json({
     ok: true,
     enabled: true,
     feedToken,
@@ -215,22 +160,15 @@ export async function handlePushSubscribe(
     deletedEventUids,
     customEvents,
   });
-}
+});
 
-export async function handleGetPushPreferences(
-  request: Request,
-  env: WorkerEnv,
-  store: WorkerStore,
-  fetchImpl: typeof fetch,
-): Promise<Response> {
-  const auth = await authenticateCanvasUser(request, env, fetchImpl);
-  if (auth instanceof Response) {
-    return auth;
-  }
+pushAndCalendarRoutes.get("/push/preferences", requireStore, requireCanvasAuth, async (c) => {
+  const store = c.get("store")!;
+  const auth = c.get("canvasAuth");
 
   const existing = await store.getUserById(auth.userId);
   if (!existing) {
-    return Response.json({
+    return c.json({
       ok: true,
       enabled: false,
       subscribed: false,
@@ -240,37 +178,30 @@ export async function handleGetPushPreferences(
   }
 
   const preferences = normalizePreferences(existing.preferences);
-  return Response.json({
+  return c.json({
     ok: true,
     enabled: true,
     subscribed: Boolean(existing.subscription),
     feedToken: preferences.calendarFeedEnabled ? existing.feedToken : null,
     preferences,
   });
-}
+});
 
-export async function handlePushPreferences(
-  request: Request,
-  env: WorkerEnv,
-  store: WorkerStore,
-  fetchImpl: typeof fetch,
-  nowMs: number,
-): Promise<Response> {
-  const auth = await authenticateCanvasUser(request, env, fetchImpl);
-  if (auth instanceof Response) {
-    return auth;
-  }
+pushAndCalendarRoutes.patch("/push/preferences", requireStore, requireCanvasAuth, async (c) => {
+  const store = c.get("store")!;
+  const auth = c.get("canvasAuth");
+  const nowMs = c.get("nowMs");
 
   let body: Partial<PushPreferences>;
   try {
-    body = (await request.json()) as Partial<PushPreferences>;
+    body = await c.req.json<Partial<PushPreferences>>();
   } catch {
-    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+    return c.json({ error: "Invalid JSON body" }, 400);
   }
 
   const existing = await store.getUserById(auth.userId);
   if (!existing) {
-    return Response.json({ error: "Server sync is not enabled for this user" }, { status: 404 });
+    return c.json({ error: "Server sync is not enabled for this user" }, 404);
   }
 
   const preferences = normalizePreferences(body, existing.preferences);
@@ -292,24 +223,17 @@ export async function handlePushPreferences(
   };
 
   await store.upsertUser(record);
-  return Response.json({ ok: true, enabled: true, feedToken, preferences });
-}
+  return c.json({ ok: true, enabled: true, feedToken, preferences });
+});
 
-export async function handleGetServerSyncStatus(
-  request: Request,
-  env: WorkerEnv,
-  store: WorkerStore,
-  fetchImpl: typeof fetch,
-  nowMs = Date.now(),
-): Promise<Response> {
-  const auth = await authenticateCanvasUser(request, env, fetchImpl);
-  if (auth instanceof Response) {
-    return auth;
-  }
+pushAndCalendarRoutes.get("/server-sync", requireStore, requireCanvasAuth, async (c) => {
+  const store = c.get("store")!;
+  const auth = c.get("canvasAuth");
+  const nowMs = c.get("nowMs");
 
   const existing = await store.getUserById(auth.userId);
   if (!existing) {
-    return Response.json({
+    return c.json({
       ok: true,
       enabled: false,
       updatedAt: null,
@@ -344,7 +268,7 @@ export async function handleGetServerSyncStatus(
   ]);
   const preferences = normalizePreferences(existing.preferences);
 
-  return Response.json({
+  return c.json({
     ok: true,
     enabled: true,
     updatedAt: currentUpdatedAt,
@@ -360,25 +284,18 @@ export async function handleGetServerSyncStatus(
       sentRemindersCount: sentReminderKeys.length,
     },
   });
-}
+});
 
-export async function handleUpdateActivityLastSeen(
-  request: Request,
-  env: WorkerEnv,
-  store: WorkerStore,
-  fetchImpl: typeof fetch,
-  nowMs: number,
-): Promise<Response> {
-  const auth = await authenticateCanvasUser(request, env, fetchImpl);
-  if (auth instanceof Response) {
-    return auth;
-  }
+pushAndCalendarRoutes.put("/activity/last-seen", requireStore, requireCanvasAuth, async (c) => {
+  const store = c.get("store")!;
+  const auth = c.get("canvasAuth");
+  const nowMs = c.get("nowMs");
 
   let body: { lastSeenActivityAt?: unknown };
   try {
-    body = (await request.json()) as { lastSeenActivityAt?: unknown };
+    body = await c.req.json<{ lastSeenActivityAt?: unknown }>();
   } catch {
-    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+    return c.json({ error: "Invalid JSON body" }, 400);
   }
 
   if (
@@ -386,12 +303,12 @@ export async function handleUpdateActivityLastSeen(
     body.lastSeenActivityAt.trim().length === 0 ||
     Number.isNaN(Date.parse(body.lastSeenActivityAt))
   ) {
-    return Response.json({ error: "Invalid lastSeenActivityAt timestamp" }, { status: 400 });
+    return c.json({ error: "Invalid lastSeenActivityAt timestamp" }, 400);
   }
 
   const existing = await store.getUserById(auth.userId);
   if (!existing) {
-    return Response.json({ error: "Server sync is not enabled for this user" }, { status: 404 });
+    return c.json({ error: "Server sync is not enabled for this user" }, 404);
   }
 
   const nextLastSeenActivityAt = body.lastSeenActivityAt.trim();
@@ -402,39 +319,38 @@ export async function handleUpdateActivityLastSeen(
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   });
 
-  return Response.json({ ok: true, lastSeenActivityAt: nextLastSeenActivityAt });
-}
+  return c.json({ ok: true, lastSeenActivityAt: nextLastSeenActivityAt });
+});
 
-export async function handleDeleteServerSync(
-  request: Request,
-  env: WorkerEnv,
-  store: WorkerStore,
-  fetchImpl: typeof fetch,
-): Promise<Response> {
-  const auth = await authenticateCanvasUser(request, env, fetchImpl);
-  if (auth instanceof Response) {
-    return auth;
-  }
-
+const deleteServerSyncHandler = async (c: Context<WorkerHonoEnv>) => {
+  const store = c.get("store")!;
+  const auth = c.get("canvasAuth");
   await store.deleteUser(auth.userId);
-  return Response.json({ ok: true, deleted: true });
-}
+  return c.json({ ok: true, deleted: true });
+};
 
-export async function handleGetCalendarEvents(
-  request: Request,
-  env: WorkerEnv,
-  store: WorkerStore,
-  fetchImpl: typeof fetch,
-  nowMs = Date.now(),
-): Promise<Response> {
-  const auth = await authenticateCanvasUser(request, env, fetchImpl);
-  if (auth instanceof Response) {
-    return auth;
-  }
+pushAndCalendarRoutes.delete(
+  "/server-sync",
+  requireStore,
+  requireCanvasAuth,
+  deleteServerSyncHandler,
+);
+
+pushAndCalendarRoutes.delete(
+  "/push/subscribe",
+  requireStore,
+  requireCanvasAuth,
+  deleteServerSyncHandler,
+);
+
+pushAndCalendarRoutes.get("/calendar/events", requireStore, requireCanvasAuth, async (c) => {
+  const store = c.get("store")!;
+  const auth = c.get("canvasAuth");
+  const nowMs = c.get("nowMs");
 
   const existing = await store.getUserById(auth.userId);
   if (!existing) {
-    return Response.json({
+    return c.json({
       ok: true,
       synced: false,
       deletedEventUids: [],
@@ -452,26 +368,19 @@ export async function handleGetCalendarEvents(
     });
   }
 
-  return Response.json({
+  return c.json({
     ok: true,
     synced: true,
     deletedEventUids: mergeUniqueEventUids(existing.deletedEventUids),
     customEvents: existing.customEvents,
     lastSeenActivityAt: existing.lastSeenActivityAt,
   });
-}
+});
 
-export async function handleCalendarEventsSync(
-  request: Request,
-  env: WorkerEnv,
-  store: WorkerStore,
-  fetchImpl: typeof fetch,
-  nowMs: number,
-): Promise<Response> {
-  const auth = await authenticateCanvasUser(request, env, fetchImpl);
-  if (auth instanceof Response) {
-    return auth;
-  }
+pushAndCalendarRoutes.put("/calendar/events", requireStore, requireCanvasAuth, async (c) => {
+  const store = c.get("store")!;
+  const auth = c.get("canvasAuth");
+  const nowMs = c.get("nowMs");
 
   let body: {
     customEvents?: CustomCalendarEvent[];
@@ -479,14 +388,14 @@ export async function handleCalendarEventsSync(
     deletedEventUids?: string[];
   };
   try {
-    body = (await request.json()) as typeof body;
+    body = await c.req.json<typeof body>();
   } catch {
-    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+    return c.json({ error: "Invalid JSON body" }, 400);
   }
 
   const existing = await store.getUserById(auth.userId);
   if (!existing) {
-    return Response.json({ error: "Sync is not enabled for this user" }, { status: 404 });
+    return c.json({ error: "Sync is not enabled for this user" }, 404);
   }
 
   const deletedEventUids = mergeUniqueEventUids(existing.deletedEventUids, body.deletedEventUids);
@@ -500,95 +409,96 @@ export async function handleCalendarEventsSync(
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   });
 
-  return Response.json({ ok: true, deletedEventUids, customEvents });
-}
+  return c.json({ ok: true, deletedEventUids, customEvents });
+});
 
-export async function handleCalendarEventDelete(
-  request: Request,
-  uid: string,
-  env: WorkerEnv,
-  store: WorkerStore,
-  fetchImpl: typeof fetch,
-  nowMs: number,
-): Promise<Response> {
-  const auth = await authenticateCanvasUser(request, env, fetchImpl);
-  if (auth instanceof Response) {
-    return auth;
-  }
+pushAndCalendarRoutes.delete(
+  "/calendar/events/:uid",
+  requireStore,
+  requireCanvasAuth,
+  async (c) => {
+    const store = c.get("store")!;
+    const auth = c.get("canvasAuth");
+    const nowMs = c.get("nowMs");
+    const uid = c.req.param("uid");
 
-  const existing = await store.getUserById(auth.userId);
-  if (!existing) {
-    return Response.json({ ok: true, uid });
-  }
+    const existing = await store.getUserById(auth.userId);
+    if (!existing) {
+      return c.json({ ok: true, uid });
+    }
 
-  const customEventId = parseCustomEventIdFromUid(uid);
-  const canvasDeletedEventUids = mergeUniqueEventUids(existing.deletedEventUids);
+    const customEventId = parseCustomEventIdFromUid(uid);
+    const canvasDeletedEventUids = mergeUniqueEventUids(existing.deletedEventUids);
 
-  if (customEventId !== null) {
-    const nextCustomEvents = existing.customEvents.filter((event) => event.id !== customEventId);
+    if (customEventId !== null) {
+      const nextCustomEvents = existing.customEvents.filter((event) => event.id !== customEventId);
+      await store.upsertUser({
+        ...existing,
+        customEvents: nextCustomEvents,
+        deletedEventUids: canvasDeletedEventUids,
+        lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
+        updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
+      });
+
+      return c.json({ ok: true, uid });
+    }
+
+    const deletedSet = new Set(canvasDeletedEventUids);
+    deletedSet.add(uid);
+
     await store.upsertUser({
       ...existing,
-      customEvents: nextCustomEvents,
-      deletedEventUids: canvasDeletedEventUids,
+      deletedEventUids: Array.from(deletedSet),
       lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
       updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
     });
 
-    return Response.json({ ok: true, uid });
-  }
+    return c.json({ ok: true, uid });
+  },
+);
 
-  const deletedSet = new Set(canvasDeletedEventUids);
-  deletedSet.add(uid);
+pushAndCalendarRoutes.on(
+  ["GET", "HEAD"],
+  "/calendar/:feedFile{.+\\.ics}",
+  requireStore,
+  async (c) => {
+    const store = c.get("store")!;
+    const nowMs = c.get("nowMs");
+    const feedFile = c.req.param("feedFile");
+    const feedToken = feedFile.slice(0, -4);
 
-  await store.upsertUser({
-    ...existing,
-    deletedEventUids: Array.from(deletedSet),
-    lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
-    updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
-  });
+    const user = await store.getUserByFeedToken(feedToken);
+    if (!user || !user.preferences.calendarFeedEnabled) {
+      return c.json({ error: "Calendar feed not found" }, 404);
+    }
 
-  return Response.json({ ok: true, uid });
-}
+    const headers = {
+      "Content-Type": "text/calendar; charset=utf-8",
+      "Content-Disposition": 'inline; filename="modulo7.ics"',
+      "Cache-Control": "private, max-age=300",
+    };
 
-export async function handleCalendarFeedIcs(
-  feedToken: string,
-  _env: WorkerEnv,
-  store: WorkerStore,
-  _fetchImpl: typeof fetch,
-  nowMs: number,
-  method = "GET",
-): Promise<Response> {
-  const user = await store.getUserByFeedToken(feedToken);
-  if (!user || !user.preferences.calendarFeedEnabled) {
-    return Response.json({ error: "Calendar feed not found" }, { status: 404 });
-  }
+    if (c.req.method.toUpperCase() === "HEAD") {
+      return c.newResponse(null, { status: 200, headers });
+    }
 
-  const headers = {
-    "Content-Type": "text/calendar; charset=utf-8",
-    "Content-Disposition": 'inline; filename="modulo7.ics"',
-    "Cache-Control": "private, max-age=300",
-  };
+    const deletedUids = new Set(user.deletedEventUids);
+    const customEvents = customEventsToCalendarEvents(user.customEvents, {
+      now: nowMs,
+      courseColorById: user.courseColors,
+    }).filter((event) => !deletedUids.has(event.uid));
 
-  if (method.toUpperCase() === "HEAD") {
-    return createResponse(null, { status: 200, headers });
-  }
+    const icsContent = generateIcsCalendar(customEvents, {
+      calendarName: "Modulo 7.5",
+      now: nowMs,
+    });
 
-  const deletedUids = new Set(user.deletedEventUids);
-  const customEvents = customEventsToCalendarEvents(user.customEvents, {
-    now: nowMs,
-    courseColorById: user.courseColors,
-  }).filter((event) => !deletedUids.has(event.uid));
-
-  const icsContent = generateIcsCalendar(customEvents, {
-    calendarName: "Modulo 7.5",
-    now: nowMs,
-  });
-
-  return createResponse(icsContent, {
-    status: 200,
-    headers,
-  });
-}
+    return c.newResponse(icsContent, {
+      status: 200,
+      headers,
+    });
+  },
+);
 
 export async function runScheduledNotifications(
   _env: WorkerEnv,

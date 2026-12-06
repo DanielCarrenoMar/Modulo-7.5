@@ -1,5 +1,8 @@
 import type { AiProxyRequestPayload } from "@modulo7/shared";
-import { createHeaders, createResponse } from "../httpUtils.ts";
+import type { Context } from "hono";
+import type { ContentfulStatusCode, StatusCode } from "hono/utils/http-status";
+import type { WorkerHonoEnv } from "../appEnv.ts";
+import { createHeaders } from "../httpUtils.ts";
 
 const SAFE_RESPONSE_HEADERS = ["content-type", "cache-control"] as const;
 const BLOCKED_REQUEST_HEADERS = new Set([
@@ -120,38 +123,34 @@ function buildUpstreamHeaders(customHeaders: Record<string, unknown> | undefined
   return headers;
 }
 
-export async function handleAiProxy(request: Request, fetchImpl: typeof fetch): Promise<Response> {
-  if (request.method.toUpperCase() !== "POST") {
-    return Response.json({ error: "Method Not Allowed" }, { status: 405 });
-  }
-
+export async function handleAiProxy(c: Context<WorkerHonoEnv>): Promise<Response> {
   let rawPayload: unknown;
   try {
-    rawPayload = await request.json();
+    rawPayload = await c.req.json();
   } catch {
-    return Response.json({ error: "Invalid JSON payload" }, { status: 400 });
+    return c.json({ error: "Invalid JSON payload" }, 400);
   }
 
   if (!isPlainRecord(rawPayload)) {
-    return Response.json({ error: "Invalid AI proxy payload" }, { status: 400 });
+    return c.json({ error: "Invalid AI proxy payload" }, 400);
   }
 
   const payload = rawPayload as Partial<AiProxyRequestPayload>;
   if (typeof payload.targetUrl !== "string" || payload.body === undefined) {
-    return Response.json({ error: "Missing targetUrl or body" }, { status: 400 });
+    return c.json({ error: "Missing targetUrl or body" }, 400);
   }
 
   const urlValidation = validateAiTargetUrl(payload.targetUrl);
   if (!urlValidation.ok) {
     const status = urlValidation.reason === "malformed" ? 400 : 403;
-    return Response.json({ error: "AI targetUrl rejected" }, { status });
+    return c.json({ error: "AI targetUrl rejected" }, status);
   }
 
   const customHeaders = isPlainRecord(payload.headers) ? payload.headers : undefined;
   const upstreamHeaders = buildUpstreamHeaders(customHeaders);
 
   try {
-    const upstreamResponse = await fetchImpl(urlValidation.url.toString(), {
+    const upstreamResponse = await c.get("fetchImpl")(urlValidation.url.toString(), {
       method: "POST",
       headers: upstreamHeaders,
       body: JSON.stringify(payload.body),
@@ -159,16 +158,16 @@ export async function handleAiProxy(request: Request, fetchImpl: typeof fetch): 
     });
 
     if (REDIRECT_STATUSES.includes(upstreamResponse.status)) {
-      return Response.json({ error: "Upstream AI redirect rejected" }, { status: 502 });
+      return c.json({ error: "Upstream AI redirect rejected" }, 502);
     }
 
     if (!upstreamResponse.ok) {
-      return Response.json(
+      return c.json(
         {
           error: "Upstream AI provider request failed",
           status: upstreamResponse.status,
         },
-        { status: upstreamResponse.status },
+        upstreamResponse.status as ContentfulStatusCode,
       );
     }
 
@@ -180,11 +179,11 @@ export async function handleAiProxy(request: Request, fetchImpl: typeof fetch): 
       }
     }
 
-    return createResponse(upstreamResponse.body, {
-      status: upstreamResponse.status,
+    return c.newResponse(upstreamResponse.body, {
+      status: upstreamResponse.status as StatusCode,
       headers: responseHeaders,
     });
   } catch {
-    return Response.json({ error: "Upstream AI provider request failed" }, { status: 502 });
+    return c.json({ error: "Upstream AI provider request failed" }, 502);
   }
 }

@@ -1,6 +1,9 @@
+import type { Context } from "hono";
+import type { StatusCode } from "hono/utils/http-status";
+import type { WorkerHonoEnv } from "../appEnv.ts";
 import type { WorkerStore } from "../db/repositories.ts";
-import { resolveCanvasOrigin, type WorkerEnv } from "../env.ts";
-import { createHeaders, createResponse } from "../httpUtils.ts";
+import { resolveCanvasOrigin } from "../env.ts";
+import { createHeaders } from "../httpUtils.ts";
 import { isCanvasProxyMethodAllowed } from "../security/methodPolicy.ts";
 import { forwardCanvasApiRequest } from "../services/canvasUpstream.ts";
 
@@ -151,26 +154,25 @@ async function resolveRegisteredIdsSafe(
   }
 }
 
-export async function handleCanvasProxy(
-  request: Request,
-  url: URL,
-  env: WorkerEnv,
-  fetchImpl: typeof fetch,
-  store: WorkerStore | null = null,
-): Promise<Response> {
-  if (!isCanvasProxyMethodAllowed(request.method, url.pathname)) {
-    return Response.json({ error: "Method Not Allowed" }, { status: 405 });
+export async function handleCanvasProxy(c: Context<WorkerHonoEnv>): Promise<Response> {
+  const url = new URL(c.req.url);
+  if (!isCanvasProxyMethodAllowed(c.req.method, url.pathname)) {
+    return c.json({ error: "Method Not Allowed" }, 405);
   }
 
   const upstreamPath = url.pathname.slice(CANVAS_PROXY_PREFIX.length);
-  const canvasOrigin = resolveCanvasOrigin(env);
+  const canvasOrigin = resolveCanvasOrigin(c.env);
   const upstreamUrl = URL.parse(`${upstreamPath}${url.search}`, canvasOrigin);
   if (!upstreamUrl) {
-    return Response.json({ error: "Invalid Canvas API path" }, { status: 400 });
+    return c.json({ error: "Invalid Canvas API path" }, 400);
   }
 
   try {
-    const upstreamResponse = await forwardCanvasApiRequest(request, upstreamUrl, fetchImpl);
+    const upstreamResponse = await forwardCanvasApiRequest(
+      c.req.raw,
+      upstreamUrl,
+      c.get("fetchImpl"),
+    );
     const responseHeaders = createHeaders();
     for (const headerName of SAFE_UPSTREAM_HEADERS) {
       const value = upstreamResponse.headers.get(headerName);
@@ -186,26 +188,26 @@ export async function handleCanvasProxy(
       try {
         const parsed = JSON.parse(rawText) as unknown;
         const candidateIds = collectCandidateUserIds(endpointKind, parsed);
-        const registeredIds = await resolveRegisteredIdsSafe(store, candidateIds);
+        const registeredIds = await resolveRegisteredIdsSafe(c.get("store"), candidateIds);
         const enriched = attachRegisteredFlag(endpointKind, parsed, registeredIds);
         responseHeaders.delete("etag");
-        return createResponse(JSON.stringify(enriched), {
-          status: upstreamResponse.status,
+        return c.newResponse(JSON.stringify(enriched), {
+          status: upstreamResponse.status as StatusCode,
           headers: responseHeaders,
         });
       } catch {
-        return createResponse(rawText, {
-          status: upstreamResponse.status,
+        return c.newResponse(rawText, {
+          status: upstreamResponse.status as StatusCode,
           headers: responseHeaders,
         });
       }
     }
 
-    return createResponse(upstreamResponse.body, {
-      status: upstreamResponse.status,
+    return c.newResponse(upstreamResponse.body, {
+      status: upstreamResponse.status as StatusCode,
       headers: responseHeaders,
     });
   } catch {
-    return Response.json({ error: "Upstream Canvas request failed" }, { status: 502 });
+    return c.json({ error: "Upstream Canvas request failed" }, 502);
   }
 }

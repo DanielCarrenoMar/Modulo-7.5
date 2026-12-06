@@ -1,3 +1,5 @@
+import { Hono } from "hono";
+import type { WorkerHonoEnv } from "../appEnv.ts";
 import type { WorkerEnv } from "../env.ts";
 
 const GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -37,15 +39,29 @@ function resolveRedirectUri(requested: string | null | undefined, env: WorkerEnv
   return configured && configured.length > 0 ? configured : null;
 }
 
-export function handleGoogleDriveAuthUrl(url: URL, env: WorkerEnv): Response {
-  const clientId = env.GOOGLE_CLIENT_ID?.trim();
+interface GoogleTokenResponse {
+  access_token?: string;
+  expires_in?: number;
+  refresh_token?: string;
+  error?: string;
+  error_description?: string;
+}
+
+interface GoogleUserInfoResponse {
+  email?: string;
+}
+
+export const googleDriveAuthRoutes = new Hono<WorkerHonoEnv>();
+
+googleDriveAuthRoutes.get("/url", (c) => {
+  const clientId = c.env.GOOGLE_CLIENT_ID?.trim();
   if (!clientId) {
-    return Response.json({ error: "Google Drive OAuth client not configured" }, { status: 503 });
+    return c.json({ error: "Google Drive OAuth client not configured" }, 503);
   }
 
-  const redirectUri = resolveRedirectUri(url.searchParams.get("redirect_uri"), env);
+  const redirectUri = resolveRedirectUri(c.req.query("redirect_uri"), c.env);
   if (!redirectUri) {
-    return Response.json({ error: "Invalid or missing redirect_uri" }, { status: 400 });
+    return c.json({ error: "Invalid or missing redirect_uri" }, 400);
   }
 
   const state = crypto.randomUUID();
@@ -59,52 +75,32 @@ export function handleGoogleDriveAuthUrl(url: URL, env: WorkerEnv): Response {
   authUrl.searchParams.set("prompt", "consent");
   authUrl.searchParams.set("state", state);
 
-  return Response.json({ url: authUrl.toString(), state });
-}
+  return c.json({ url: authUrl.toString(), state });
+});
 
-interface GoogleTokenResponse {
-  access_token?: string;
-  expires_in?: number;
-  refresh_token?: string;
-  error?: string;
-  error_description?: string;
-}
-
-interface GoogleUserInfoResponse {
-  email?: string;
-}
-
-export async function handleGoogleDriveAuthExchange(
-  request: Request,
-  env: WorkerEnv,
-  fetchImpl: typeof fetch,
-  nowMs: number,
-): Promise<Response> {
-  const clientId = env.GOOGLE_CLIENT_ID?.trim();
-  const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+googleDriveAuthRoutes.post("/exchange", async (c) => {
+  const clientId = c.env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = c.env.GOOGLE_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) {
-    return Response.json(
-      { error: "Google Drive OAuth credentials not configured" },
-      { status: 503 },
-    );
+    return c.json({ error: "Google Drive OAuth credentials not configured" }, 503);
   }
 
   let body: { code?: unknown; redirectUri?: unknown };
   try {
-    body = (await request.json()) as { code?: unknown; redirectUri?: unknown };
+    body = await c.req.json<{ code?: unknown; redirectUri?: unknown }>();
   } catch {
-    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+    return c.json({ error: "Invalid JSON body" }, 400);
   }
 
   const code = typeof body.code === "string" ? body.code.trim() : "";
   if (!code) {
-    return Response.json({ error: "Authorization code is required" }, { status: 400 });
+    return c.json({ error: "Authorization code is required" }, 400);
   }
 
   const requestedRedirectUri = typeof body.redirectUri === "string" ? body.redirectUri : undefined;
-  const redirectUri = resolveRedirectUri(requestedRedirectUri, env);
+  const redirectUri = resolveRedirectUri(requestedRedirectUri, c.env);
   if (!redirectUri) {
-    return Response.json({ error: "Invalid or missing redirectUri" }, { status: 400 });
+    return c.json({ error: "Invalid or missing redirectUri" }, 400);
   }
 
   const form = new URLSearchParams({
@@ -115,6 +111,7 @@ export async function handleGoogleDriveAuthExchange(
     grant_type: "authorization_code",
   });
 
+  const fetchImpl = c.get("fetchImpl");
   const tokenRes = await fetchImpl(GOOGLE_TOKEN_ENDPOINT, {
     method: "POST",
     headers: {
@@ -126,12 +123,12 @@ export async function handleGoogleDriveAuthExchange(
 
   const tokenData = (await tokenRes.json().catch(() => ({}))) as GoogleTokenResponse;
   if (!tokenRes.ok || !tokenData.access_token) {
-    return Response.json(
+    return c.json(
       {
         error:
           tokenData.error_description ?? tokenData.error ?? "Google OAuth token exchange failed",
       },
-      { status: tokenRes.ok ? 502 : 400 },
+      tokenRes.ok ? 502 : 400,
     );
   }
 
@@ -139,7 +136,7 @@ export async function handleGoogleDriveAuthExchange(
     typeof tokenData.expires_in === "number" && Number.isFinite(tokenData.expires_in)
       ? tokenData.expires_in
       : 3600;
-  const expiresAt = nowMs + expiresInSec * 1000;
+  const expiresAt = c.get("nowMs") + expiresInSec * 1000;
 
   let email: string | undefined;
   try {
@@ -159,7 +156,7 @@ export async function handleGoogleDriveAuthExchange(
     // Email lookup is best-effort.
   }
 
-  return Response.json({
+  return c.json({
     accessToken: tokenData.access_token,
     expiresAt,
     ...(typeof tokenData.refresh_token === "string" && tokenData.refresh_token.length > 0
@@ -167,33 +164,25 @@ export async function handleGoogleDriveAuthExchange(
       : {}),
     ...(email ? { email } : {}),
   });
-}
+});
 
-export async function handleGoogleDriveAuthRefresh(
-  request: Request,
-  env: WorkerEnv,
-  fetchImpl: typeof fetch,
-  nowMs: number,
-): Promise<Response> {
-  const clientId = env.GOOGLE_CLIENT_ID?.trim();
-  const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+googleDriveAuthRoutes.post("/refresh", async (c) => {
+  const clientId = c.env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = c.env.GOOGLE_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) {
-    return Response.json(
-      { error: "Google Drive OAuth credentials not configured" },
-      { status: 503 },
-    );
+    return c.json({ error: "Google Drive OAuth credentials not configured" }, 503);
   }
 
   let body: { refreshToken?: unknown };
   try {
-    body = (await request.json()) as { refreshToken?: unknown };
+    body = await c.req.json<{ refreshToken?: unknown }>();
   } catch {
-    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+    return c.json({ error: "Invalid JSON body" }, 400);
   }
 
   const refreshToken = typeof body.refreshToken === "string" ? body.refreshToken.trim() : "";
   if (!refreshToken) {
-    return Response.json({ error: "Refresh token is required" }, { status: 400 });
+    return c.json({ error: "Refresh token is required" }, 400);
   }
 
   const form = new URLSearchParams({
@@ -203,7 +192,7 @@ export async function handleGoogleDriveAuthRefresh(
     grant_type: "refresh_token",
   });
 
-  const tokenRes = await fetchImpl(GOOGLE_TOKEN_ENDPOINT, {
+  const tokenRes = await c.get("fetchImpl")(GOOGLE_TOKEN_ENDPOINT, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -214,12 +203,12 @@ export async function handleGoogleDriveAuthRefresh(
 
   const tokenData = (await tokenRes.json().catch(() => ({}))) as GoogleTokenResponse;
   if (!tokenRes.ok || !tokenData.access_token) {
-    return Response.json(
+    return c.json(
       {
         error:
           tokenData.error_description ?? tokenData.error ?? "Google OAuth token refresh failed",
       },
-      { status: tokenRes.ok ? 502 : 401 },
+      tokenRes.ok ? 502 : 401,
     );
   }
 
@@ -227,13 +216,13 @@ export async function handleGoogleDriveAuthRefresh(
     typeof tokenData.expires_in === "number" && Number.isFinite(tokenData.expires_in)
       ? tokenData.expires_in
       : 3600;
-  const expiresAt = nowMs + expiresInSec * 1000;
+  const expiresAt = c.get("nowMs") + expiresInSec * 1000;
 
-  return Response.json({
+  return c.json({
     accessToken: tokenData.access_token,
     expiresAt,
     ...(typeof tokenData.refresh_token === "string" && tokenData.refresh_token.length > 0
       ? { refreshToken: tokenData.refresh_token }
       : {}),
   });
-}
+});

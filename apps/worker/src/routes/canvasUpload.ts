@@ -1,5 +1,8 @@
-import { resolveCanvasOrigin, type WorkerEnv } from "../env.ts";
-import { createHeaders, createResponse } from "../httpUtils.ts";
+import type { Context } from "hono";
+import type { StatusCode } from "hono/utils/http-status";
+import type { WorkerHonoEnv } from "../appEnv.ts";
+import { resolveCanvasOrigin } from "../env.ts";
+import { createHeaders } from "../httpUtils.ts";
 import { shouldForwardAuthorization, validateDownloadUrl } from "../security/ssrf.ts";
 
 const CANVAS_USER_AGENT = "Modulo7-PWA/1.0";
@@ -39,30 +42,22 @@ function parseUploadParams(rawParams: ReturnType<FormData["get"]>): Record<strin
   return params;
 }
 
-export async function handleCanvasUpload(
-  request: Request,
-  env: WorkerEnv,
-  fetchImpl: typeof fetch,
-): Promise<Response> {
-  if (request.method.toUpperCase() !== "POST") {
-    return Response.json({ error: "Method Not Allowed" }, { status: 405 });
-  }
-
+export async function handleCanvasUpload(c: Context<WorkerHonoEnv>): Promise<Response> {
   let incomingFormData: FormData;
   try {
-    incomingFormData = await request.formData();
+    incomingFormData = await c.req.raw.formData();
   } catch {
-    return Response.json({ error: "Invalid multipart form data" }, { status: 400 });
+    return c.json({ error: "Invalid multipart form data" }, 400);
   }
 
   const rawUploadUrl = incomingFormData.get("upload_url");
   if (typeof rawUploadUrl !== "string" || !rawUploadUrl.trim()) {
-    return Response.json({ error: "Missing upload_url" }, { status: 400 });
+    return c.json({ error: "Missing upload_url" }, 400);
   }
 
   const uploadParams = parseUploadParams(incomingFormData.get("upload_params"));
   if (!uploadParams) {
-    return Response.json({ error: "Invalid upload_params" }, { status: 400 });
+    return c.json({ error: "Invalid upload_params" }, 400);
   }
 
   const rawFileParam = incomingFormData.get("file_param");
@@ -71,13 +66,13 @@ export async function handleCanvasUpload(
 
   const fileEntry = incomingFormData.get("file");
   if (!fileEntry || typeof fileEntry === "string") {
-    return Response.json({ error: "Missing file" }, { status: 400 });
+    return c.json({ error: "Missing file" }, 400);
   }
 
   const initialValidation = validateDownloadUrl(rawUploadUrl);
   if (!initialValidation.ok) {
     const status = initialValidation.reason === "malformed" ? 400 : 403;
-    return Response.json({ error: "Upload target rejected" }, { status });
+    return c.json({ error: "Upload target rejected" }, status);
   }
 
   const outgoingFormData = Reflect.construct(FormData, []) as FormData;
@@ -90,8 +85,9 @@ export async function handleCanvasUpload(
     outgoingFormData.append(fileParam, fileEntry);
   }
 
-  const canvasOrigin = resolveCanvasOrigin(env);
-  const incomingAuth = request.headers.get("Authorization");
+  const canvasOrigin = resolveCanvasOrigin(c.env);
+  const incomingAuth = c.req.header("Authorization");
+  const fetchImpl = c.get("fetchImpl");
   let currentUrl = initialValidation.url;
 
   try {
@@ -112,12 +108,12 @@ export async function handleCanvasUpload(
 
       const location = upstreamResponse.headers.get("Location");
       if (!location) {
-        return Response.json({ error: "Redirect without Location header" }, { status: 502 });
+        return c.json({ error: "Redirect without Location header" }, 502);
       }
 
       const nextValidation = validateDownloadUrl(location, currentUrl.toString());
       if (!nextValidation.ok) {
-        return Response.json({ error: "Redirect target rejected" }, { status: 403 });
+        return c.json({ error: "Redirect target rejected" }, 403);
       }
 
       currentUrl = nextValidation.url;
@@ -136,7 +132,7 @@ export async function handleCanvasUpload(
     }
 
     if (REDIRECT_STATUSES.includes(upstreamResponse.status)) {
-      return Response.json({ error: "Too many redirects" }, { status: 502 });
+      return c.json({ error: "Too many redirects" }, 502);
     }
 
     const responseHeaders = createHeaders();
@@ -147,11 +143,11 @@ export async function handleCanvasUpload(
       }
     }
 
-    return createResponse(upstreamResponse.body, {
-      status: upstreamResponse.status,
+    return c.newResponse(upstreamResponse.body, {
+      status: upstreamResponse.status as StatusCode,
       headers: responseHeaders,
     });
   } catch {
-    return Response.json({ error: "Upstream upload request failed" }, { status: 502 });
+    return c.json({ error: "Upstream upload request failed" }, 502);
   }
 }
