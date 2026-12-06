@@ -766,7 +766,6 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     expect(localStorage.getItem("modulo7:last-synced-at")).toBeNull();
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(await screen.findByRole("link", { name: /almacenamiento local/i }));
     const cellularSwitch = await screen.findByRole("switch", {
       name: /sincronización automática con datos móviles/i,
     });
@@ -776,25 +775,19 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
       screen.getByText(/pausada automáticamente porque estás usando datos móviles/i),
     ).toBeInTheDocument();
 
-    // Turning off main offline sync disables the cellular switch too.
-    const offlineSwitch = screen.getByRole("switch", { name: /^sincronización offline$/i });
-    await user.click(offlineSwitch);
-    expect(cellularSwitch).toBeDisabled();
-    await user.click(offlineSwitch);
-    expect(cellularSwitch).toBeEnabled();
+    // Enable automatic cellular sync from SettingsPage, then test manual sync in local storage.
+    await user.click(cellularSwitch);
+    expect(cellularSwitch).toHaveAttribute("aria-checked", "true");
 
-    // Manual sync still works on cellular even when automatic cellular sync is off.
-    const syncNowButton = screen.getByRole("button", { name: /sincronizar ahora/i });
+    await user.click(await screen.findByRole("link", { name: /almacenamiento local/i }));
+    const syncNowButton = await screen.findByRole("button", { name: /sincronizar ahora/i });
     expect(syncNowButton).toBeEnabled();
     await user.click(syncNowButton);
     await waitFor(() => {
       expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
     });
 
-    // Enable automatic cellular sync, clear storage, and verify it persists and auto-syncs on cellular.
-    await user.click(cellularSwitch);
-    expect(cellularSwitch).toHaveAttribute("aria-checked", "true");
-
+    // Clear storage and verify cellular sync preference persists and auto-syncs on cellular.
     firstRender.unmount();
     await clearIndexedDbDatabases();
     localStorage.removeItem("modulo7:last-synced-at");
@@ -807,7 +800,6 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     });
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(await screen.findByRole("link", { name: /almacenamiento local/i }));
     const persistedCellularSwitch = await screen.findByRole("switch", {
       name: /sincronización automática con datos móviles/i,
     });

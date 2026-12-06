@@ -1,5 +1,6 @@
 import {
   Bell,
+  CellSignalFull,
   CloudArrowUp,
   CloudCheck,
   HardDrives,
@@ -19,7 +20,7 @@ import {
   getServerSyncStatusFromWorker,
   subscribePushOnWorker,
 } from "../../lib/push/pushApi.ts";
-import { useLastSyncedAt } from "../../lib/pwa/connectivity.ts";
+import { useIsCellularConnection, useLastSyncedAt } from "../../lib/pwa/connectivity.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import {
   getDeletedCalendarEventUids,
@@ -30,15 +31,18 @@ import {
   DEFAULT_PUSH_PREFERENCES,
   getStoredPushPreferences,
   setStoredFeedToken,
+  setStoredOfflineSyncOnCellular,
   setStoredPushPreferences,
   setStoredServerSyncEnabled,
   useActivePaletteId,
   useCoursesViewPreference,
   useCustomPalettes,
   useOfflineSyncEnabled,
+  useOfflineSyncOnCellular,
   usePat,
   useServerSyncEnabled,
 } from "../../lib/storage/preferences.ts";
+import { cancelInFlightAutoOfflineSync } from "../../lib/sync/offlineSync.ts";
 import { PREDEFINED_PALETTES } from "../../lib/theme/palettes.ts";
 import { Card } from "../../ui/Card.tsx";
 import {
@@ -75,6 +79,8 @@ export function SettingsPage() {
   const customPalettes = useCustomPalettes();
   const currentCoursesView = useCoursesViewPreference();
   const offlineSyncEnabled = useOfflineSyncEnabled();
+  const offlineSyncOnCellular = useOfflineSyncOnCellular();
+  const isCellular = useIsCellularConnection();
   const serverSyncEnabled = useServerSyncEnabled();
   const lastSyncedAt = useLastSyncedAt();
   const aiProviderConfig = useAiProviderConfig();
@@ -178,6 +184,14 @@ export function SettingsPage() {
     }
   }
 
+  function handleToggleCellularSync() {
+    const nextEnabled = !offlineSyncOnCellular;
+    setStoredOfflineSyncOnCellular(nextEnabled);
+    if (!nextEnabled && isCellular) {
+      cancelInFlightAutoOfflineSync();
+    }
+  }
+
   function handleToggleServerSync() {
     if (isSubmittingServerSync) {
       return;
@@ -276,6 +290,36 @@ export function SettingsPage() {
             <span
               className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
                 serverSyncEnabled ? "translate-x-5" : "translate-x-0.5"
+              }`}
+            />
+          </button>
+        </div>
+        <div className="flex items-center gap-3.5 px-4 py-3">
+          <SettingsIconBadge icon={CellSignalFull} colorClassName="bg-teal-500" />
+          <label htmlFor="cellular-sync-switch" className="min-w-0 flex-1 cursor-pointer">
+            <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">
+              Sincronización automática con datos móviles
+            </span>
+            <span className="block truncate text-xs text-[var(--text-secondary)]">
+              {isCellular && !offlineSyncOnCellular
+                ? "Pausada automáticamente porque estás usando datos móviles."
+                : "Permite sincronizar archivos y subir a Google Drive con datos móviles."}
+            </span>
+          </label>
+          <button
+            id="cellular-sync-switch"
+            type="button"
+            role="switch"
+            aria-checked={offlineSyncOnCellular}
+            aria-label="Sincronización automática con datos móviles"
+            onClick={handleToggleCellularSync}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition ${
+              offlineSyncOnCellular ? "bg-[var(--brand-primary)]" : "bg-[var(--surface-border)]"
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                offlineSyncOnCellular ? "translate-x-5" : "translate-x-0.5"
               }`}
             />
           </button>
