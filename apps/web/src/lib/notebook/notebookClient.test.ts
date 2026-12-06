@@ -46,7 +46,7 @@ describe("exportCourseToGeminiNotebook workspace callback", () => {
       mode: "drive-fallback",
       notebookId: "drive-folder-1",
       notebookName: "Cuaderno - Algoritmo",
-      notebookUrl: "https://notebook.google.com/notebook/creating",
+      notebookUrl: "https://notebook.google.com/notebook",
       fileCount: 2,
       failedCount: 0,
     });
@@ -79,6 +79,6 @@ describe("exportCourseToGeminiNotebook workspace callback", () => {
 
     expect(onWorkspaceFallback).toHaveBeenCalledTimes(1);
     expect(result.mode).toBe("drive-fallback");
-    expect(result.notebookUrl).toBe("https://notebook.google.com/notebook/creating");
+    expect(result.notebookUrl).toBe("https://notebook.google.com/notebook");
   });
 });

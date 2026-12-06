@@ -1,7 +1,7 @@
 import { getWorkerBaseUrl } from "../googleDrive/driveClient.ts";
 
 export const MAX_NOTEBOOK_EXPORT_FILES = 20;
-export const WORKSPACE_NOTEBOOK_CREATING_URL = "https://notebook.google.com/notebook/creating";
+export const WORKSPACE_NOTEBOOK_CREATING_URL = "https://notebook.google.com/notebook";
 
 export interface NotebookSourceInput {
   id?: number;
@@ -16,6 +16,8 @@ export interface CreateGeminiNotebookResult {
   notebookName: string;
   notebookUrl: string;
   fileCount: number;
+  uploadedCount?: number;
+  reusedCount?: number;
   failedCount: number;
 }
 
@@ -23,6 +25,8 @@ export interface WorkspaceNotebookFallbackResult {
   folderId: string;
   folderName: string;
   fileCount: number;
+  uploadedCount?: number;
+  reusedCount?: number;
   notebookUrl: string;
 }
 
@@ -201,6 +205,10 @@ export async function exportCourseToGeminiNotebook(options: {
       notebookName: fallback.folderName,
       notebookUrl: fallback.notebookUrl || WORKSPACE_NOTEBOOK_CREATING_URL,
       fileCount: fallback.fileCount,
+      ...(typeof fallback.uploadedCount === "number"
+        ? { uploadedCount: fallback.uploadedCount }
+        : {}),
+      ...(typeof fallback.reusedCount === "number" ? { reusedCount: fallback.reusedCount } : {}),
       failedCount: 0,
     };
   };
