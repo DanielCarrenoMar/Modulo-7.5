@@ -155,7 +155,14 @@ export function onDatabaseReset(listener: () => void): () => void {
   };
 }
 
+let dbResetEpoch = 0;
+
+export function getDbResetEpoch(): number {
+  return dbResetEpoch;
+}
+
 function notifyDatabaseReset(): void {
+  dbResetEpoch += 1;
   for (const listener of dbResetListeners) {
     listener();
   }
@@ -163,7 +170,6 @@ function notifyDatabaseReset(): void {
 
 function resetDbInstance(): void {
   activeDb = null;
-  notifyDatabaseReset();
 }
 
 export function closeModulo7Db(): void {

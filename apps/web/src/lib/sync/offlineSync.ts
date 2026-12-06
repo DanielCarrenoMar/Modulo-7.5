@@ -423,63 +423,70 @@ async function syncSingleFavoriteCourse(
     shouldFetchConferences ? client.getCourseConferences(courseId) : Promise.resolve(null),
   ]);
 
-  if (courseResult.status === "fulfilled") {
-    await saveCourseDetail(courseResult.value);
-  }
+  const persistIfCurrent = async (task: () => Promise<void>): Promise<void> => {
+    if (expectedEpoch === syncEpoch) {
+      await task();
+    }
+  };
 
   const preferredCoverUrl =
     isAutoDownloadableImageUrl(
       courseResult.status === "fulfilled" ? courseResult.value.image_download_url : null,
     ) ?? isAutoDownloadableImageUrl(fallbackCourse?.image_download_url);
 
-  // Prioritize course cover image before heavy file downloads so course cards work offline quickly.
-  if (expectedEpoch === syncEpoch && canRunOfflineSync(trigger) && preferredCoverUrl) {
-    try {
-      await downloadAndCacheImage(token, courseId, preferredCoverUrl, expectedEpoch, {
-        isCourseCover: true,
-        trigger,
-      });
-    } catch {
-      // Keep syncing course content even if the cover download fails.
+  await persistIfCurrent(async () => {
+    if (courseResult.status === "fulfilled") {
+      await saveCourseDetail(courseResult.value);
     }
-  }
 
-  if (tabsResult.status === "fulfilled") {
-    await saveCourseTabs(courseId, tabsResult.value);
-  }
-
-  if (frontPageResult.status === "fulfilled") {
-    await saveCourseFrontPage(courseId, frontPageResult.value);
-  }
-
-  const modules = modulesResult.status === "fulfilled" ? modulesResult.value : [];
-  if (modulesResult.status === "fulfilled") {
-    await saveCourseModules(courseId, modules);
-  }
-
-  if (assignmentsResult.status === "fulfilled") {
-    const previousAssignments = await getStoredCourseAssignments(courseId);
-    const currentAssignments = assignmentsResult.value;
-    if (previousAssignments.length > 0) {
-      const diffs = detectAssignmentDiffs(previousAssignments, currentAssignments);
-      if (diffs.length > 0) {
-        await saveAssignmentDiffs(diffs);
+    // Prioritize course cover image before heavy file downloads so course cards work offline quickly.
+    if (canRunOfflineSync(trigger) && preferredCoverUrl) {
+      try {
+        await downloadAndCacheImage(token, courseId, preferredCoverUrl, expectedEpoch, {
+          isCourseCover: true,
+          trigger,
+        });
+      } catch {
+        // Keep syncing course content even if the cover download fails.
       }
     }
-    await saveCourseAssignments(courseId, currentAssignments);
-  }
+  });
 
-  if (announcementsResult.status === "fulfilled") {
-    await saveCourseAnnouncements(courseId, announcementsResult.value);
-  }
+  const modules = modulesResult.status === "fulfilled" ? modulesResult.value : [];
 
-  if (peopleResult.status === "fulfilled") {
-    await saveCoursePeople(courseId, peopleResult.value);
-  }
-
-  if (conferencesResult.status === "fulfilled" && conferencesResult.value !== null) {
-    await saveCourseConferences(courseId, conferencesResult.value);
-  }
+  await persistIfCurrent(async () => {
+    if (tabsResult.status === "fulfilled") {
+      await saveCourseTabs(courseId, tabsResult.value);
+    }
+    if (frontPageResult.status === "fulfilled") {
+      await saveCourseFrontPage(courseId, frontPageResult.value);
+    }
+    if (modulesResult.status === "fulfilled") {
+      await saveCourseModules(courseId, modules);
+    }
+    if (assignmentsResult.status === "fulfilled") {
+      const previousAssignments = await getStoredCourseAssignments(courseId);
+      await persistIfCurrent(async () => {
+        const currentAssignments = assignmentsResult.value;
+        if (previousAssignments.length > 0) {
+          const diffs = detectAssignmentDiffs(previousAssignments, currentAssignments);
+          if (diffs.length > 0) {
+            await saveAssignmentDiffs(diffs);
+          }
+        }
+        await saveCourseAssignments(courseId, currentAssignments);
+      });
+    }
+    if (announcementsResult.status === "fulfilled") {
+      await saveCourseAnnouncements(courseId, announcementsResult.value);
+    }
+    if (peopleResult.status === "fulfilled") {
+      await saveCoursePeople(courseId, peopleResult.value);
+    }
+    if (conferencesResult.status === "fulfilled" && conferencesResult.value !== null) {
+      await saveCourseConferences(courseId, conferencesResult.value);
+    }
+  });
 
   // Fetch pages referenced in modules so they are available offline and searchable.
   const pageUrls: string[] = [];
@@ -493,7 +500,7 @@ async function syncSingleFavoriteCourse(
   await Promise.allSettled(
     pageUrls.map(async (pageUrl) => {
       const page = await client.getCoursePage(courseId, pageUrl);
-      await saveCoursePage(courseId, page);
+      await persistIfCurrent(() => saveCoursePage(courseId, page));
     }),
   );
 

@@ -168,12 +168,14 @@ interface CacheFirstQueryConfig<T> {
   client: QueryClient;
   queryKey: QueryKey;
   readCached: () => Promise<{ hit: true; data: T } | { hit: false; fallback?: T }>;
-  fetchAndPersist: () => Promise<T>;
+  fetchAndPersist: (context: { isStale: () => boolean }) => Promise<T>;
   onRevalidated?: (fresh: T, changed: boolean) => void | Promise<void>;
   onNetworkError?: (error: unknown) => Promise<{ handled: true; data: T } | { handled: false }>;
 }
 
 async function runCacheFirstQuery<T>(config: CacheFirstQueryConfig<T>): Promise<T> {
+  const currentEpoch = revalidationEpoch;
+  const isStale = () => currentEpoch !== revalidationEpoch;
   const cachedResult = await config.readCached();
 
   if (!getNavigatorOnline()) {
@@ -188,14 +190,13 @@ async function runCacheFirstQuery<T>(config: CacheFirstQueryConfig<T>): Promise<
   if (cachedResult.hit) {
     const cachedData = cachedResult.data;
     const revalidationKey = JSON.stringify(config.queryKey);
-    const currentEpoch = revalidationEpoch;
     const clientRevalidations = getClientRevalidationMap(config.client);
 
     if (!clientRevalidations[revalidationKey]) {
       const task = (async () => {
         try {
-          const fresh = await config.fetchAndPersist();
-          if (currentEpoch !== revalidationEpoch) {
+          const fresh = await config.fetchAndPersist({ isStale });
+          if (isStale()) {
             return;
           }
           const changed = !areQueryValuesEqual(cachedData, fresh);
@@ -227,7 +228,7 @@ async function runCacheFirstQuery<T>(config: CacheFirstQueryConfig<T>): Promise<
   }
 
   try {
-    return await config.fetchAndPersist();
+    return await config.fetchAndPersist({ isStale: () => false });
   } catch (error) {
     if (config.onNetworkError) {
       const handled = await config.onNetworkError(error);
@@ -246,8 +247,15 @@ async function runCacheFirstQuery<T>(config: CacheFirstQueryConfig<T>): Promise<
 async function persistAssignmentsWithDiffs(
   courseId: number,
   currentAssignments: readonly CanvasAssignment[],
+  isStale?: () => boolean,
 ): Promise<boolean> {
+  if (isStale?.()) {
+    return false;
+  }
   const previousAssignments = await getStoredCourseAssignments(courseId);
+  if (isStale?.()) {
+    return false;
+  }
   let hasNewDiffs = false;
   if (previousAssignments.length > 0) {
     const diffs = detectAssignmentDiffs(previousAssignments, currentAssignments);
@@ -255,6 +263,9 @@ async function persistAssignmentsWithDiffs(
       await saveAssignmentDiffs(diffs);
       hasNewDiffs = true;
     }
+  }
+  if (isStale?.()) {
+    return hasNewDiffs;
   }
   await saveCourseAssignments(courseId, currentAssignments);
   return hasNewDiffs;
@@ -313,8 +324,11 @@ export function favoriteCoursesQueryOptions(token: string) {
           const cached = await getStoredFavoriteCourses();
           return cached.length > 0 ? { hit: true, data: cached } : { hit: false, fallback: [] };
         },
-        fetchAndPersist: async () => {
+        fetchAndPersist: async ({ isStale }) => {
           const existingCached = await getStoredFavoriteCourses();
+          if (isStale()) {
+            return existingCached;
+          }
           if (
             existingCached.length === 0 &&
             import.meta.env.MODE === "test" &&
@@ -323,8 +337,11 @@ export function favoriteCoursesQueryOptions(token: string) {
             return syncFavoriteCoursesOffline(token, { trigger: "auto" });
           }
           const courses = await createCanvasClient(token).getFavoriteCourses();
+          if (isStale()) {
+            return courses;
+          }
           await saveFavoriteCourses(courses);
-          if (canRunOfflineSync("auto")) {
+          if (!isStale() && canRunOfflineSync("auto")) {
             void syncFavoriteCourseDetailsInBackground(token, courses, { trigger: "auto" });
           }
           return courses;
@@ -344,9 +361,11 @@ export function allCoursesQueryOptions(token: string) {
           const cached = await getStoredAllCourses();
           return cached.length > 0 ? { hit: true, data: cached } : { hit: false, fallback: [] };
         },
-        fetchAndPersist: async () => {
+        fetchAndPersist: async ({ isStale }) => {
           const courses = await createCanvasClient(token).getAllCourses();
-          await saveAllCourses(courses);
+          if (!isStale()) {
+            await saveAllCourses(courses);
+          }
           return courses;
         },
       }),
@@ -364,9 +383,11 @@ export function courseDetailQueryOptions(token: string, courseId: number) {
           const cached = await getStoredCourse(courseId);
           return cached ? { hit: true, data: cached } : { hit: false };
         },
-        fetchAndPersist: async () => {
+        fetchAndPersist: async ({ isStale }) => {
           const course = await createCanvasClient(token).getCourse(courseId);
-          await saveCourseDetail(course);
+          if (!isStale()) {
+            await saveCourseDetail(course);
+          }
           return course;
         },
       }),
@@ -665,17 +686,23 @@ export function favoriteAssignmentsQueryOptions(token: string) {
             data: { courses, assignments, courseNameById, diffs },
           };
         },
-        fetchAndPersist: async () => {
+        fetchAndPersist: async ({ isStale }) => {
           const canvasClient = createCanvasClient(token);
           const courses = await canvasClient.getFavoriteCourses();
+          if (isStale()) {
+            return { courses, assignments: [], courseNameById: {}, diffs: [] };
+          }
           await saveFavoriteCourses(courses);
           const assignmentsByCourse = await Promise.all(
             courses.map(async (course) => {
               const list = await canvasClient.getCourseAssignments(course.id);
-              await persistAssignmentsWithDiffs(course.id, list);
+              await persistAssignmentsWithDiffs(course.id, list, isStale);
               return list;
             }),
           );
+          if (isStale()) {
+            return { courses, assignments: [], courseNameById: {}, diffs: [] };
+          }
           setLastSyncedAt();
           const diffs = await getAllStoredAssignmentDiffs();
           const courseNameById = Object.fromEntries(
