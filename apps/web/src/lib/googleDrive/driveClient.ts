@@ -659,6 +659,8 @@ export interface ExportCourseToNotebookResult {
   folderId: string;
   folderName: string;
   fileCount: number;
+  uploadedCount?: number;
+  reusedCount?: number;
   notebookUrl: string;
 }
 
@@ -675,34 +677,15 @@ export async function exportCourseToNotebook(options: {
     options.accessToken,
     GOOGLE_DRIVE_ROOT_FOLDER_NAME,
   );
-  const duplicationEnabled = getStoredGoogleDriveDuplicationEnabled();
-
-  if (duplicationEnabled) {
-    const { id: courseFolderId } = await findOrCreateDriveFolder(
-      options.accessToken,
-      options.courseName,
-      rootFolderId,
-    );
-    const existingFiles = await listDriveFilesInFolder(options.accessToken, courseFolderId);
-    return {
-      mode: "reused",
-      folderId: courseFolderId,
-      folderName: options.courseName,
-      fileCount: existingFiles.length,
-      notebookUrl: targetNotebookUrl,
-    };
-  }
-
-  const notebookFolderName = options.notebookName?.trim() || `Cuaderno - ${options.courseName}`;
-  const { id: notebookFolderId, created } = await findOrCreateDriveFolder(
+  const { id: courseFolderId, created } = await findOrCreateDriveFolder(
     options.accessToken,
-    notebookFolderName,
+    options.courseName,
     rootFolderId,
   );
   const existingFiles = created
     ? []
-    : await listDriveFilesInFolder(options.accessToken, notebookFolderId);
-  const existingNames = new Set(existingFiles.map((f) => f.name));
+    : await listDriveFilesInFolder(options.accessToken, courseFolderId);
+  const existingByName = new Map(existingFiles.map((file) => [file.name, file.id]));
   const syncedCache = getSyncedFilesCache();
 
   const sourcesToUpload: NotebookExportSourceFile[] =
@@ -717,21 +700,36 @@ export async function exportCourseToNotebook(options: {
         ];
 
   let uploadedCount = 0;
+  let reusedCount = 0;
+
   for (const source of sourcesToUpload) {
-    const cacheKey = `${notebookFolderId}:${source.name}`;
-    if (existingNames.has(source.name) || syncedCache[cacheKey]) {
+    const cacheKey = `${courseFolderId}:${source.name}`;
+    const existingId = existingByName.get(source.name);
+    if (existingId) {
+      if (!syncedCache[cacheKey]) {
+        markFileSyncedInCache(cacheKey, existingId);
+      }
+      reusedCount += 1;
       continue;
     }
-    const uploadedId = await uploadFileToDrive(options.accessToken, notebookFolderId, source);
+    if (syncedCache[cacheKey]) {
+      reusedCount += 1;
+      continue;
+    }
+
+    const uploadedId = await uploadFileToDrive(options.accessToken, courseFolderId, source);
     markFileSyncedInCache(cacheKey, uploadedId);
+    existingByName.set(source.name, uploadedId);
     uploadedCount += 1;
   }
 
   return {
-    mode: "created",
-    folderId: notebookFolderId,
-    folderName: notebookFolderName,
-    fileCount: existingFiles.length + uploadedCount,
+    mode: uploadedCount === 0 ? "reused" : "created",
+    folderId: courseFolderId,
+    folderName: options.courseName,
+    fileCount: reusedCount + uploadedCount,
+    uploadedCount,
+    reusedCount,
     notebookUrl: targetNotebookUrl,
   };
 }
