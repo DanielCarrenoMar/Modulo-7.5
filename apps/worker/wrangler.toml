@@ -44,3 +44,9 @@ binding = "DB"
 database_name = "modulo75-db-preview"
 database_id = "91330e0e-2a3a-47c0-8928-0dbb1d3d5f66"
 migrations_dir = "migrations"
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "modulo75-db-preview"
+database_id = "91330e0e-2a3a-47c0-8928-0dbb1d3d5f66"
+migrations_dir = "migrations"
