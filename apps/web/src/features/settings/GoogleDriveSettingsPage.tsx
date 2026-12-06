@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "../../lib/toast/toastStore.ts";
 import {
-  GOOGLE_DRIVE_ROOT_FOLDER_NAME,
-  GOOGLE_DRIVE_SCOPE,
   clearStoredGoogleDriveOAuthState,
   exchangeGoogleDriveAuthCode,
   fetchGoogleDriveAuthUrl,
@@ -135,10 +133,6 @@ export function GoogleDriveSettingsPage() {
             </button>
           )}
         </div>
-        <p className="text-[11px] text-[var(--text-secondary)]">
-          Alcance mínimo solicitado: <code>{GOOGLE_DRIVE_SCOPE}</code>. Todos los documentos se
-          organizan dentro de la carpeta raíz <strong>{GOOGLE_DRIVE_ROOT_FOLDER_NAME}</strong>.
-        </p>
       </Card>
 
       <Card className="space-y-4">
@@ -150,10 +144,6 @@ export function GoogleDriveSettingsPage() {
             >
               Duplicar documentos en Google Drive
             </label>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Sincroniza copias de tus documentos dentro de la carpeta raíz evitando re-subidas
-              innecesarias.
-            </p>
           </div>
           <button
             id="drive-duplication-switch"
@@ -187,9 +177,6 @@ export function GoogleDriveSettingsPage() {
             }}
             className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-primary)]"
           />
-          <span className="block text-[11px] text-[var(--text-secondary)]">
-            Este límite es independiente del límite de almacenamiento local en IndexedDB.
-          </span>
         </label>
       </Card>
 

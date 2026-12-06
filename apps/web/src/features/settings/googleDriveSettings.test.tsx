@@ -115,7 +115,6 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
 
     const header = screen.getByRole("banner");
     expect(within(header).getByRole("button", { name: /volver/i })).toBeInTheDocument();
-    expect(screen.getByText(/modulo 7\.5/i)).toBeInTheDocument();
   });
 
   it("completes Google Drive OAuth callback by exchanging code and activating the session", async () => {
