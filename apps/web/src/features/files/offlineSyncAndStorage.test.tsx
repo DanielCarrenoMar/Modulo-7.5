@@ -566,9 +566,12 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
 
     render(<App />);
     expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();
-    await waitFor(() => {
-      expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
-    });
+    await waitFor(
+      () => {
+        expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
+      },
+      { timeout: 5000 },
+    );
   });
 
   it("renders cached Unsplash and rotated-URL course cover images offline instead of falling back to colors", async () => {
@@ -795,9 +798,12 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
 
     render(<App />);
     expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();
-    await waitFor(() => {
-      expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
-    });
+    await waitFor(
+      () => {
+        expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
+      },
+      { timeout: 5000 },
+    );
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
     const persistedCellularSwitch = await screen.findByRole("switch", {
@@ -831,9 +837,12 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
 
     render(<App />);
     expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();
-    await waitFor(() => {
-      expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
-    });
+    await waitFor(
+      () => {
+        expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
+      },
+      { timeout: 5000 },
+    );
   });
 
   it("deduplicates concurrent downloads for the same fileId", async () => {

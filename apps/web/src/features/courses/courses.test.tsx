@@ -46,7 +46,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
 
     expect(seenAuthHeaders).toContain("Bearer pat-courses-check");
     expect(screen.getByText("Ingeniería de Software II")).toBeInTheDocument();
-    expect(screen.getByText("Sistemas Distribuidos")).toBeInTheDocument();
+    expect(await screen.findByText("Sistemas Distribuidos")).toBeInTheDocument();
     expect(screen.queryByText("Bases de Datos I (Semestre Pasado)")).not.toBeInTheDocument();
   });
 
