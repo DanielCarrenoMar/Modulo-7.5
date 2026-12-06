@@ -1,9 +1,98 @@
 import "@testing-library/jest-dom/vitest";
 import "fake-indexeddb/auto";
 import { cleanup } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll } from "vitest";
+import { createElement, type SVGProps } from "react";
+import { afterAll, afterEach, beforeAll, vi } from "vitest";
+
+vi.mock("@phosphor-icons/react", () => {
+  interface MockIconProps extends SVGProps<SVGSVGElement> {
+    size?: number | string;
+    weight?: string;
+    mirrored?: boolean;
+  }
+
+  function createMockIcon(iconName: string) {
+    return function MockPhosphorIcon({
+      size,
+      weight: _weight,
+      mirrored: _mirrored,
+      ...rest
+    }: MockIconProps) {
+      return createElement("svg", {
+        "data-icon": iconName,
+        "aria-hidden": "true",
+        width: size,
+        height: size,
+        ...rest,
+      });
+    };
+  }
+
+  const iconNames = [
+    "ArrowLeft",
+    "ArrowSquareOut",
+    "ArrowsClockwise",
+    "ArrowUpRight",
+    "Article",
+    "Bell",
+    "BookOpen",
+    "CalendarBlank",
+    "CalendarPlus",
+    "CaretDown",
+    "CaretLeft",
+    "CaretRight",
+    "CaretUp",
+    "CellSignalFull",
+    "ChartPieSlice",
+    "ChatCircleDots",
+    "ChatCircleText",
+    "CloudArrowUp",
+    "CloudCheck",
+    "Exam",
+    "Eye",
+    "EyeSlash",
+    "File",
+    "FileAudio",
+    "FileCode",
+    "FileDoc",
+    "FileImage",
+    "FilePdf",
+    "FilePpt",
+    "FileText",
+    "FileVideo",
+    "FileXls",
+    "FileZip",
+    "GearSix",
+    "HardDrives",
+    "Image",
+    "Info",
+    "Link",
+    "MagnifyingGlass",
+    "Notebook",
+    "NotePencil",
+    "Palette",
+    "PaperPlaneTilt",
+    "PencilSimple",
+    "Plus",
+    "ShieldCheck",
+    "SignOut",
+    "Sparkle",
+    "SquaresFour",
+    "Star",
+    "Trash",
+    "WarningCircle",
+    "X",
+  ] as const;
+
+  const exportsMap: Record<string, unknown> = { __esModule: true };
+  for (const name of iconNames) {
+    exportsMap[name] = createMockIcon(name);
+  }
+  return exportsMap;
+});
+import { clearActiveDatabaseForTests } from "../lib/storage/db.ts";
+import { clearToasts } from "../lib/toast/toastStore.ts";
 import {
-  clearIndexedDbDatabases,
   installMatchMediaMock,
   resetNavigatorOnline,
   resetNetworkConnection,
@@ -32,9 +121,10 @@ beforeAll(() => {
 
 afterEach(async () => {
   cleanup();
+  clearToasts();
   mswServer.resetHandlers();
   localStorage.clear();
-  await clearIndexedDbDatabases();
+  await clearActiveDatabaseForTests();
   document.documentElement.classList.remove("dark");
   document.documentElement.removeAttribute("style");
   document.documentElement.removeAttribute("data-palette");

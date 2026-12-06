@@ -1,3 +1,5 @@
+import { closeModulo7Db } from "../lib/storage/db.ts";
+
 type MediaQueryListener = (event: MediaQueryListEvent) => void;
 
 let prefersDark = false;
@@ -176,6 +178,7 @@ function deleteDatabaseAsync(name: string): Promise<void> {
 }
 
 export async function clearIndexedDbDatabases(): Promise<void> {
+  closeModulo7Db();
   if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") {
     return;
   }

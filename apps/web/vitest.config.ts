@@ -9,7 +9,7 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     fileParallelism: true,
-    maxWorkers: 4,
+    isolate: false,
     testTimeout: 15000,
   },
 });

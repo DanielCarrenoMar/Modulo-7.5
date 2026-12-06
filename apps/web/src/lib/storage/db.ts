@@ -155,11 +155,33 @@ export function onDatabaseReset(listener: () => void): () => void {
   };
 }
 
-function resetDbInstance(): void {
-  activeDb = null;
+function notifyDatabaseReset(): void {
   for (const listener of dbResetListeners) {
     listener();
   }
+}
+
+function resetDbInstance(): void {
+  activeDb = null;
+  notifyDatabaseReset();
+}
+
+export function closeModulo7Db(): void {
+  const db = activeDb;
+  activeDb = null;
+  notifyDatabaseReset();
+  if (db) {
+    db.close();
+  }
+}
+
+export async function clearActiveDatabaseForTests(): Promise<void> {
+  notifyDatabaseReset();
+  if (!activeDb) {
+    return;
+  }
+  const db = activeDb;
+  await Promise.all(db.tables.map((table) => table.clear()));
 }
 
 function createDatabaseInstance(): Modulo7Database {
