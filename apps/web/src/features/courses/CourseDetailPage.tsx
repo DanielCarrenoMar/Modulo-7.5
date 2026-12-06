@@ -231,9 +231,8 @@ export function CourseDetailPage() {
 
   async function handleOpenNotebookModal(): Promise<void> {
     if (!driveSession) {
-      toast.error(
-        "Inicia sesión con Google en Ajustes → Servicios de Google para crear un cuaderno.",
-      );
+      toast.error("Se requiere vincular una cuenta de Google.");
+      navigate("/settings/google-drive");
       return;
     }
 

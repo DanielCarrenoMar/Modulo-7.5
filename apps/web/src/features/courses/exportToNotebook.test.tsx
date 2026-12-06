@@ -7,6 +7,23 @@ import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
 describe("Export course to Gemini Notebook from CourseDetailPage", () => {
+  it("shows a message requiring a Google account and navigates directly to /settings/google-drive when unlinked", async () => {
+    const user = userEvent.setup();
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByText("Ingeniería de Software II"));
+
+    const exportButton = await screen.findByRole("button", {
+      name: /exportar.*notebook|cuaderno/i,
+    });
+    await user.click(exportButton);
+
+    expect(await screen.findByText("Se requiere vincular una cuenta de Google.")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /servicios de google/i }),
+    ).toBeInTheDocument();
+  });
+
   it("opens a selection modal with downloaded and non-downloaded files, X/20 counter, and Select all capped at 20", async () => {
     const user = userEvent.setup();
 
