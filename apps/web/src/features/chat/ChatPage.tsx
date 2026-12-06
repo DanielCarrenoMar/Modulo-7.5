@@ -373,6 +373,11 @@ export function ChatPage() {
     const other = conv ? getOtherParticipant(conv, selfId) : null;
     const headerTitle = other?.name ?? conv?.subject ?? newRecipientName ?? "Conversación";
     const messages = conv?.messages ?? [];
+    const lastOtherMessage = other
+      ? [...messages].reverse().find((msg) => msg.author_id === other.id)
+      : undefined;
+    const lastConnectionAt = lastOtherMessage?.created_at ?? conv?.last_message_at ?? null;
+    const lastConnectionLabel = formatMessageTime(lastConnectionAt);
 
     return (
       <section className="flex flex-col gap-3">
@@ -383,8 +388,10 @@ export function ChatPage() {
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-[var(--text-primary)]">{headerTitle}</p>
-              {conv?.subject ? (
-                <p className="truncate text-xs text-[var(--text-secondary)]">{conv.subject}</p>
+              {lastConnectionLabel ? (
+                <p className="truncate text-xs text-[var(--text-secondary)]">
+                  Última conexión: {lastConnectionLabel}
+                </p>
               ) : null}
             </div>
           </div>
