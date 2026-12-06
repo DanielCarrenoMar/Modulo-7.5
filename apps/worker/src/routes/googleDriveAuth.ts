@@ -6,6 +6,7 @@ const GOOGLE_USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v2/userinfo"
 const GOOGLE_DRIVE_SCOPES = [
   "https://www.googleapis.com/auth/drive.file",
   "https://www.googleapis.com/auth/userinfo.email",
+  "https://www.googleapis.com/auth/notebook",
 ].join(" ");
 
 function isAllowedRedirectUri(candidate: string, env: WorkerEnv): boolean {

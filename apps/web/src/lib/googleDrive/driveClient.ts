@@ -177,7 +177,7 @@ function markFileSyncedInCache(cacheKey: string, driveFileId: string): void {
   localStorage.setItem(DRIVE_SYNCED_FILES_KEY, JSON.stringify(current));
 }
 
-function getWorkerBaseUrl(): string {
+export function getWorkerBaseUrl(): string {
   const configured = import.meta.env.VITE_WORKER_BASE_URL;
   if (typeof configured === "string" && configured.trim().length > 0) {
     return configured.trim().replace(/\/+$/, "");

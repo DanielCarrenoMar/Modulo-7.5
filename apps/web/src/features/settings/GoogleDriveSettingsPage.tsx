@@ -63,7 +63,7 @@ export function GoogleDriveSettingsPage() {
       clearStoredGoogleDriveOAuthState();
       setPendingDriveDuplication(false);
       setSearchParams({}, { replace: true });
-      toast.error("No se completó la autorización con Google Drive.");
+      toast.error("No se completó el inicio de sesión con Google.");
       return;
     }
 
@@ -77,7 +77,7 @@ export function GoogleDriveSettingsPage() {
       clearStoredGoogleDriveOAuthState();
       setPendingDriveDuplication(false);
       setSearchParams({}, { replace: true });
-      toast.error("La respuesta de Google Drive no coincide con la sesión iniciada.");
+      toast.error("La respuesta de Google no coincide con la sesión iniciada.");
       return;
     }
 
@@ -87,7 +87,7 @@ export function GoogleDriveSettingsPage() {
         clearStoredGoogleDriveOAuthState();
         setStoredGoogleDriveSession(newSession);
         setSearchParams({}, { replace: true });
-        toast.info("Google Drive conectado correctamente.");
+        toast.info("Sesión de Google iniciada correctamente.");
         if (consumePendingDriveDuplication()) {
           setStoredGoogleDriveDuplicationEnabled(true);
           if (token) {
@@ -105,7 +105,7 @@ export function GoogleDriveSettingsPage() {
         clearStoredGoogleDriveOAuthState();
         setPendingDriveDuplication(false);
         setSearchParams({}, { replace: true });
-        toast.error("No se pudo completar la conexión con Google Drive.");
+        toast.error("No se pudo iniciar sesión con Google.");
       });
   }, [searchParams, setSearchParams, token]);
 
@@ -115,7 +115,7 @@ export function GoogleDriveSettingsPage() {
       const url = await fetchGoogleDriveAuthUrl();
       window.location.assign(url);
     } catch {
-      toast.error("No se pudo iniciar la conexión con Google Drive.");
+      toast.error("No se pudo iniciar la conexión con Google.");
     } finally {
       setIsStartingAuth(false);
     }
@@ -153,10 +153,13 @@ export function GoogleDriveSettingsPage() {
       <Card className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-[var(--text-primary)]">Sesión de Google Drive</h2>
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">Cuenta de Google</h2>
             <p className="text-xs text-[var(--text-secondary)]">
               {isSessionActive ? "Sesión activa" : "Sesión inactiva"}
               {session?.email ? ` (${session.email})` : ""}
+            </p>
+            <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+              Conecta tu cuenta de Google para usar Gemini Notebook y Google Drive.
             </p>
           </div>
 
@@ -177,7 +180,7 @@ export function GoogleDriveSettingsPage() {
               }}
               className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
             >
-              {isCompletingAuth ? "Conectando..." : "Conectar Google Drive"}
+              {isCompletingAuth ? "Conectando..." : "Iniciar sesión con Google"}
             </button>
           )}
         </div>

@@ -13,10 +13,13 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { isCanvasApiError } from "../../lib/canvas/errors.ts";
 import {
-  exportCourseToNotebook,
+  ensureValidGoogleDriveSession,
   useGoogleDriveSession,
-  type ExportCourseToNotebookResult,
 } from "../../lib/googleDrive/driveClient.ts";
+import {
+  exportCourseToGeminiNotebook,
+  type CreateGeminiNotebookResult,
+} from "../../lib/notebook/notebookClient.ts";
 import { getStoredFileBlob, getStoredFilesForCourses } from "../../lib/storage/db.ts";
 import { getErrorMessage, toast } from "../../lib/toast/toastStore.ts";
 import {
@@ -43,6 +46,10 @@ import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/offli
 import { Button } from "../../ui/Button.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
+import {
+  NotebookExportModal,
+  type NotebookModalFileItem,
+} from "./component/NotebookExportModal.tsx";
 import { FileItemRow } from "../../ui/FileItemRow.tsx";
 import { ModuleItemIcon } from "../../ui/ModuleItemIcon.tsx";
 import { PersonCard } from "../../ui/PersonCard.tsx";
@@ -210,43 +217,116 @@ export function CourseDetailPage() {
   const expandedModuleIds = useExpandedModules(courseId);
   const [downloadingFileId, setDownloadingFileId] = useState<number | null>(null);
   const driveSession = useGoogleDriveSession();
+  const [isPreparingNotebookModal, setIsPreparingNotebookModal] = useState(false);
+  const [isNotebookModalOpen, setIsNotebookModalOpen] = useState(false);
+  const [notebookModalFiles, setNotebookModalFiles] = useState<NotebookModalFileItem[]>([]);
   const [isExportingNotebook, setIsExportingNotebook] = useState(false);
   const [notebookExportResult, setNotebookExportResult] =
-    useState<ExportCourseToNotebookResult | null>(null);
+    useState<CreateGeminiNotebookResult | null>(null);
 
-  async function handleExportToNotebook(): Promise<void> {
+  async function handleOpenNotebookModal(): Promise<void> {
     if (!driveSession) {
       toast.error(
-        "Conecta tu cuenta de Google Drive en Ajustes para exportar este curso a Notebook.",
+        "Inicia sesión con Google en Ajustes → Servicios de Google para crear un cuaderno.",
       );
       return;
     }
+
+    setIsPreparingNotebookModal(true);
+    try {
+      const validSession = await ensureValidGoogleDriveSession();
+      if (!validSession) {
+        toast.error(
+          "Tu sesión de Google expiró. Vuelve a iniciar sesión en Ajustes → Servicios de Google.",
+        );
+        return;
+      }
+
+      const [storedFiles, remoteFilesResult, cachedIds] = await Promise.all([
+        getStoredFilesForCourses([courseId]),
+        token
+          ? queryClient
+              .fetchQuery(courseFilesQueryOptions(token, courseId))
+              .catch(() => ({ files: [] as CanvasFile[], forbidden: false }))
+          : Promise.resolve({ files: [] as CanvasFile[], forbidden: false }),
+        queryClient
+          .fetchQuery(courseCachedFileIdsQueryOptions(courseId))
+          .catch(() => [] as number[]),
+      ]);
+
+      const cachedIdSet = new Set(cachedIds);
+      const mergedById = new Map<number, CanvasFile>();
+      for (const file of storedFiles) {
+        mergedById.set(file.id, file);
+      }
+      for (const file of remoteFilesResult.files) {
+        mergedById.set(file.id, file);
+      }
+
+      const modalItems: NotebookModalFileItem[] = Array.from(mergedById.values()).map((file) => ({
+        file,
+        isCached: cachedIdSet.has(file.id),
+      }));
+
+      setNotebookModalFiles(modalItems);
+      setIsNotebookModalOpen(true);
+    } catch (error) {
+      const message = getErrorMessage(error, "No se pudieron cargar los archivos del curso.");
+      toast.error(message);
+    } finally {
+      setIsPreparingNotebookModal(false);
+    }
+  }
+
+  async function handleConfirmExportToNotebook(selectedFiles: CanvasFile[]): Promise<void> {
+    const validSession = await ensureValidGoogleDriveSession();
+    if (!validSession) {
+      toast.error(
+        "Tu sesión de Google expiró. Vuelve a iniciar sesión en Ajustes → Servicios de Google.",
+      );
+      setIsNotebookModalOpen(false);
+      return;
+    }
+
     setIsExportingNotebook(true);
     try {
       const courseName = courseQuery.data?.name ?? `Curso ${courseId}`;
-      const storedFiles = await getStoredFilesForCourses([courseId]);
       const sourceFiles = await Promise.all(
-        storedFiles.slice(0, 20).map(async (file) => {
-          const cachedBlob = await getStoredFileBlob(file.id);
+        selectedFiles.map(async (file) => {
+          const displayName = file.display_name || file.filename || `Archivo ${file.id}`;
+          let cachedBlob = await getStoredFileBlob(file.id);
+          if (!cachedBlob && token && file.url) {
+            const downloadResult = await downloadAndCacheFile(token, courseId, file).catch(
+              () => null,
+            );
+            if (downloadResult?.ok) {
+              cachedBlob = await getStoredFileBlob(file.id);
+            }
+          }
           return {
             id: file.id,
-            name: file.display_name || file.filename,
+            name: displayName,
             mimeType: file["content-type"] || "application/octet-stream",
-            content:
-              cachedBlob?.blob ??
-              `Referencia de archivo: ${file.display_name || file.filename} (${courseName})`,
+            content: cachedBlob?.blob ?? `Referencia de archivo: ${displayName} (${courseName})`,
           };
         }),
       );
-      const result = await exportCourseToNotebook({
-        accessToken: driveSession.accessToken,
+
+      const result = await exportCourseToGeminiNotebook({
+        accessToken: validSession.accessToken,
         courseId,
         courseName,
         files: sourceFiles,
       });
       setNotebookExportResult(result);
+      setIsNotebookModalOpen(false);
+      if (result.failedCount > 0) {
+        toast.info(
+          `Cuaderno creado con ${result.fileCount} fuentes (${result.failedCount} no se pudieron subir).`,
+        );
+      }
     } catch (error) {
-      const message = getErrorMessage(error, "No se pudo exportar el curso a Notebook.");
+      const message = getErrorMessage(error, "No se pudo crear el cuaderno en Gemini Notebook.");
       toast.error(message);
     } finally {
       setIsExportingNotebook(false);
@@ -452,22 +532,34 @@ export function CourseDetailPage() {
 
         <Button
           variant="secondary"
-          disabled={isExportingNotebook}
+          disabled={isPreparingNotebookModal || isExportingNotebook}
           icon={<Notebook className="h-4 w-4 text-[var(--brand-primary)]" />}
           onClick={() => {
-            void handleExportToNotebook();
+            void handleOpenNotebookModal();
           }}
         >
-          {isExportingNotebook ? "Exportando..." : "Exportar a Notebook"}
+          {isExportingNotebook ? "Creando cuaderno..." : "Exportar a Notebook"}
         </Button>
       </div>
+
+      {isNotebookModalOpen ? (
+        <NotebookExportModal
+          courseName={courseQuery.data?.name ?? `Curso ${courseId}`}
+          files={notebookModalFiles}
+          isSubmitting={isExportingNotebook}
+          onClose={() => {
+            setIsNotebookModalOpen(false);
+          }}
+          onConfirm={(selectedFiles) => {
+            void handleConfirmExportToNotebook(selectedFiles);
+          }}
+        />
+      ) : null}
 
       {notebookExportResult ? (
         <Card className="flex flex-wrap items-center justify-between gap-2 border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)]/30">
           <p className="text-xs font-medium text-[var(--text-primary)]">
-            {notebookExportResult.mode === "reused"
-              ? `Cuaderno listo reutilizando ${notebookExportResult.fileCount} archivos sincronizados en "${notebookExportResult.folderName}".`
-              : `Cuaderno exportado en "${notebookExportResult.folderName}" (${notebookExportResult.fileCount} archivos).`}
+            {`Cuaderno "${notebookExportResult.notebookName}" creado con ${notebookExportResult.fileCount} fuente${notebookExportResult.fileCount === 1 ? "" : "s"}.`}
           </p>
           <a
             href={notebookExportResult.notebookUrl}
@@ -475,7 +567,7 @@ export function CourseDetailPage() {
             rel="noopener noreferrer"
             className="text-xs font-semibold text-[var(--brand-primary)] underline"
           >
-            Ir a la app
+            Abrir cuaderno
           </a>
         </Card>
       ) : null}

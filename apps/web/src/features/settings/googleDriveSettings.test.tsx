@@ -14,12 +14,12 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
     await authenticateWithPat(user);
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    const driveLink = await screen.findByRole("link", { name: /google drive/i });
+    const driveLink = await screen.findByRole("link", { name: /servicios de google/i });
     expect(driveLink).toHaveAttribute("href", "/settings/google-drive");
 
     await user.click(driveLink);
     expect(
-      await screen.findByRole("heading", { level: 1, name: /google drive/i }),
+      await screen.findByRole("heading", { level: 1, name: /servicios de google/i }),
     ).toBeInTheDocument();
 
     expect(screen.getByText(/sesión inactiva|desconectado|no conectado/i)).toBeInTheDocument();
@@ -43,7 +43,7 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
 
     await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(await screen.findByRole("link", { name: /google drive/i }));
+    await user.click(await screen.findByRole("link", { name: /servicios de google/i }));
 
     const duplicationSwitch = await screen.findByRole("switch", {
       name: /duplicar.*google drive|sincronizar documentos.*google drive/i,
@@ -69,7 +69,7 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
     const initialLocalLimitMb = getStoredAutoDownloadLimitMb();
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(await screen.findByRole("link", { name: /google drive/i }));
+    await user.click(await screen.findByRole("link", { name: /servicios de google/i }));
 
     const driveLimitInput = await screen.findByLabelText(/límite.*mb|tamaño máximo.*google drive/i);
     await user.clear(driveLimitInput);
@@ -112,7 +112,7 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
 
     await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(await screen.findByRole("link", { name: /google drive/i }));
+    await user.click(await screen.findByRole("link", { name: /servicios de google/i }));
 
     const header = screen.getByRole("banner");
     expect(within(header).getByRole("button", { name: /volver/i })).toBeInTheDocument();
@@ -185,7 +185,7 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
 
     await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(await screen.findByRole("link", { name: /google drive/i }));
+    await user.click(await screen.findByRole("link", { name: /servicios de google/i }));
 
     const duplicationSwitch = await screen.findByRole("switch", {
       name: /duplicar.*google drive/i,
@@ -246,7 +246,7 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
 
     await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(await screen.findByRole("link", { name: /google drive/i }));
+    await user.click(await screen.findByRole("link", { name: /servicios de google/i }));
 
     const uploadPromise = uploadFileToDrive("ya29.fresh-token", "folder-1", {
       name: "Resumen_Parcial.pdf",
@@ -306,7 +306,7 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
     try {
       await authenticateWithPat(user);
       await user.click(screen.getByRole("link", { name: /ajustes/i }));
-      await user.click(await screen.findByRole("link", { name: /google drive/i }));
+      await user.click(await screen.findByRole("link", { name: /servicios de google/i }));
 
       const duplicationSwitch = await screen.findByRole("switch", {
         name: /duplicar.*google drive/i,

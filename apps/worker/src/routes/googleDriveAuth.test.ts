@@ -30,6 +30,7 @@ describe("Google Drive OAuth worker routes", () => {
     expect(authUrl.searchParams.get("scope")).toContain(
       "https://www.googleapis.com/auth/drive.file",
     );
+    expect(authUrl.searchParams.get("scope")).toContain("https://www.googleapis.com/auth/notebook");
     expect(authUrl.searchParams.get("access_type")).toBe("offline");
     expect(authUrl.searchParams.get("prompt")).toBe("consent");
     expect(authUrl.searchParams.get("state")).toBe(okData.state);

@@ -257,12 +257,6 @@ export function SettingsPage() {
           subtitle={localStorageSubtitle}
           value={formatStorageBytes(totalStorageBytes)}
         />
-        <SettingsNavRow
-          to="/settings/google-drive"
-          icon={CloudArrowUp}
-          iconColorClassName="bg-blue-500"
-          title="Google Drive"
-        />
         <div className="flex items-center gap-3.5 px-4 py-3">
           <SettingsIconBadge icon={CloudCheck} colorClassName="bg-indigo-500" />
           <label htmlFor="server-sync-switch" className="min-w-0 flex-1 cursor-pointer">
@@ -338,6 +332,12 @@ export function SettingsPage() {
               ? AI_PROVIDER_CATALOG[aiProviderConfig.provider].label
               : "Sin configurar"
           }
+        />
+        <SettingsNavRow
+          to="/settings/google-drive"
+          icon={CloudArrowUp}
+          iconColorClassName="bg-blue-500"
+          title="Servicios de Google"
         />
       </SettingsGroup>
 

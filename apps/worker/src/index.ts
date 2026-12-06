@@ -1,6 +1,7 @@
 import { createD1WorkerStore, type WorkerStore } from "./db/repositories.ts";
 import type { WebPushDispatchMessage, WorkerEnv, WorkerHandlerDeps } from "./env.ts";
 import { handleAiProxy } from "./routes/aiProxy.ts";
+import { handleGetAppUpdates } from "./routes/appUpdates.ts";
 import { handleCanvasDownload } from "./routes/canvasDownload.ts";
 import { handleCanvasProxy } from "./routes/canvasProxy.ts";
 import { handleCanvasUpload } from "./routes/canvasUpload.ts";
@@ -10,6 +11,7 @@ import {
   handleGoogleDriveAuthUrl,
 } from "./routes/googleDriveAuth.ts";
 import { handleHealth } from "./routes/health.ts";
+import { handleNotebookProxy } from "./routes/notebookProxy.ts";
 import {
   handleCalendarEventDelete,
   handleCalendarEventsSync,
@@ -63,12 +65,18 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
 
       if (url.pathname === "/health" && method === "GET") {
         response = handleHealth();
+      } else if (url.pathname === "/app-updates" && method === "GET") {
+        response = store
+          ? await handleGetAppUpdates(store, url)
+          : Response.json({ error: "D1 store not configured" }, { status: 503 });
       } else if (url.pathname === "/google-drive/auth/url" && method === "GET") {
         response = handleGoogleDriveAuthUrl(url, env);
       } else if (url.pathname === "/google-drive/auth/exchange" && method === "POST") {
         response = await handleGoogleDriveAuthExchange(request, env, fetchImpl, nowMs);
       } else if (url.pathname === "/google-drive/auth/refresh" && method === "POST") {
         response = await handleGoogleDriveAuthRefresh(request, env, fetchImpl, nowMs);
+      } else if (url.pathname.startsWith("/notebook/")) {
+        response = await handleNotebookProxy(request, url, env, fetchImpl);
       } else if (url.pathname === "/ai/proxy") {
         response = await handleAiProxy(request, fetchImpl);
       } else if (url.pathname === "/canvas/download") {
@@ -76,7 +84,7 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
       } else if (url.pathname === "/canvas/upload") {
         response = await handleCanvasUpload(request, env, fetchImpl);
       } else if (url.pathname.startsWith("/canvas/api/v1/")) {
-        response = await handleCanvasProxy(request, url, env, fetchImpl);
+        response = await handleCanvasProxy(request, url, env, fetchImpl, store);
       } else if (url.pathname === "/push/subscribe" && method === "POST") {
         response = store
           ? await handlePushSubscribe(request, env, store, fetchImpl, nowMs)
