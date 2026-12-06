@@ -371,4 +371,57 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     const emailLink = screen.getByRole("link", { name: "ayuda@modulo7.app" });
     expect(emailLink).toHaveAttribute("href", "mailto:ayuda@modulo7.app");
   });
+
+  it("shows 'En la app' badge for registered participants and recipients", async () => {
+    const user = userEvent.setup();
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () =>
+        HttpResponse.json([
+          {
+            id: 701,
+            subject: "Duda",
+            workflow_state: "read",
+            last_message: "Hola",
+            last_message_at: "2026-12-04T12:00:00Z",
+            participants: [
+              { id: fixtureProfile.id, name: fixtureProfile.name, registered_in_app: true },
+              { id: 3001, name: "María Gómez", registered_in_app: true },
+            ],
+          },
+        ]),
+      ),
+      http.get("*/canvas/api/v1/search/recipients", () =>
+        HttpResponse.json([
+          { id: 3002, name: "Carlos Pérez", full_name: "Carlos Pérez", registered_in_app: true },
+          { id: 3003, name: "Ana Fuera", full_name: "Ana Fuera", registered_in_app: false },
+        ]),
+      ),
+      http.get("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json({
+          id: 701,
+          subject: "Duda",
+          workflow_state: "read",
+          participants: [
+            { id: fixtureProfile.id, name: fixtureProfile.name, registered_in_app: true },
+            { id: 3001, name: "María Gómez", registered_in_app: true },
+          ],
+          messages: [],
+        }),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+
+    await screen.findByText("María Gómez");
+    await screen.findByText("Carlos Pérez");
+    await screen.findByText("Ana Fuera");
+
+    // María Gómez (conversation) + Carlos Pérez (recipient) => 2 badges
+    expect(screen.getAllByText("En la app")).toHaveLength(2);
+
+    // Entering María Gómez's conversation also shows the badge in the header
+    await user.click(screen.getByText("María Gómez"));
+    expect(await screen.findByText("En la app")).toBeInTheDocument();
+  });
 });

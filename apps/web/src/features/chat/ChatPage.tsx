@@ -36,6 +36,14 @@ function getOtherParticipant(
   return other ?? participants[0] ?? null;
 }
 
+function RegisteredInAppBadge() {
+  return (
+    <span className="shrink-0 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+      En la app
+    </span>
+  );
+}
+
 function getParticipantInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
   if (parts.length === 0 || !parts[0]) {
@@ -217,7 +225,10 @@ export function ChatPage() {
   });
 
   const extraRecipients = (() => {
-    const mergedById = new Map<string, { id: string | number; name: string; full_name?: string }>();
+    const mergedById = new Map<
+      string,
+      { id: string | number; name: string; full_name?: string; registered_in_app?: boolean }
+    >();
     for (const recipient of recipientsQuery.data ?? []) {
       mergedById.set(String(recipient.id), recipient);
     }
@@ -228,6 +239,7 @@ export function ChatPage() {
           id: person.id,
           name: person.name,
           full_name: person.name,
+          registered_in_app: person.registered_in_app,
         });
       }
     }
@@ -403,7 +415,12 @@ export function ChatPage() {
               {getParticipantInitials(headerTitle)}
             </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-[var(--text-primary)]">{headerTitle}</p>
+              <div className="flex items-center gap-2">
+                <p className="truncate text-sm font-bold text-[var(--text-primary)]">
+                  {headerTitle}
+                </p>
+                {other?.registered_in_app ? <RegisteredInAppBadge /> : null}
+              </div>
               {lastConnectionLabel ? (
                 <p className="truncate text-xs text-[var(--text-secondary)]">
                   Última conexión: {lastConnectionLabel}
@@ -714,9 +731,12 @@ export function ChatPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                        {displayName}
-                      </p>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                          {displayName}
+                        </p>
+                        {other?.registered_in_app ? <RegisteredInAppBadge /> : null}
+                      </div>
                       <span className="shrink-0 text-[11px] text-[var(--text-secondary)]">
                         {formatMessageTime(conv.last_message_at)}
                       </span>
@@ -755,9 +775,12 @@ export function ChatPage() {
                     {getParticipantInitials(displayName)}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                      {displayName}
-                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                        {displayName}
+                      </p>
+                      {recipient.registered_in_app ? <RegisteredInAppBadge /> : null}
+                    </div>
                     <p className="truncate text-xs text-[var(--text-secondary)]">
                       Iniciar conversación
                     </p>

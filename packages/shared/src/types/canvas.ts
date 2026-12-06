@@ -10,6 +10,7 @@ export interface CanvasUserProfile {
   avatar_url?: string | null;
   primary_email?: string;
   login_id?: string;
+  registered_in_app?: boolean;
 }
 
 export interface CanvasTerm {
@@ -181,6 +182,7 @@ export interface CanvasCourseUser {
   avatar_url?: string | null;
   email?: string;
   enrollments?: CanvasEnrollmentSummary[];
+  registered_in_app?: boolean;
 }
 
 export interface CanvasConferenceRecording {

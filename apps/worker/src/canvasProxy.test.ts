@@ -3,6 +3,7 @@ import { fixtureCourses } from "@modulo7/shared/fixtures";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createWorkerHandler, type WorkerEnv } from "./index.ts";
 import { createHeaders, createRequest, createResponse } from "./test/http.ts";
+import { createInMemoryWorkerStore } from "./test/mockStore.ts";
 
 function extractRequestUrl(input: Parameters<typeof fetch>[0] | undefined): string {
   if (!input) {
@@ -249,5 +250,180 @@ describe("worker Canvas API proxy and write-method allowlist", () => {
       .map((entry) => String(entry))
       .join(" ");
     expect(allLogged).not.toContain(secretToken);
+  });
+
+  it("enriches course users, chat recipients, conversation participants, and user profile with registered_in_app from D1", async () => {
+    const store = createInMemoryWorkerStore();
+    await store.upsertUser({
+      userId: "1001",
+      subscription: null,
+      preferences: {
+        gradeNotificationsEnabled: false,
+        remindersEnabled: false,
+        reminderWindowsHours: [24, 6, 2],
+        calendarFeedEnabled: false,
+      },
+      feedToken: null,
+      courseColors: {},
+      customEvents: [],
+      deletedEventUids: [],
+      lastSeenAt: null,
+      lastSeenActivityAt: null,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = URL.parse(extractRequestUrl(input));
+      if (url?.pathname === "/api/v1/courses/101/users") {
+        return createResponse(
+          JSON.stringify([
+            { id: 1001, name: "Ana App" },
+            { id: 1002, name: "Luis Canvas" },
+          ]),
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              Link: '<https://modulo7.ucab.edu.ve/api/v1/courses/101/users?page=2>; rel="next"',
+            },
+          },
+        );
+      }
+      if (url?.pathname === "/api/v1/search/recipients") {
+        return createResponse(
+          JSON.stringify([
+            { id: 1001, name: "Ana App", type: "user" },
+            { id: "1003", name: "Pedro Outside", type: "user" },
+            { id: "course_101", name: "Cálculo I", type: "context" },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url?.pathname === "/api/v1/conversations") {
+        return createResponse(
+          JSON.stringify([
+            {
+              id: 501,
+              subject: "Duda",
+              workflow_state: "read",
+              participants: [
+                { id: 1001, name: "Ana App" },
+                { id: 1002, name: "Luis Canvas" },
+              ],
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url?.pathname === "/api/v1/conversations/501") {
+        return createResponse(
+          JSON.stringify({
+            id: 501,
+            workflow_state: "read",
+            participants: [{ id: 1001, name: "Ana App" }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url?.pathname === "/api/v1/users/self/profile") {
+        return createResponse(JSON.stringify({ id: 1001, name: "Ana App" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return createResponse("{}", { status: 404 });
+    });
+
+    const worker = createWorkerHandler({ fetchImpl, store });
+    const headers = {
+      Origin: "http://localhost:5173",
+      Authorization: "Bearer pat-123",
+    };
+
+    const courseUsersRes = await worker.fetch(
+      createRequest("https://worker.test/canvas/api/v1/courses/101/users", { headers }),
+      env,
+    );
+    expect(courseUsersRes.status).toBe(200);
+    expect(courseUsersRes.headers.get("Link")).toContain("page=2");
+    await expect(courseUsersRes.json()).resolves.toEqual([
+      { id: 1001, name: "Ana App", registered_in_app: true },
+      { id: 1002, name: "Luis Canvas", registered_in_app: false },
+    ]);
+
+    const recipientsRes = await worker.fetch(
+      createRequest("https://worker.test/canvas/api/v1/search/recipients", { headers }),
+      env,
+    );
+    expect(recipientsRes.status).toBe(200);
+    await expect(recipientsRes.json()).resolves.toEqual([
+      { id: 1001, name: "Ana App", type: "user", registered_in_app: true },
+      { id: "1003", name: "Pedro Outside", type: "user", registered_in_app: false },
+      { id: "course_101", name: "Cálculo I", type: "context" },
+    ]);
+
+    const conversationsRes = await worker.fetch(
+      createRequest("https://worker.test/canvas/api/v1/conversations", { headers }),
+      env,
+    );
+    expect(conversationsRes.status).toBe(200);
+    await expect(conversationsRes.json()).resolves.toEqual([
+      {
+        id: 501,
+        subject: "Duda",
+        workflow_state: "read",
+        participants: [
+          { id: 1001, name: "Ana App", registered_in_app: true },
+          { id: 1002, name: "Luis Canvas", registered_in_app: false },
+        ],
+      },
+    ]);
+
+    const conversationDetailRes = await worker.fetch(
+      createRequest("https://worker.test/canvas/api/v1/conversations/501", { headers }),
+      env,
+    );
+    expect(conversationDetailRes.status).toBe(200);
+    await expect(conversationDetailRes.json()).resolves.toEqual({
+      id: 501,
+      workflow_state: "read",
+      participants: [{ id: 1001, name: "Ana App", registered_in_app: true }],
+    });
+
+    const profileRes = await worker.fetch(
+      createRequest("https://worker.test/canvas/api/v1/users/self/profile", { headers }),
+      env,
+    );
+    expect(profileRes.status).toBe(200);
+    await expect(profileRes.json()).resolves.toEqual({
+      id: 1001,
+      name: "Ana App",
+      registered_in_app: true,
+    });
+  });
+
+  it("defaults registered_in_app to false when D1 store is not configured", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      createResponse(JSON.stringify([{ id: 1001, name: "Ana App" }]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const worker = createWorkerHandler({ fetchImpl });
+    const response = await worker.fetch(
+      createRequest("https://worker.test/canvas/api/v1/courses/101/users", {
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: "Bearer pat-123",
+        },
+      }),
+      env,
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual([
+      { id: 1001, name: "Ana App", registered_in_app: false },
+    ]);
   });
 });

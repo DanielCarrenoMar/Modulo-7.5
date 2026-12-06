@@ -499,6 +499,7 @@ export interface CanvasConversationParticipant {
   name: string;
   full_name?: string;
   avatar_url?: string | null;
+  registered_in_app?: boolean;
 }
 
 export interface CanvasConversationMessage {
@@ -546,4 +547,5 @@ export interface CanvasRecipient {
   full_name?: string;
   avatar_url?: string | null;
   type?: string;
+  registered_in_app?: boolean;
 }
