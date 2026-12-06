@@ -14,13 +14,17 @@ export interface NotebookModalFileItem {
 
 export interface NotebookModalModuleGroup {
   id: string;
+  moduleId?: number;
   title: string;
   files: readonly NotebookModalFileItem[];
 }
 
 interface NotebookExportModalProps {
+  courseId: number;
   courseName: string;
   groups: readonly NotebookModalModuleGroup[];
+  expandedModuleIds: Readonly<Record<number, true>>;
+  onToggleModule: (moduleId: number) => void;
   isSubmitting: boolean;
   onClose: () => void;
   onConfirm: (selectedFiles: CanvasFile[], notebookName: string) => void;
@@ -95,8 +99,11 @@ function SelectableFileRow({ item, isSelected, isDisabled, onToggle }: Selectabl
  * descargados o no) antes de crear un cuaderno en Gemini Notebook.
  */
 export function NotebookExportModal({
+  courseId,
   courseName,
   groups,
+  expandedModuleIds,
+  onToggleModule,
   isSubmitting,
   onClose,
   onConfirm,
@@ -104,7 +111,8 @@ export function NotebookExportModal({
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
   const [notebookSuffix, setNotebookSuffix] = useState(courseName);
   const [searchQuery, setSearchQuery] = useState("");
-  const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<string>>(() => new Set());
+  const [isUnlinkedExpanded, setIsUnlinkedExpanded] = useState(true);
+  const notebookPrefix = `M75-${courseId}-`;
 
   const allFilesMap = new Map<number, NotebookModalFileItem>();
   for (const group of groups) {
@@ -160,16 +168,12 @@ export function NotebookExportModal({
     });
   }
 
-  function toggleGroup(groupId: string): void {
-    setCollapsedGroupIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(groupId)) {
-        next.delete(groupId);
-      } else {
-        next.add(groupId);
-      }
-      return next;
-    });
+  function toggleGroup(group: NotebookModalModuleGroup): void {
+    if (group.moduleId !== undefined) {
+      onToggleModule(group.moduleId);
+      return;
+    }
+    setIsUnlinkedExpanded((prev) => !prev);
   }
 
   function handleSelectAll(): void {
@@ -205,7 +209,7 @@ export function NotebookExportModal({
       .filter((item) => selectedIds.has(item.file.id))
       .map((item) => item.file);
     const suffix = notebookSuffix.trim() || courseName;
-    onConfirm(selectedFiles, `M75-${suffix}`);
+    onConfirm(selectedFiles, `${notebookPrefix}${suffix}`);
   }
 
   return (
@@ -241,7 +245,7 @@ export function NotebookExportModal({
           </span>
           <div className="flex items-center overflow-hidden rounded-xl border border-[var(--surface-border)] bg-[var(--surface-input)] focus-within:border-[var(--brand-primary)]">
             <span className="shrink-0 border-r border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-2 text-xs font-bold text-[var(--brand-primary)] select-none">
-              M75-
+              {notebookPrefix}
             </span>
             <input
               type="text"
@@ -318,7 +322,11 @@ export function NotebookExportModal({
             </p>
           ) : (
             filteredGroups.map((group) => {
-              const isExpanded = normalizedQuery.length > 0 || !collapsedGroupIds.has(group.id);
+              const isGroupOpen =
+                group.moduleId !== undefined
+                  ? Boolean(expandedModuleIds[group.moduleId])
+                  : isUnlinkedExpanded;
+              const isExpanded = normalizedQuery.length > 0 || isGroupOpen;
               const panelId = `notebook-module-panel-${group.id}`;
               const countLabel =
                 group.files.length === 1 ? "1 archivo" : `${group.files.length} archivos`;
@@ -330,7 +338,7 @@ export function NotebookExportModal({
                     aria-expanded={isExpanded}
                     aria-controls={panelId}
                     onClick={() => {
-                      toggleGroup(group.id);
+                      toggleGroup(group);
                     }}
                     className="flex w-full items-center justify-between gap-3 text-left"
                   >

@@ -68,7 +68,7 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
     await user.click(exportButton);
 
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("M75-")).toBeInTheDocument();
+    expect(within(dialog).getByText("M75-101-")).toBeInTheDocument();
     expect(within(dialog).getByRole("textbox", { name: /nombre del cuaderno/i })).toHaveValue(
       "Ingeniería de Software II",
     );
@@ -76,19 +76,17 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
     expect(within(dialog).getByText("0/20")).toBeInTheDocument();
     expect(within(dialog).getByText("Módulo 1: Fundamentos")).toBeInTheDocument();
     expect(within(dialog).getByText("Otros archivos")).toBeInTheDocument();
-    expect(within(dialog).getByText("Documento_1.pdf")).toBeInTheDocument();
     expect(within(dialog).getByText("Documento_25.pdf")).toBeInTheDocument();
-    expect(within(dialog).getByText(/^Descargado · 1\.0 KB$/)).toBeInTheDocument();
     expect(within(dialog).getAllByText(/sin descargar/i).length).toBeGreaterThan(0);
 
-    // Collapsible module card toggle
+    // Collapsible module card uses the same expanded state as Modules (collapsed by default)
     const moduleToggle = within(dialog).getByRole("button", { name: /módulo 1: fundamentos/i });
-    expect(moduleToggle).toHaveAttribute("aria-expanded", "true");
-    await user.click(moduleToggle);
     expect(moduleToggle).toHaveAttribute("aria-expanded", "false");
     expect(within(dialog).queryByText("Documento_1.pdf")).not.toBeInTheDocument();
     await user.click(moduleToggle);
+    expect(moduleToggle).toHaveAttribute("aria-expanded", "true");
     expect(within(dialog).getByText("Documento_1.pdf")).toBeInTheDocument();
+    expect(within(dialog).getByText(/^Descargado · 1\.0 KB$/)).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: /seleccionar todos/i }));
     expect(within(dialog).getByText("20/20")).toBeInTheDocument();
@@ -203,7 +201,7 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
     });
 
     expect(driveCalls).toBe(0);
-    expect(createNotebookBody).toEqual({ display_name: "M75-Ingeniería de Software II" });
+    expect(createNotebookBody).toEqual({ display_name: "M75-101-Ingeniería de Software II" });
     expect(uploadedSources).toEqual(["Guia_Requisitos.pdf"]);
     expect(createdTextSources).toHaveLength(1);
     expect(createdTextSources[0]?.displayName).toBe("Apuntes_Clase.txt");

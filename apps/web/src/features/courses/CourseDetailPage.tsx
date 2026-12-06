@@ -300,6 +300,7 @@ export function CourseDetailPage() {
         if (moduleFiles.length > 0) {
           groups.push({
             id: `module-${courseModule.id}`,
+            moduleId: courseModule.id,
             title: courseModule.name,
             files: moduleFiles,
           });
@@ -601,8 +602,11 @@ export function CourseDetailPage() {
 
       {isNotebookModalOpen ? (
         <NotebookExportModal
+          courseId={courseId}
           courseName={courseQuery.data?.name ?? `Curso ${courseId}`}
           groups={notebookModalGroups}
+          expandedModuleIds={expandedModuleIds}
+          onToggleModule={toggleModule}
           isSubmitting={isExportingNotebook}
           onClose={() => {
             setIsNotebookModalOpen(false);
