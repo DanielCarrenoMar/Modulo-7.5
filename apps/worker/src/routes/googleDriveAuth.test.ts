@@ -30,6 +30,8 @@ describe("Google Drive OAuth worker routes", () => {
     expect(authUrl.searchParams.get("scope")).toContain(
       "https://www.googleapis.com/auth/drive.file",
     );
+    expect(authUrl.searchParams.get("access_type")).toBe("offline");
+    expect(authUrl.searchParams.get("prompt")).toBe("consent");
     expect(authUrl.searchParams.get("state")).toBe(okData.state);
 
     const badRes = await handler.fetch(
@@ -48,6 +50,7 @@ describe("Google Drive OAuth worker routes", () => {
       if (targetUrl === "https://oauth2.googleapis.com/token") {
         return Response.json({
           access_token: "ya29.test-access-token",
+          refresh_token: "1//test-refresh-token",
           expires_in: 3600,
           token_type: "Bearer",
         });
@@ -83,9 +86,57 @@ describe("Google Drive OAuth worker routes", () => {
     };
     expect(data).toEqual({
       accessToken: "ya29.test-access-token",
+      refreshToken: "1//test-refresh-token",
       expiresAt: 1_700_003_600_000,
       email: "dacarreno.24@est.ucab.edu.ve",
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("refreshes an expired accessToken using refreshToken and rejects invalid tokens", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (_input, init) => {
+      const bodyText = typeof init?.body === "string" ? init.body : "";
+      const params = new URLSearchParams(bodyText);
+      if (params.get("refresh_token") === "1//revoked-token") {
+        return Response.json(
+          { error: "invalid_grant", error_description: "Token has been expired or revoked." },
+          { status: 400 },
+        );
+      }
+      return Response.json({
+        access_token: "ya29.refreshed-access-token",
+        expires_in: 3600,
+        token_type: "Bearer",
+      });
+    });
+
+    const handler = createWorkerHandler({
+      fetchImpl: fetchMock,
+      now: () => 1_700_005_000_000,
+    });
+
+    const okRes = await handler.fetch(
+      new Request("https://worker.example.com/google-drive/auth/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken: "1//valid-refresh-token" }),
+      }),
+      TEST_ENV,
+    );
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({
+      accessToken: "ya29.refreshed-access-token",
+      expiresAt: 1_700_008_600_000,
+    });
+
+    const revokedRes = await handler.fetch(
+      new Request("https://worker.example.com/google-drive/auth/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken: "1//revoked-token" }),
+      }),
+      TEST_ENV,
+    );
+    expect(revokedRes.status).toBe(401);
   });
 });

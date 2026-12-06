@@ -6,6 +6,7 @@ import { handleCanvasProxy } from "./routes/canvasProxy.ts";
 import { handleCanvasUpload } from "./routes/canvasUpload.ts";
 import {
   handleGoogleDriveAuthExchange,
+  handleGoogleDriveAuthRefresh,
   handleGoogleDriveAuthUrl,
 } from "./routes/googleDriveAuth.ts";
 import { handleHealth } from "./routes/health.ts";
@@ -66,6 +67,8 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
         response = handleGoogleDriveAuthUrl(url, env);
       } else if (url.pathname === "/google-drive/auth/exchange" && method === "POST") {
         response = await handleGoogleDriveAuthExchange(request, env, fetchImpl, nowMs);
+      } else if (url.pathname === "/google-drive/auth/refresh" && method === "POST") {
+        response = await handleGoogleDriveAuthRefresh(request, env, fetchImpl, nowMs);
       } else if (url.pathname === "/ai/proxy") {
         response = await handleAiProxy(request, fetchImpl);
       } else if (url.pathname === "/canvas/download") {

@@ -54,6 +54,8 @@ export function handleGoogleDriveAuthUrl(url: URL, env: WorkerEnv): Response {
   authUrl.searchParams.set("response_type", "code");
   authUrl.searchParams.set("scope", GOOGLE_DRIVE_SCOPES);
   authUrl.searchParams.set("include_granted_scopes", "true");
+  authUrl.searchParams.set("access_type", "offline");
+  authUrl.searchParams.set("prompt", "consent");
   authUrl.searchParams.set("state", state);
 
   return Response.json({ url: authUrl.toString(), state });
@@ -62,6 +64,7 @@ export function handleGoogleDriveAuthUrl(url: URL, env: WorkerEnv): Response {
 interface GoogleTokenResponse {
   access_token?: string;
   expires_in?: number;
+  refresh_token?: string;
   error?: string;
   error_description?: string;
 }
@@ -158,6 +161,78 @@ export async function handleGoogleDriveAuthExchange(
   return Response.json({
     accessToken: tokenData.access_token,
     expiresAt,
+    ...(typeof tokenData.refresh_token === "string" && tokenData.refresh_token.length > 0
+      ? { refreshToken: tokenData.refresh_token }
+      : {}),
     ...(email ? { email } : {}),
+  });
+}
+
+export async function handleGoogleDriveAuthRefresh(
+  request: Request,
+  env: WorkerEnv,
+  fetchImpl: typeof fetch,
+  nowMs: number,
+): Promise<Response> {
+  const clientId = env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) {
+    return Response.json(
+      { error: "Google Drive OAuth credentials not configured" },
+      { status: 503 },
+    );
+  }
+
+  let body: { refreshToken?: unknown };
+  try {
+    body = (await request.json()) as { refreshToken?: unknown };
+  } catch {
+    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const refreshToken = typeof body.refreshToken === "string" ? body.refreshToken.trim() : "";
+  if (!refreshToken) {
+    return Response.json({ error: "Refresh token is required" }, { status: 400 });
+  }
+
+  const form = new URLSearchParams({
+    client_id: clientId,
+    client_secret: clientSecret,
+    refresh_token: refreshToken,
+    grant_type: "refresh_token",
+  });
+
+  const tokenRes = await fetchImpl(GOOGLE_TOKEN_ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json",
+    },
+    body: form.toString(),
+  });
+
+  const tokenData = (await tokenRes.json().catch(() => ({}))) as GoogleTokenResponse;
+  if (!tokenRes.ok || !tokenData.access_token) {
+    return Response.json(
+      {
+        error:
+          tokenData.error_description ?? tokenData.error ?? "Google OAuth token refresh failed",
+      },
+      { status: tokenRes.ok ? 502 : 401 },
+    );
+  }
+
+  const expiresInSec =
+    typeof tokenData.expires_in === "number" && Number.isFinite(tokenData.expires_in)
+      ? tokenData.expires_in
+      : 3600;
+  const expiresAt = nowMs + expiresInSec * 1000;
+
+  return Response.json({
+    accessToken: tokenData.access_token,
+    expiresAt,
+    ...(typeof tokenData.refresh_token === "string" && tokenData.refresh_token.length > 0
+      ? { refreshToken: tokenData.refresh_token }
+      : {}),
   });
 }
