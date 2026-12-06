@@ -157,4 +157,44 @@ describe("S5: Activity bell relocated to header right of Search with unread indi
       await screen.findByRole("heading", { level: 1, name: /calendario de entregas/i }),
     ).toBeInTheDocument();
   });
+
+  it("shows unread indicator when there is a newer app update and clears it after visiting Novedades", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("modulo7:last-seen-activity-at", "2026-12-01T00:00:00.000Z");
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/assignments", () => HttpResponse.json([])),
+      http.get("*/canvas/api/v1/courses/102/assignments", () => HttpResponse.json([])),
+      http.get("*/app-updates", () =>
+        HttpResponse.json({
+          updates: [
+            {
+              id: 1,
+              title: "Nueva versión",
+              contentMarkdown: "Correcciones generales",
+              publishedAt: "2026-12-06T12:00:00.000Z",
+              createdAt: "2026-12-06T12:00:00.000Z",
+            },
+          ],
+        }),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    const header = screen.getByRole("banner");
+    const activityLink = within(header).getByRole("link", { name: /novedades/i });
+
+    await waitFor(() => {
+      expect(
+        activityLink.querySelector('[data-testid="activity-unread-indicator"]'),
+      ).not.toBeNull();
+    });
+
+    await user.click(activityLink);
+    expect(await screen.findByText("Nueva versión")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(activityLink.querySelector('[data-testid="activity-unread-indicator"]')).toBeNull();
+    });
+  });
 });

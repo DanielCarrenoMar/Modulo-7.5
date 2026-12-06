@@ -163,3 +163,11 @@ export interface AiProxyRequestPayload {
 export type StructuredExtractionResult =
   | { ok: true; evaluations: ExtractedEvaluation[] }
   | { ok: false; error: string };
+
+export interface AppUpdateRecord {
+  id: number;
+  title: string;
+  contentMarkdown: string;
+  publishedAt: string;
+  createdAt: string;
+}

@@ -245,6 +245,7 @@ export const defaultCanvasHandlers = [
       lastSeenActivityAt: null,
     }),
   ),
+  http.get("*/app-updates", () => HttpResponse.json({ updates: [] })),
   http.get("*/canvas/api/v1/conversations", () => HttpResponse.json([])),
   http.get("*/canvas/api/v1/search/recipients", () => HttpResponse.json([])),
 ];

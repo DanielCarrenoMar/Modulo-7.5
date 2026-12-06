@@ -72,4 +72,45 @@ describe("activity feed with base-20 grades and score statistics", () => {
       vi.useRealTimers();
     }
   });
+
+  it("renders app updates in Markdown grouped chronologically by day", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-12-06T18:00:00Z"));
+    try {
+      mswServer.use(
+        http.get("*/app-updates", () =>
+          HttpResponse.json({
+            updates: [
+              {
+                id: 10,
+                title: "Actualización de Novedades",
+                contentMarkdown:
+                  "Se incluyeron **cambios de la app**:\n- Soporte *Markdown*\n- [Ver guía](https://modulo7.ucab.edu.ve)",
+                publishedAt: "2026-12-06T14:00:00.000Z",
+                createdAt: "2026-12-06T14:00:00.000Z",
+              },
+            ],
+          }),
+        ),
+      );
+
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await authenticateWithPat(user);
+      await user.click(screen.getByRole("link", { name: /novedades/i }));
+
+      expect(await screen.findByText("Actualización de Novedades")).toBeInTheDocument();
+      expect(screen.getByText("Novedad de la app")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /^hoy$/i })).toBeInTheDocument();
+
+      const strongText = screen.getByText("cambios de la app");
+      expect(strongText.tagName).toBe("STRONG");
+      expect(screen.getByText("Markdown").tagName).toBe("EM");
+      expect(screen.getByRole("link", { name: /ver guía/i })).toHaveAttribute(
+        "href",
+        "https://modulo7.ucab.edu.ve/",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

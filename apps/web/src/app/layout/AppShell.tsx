@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
+import { appUpdatesQueryOptions } from "../../lib/appUpdates/appUpdatesApi.ts";
 import {
   formatLastSyncedLabel,
   useActiveDownload,
@@ -74,7 +75,7 @@ function getDefaultPageTitle(pathname: string): string {
   if (pathname === "/settings/appearance") return "Apariencia";
   if (pathname === "/settings/storage") return "Almacenamiento local";
   if (pathname === "/settings/storage/usage") return "Uso de almacenamiento";
-  if (pathname === "/settings/google-drive") return "Google Drive";
+  if (pathname === "/settings/google-drive") return "Servicios de Google";
   if (pathname === "/settings/courses") return "Vista de materias";
   if (pathname === "/settings/notifications") return "Notificaciones y calendario";
   if (pathname === "/settings/ai") return "IA";
@@ -277,6 +278,10 @@ export function AppShell() {
   const contentWidth = getContentWidthClass(pathname);
 
   const lastSeenActivityAt = useLastSeenActivityAt();
+  const appUpdatesQuery = useQuery({
+    ...appUpdatesQueryOptions(),
+    enabled: Boolean(token),
+  });
   const activityUnreadQuery = useQuery({
     queryKey: ["activity", "unread-check", token ?? ""],
     enabled: Boolean(token),
@@ -303,7 +308,14 @@ export function AppShell() {
   const hasUnreadActivity = (() => {
     const assignments = activityUnreadQuery.data?.assignments ?? [];
     const diffs = activityUnreadQuery.data?.diffs ?? [];
+    const appUpdates = appUpdatesQuery.data ?? [];
     const timestamps: number[] = [];
+    for (const update of appUpdates) {
+      const ms = Date.parse(update.publishedAt);
+      if (!Number.isNaN(ms)) {
+        timestamps.push(ms);
+      }
+    }
     for (const diff of diffs) {
       const ms = Date.parse(diff.updatedAt || diff.detectedAt);
       if (!Number.isNaN(ms)) {

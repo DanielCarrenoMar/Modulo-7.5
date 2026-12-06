@@ -3,12 +3,14 @@ import {
   formatBase20,
   getUtcMinus4DateParts,
   toBase20,
+  type AppUpdateRecord,
   type AssignmentDiffRecord,
   type AssignmentFieldDiff,
   type CanvasAssignment,
 } from "@modulo7/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { appUpdatesQueryOptions } from "../../lib/appUpdates/appUpdatesApi.ts";
 import { favoriteAssignmentsQueryOptions } from "../../lib/canvas/queries.ts";
 import { updateActivityLastSeenOnWorker } from "../../lib/push/pushApi.ts";
 import {
@@ -18,6 +20,7 @@ import {
 } from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
+import { MarkdownContent } from "../../ui/MarkdownContent.tsx";
 
 const SPANISH_MONTHS = [
   "enero",
@@ -35,6 +38,7 @@ const SPANISH_MONTHS = [
 ] as const;
 
 type ActivityFeedEntry =
+  | { kind: "app_update"; key: string; timestampMs: number; update: AppUpdateRecord }
   | { kind: "diff"; key: string; timestampMs: number; diff: AssignmentDiffRecord }
   | { kind: "graded"; key: string; timestampMs: number; assignment: CanvasAssignment };
 
@@ -128,15 +132,23 @@ export function ActivityFeedPage() {
   const token = usePat() ?? "";
   const [nowMs] = useState(() => Date.now());
   const assignmentsQuery = useQuery(favoriteAssignmentsQueryOptions(token));
+  const appUpdatesQuery = useQuery(appUpdatesQueryOptions());
 
   const gradedItems = (assignmentsQuery.data?.assignments ?? []).filter(
     (assignment) =>
       assignment.submission?.workflow_state === "graded" || assignment.submission?.score != null,
   );
   const diffItems = assignmentsQuery.data?.diffs ?? [];
+  const appUpdates = appUpdatesQuery.data ?? [];
   const courseNameById = assignmentsQuery.data?.courseNameById ?? {};
 
   const entries: ActivityFeedEntry[] = [
+    ...appUpdates.map((update): ActivityFeedEntry => ({
+      kind: "app_update",
+      key: `app-update:${update.id}`,
+      timestampMs: parseTimestampMs(update.publishedAt),
+      update,
+    })),
     ...diffItems.map((diff): ActivityFeedEntry => ({
       kind: "diff",
       key: `diff:${diff.id}`,
@@ -174,7 +186,7 @@ export function ActivityFeedPage() {
 
   return (
     <section className="space-y-4">
-      {assignmentsQuery.isPending ? (
+      {assignmentsQuery.isPending && appUpdatesQuery.isPending ? (
         <p className="text-sm text-[var(--text-secondary)]">Cargando novedades...</p>
       ) : dayGroups.length === 0 ? (
         <EmptyState
@@ -192,8 +204,30 @@ export function ActivityFeedPage() {
                 <div aria-hidden="true" className="h-px flex-1 bg-[var(--surface-border)]" />
               </div>
 
-              <ul className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0 xl:grid-cols-3">
+              <ul className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
                 {group.items.map((entry) => {
+                  if (entry.kind === "app_update") {
+                    const { update } = entry;
+                    return (
+                      <li key={entry.key} className="md:h-full">
+                        <Card className="space-y-2.5 border-[var(--brand-primary)]/40 md:h-full">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-sm font-semibold text-[var(--text-primary)]">
+                              {update.title}
+                            </p>
+                            <span className="shrink-0 rounded-lg border border-[var(--brand-primary)]/40 bg-[var(--brand-primary)]/10 px-2 py-0.5 text-[11px] font-semibold text-[var(--brand-primary)]">
+                              Novedad de la app
+                            </span>
+                          </div>
+                          <MarkdownContent
+                            text={update.contentMarkdown}
+                            className="space-y-1.5 text-xs leading-relaxed text-[var(--text-secondary)]"
+                          />
+                        </Card>
+                      </li>
+                    );
+                  }
+
                   if (entry.kind === "diff") {
                     const { diff } = entry;
                     const courseName = courseNameById[diff.courseId] ?? `Curso ${diff.courseId}`;
@@ -246,7 +280,7 @@ export function ActivityFeedPage() {
                         </div>
 
                         {stats ? (
-                          <div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--surface-elevated)] p-2.5 text-center text-xs">
+                          <div className="grid grid-cols-2 gap-2 rounded-xl bg-[var(--surface-elevated)] p-2.5 text-center text-xs">
                             <div>
                               <p className="text-[var(--text-secondary)]">Mínima</p>
                               <p className="font-semibold text-[var(--text-primary)]">

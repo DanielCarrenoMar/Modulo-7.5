@@ -1,4 +1,5 @@
 import type {
+  AppUpdateRecord,
   CustomCalendarEvent,
   PushPreferences,
   WebPushSubscriptionPayload,
@@ -31,12 +32,14 @@ export interface WorkerStore {
   getUserById(userId: string): Promise<StoredUserRecord | null>;
   getUserByFeedToken(feedToken: string): Promise<StoredUserRecord | null>;
   listActiveUsers(): Promise<StoredUserRecord[]>;
+  getRegisteredUserIds(userIds: readonly string[]): Promise<Set<string>>;
   upsertUser(record: StoredUserRecord): Promise<void>;
   deleteUser(userId: string): Promise<void>;
   getGradeStates(userId: string): Promise<StoredGradeState[]>;
   upsertGradeStates(userId: string, states: readonly StoredGradeState[]): Promise<void>;
   getSentReminderKeys(userId: string): Promise<string[]>;
   markRemindersSent(userId: string, reminderKeys: readonly string[]): Promise<void>;
+  listAppUpdates(limit?: number): Promise<AppUpdateRecord[]>;
 }
 
 interface D1UserRow {
@@ -64,6 +67,14 @@ interface D1GradeStateRow {
 
 interface D1ReminderRow {
   reminder_key: string;
+}
+
+interface D1AppUpdateRow {
+  id: number;
+  title: string;
+  content_markdown: string;
+  published_at: string;
+  created_at: string;
 }
 
 function parseJsonField<T>(raw: string | null | undefined, fallback: T): T {
@@ -116,6 +127,29 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
     async listActiveUsers() {
       const result = await db.prepare("SELECT * FROM users").all<D1UserRow>();
       return result.results.map(mapUserRow);
+    },
+    async getRegisteredUserIds(userIds) {
+      const uniqueIds = Array.from(
+        new Set(userIds.map((id) => id.trim()).filter((id) => id.length > 0)),
+      );
+      if (uniqueIds.length === 0) {
+        return new Set();
+      }
+      // Cloudflare D1 limits bound parameters per query (100 max), so query in chunks.
+      const D1_MAX_PARAMS = 100;
+      const registered = new Set<string>();
+      for (let index = 0; index < uniqueIds.length; index += D1_MAX_PARAMS) {
+        const chunk = uniqueIds.slice(index, index + D1_MAX_PARAMS);
+        const placeholders = chunk.map(() => "?").join(", ");
+        const result = await db
+          .prepare(`SELECT user_id FROM users WHERE user_id IN (${placeholders})`)
+          .bind(...chunk)
+          .all<{ user_id: string }>();
+        for (const row of result.results) {
+          registered.add(row.user_id);
+        }
+      }
+      return registered;
     },
     async upsertUser(record) {
       await db
@@ -222,6 +256,25 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
           .bind(userId, key, sentAt),
       );
       await db.batch(statements);
+    },
+    async listAppUpdates(limit = 20) {
+      const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+      const result = await db
+        .prepare(
+          `SELECT id, title, content_markdown, published_at, created_at
+           FROM app_updates
+           ORDER BY published_at DESC, id DESC
+           LIMIT ?`,
+        )
+        .bind(safeLimit)
+        .all<D1AppUpdateRow>();
+      return result.results.map((row) => ({
+        id: row.id,
+        title: row.title,
+        contentMarkdown: row.content_markdown,
+        publishedAt: row.published_at,
+        createdAt: row.created_at,
+      }));
     },
   };
 }
