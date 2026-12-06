@@ -29,6 +29,11 @@ import {
   getStoredFavoriteCourses,
 } from "../../lib/storage/db.ts";
 import {
+  syncAllFavoriteCoursesToDrive,
+  useGoogleDriveDuplicationEnabled,
+  useGoogleDriveSession,
+} from "../../lib/googleDrive/driveClient.ts";
+import {
   cancelInFlightAutoOfflineSync,
   cancelInFlightOfflineSync,
   syncCalendarEventsWithWorker,
@@ -173,6 +178,8 @@ export function AppShell() {
   const isCellular = useIsCellularConnection();
   const offlineSyncEnabled = useOfflineSyncEnabled();
   const offlineSyncOnCellular = useOfflineSyncOnCellular();
+  const driveDuplicationEnabled = useGoogleDriveDuplicationEnabled();
+  const driveSession = useGoogleDriveSession();
   const canAutoSync = isOnline && offlineSyncEnabled && (!isCellular || offlineSyncOnCellular);
   const activeDownload = useActiveDownload();
   const lastSyncedAt = useLastSyncedAt();
@@ -241,6 +248,20 @@ export function AppShell() {
       cancelled = true;
     };
   }, [token, canAutoSync, isCellular, offlineSyncOnCellular, queryClient]);
+
+  useEffect(() => {
+    if (
+      import.meta.env.MODE === "test" ||
+      !token ||
+      !isOnline ||
+      !driveDuplicationEnabled ||
+      !driveSession ||
+      (isCellular && !offlineSyncOnCellular)
+    ) {
+      return;
+    }
+    void syncAllFavoriteCoursesToDrive(token);
+  }, [token, isOnline, isCellular, offlineSyncOnCellular, driveDuplicationEnabled, driveSession]);
 
   const setTitleOverride = (title: string | null) => {
     setOverride(title ? { pathname, title } : null);
@@ -430,14 +451,20 @@ export function AppShell() {
                       aria-hidden="true"
                       className="h-2 w-2 animate-pulse rounded-full bg-emerald-500"
                     />
-                    <span>Descargando</span>
+                    <span>
+                      {activeDownload.kind === "drive_upload" ? "Subiendo a Drive" : "Descargando"}
+                    </span>
                   </span>
                   <span className="min-w-0 truncate text-right" title={activeDownload.name}>
                     {activeDownload.name}
                   </span>
                 </div>
                 <progress
-                  aria-label={`Descargando ${activeDownload.name}`}
+                  aria-label={
+                    activeDownload.kind === "drive_upload"
+                      ? `Subiendo a Drive ${activeDownload.name}`
+                      : `Descargando ${activeDownload.name}`
+                  }
                   max={100}
                   value={activeDownload.percent ?? undefined}
                   className="block h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-elevated)] [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-[var(--brand-primary)] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-[var(--surface-elevated)] [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-[var(--brand-primary)] [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-150"

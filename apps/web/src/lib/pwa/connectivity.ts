@@ -8,9 +8,12 @@ const STANDALONE_DISPLAY_MEDIA_QUERIES = [
 
 type ConnectivityListener = () => void;
 
+export type ActiveTransferKind = "download" | "drive_upload";
+
 export interface ActiveDownloadProgress {
   id: string;
   name: string;
+  kind: ActiveTransferKind;
   loadedBytes: number;
   totalBytes: number | null;
   percent: number | null;
@@ -62,7 +65,11 @@ export function getActiveDownload(): ActiveDownloadProgress | null {
   return activeDownloadSnapshot;
 }
 
-export function startDownloadProgress(name: string, totalBytes: number | null = null): string {
+export function startDownloadProgress(
+  name: string,
+  totalBytes: number | null = null,
+  kind: ActiveTransferKind = "download",
+): string {
   const id = `download-${nextDownloadId}`;
   nextDownloadId += 1;
   const normalizedTotal = totalBytes && totalBytes > 0 ? totalBytes : null;
@@ -71,6 +78,7 @@ export function startDownloadProgress(name: string, totalBytes: number | null = 
     {
       id,
       name,
+      kind,
       loadedBytes: 0,
       totalBytes: normalizedTotal,
       percent: normalizedTotal ? 0 : null,

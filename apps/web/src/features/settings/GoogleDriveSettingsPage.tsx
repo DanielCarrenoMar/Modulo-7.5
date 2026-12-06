@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "../../lib/toast/toastStore.ts";
 import {
+  canRunDriveAutoSync,
   clearStoredGoogleDriveOAuthState,
   exchangeGoogleDriveAuthCode,
   fetchGoogleDriveAuthUrl,
@@ -10,13 +11,40 @@ import {
   setStoredGoogleDriveDuplicationEnabled,
   setStoredGoogleDriveLimitMb,
   setStoredGoogleDriveSession,
+  syncAllFavoriteCoursesToDrive,
   useGoogleDriveDuplicationEnabled,
   useGoogleDriveLimitMb,
   useGoogleDriveSession,
 } from "../../lib/googleDrive/driveClient.ts";
+import { usePat } from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
 
+const DRIVE_PENDING_DUPLICATION_KEY = "modulo7:google-drive-pending-duplication";
+
+function setPendingDriveDuplication(pending: boolean): void {
+  try {
+    if (pending) {
+      sessionStorage.setItem(DRIVE_PENDING_DUPLICATION_KEY, "true");
+    } else {
+      sessionStorage.removeItem(DRIVE_PENDING_DUPLICATION_KEY);
+    }
+  } catch {
+    // Ignore storage unavailability
+  }
+}
+
+function consumePendingDriveDuplication(): boolean {
+  try {
+    const pending = sessionStorage.getItem(DRIVE_PENDING_DUPLICATION_KEY) === "true";
+    sessionStorage.removeItem(DRIVE_PENDING_DUPLICATION_KEY);
+    return pending;
+  } catch {
+    return false;
+  }
+}
+
 export function GoogleDriveSettingsPage() {
+  const token = usePat() ?? "";
   const session = useGoogleDriveSession();
   const duplicationEnabled = useGoogleDriveDuplicationEnabled();
   const driveLimitMb = useGoogleDriveLimitMb();
@@ -33,6 +61,7 @@ export function GoogleDriveSettingsPage() {
     const code = searchParams.get("code");
     if (oauthError) {
       clearStoredGoogleDriveOAuthState();
+      setPendingDriveDuplication(false);
       setSearchParams({}, { replace: true });
       toast.error("No se completó la autorización con Google Drive.");
       return;
@@ -46,6 +75,7 @@ export function GoogleDriveSettingsPage() {
     const returnedState = searchParams.get("state");
     if (expectedState && returnedState !== expectedState) {
       clearStoredGoogleDriveOAuthState();
+      setPendingDriveDuplication(false);
       setSearchParams({}, { replace: true });
       toast.error("La respuesta de Google Drive no coincide con la sesión iniciada.");
       return;
@@ -58,13 +88,26 @@ export function GoogleDriveSettingsPage() {
         setStoredGoogleDriveSession(newSession);
         setSearchParams({}, { replace: true });
         toast.info("Google Drive conectado correctamente.");
+        if (consumePendingDriveDuplication()) {
+          setStoredGoogleDriveDuplicationEnabled(true);
+          if (token) {
+            if (canRunDriveAutoSync()) {
+              void syncAllFavoriteCoursesToDrive(token);
+            } else {
+              toast.info(
+                "Duplicación activada. La sincronización a Drive esperará a que tengas Wi-Fi.",
+              );
+            }
+          }
+        }
       })
       .catch(() => {
         clearStoredGoogleDriveOAuthState();
+        setPendingDriveDuplication(false);
         setSearchParams({}, { replace: true });
         toast.error("No se pudo completar la conexión con Google Drive.");
       });
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, token]);
 
   async function handleStartLogin(): Promise<void> {
     setIsStartingAuth(true);
@@ -79,20 +122,30 @@ export function GoogleDriveSettingsPage() {
   }
 
   function handleLogout(): void {
+    setPendingDriveDuplication(false);
     setStoredGoogleDriveSession(null);
     setStoredGoogleDriveDuplicationEnabled(false);
   }
 
   function handleToggleDuplication(): void {
     if (duplicationEnabled) {
+      setPendingDriveDuplication(false);
       setStoredGoogleDriveDuplicationEnabled(false);
       return;
     }
     if (!isSessionActive) {
+      setPendingDriveDuplication(true);
       void handleStartLogin();
       return;
     }
     setStoredGoogleDriveDuplicationEnabled(true);
+    if (token) {
+      if (canRunDriveAutoSync()) {
+        void syncAllFavoriteCoursesToDrive(token);
+      } else {
+        toast.info("Duplicación activada. La sincronización a Drive esperará a que tengas Wi-Fi.");
+      }
+    }
   }
 
   return (
@@ -174,7 +227,6 @@ export function GoogleDriveSettingsPage() {
           />
         </label>
       </Card>
-
     </div>
   );
 }

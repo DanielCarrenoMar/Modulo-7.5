@@ -10,6 +10,11 @@ import {
 import { createCanvasClient } from "../canvas/client.ts";
 import { isCanvasApiError } from "../canvas/errors.ts";
 import {
+  canRunDriveAutoSync,
+  syncAllFavoriteCoursesToDrive,
+  syncFileToCourseDriveFolder,
+} from "../googleDrive/driveClient.ts";
+import {
   clearDownloadProgress,
   finishDownloadProgress,
   getNavigatorOnline,
@@ -187,6 +192,21 @@ export async function downloadAndCacheFile(
             ? ("quota_exceeded" as const)
             : ("network_error" as const),
       };
+    }
+    if (canRunDriveAutoSync()) {
+      void getStoredCourse(courseId)
+        .then((course) =>
+          syncFileToCourseDriveFolder({
+            courseName: course?.name ?? `Curso ${courseId}`,
+            file: {
+              name: targetFile.display_name || targetFile.filename,
+              mimeType,
+              sizeBytes,
+              content: blob,
+            },
+          }),
+        )
+        .catch(() => {});
     }
     return { ok: true as const, blob, contentType: mimeType };
   }
@@ -741,6 +761,9 @@ export function syncFavoriteCourseDetailsInBackground(
     if (currentEpoch === syncEpoch) {
       setLastSyncedAt();
       void syncCalendarEventsWithWorker(token);
+      if (canRunDriveAutoSync()) {
+        void syncAllFavoriteCoursesToDrive(token);
+      }
     }
 
     return [...favoriteCourses];
@@ -810,6 +833,9 @@ export function syncFavoriteCoursesOffline(
     if (currentEpoch === syncEpoch) {
       setLastSyncedAt();
       void syncCalendarEventsWithWorker(token);
+      if (canRunDriveAutoSync()) {
+        void syncAllFavoriteCoursesToDrive(token);
+      }
     }
 
     return favoriteCourses;

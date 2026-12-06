@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
+import { uploadFileToDrive } from "../../lib/googleDrive/driveClient.ts";
 import { getStoredAutoDownloadLimitMb, setStoredPat } from "../../lib/storage/preferences.ts";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
@@ -143,5 +144,183 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
     expect(
       await screen.findByText(/sesión activa \(dacarreno\.24@est\.ucab\.edu\.ve\)/i),
     ).toBeInTheDocument();
+  });
+
+  it("automatically syncs favorite courses to Drive when duplication is enabled with an active session", async () => {
+    const user = userEvent.setup();
+    const createdFolders: string[] = [];
+    const uploadedBodies: string[] = [];
+
+    localStorage.setItem(
+      "modulo7:google-drive-session",
+      JSON.stringify({
+        accessToken: "ya29.active-token",
+        expiresAt: Date.now() + 3_600_000,
+        email: "student@ucab.edu.ve",
+      }),
+    );
+
+    mswServer.use(
+      http.get("https://www.googleapis.com/drive/v3/files", ({ request }) => {
+        const q = URL.parse(request.url)?.searchParams.get("q") ?? "";
+        if (q.includes("modulo 7.5")) {
+          return HttpResponse.json({
+            files: [{ id: "root-m75", name: "modulo 7.5" }],
+          });
+        }
+        return HttpResponse.json({ files: [] });
+      }),
+      http.post("https://www.googleapis.com/drive/v3/files", async ({ request }) => {
+        const body = (await request.json()) as { name?: string };
+        if (body.name) {
+          createdFolders.push(body.name);
+        }
+        return HttpResponse.json({ id: `folder-${createdFolders.length}`, name: body.name });
+      }),
+      http.post("https://www.googleapis.com/upload/drive/v3/files", async ({ request }) => {
+        uploadedBodies.push(await request.text());
+        return HttpResponse.json({ id: `drive-file-${uploadedBodies.length}` });
+      }),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(await screen.findByRole("link", { name: /google drive/i }));
+
+    const duplicationSwitch = await screen.findByRole("switch", {
+      name: /duplicar.*google drive/i,
+    });
+    await user.click(duplicationSwitch);
+
+    await waitFor(() => {
+      expect(duplicationSwitch).toHaveAttribute("aria-checked", "true");
+      expect(uploadedBodies.length).toBeGreaterThan(0);
+    });
+  });
+
+  it("refreshes an expired session with refreshToken and shows 'Subiendo a Drive' indicator while uploading", async () => {
+    const user = userEvent.setup();
+    let refreshedCalled = false;
+
+    localStorage.setItem(
+      "modulo7:google-drive-session",
+      JSON.stringify({
+        accessToken: "ya29.expired-token",
+        refreshToken: "1//valid-refresh",
+        expiresAt: Date.now() - 10_000,
+        email: "student@ucab.edu.ve",
+      }),
+    );
+
+    let resolveUpload!: () => void;
+    const uploadGate = new Promise<void>((resolve) => {
+      resolveUpload = resolve;
+    });
+
+    mswServer.use(
+      http.post("*/google-drive/auth/refresh", () => {
+        refreshedCalled = true;
+        return HttpResponse.json({
+          accessToken: "ya29.fresh-token",
+          expiresAt: Date.now() + 3_600_000,
+        });
+      }),
+      http.get("https://www.googleapis.com/drive/v3/files", ({ request }) => {
+        const q = URL.parse(request.url)?.searchParams.get("q") ?? "";
+        if (q.includes("modulo 7.5")) {
+          return HttpResponse.json({
+            files: [{ id: "root-m75", name: "modulo 7.5" }],
+          });
+        }
+        return HttpResponse.json({ files: [] });
+      }),
+      http.post("https://www.googleapis.com/drive/v3/files", async ({ request }) => {
+        const body = (await request.json()) as { name?: string };
+        return HttpResponse.json({ id: "folder-1", name: body.name });
+      }),
+      http.post("https://www.googleapis.com/upload/drive/v3/files", async () => {
+        await uploadGate;
+        return HttpResponse.json({ id: "drive-file-1" });
+      }),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(await screen.findByRole("link", { name: /google drive/i }));
+
+    const uploadPromise = uploadFileToDrive("ya29.fresh-token", "folder-1", {
+      name: "Resumen_Parcial.pdf",
+      mimeType: "application/pdf",
+      content: new Blob(["%PDF-1.4"], { type: "application/pdf" }),
+    });
+
+    expect(await screen.findByText(/subiendo a drive/i)).toBeInTheDocument();
+    expect(screen.getByText("Resumen_Parcial.pdf")).toBeInTheDocument();
+
+    resolveUpload();
+    await uploadPromise;
+
+    await waitFor(() => {
+      expect(screen.queryByText(/subiendo a drive/i)).not.toBeInTheDocument();
+    });
+
+    // Also verify expired session refreshes when duplication is toggled on
+    const duplicationSwitch = await screen.findByRole("switch", {
+      name: /duplicar.*google drive/i,
+    });
+    await user.click(duplicationSwitch);
+
+    await waitFor(() => {
+      expect(refreshedCalled).toBe(true);
+    });
+  });
+
+  it("defers automatic Drive sync on cellular when cellular sync is disabled", async () => {
+    const user = userEvent.setup();
+    let driveApiCalls = 0;
+
+    Object.defineProperty(navigator, "connection", {
+      configurable: true,
+      value: {
+        type: "cellular",
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    });
+
+    localStorage.setItem(
+      "modulo7:google-drive-session",
+      JSON.stringify({
+        accessToken: "ya29.active-token",
+        expiresAt: Date.now() + 3_600_000,
+      }),
+    );
+
+    mswServer.use(
+      http.get("https://www.googleapis.com/drive/v3/files", () => {
+        driveApiCalls += 1;
+        return HttpResponse.json({ files: [] });
+      }),
+    );
+
+    try {
+      await authenticateWithPat(user);
+      await user.click(screen.getByRole("link", { name: /ajustes/i }));
+      await user.click(await screen.findByRole("link", { name: /google drive/i }));
+
+      const duplicationSwitch = await screen.findByRole("switch", {
+        name: /duplicar.*google drive/i,
+      });
+      await user.click(duplicationSwitch);
+
+      expect(duplicationSwitch).toHaveAttribute("aria-checked", "true");
+      expect(await screen.findByText(/esperará a que tengas wi-fi/i)).toBeInTheDocument();
+      expect(driveApiCalls).toBe(0);
+    } finally {
+      Object.defineProperty(navigator, "connection", {
+        configurable: true,
+        value: undefined,
+      });
+    }
   });
 });

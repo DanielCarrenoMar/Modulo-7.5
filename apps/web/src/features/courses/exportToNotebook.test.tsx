@@ -69,6 +69,8 @@ describe("S2: Export course to Notebook from CourseDetailPage", () => {
     const exportButton = await screen.findByRole("button", {
       name: /exportar.*notebook|cuaderno/i,
     });
+    createdFolders.length = 0;
+    uploadCalls = 0;
     await user.click(exportButton);
 
     const confirmButton = screen.queryByRole("button", {
@@ -129,6 +131,8 @@ describe("S2: Export course to Notebook from CourseDetailPage", () => {
     const exportButton = await screen.findByRole("button", {
       name: /exportar.*notebook|cuaderno/i,
     });
+    createdFolders.length = 0;
+    uploadCalls = 0;
     await user.click(exportButton);
 
     const confirmButton = screen.queryByRole("button", {
