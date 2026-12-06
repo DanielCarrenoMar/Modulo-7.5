@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 export type ButtonVariant = "primary" | "secondary";
 
 const BASE_BUTTON_CLASS =
-  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs leading-none font-semibold transition disabled:opacity-60";
+  "inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs leading-none font-semibold transition disabled:cursor-not-allowed disabled:opacity-60";
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
