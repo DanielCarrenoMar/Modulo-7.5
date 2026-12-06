@@ -317,4 +317,58 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     expect(screen.getAllByText("María Gómez")).toHaveLength(1);
     expect(requestedScopes).toContain("sent");
   });
+
+  it("renders Telegram-style markdown and auto-detected links inside chat messages", async () => {
+    const user = userEvent.setup();
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () => HttpResponse.json(MOCK_CONVERSATIONS)),
+      http.get("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json({
+          ...MOCK_CONVERSATION_DETAIL,
+          messages: [
+            {
+              id: 9501,
+              created_at: "2026-12-04T16:00:00Z",
+              body: [
+                "**Entrega lista** con _detalles_ y `pnpm test`.",
+                "> Revisa [el repo](https://github.com/modulo7/app) o entra a docs.modulo7.app",
+                "- Item uno",
+                "- Escribe a ayuda@modulo7.app",
+              ].join("\n"),
+              author_id: 3001,
+            },
+          ],
+        }),
+      ),
+      http.put("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json({ id: 701, workflow_state: "read" }),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+    await user.click(await screen.findByText("María Gómez"));
+
+    const boldText = await screen.findByText("Entrega lista");
+    expect(boldText.tagName).toBe("STRONG");
+
+    const italicText = screen.getByText("detalles");
+    expect(italicText.tagName).toBe("EM");
+
+    const codeText = screen.getByText("pnpm test");
+    expect(codeText.tagName).toBe("CODE");
+
+    const mdLink = screen.getByRole("link", { name: "el repo" });
+    expect(mdLink).toHaveAttribute("href", "https://github.com/modulo7/app");
+    expect(mdLink).toHaveAttribute("target", "_blank");
+    expect(mdLink).toHaveAttribute("rel", "noopener noreferrer");
+
+    const bareLink = screen.getByRole("link", { name: "docs.modulo7.app" });
+    expect(bareLink).toHaveAttribute("href", "https://docs.modulo7.app/");
+    expect(bareLink).toHaveAttribute("target", "_blank");
+
+    const emailLink = screen.getByRole("link", { name: "ayuda@modulo7.app" });
+    expect(emailLink).toHaveAttribute("href", "mailto:ayuda@modulo7.app");
+  });
 });

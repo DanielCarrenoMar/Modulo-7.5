@@ -25,6 +25,7 @@ import { usePat } from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { useCalendarEvents } from "../calendar/useCalendarEvents.ts";
+import { ChatMessageContent } from "./component/ChatMessageContent.tsx";
 
 function getOtherParticipant(
   conversation: CanvasConversation,
@@ -427,7 +428,7 @@ export function ChatPage() {
                         : "rounded-bl-sm border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)]"
                     }`}
                   >
-                    {plainText ? <p className="whitespace-pre-wrap">{plainText}</p> : null}
+                    {plainText ? <ChatMessageContent text={plainText} isMine={isMine} /> : null}
 
                     {sharedCalendar ? (
                       <div className="space-y-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] p-3 text-left text-[var(--text-primary)]">
