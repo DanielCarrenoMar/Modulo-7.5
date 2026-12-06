@@ -22,8 +22,6 @@ export function GoogleDriveSettingsPage() {
   const driveLimitMb = useGoogleDriveLimitMb();
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const [showLoginPrompt, setShowLoginPrompt] = useState(false);
-  const [authUrl, setAuthUrl] = useState<string | null>(null);
   const [isStartingAuth, setIsStartingAuth] = useState(false);
   const handledCodeRef = useRef<string | null>(null);
 
@@ -58,7 +56,6 @@ export function GoogleDriveSettingsPage() {
       .then((newSession) => {
         clearStoredGoogleDriveOAuthState();
         setStoredGoogleDriveSession(newSession);
-        setShowLoginPrompt(false);
         setSearchParams({}, { replace: true });
         toast.info("Google Drive conectado correctamente.");
       })
@@ -73,10 +70,8 @@ export function GoogleDriveSettingsPage() {
     setIsStartingAuth(true);
     try {
       const url = await fetchGoogleDriveAuthUrl();
-      setAuthUrl(url);
-      setShowLoginPrompt(true);
+      window.location.assign(url);
     } catch {
-      setShowLoginPrompt(true);
       toast.error("No se pudo iniciar la conexión con Google Drive.");
     } finally {
       setIsStartingAuth(false);
@@ -180,46 +175,6 @@ export function GoogleDriveSettingsPage() {
         </label>
       </Card>
 
-      {showLoginPrompt ? (
-        <dialog
-          open
-          aria-modal="true"
-          aria-labelledby="google-drive-login-title"
-          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
-        >
-          <Card className="w-full max-w-md space-y-3">
-            <h2
-              id="google-drive-login-title"
-              className="text-lg font-bold text-[var(--text-primary)]"
-            >
-              Conectar tu cuenta de Google Drive
-            </h2>
-            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-              Para duplicar documentos en Google Drive primero debes iniciar sesión con el alcance{" "}
-              <code>drive.file</code>.
-            </p>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowLoginPrompt(false);
-                }}
-                className="rounded-xl border border-[var(--surface-border)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)]"
-              >
-                Cerrar
-              </button>
-              {authUrl ? (
-                <a
-                  href={authUrl}
-                  className="rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-xs font-semibold text-[var(--brand-primary-fg)]"
-                >
-                  Continuar con Google
-                </a>
-              ) : null}
-            </div>
-          </Card>
-        </dialog>
-      ) : null}
     </div>
   );
 }
