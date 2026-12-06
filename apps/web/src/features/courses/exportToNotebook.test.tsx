@@ -210,6 +210,7 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
   it("uploads files to Google Drive and opens notebook.google.com/notebook/creating for enterprise/Workspace accounts", async () => {
     const user = userEvent.setup();
     let notebookApiCalls = 0;
+    const createdFolders: Array<{ name?: string }> = [];
     const uploadedDriveFiles: string[] = [];
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
 
@@ -246,6 +247,7 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
       }),
       http.post("https://www.googleapis.com/drive/v3/files", async ({ request }) => {
         const body = (await request.json()) as { name?: string };
+        createdFolders.push(body);
         return HttpResponse.json({ id: `folder-${body.name ?? "root"}`, name: body.name });
       }),
       http.post("https://www.googleapis.com/upload/drive/v3/files", async ({ request }) => {
@@ -280,16 +282,29 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
       await user.click(within(dialog).getByRole("button", { name: /crear cuaderno/i }));
 
       await waitFor(() => {
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      });
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(
+        /sin permisos de la institución no se puede crear directamente el cuaderno, subiendo a drive y pasando link en su lugar/i,
+      );
+
+      await waitFor(() => {
         expect(openSpy).toHaveBeenCalledWith(
-          "https://notebook.google.com/notebook/creating",
+          "https://notebook.google.com/notebook",
           "_blank",
           "noopener,noreferrer",
         );
       });
 
       const link = await screen.findByRole("link", { name: /abrir cuaderno/i });
-      expect(link).toHaveAttribute("href", "https://notebook.google.com/notebook/creating");
+      expect(link).toHaveAttribute("href", "https://notebook.google.com/notebook");
       expect(notebookApiCalls).toBe(0);
+      expect(createdFolders.map((folder) => folder.name)).toEqual([
+        "modulo 7.5",
+        "Ingeniería de Software II",
+      ]);
       expect(uploadedDriveFiles).toEqual(["Clase_1.pdf"]);
     } finally {
       openSpy.mockRestore();

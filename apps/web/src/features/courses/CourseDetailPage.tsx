@@ -378,23 +378,39 @@ export function CourseDetailPage() {
         courseName,
         notebookName,
         files: sourceFiles,
-        onWorkspaceFallback: () =>
-          exportCourseToNotebook({
+        onWorkspaceFallback: () => {
+          setIsNotebookModalOpen(false);
+          toast.error(
+            "Sin permisos de la institución no se puede crear directamente el cuaderno, subiendo a Drive y pasando link en su lugar.",
+          );
+          return exportCourseToNotebook({
             accessToken: validSession.accessToken,
             courseId,
             courseName,
-            notebookName,
             notebookUrl: WORKSPACE_NOTEBOOK_CREATING_URL,
             files: sourceFiles,
-          }),
+          });
+        },
       });
       setNotebookExportResult(result);
       setIsNotebookModalOpen(false);
       if (result.mode === "drive-fallback") {
         window.open(result.notebookUrl, "_blank", "noopener,noreferrer");
-        toast.info(
-          `Cuenta empresarial detectada: se subieron ${result.fileCount} fuente${result.fileCount === 1 ? "" : "s"} a Google Drive ("${result.notebookName}").`,
-        );
+        const uploaded = result.uploadedCount ?? result.fileCount;
+        const reused = result.reusedCount ?? 0;
+        if (uploaded === 0) {
+          toast.info(
+            `Los ${reused} documento${reused === 1 ? "" : "s"} ya estaban sincronizados en Google Drive ("${result.notebookName}").`,
+          );
+        } else if (reused > 0) {
+          toast.info(
+            `Se subieron ${uploaded} documento${uploaded === 1 ? "" : "s"} nuevos y se reutilizaron ${reused} ya sincronizados en Google Drive ("${result.notebookName}").`,
+          );
+        } else {
+          toast.info(
+            `Cuenta empresarial detectada: se subieron ${uploaded} fuente${uploaded === 1 ? "" : "s"} a Google Drive ("${result.notebookName}").`,
+          );
+        }
       } else if (result.failedCount > 0) {
         toast.info(
           `Cuaderno creado con ${result.fileCount} fuentes (${result.failedCount} no se pudieron subir).`,
