@@ -47,4 +47,27 @@ describe("GET /app-updates", () => {
     const body = (await response.json()) as { updates: Array<{ id: number; title: string }> };
     expect(body.updates.map((item) => item.id)).toEqual([2, 3]);
   });
+
+  it("applies CORS headers when a route handler throws an unexpected error", async () => {
+    const store = createInMemoryWorkerStore();
+    store.listAppUpdates = async () => {
+      throw new Error("D1_ERROR: no such table: app_updates");
+    };
+
+    const handler = createWorkerHandler({ store });
+    const response = await handler.fetch(
+      new Request("https://worker.example/app-updates", {
+        headers: { Origin: "https://dev-modulo-7-5-web.danielcm.workers.dev" },
+      }),
+      {
+        ALLOWED_ORIGINS: "https://dev-modulo-7-5-web.danielcm.workers.dev",
+      },
+    );
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(
+      "https://dev-modulo-7-5-web.danielcm.workers.dev",
+    );
+    expect(await response.json()).toEqual({ error: "Internal Server Error" });
+  });
 });

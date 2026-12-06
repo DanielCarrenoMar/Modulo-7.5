@@ -61,77 +61,81 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
       const nowMs = getNowMs();
       let response: Response;
 
-      const feedMatch = url.pathname.match(/^\/calendar\/([^/]+)\.ics$/);
+      try {
+        const feedMatch = url.pathname.match(/^\/calendar\/([^/]+)\.ics$/);
 
-      if (url.pathname === "/health" && method === "GET") {
-        response = handleHealth();
-      } else if (url.pathname === "/app-updates" && method === "GET") {
-        response = store
-          ? await handleGetAppUpdates(store, url)
-          : Response.json({ error: "D1 store not configured" }, { status: 503 });
-      } else if (url.pathname === "/google-drive/auth/url" && method === "GET") {
-        response = handleGoogleDriveAuthUrl(url, env);
-      } else if (url.pathname === "/google-drive/auth/exchange" && method === "POST") {
-        response = await handleGoogleDriveAuthExchange(request, env, fetchImpl, nowMs);
-      } else if (url.pathname === "/google-drive/auth/refresh" && method === "POST") {
-        response = await handleGoogleDriveAuthRefresh(request, env, fetchImpl, nowMs);
-      } else if (url.pathname.startsWith("/notebook/")) {
-        response = await handleNotebookProxy(request, url, env, fetchImpl);
-      } else if (url.pathname === "/ai/proxy") {
-        response = await handleAiProxy(request, fetchImpl);
-      } else if (url.pathname === "/canvas/download") {
-        response = await handleCanvasDownload(request, url, env, fetchImpl);
-      } else if (url.pathname === "/canvas/upload") {
-        response = await handleCanvasUpload(request, env, fetchImpl);
-      } else if (url.pathname.startsWith("/canvas/api/v1/")) {
-        response = await handleCanvasProxy(request, url, env, fetchImpl, store);
-      } else if (url.pathname === "/push/subscribe" && method === "POST") {
-        response = store
-          ? await handlePushSubscribe(request, env, store, fetchImpl, nowMs)
-          : Response.json({ error: "D1 store not configured" }, { status: 503 });
-      } else if (
-        (url.pathname === "/server-sync" || url.pathname === "/push/subscribe") &&
-        method === "DELETE"
-      ) {
-        response = store
-          ? await handleDeleteServerSync(request, env, store, fetchImpl)
-          : Response.json({ error: "D1 store not configured" }, { status: 503 });
-      } else if (url.pathname === "/server-sync" && method === "GET") {
-        response = store
-          ? await handleGetServerSyncStatus(request, env, store, fetchImpl, nowMs)
-          : Response.json({ error: "D1 store not configured" }, { status: 503 });
-      } else if (url.pathname === "/activity/last-seen" && method === "PUT") {
-        response = store
-          ? await handleUpdateActivityLastSeen(request, env, store, fetchImpl, nowMs)
-          : Response.json({ error: "D1 store not configured" }, { status: 503 });
-      } else if (url.pathname === "/push/preferences" && method === "GET") {
-        response = store
-          ? await handleGetPushPreferences(request, env, store, fetchImpl)
-          : Response.json({ error: "D1 store not configured" }, { status: 503 });
-      } else if (url.pathname === "/push/preferences" && method === "PATCH") {
-        response = store
-          ? await handlePushPreferences(request, env, store, fetchImpl, nowMs)
-          : Response.json({ error: "D1 store not configured" }, { status: 503 });
-      } else if (url.pathname === "/calendar/events" && method === "GET") {
-        response = store
-          ? await handleGetCalendarEvents(request, env, store, fetchImpl, nowMs)
-          : Response.json({ error: "D1 store not configured" }, { status: 503 });
-      } else if (url.pathname === "/calendar/events" && method === "PUT") {
-        response = store
-          ? await handleCalendarEventsSync(request, env, store, fetchImpl, nowMs)
-          : Response.json({ error: "D1 store not configured" }, { status: 503 });
-      } else if (url.pathname.startsWith("/calendar/events/") && method === "DELETE") {
-        const uid = decodeURIComponent(url.pathname.slice("/calendar/events/".length));
-        response = store
-          ? await handleCalendarEventDelete(request, uid, env, store, fetchImpl, nowMs)
-          : Response.json({ error: "D1 store not configured" }, { status: 503 });
-      } else if (feedMatch && (method === "GET" || method === "HEAD")) {
-        const feedToken = decodeURIComponent(feedMatch[1] ?? "");
-        response = store
-          ? await handleCalendarFeedIcs(feedToken, env, store, fetchImpl, nowMs, method)
-          : Response.json({ error: "D1 store not configured" }, { status: 503 });
-      } else {
-        response = Response.json({ error: "Not Found" }, { status: 404 });
+        if (url.pathname === "/health" && method === "GET") {
+          response = handleHealth();
+        } else if (url.pathname === "/app-updates" && method === "GET") {
+          response = store
+            ? await handleGetAppUpdates(store, url)
+            : Response.json({ error: "D1 store not configured" }, { status: 503 });
+        } else if (url.pathname === "/google-drive/auth/url" && method === "GET") {
+          response = handleGoogleDriveAuthUrl(url, env);
+        } else if (url.pathname === "/google-drive/auth/exchange" && method === "POST") {
+          response = await handleGoogleDriveAuthExchange(request, env, fetchImpl, nowMs);
+        } else if (url.pathname === "/google-drive/auth/refresh" && method === "POST") {
+          response = await handleGoogleDriveAuthRefresh(request, env, fetchImpl, nowMs);
+        } else if (url.pathname.startsWith("/notebook/")) {
+          response = await handleNotebookProxy(request, url, env, fetchImpl);
+        } else if (url.pathname === "/ai/proxy") {
+          response = await handleAiProxy(request, fetchImpl);
+        } else if (url.pathname === "/canvas/download") {
+          response = await handleCanvasDownload(request, url, env, fetchImpl);
+        } else if (url.pathname === "/canvas/upload") {
+          response = await handleCanvasUpload(request, env, fetchImpl);
+        } else if (url.pathname.startsWith("/canvas/api/v1/")) {
+          response = await handleCanvasProxy(request, url, env, fetchImpl, store);
+        } else if (url.pathname === "/push/subscribe" && method === "POST") {
+          response = store
+            ? await handlePushSubscribe(request, env, store, fetchImpl, nowMs)
+            : Response.json({ error: "D1 store not configured" }, { status: 503 });
+        } else if (
+          (url.pathname === "/server-sync" || url.pathname === "/push/subscribe") &&
+          method === "DELETE"
+        ) {
+          response = store
+            ? await handleDeleteServerSync(request, env, store, fetchImpl)
+            : Response.json({ error: "D1 store not configured" }, { status: 503 });
+        } else if (url.pathname === "/server-sync" && method === "GET") {
+          response = store
+            ? await handleGetServerSyncStatus(request, env, store, fetchImpl, nowMs)
+            : Response.json({ error: "D1 store not configured" }, { status: 503 });
+        } else if (url.pathname === "/activity/last-seen" && method === "PUT") {
+          response = store
+            ? await handleUpdateActivityLastSeen(request, env, store, fetchImpl, nowMs)
+            : Response.json({ error: "D1 store not configured" }, { status: 503 });
+        } else if (url.pathname === "/push/preferences" && method === "GET") {
+          response = store
+            ? await handleGetPushPreferences(request, env, store, fetchImpl)
+            : Response.json({ error: "D1 store not configured" }, { status: 503 });
+        } else if (url.pathname === "/push/preferences" && method === "PATCH") {
+          response = store
+            ? await handlePushPreferences(request, env, store, fetchImpl, nowMs)
+            : Response.json({ error: "D1 store not configured" }, { status: 503 });
+        } else if (url.pathname === "/calendar/events" && method === "GET") {
+          response = store
+            ? await handleGetCalendarEvents(request, env, store, fetchImpl, nowMs)
+            : Response.json({ error: "D1 store not configured" }, { status: 503 });
+        } else if (url.pathname === "/calendar/events" && method === "PUT") {
+          response = store
+            ? await handleCalendarEventsSync(request, env, store, fetchImpl, nowMs)
+            : Response.json({ error: "D1 store not configured" }, { status: 503 });
+        } else if (url.pathname.startsWith("/calendar/events/") && method === "DELETE") {
+          const uid = decodeURIComponent(url.pathname.slice("/calendar/events/".length));
+          response = store
+            ? await handleCalendarEventDelete(request, uid, env, store, fetchImpl, nowMs)
+            : Response.json({ error: "D1 store not configured" }, { status: 503 });
+        } else if (feedMatch && (method === "GET" || method === "HEAD")) {
+          const feedToken = decodeURIComponent(feedMatch[1] ?? "");
+          response = store
+            ? await handleCalendarFeedIcs(feedToken, env, store, fetchImpl, nowMs, method)
+            : Response.json({ error: "D1 store not configured" }, { status: 503 });
+        } else {
+          response = Response.json({ error: "Not Found" }, { status: 404 });
+        }
+      } catch {
+        response = Response.json({ error: "Internal Server Error" }, { status: 500 });
       }
 
       return applyCorsHeaders(response, allowedOrigin);
