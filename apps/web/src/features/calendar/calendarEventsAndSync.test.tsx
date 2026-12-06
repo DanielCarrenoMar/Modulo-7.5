@@ -297,7 +297,7 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
 
     expect(screen.queryByRole("button", { name: /configurar ia/i })).not.toBeInTheDocument();
     const unconfiguredExtractBtn = await screen.findByRole("button", {
-      name: /extraer fechas de documentos/i,
+      name: /extraer eventos de documentos/i,
     });
     await user.click(unconfiguredExtractBtn);
 
@@ -324,7 +324,7 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
     try {
       expect(screen.queryByRole("button", { name: /configurar ia/i })).not.toBeInTheDocument();
       const extractBtn = await screen.findByRole("button", {
-        name: /extraer fechas de documentos/i,
+        name: /extraer eventos de documentos/i,
       });
       await user.click(extractBtn);
       expect(

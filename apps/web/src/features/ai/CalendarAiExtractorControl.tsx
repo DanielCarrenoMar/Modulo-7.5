@@ -192,7 +192,7 @@ export function CalendarAiExtractorControl({
           icon={<Sparkle className="h-4 w-4" weight="bold" />}
           onClick={handleOpenExtractor}
         >
-          Extraer fechas de documentos
+          Extraer eventos de documentos
         </Button>
       </div>
 
