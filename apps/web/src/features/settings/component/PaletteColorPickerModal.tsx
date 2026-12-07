@@ -11,6 +11,7 @@ import {
   type HsvaColor,
   type PointerProps,
 } from "@uiw/react-color";
+import { BottomSheetDialog } from "../../../ui/BottomSheetDialog.tsx";
 
 export interface PaletteColorPickerModalProps {
   isOpen: boolean;
@@ -100,20 +101,13 @@ export function PaletteColorPickerModal({
   ];
 
   return (
-    <dialog
-      open
-      aria-modal="true"
-      aria-label={`Selector de color para ${label}`}
-      className="fixed inset-0 z-50 m-0 flex h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 sm:items-center sm:p-4"
+    <BottomSheetDialog
+      isOpen={isOpen}
+      ariaLabel={`Selector de color para ${label}`}
+      closeAriaLabel="Cerrar selector de color"
+      onClose={onCancel}
     >
-      <button
-        type="button"
-        aria-label="Cerrar selector de color"
-        onClick={onCancel}
-        className="fixed inset-0 bg-black/45"
-      />
-      <div className="relative z-10 w-full max-w-md rounded-t-3xl bg-[var(--surface-card)] text-[var(--text-primary)] shadow-2xl sm:rounded-3xl">
-        <div className="px-6 pt-4 text-center">
+      <div className="px-6 pt-4 text-center">
           <p className="text-[11px] font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
             {label}
           </p>
@@ -204,7 +198,6 @@ export function PaletteColorPickerModal({
             </button>
           </div>
         </div>
-      </div>
-    </dialog>
+    </BottomSheetDialog>
   );
 }
