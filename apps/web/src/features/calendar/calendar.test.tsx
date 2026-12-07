@@ -1,5 +1,5 @@
 import { fixtureAssignmentsByCourse } from "@modulo7/shared/fixtures";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -258,5 +258,45 @@ describe("deadlines calendar and default calendar integration", () => {
     await screen.findByText("Tarea vencida hace 3 días");
     expect(screen.getByText("Tarea próxima")).toBeInTheDocument();
     expect(screen.queryByText("Tarea vencida hace más de una semana")).not.toBeInTheDocument();
+  });
+
+  it("filters calendar events by course and allows resetting to all courses", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+
+    await screen.findByText("Entrega 1: Documento de Requisitos");
+    expect(screen.getByText("Laboratorio Raft")).toBeInTheDocument();
+
+    const filterGroup = screen.getByRole("group", { name: /filtrar por materia/i });
+    const sisDistribuidosBtn = within(filterGroup).getByRole("button", {
+      name: /sistemas distribuidos/i,
+    });
+    await user.click(sisDistribuidosBtn);
+
+    expect(screen.getByText("Laboratorio Raft")).toBeInTheDocument();
+    expect(screen.queryByText("Entrega 1: Documento de Requisitos")).not.toBeInTheDocument();
+
+    await user.click(within(filterGroup).getByRole("button", { name: /^todas$/i }));
+    expect(screen.getByText("Entrega 1: Documento de Requisitos")).toBeInTheDocument();
+    expect(screen.getByText("Laboratorio Raft")).toBeInTheDocument();
+  });
+
+  it("provides a direct desktop delete button on calendar event cards", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+
+    await screen.findByText("Entrega 1: Documento de Requisitos");
+    const deleteBtn = screen.getByRole("button", {
+      name: "Eliminar evento Entrega 1: Documento de Requisitos",
+    });
+    await user.click(deleteBtn);
+
+    const undoBanner = await screen.findByRole("status", undefined, { timeout: 2000 });
+    expect(undoBanner).toHaveTextContent(/Entrega 1: Documento de Requisitos/);
+    expect(
+      screen.queryByTestId("swipeable-event-assignment-9001@modulo7.ucab.edu.ve"),
+    ).not.toBeInTheDocument();
   });
 });

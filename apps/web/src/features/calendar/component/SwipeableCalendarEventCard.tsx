@@ -140,7 +140,7 @@ export function SwipeableCalendarEventCard({
   return (
     <div
       data-testid={`swipeable-event-${event.uid}`}
-      className="relative overflow-hidden rounded-2xl md:h-full"
+      className="group relative overflow-hidden rounded-2xl md:h-full"
       style={{ touchAction: "pan-y" }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -176,7 +176,7 @@ export function SwipeableCalendarEventCard({
         >
           <Card className="flex flex-col gap-2.5 transition hover:border-[var(--brand-primary)]/60 md:h-full">
             <div className="flex-1">
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-2 md:pr-8">
                 <p className="text-sm font-semibold text-[var(--text-primary)]">{event.title}</p>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {daysRemainingLabel ? (
@@ -212,6 +212,20 @@ export function SwipeableCalendarEventCard({
             </div>
           </Card>
         </Link>
+
+        <button
+          type="button"
+          aria-label={`Eliminar evento ${event.title}`}
+          title="Eliminar evento"
+          disabled={isRemoving}
+          onClick={(mouseEvent) => {
+            mouseEvent.stopPropagation();
+            triggerAnimatedDelete();
+          }}
+          className="absolute top-3 right-3 z-20 hidden h-8 w-8 items-center justify-center rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] opacity-70 transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 md:inline-flex"
+        >
+          <Trash weight="bold" aria-hidden="true" className="h-4 w-4" />
+        </button>
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import {
   groupCalendarEventsByWeek,
 } from "@modulo7/shared";
 import { Plus } from "@phosphor-icons/react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "../../ui/Button.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
@@ -17,9 +18,30 @@ export function CalendarPage() {
   const { events, nowMs, favoriteCourses, courseColorById, isLoading, invalidateCustomEvents } =
     useCalendarEvents();
   const { pendingDeletionUids, requestDeleteEvent } = useCalendarUndo();
+  const [selectedCourseFilter, setSelectedCourseFilter] = useState<"all" | "personal" | number>(
+    "all",
+  );
 
   const visibleEvents = events.filter((event) => !pendingDeletionUids.has(event.uid));
-  const weekGroups = groupCalendarEventsByWeek(visibleEvents, nowMs);
+  const hasPersonalEvents = visibleEvents.some((event) => event.courseId === 0);
+  const effectiveFilter =
+    selectedCourseFilter === "personal" && !hasPersonalEvents
+      ? "all"
+      : typeof selectedCourseFilter === "number" &&
+          !favoriteCourses.some((course) => course.id === selectedCourseFilter)
+        ? "all"
+        : selectedCourseFilter;
+
+  const filteredEvents = visibleEvents.filter((event) => {
+    if (effectiveFilter === "all") {
+      return true;
+    }
+    if (effectiveFilter === "personal") {
+      return event.courseId === 0;
+    }
+    return event.courseId === effectiveFilter;
+  });
+  const weekGroups = groupCalendarEventsByWeek(filteredEvents, nowMs);
 
   return (
     <section className="space-y-4">
@@ -40,6 +62,74 @@ export function CalendarPage() {
         />
       </div>
 
+      {visibleEvents.length > 0 && (favoriteCourses.length > 0 || hasPersonalEvents) ? (
+        <fieldset
+          aria-label="Filtrar por materia"
+          className="m-0 flex min-w-0 items-center gap-2 overflow-x-auto border-0 p-0 pb-1 md:flex-wrap"
+        >
+          <button
+            type="button"
+            aria-pressed={effectiveFilter === "all"}
+            onClick={() => {
+              setSelectedCourseFilter("all");
+            }}
+            className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+              effectiveFilter === "all"
+                ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                : "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            Todas
+          </button>
+
+          {favoriteCourses.map((course) => {
+            const isActive = effectiveFilter === course.id;
+            const color = courseColorById[course.id];
+            return (
+              <button
+                key={course.id}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => {
+                  setSelectedCourseFilter(course.id);
+                }}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                  isActive
+                    ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                    : "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {color ? (
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: isActive ? "currentColor" : color }}
+                  />
+                ) : null}
+                <span className="max-w-44 truncate">{course.name}</span>
+              </button>
+            );
+          })}
+
+          {hasPersonalEvents ? (
+            <button
+              type="button"
+              aria-pressed={effectiveFilter === "personal"}
+              onClick={() => {
+                setSelectedCourseFilter("personal");
+              }}
+              className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                effectiveFilter === "personal"
+                  ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                  : "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              Evento personal
+            </button>
+          ) : null}
+        </fieldset>
+      ) : null}
+
       {isLoading ? (
         <p className="text-sm text-[var(--text-secondary)]">Cargando fechas límite...</p>
       ) : visibleEvents.length === 0 ? (
@@ -47,6 +137,23 @@ export function CalendarPage() {
           title="No tienes entregas próximas con fecha límite"
           description="Cuando tus profesores publiquen fechas límite en tus materias favoritas aparecerán aquí."
         />
+      ) : filteredEvents.length === 0 ? (
+        <div className="space-y-3">
+          <EmptyState
+            title="No hay eventos para esta materia"
+            description="Prueba seleccionando otra materia o vuelve a ver todo tu calendario."
+          />
+          <div className="flex justify-center">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setSelectedCourseFilter("all");
+              }}
+            >
+              Ver todas las materias
+            </Button>
+          </div>
+        </div>
       ) : (
         <div className="space-y-5">
           {weekGroups.map((group) => (
