@@ -74,13 +74,13 @@ describe("calendarIntegrationStrategy", () => {
     });
   });
 
-  it("resolves a Google Calendar subscription URL in googleCalendarFeedStrategy using https://", () => {
+  it("resolves a Google Calendar subscription URL in googleCalendarFeedStrategy using webcal://", () => {
     const webcalUrl = "webcal://modulo7.ucab.edu.ve/calendar/abc123.ics";
     const action = resolveCalendarFeedAction(webcalUrl, googleCalendarFeedStrategy);
 
     expect(action).toEqual({
       kind: "link",
-      href: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent("https://modulo7.ucab.edu.ve/calendar/abc123.ics")}`,
+      href: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent("webcal://modulo7.ucab.edu.ve/calendar/abc123.ics")}`,
       openInNewTab: true,
     });
   });

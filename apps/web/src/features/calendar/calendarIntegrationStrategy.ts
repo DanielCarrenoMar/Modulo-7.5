@@ -92,10 +92,10 @@ export function resolveCalendarAction(
 
 /** Subscribes to a webcal/HTTPS feed via Google Calendar's add-by-URL endpoint. */
 export const googleCalendarFeedStrategy: CalendarFeedSubscriptionStrategy = (feedUrl) => {
-  const httpsUrl = feedUrl.replace(/^webcal:/i, "https:");
+  const webcalUrl = feedUrl.replace(/^https?:/i, "webcal:");
   return {
     kind: "link",
-    href: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(httpsUrl)}`,
+    href: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcalUrl)}`,
     openInNewTab: true,
   };
 };
