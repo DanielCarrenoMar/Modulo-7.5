@@ -1,15 +1,17 @@
 import type { CanvasFile } from "@modulo7/shared";
 import { CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Component, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { createCanvasClient } from "../../lib/canvas/client.ts";
 import {
   canvasQueryKeys,
+  courseDetailQueryOptions,
   courseFilesQueryOptions,
   courseModulesQueryOptions,
 } from "../../lib/canvas/queries.ts";
+import { isChunkLoadError, lazyWithChunkRecovery } from "../../lib/pwa/chunkRecovery.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { getStoredFileBlob, getStoredFileById, type StoredFileBlob } from "../../lib/storage/db.ts";
 import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
@@ -17,10 +19,79 @@ import { downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
-const LazyDocumentFileViewer = lazy(async () => {
+
+const LazyDocumentFileViewer = lazyWithChunkRecovery(async () => {
   const module = await import("./component/DocumentFileViewer.tsx");
   return { default: module.DocumentFileViewer };
 });
+
+interface DocumentViewerErrorBoundaryProps {
+  children: ReactNode;
+  onShareOrOpen?: () => void;
+}
+
+interface DocumentViewerErrorBoundaryState {
+  hasError: boolean;
+  isChunkError: boolean;
+}
+
+class DocumentViewerErrorBoundary extends Component<
+  DocumentViewerErrorBoundaryProps,
+  DocumentViewerErrorBoundaryState
+> {
+  override state: DocumentViewerErrorBoundaryState = {
+    hasError: false,
+    isChunkError: false,
+  };
+
+  static getDerivedStateFromError(error: unknown): DocumentViewerErrorBoundaryState {
+    return {
+      hasError: true,
+      isChunkError: isChunkLoadError(error),
+    };
+  }
+
+  override render() {
+    if (!this.state.hasError) {
+      return this.props.children;
+    }
+
+    return (
+      <Card className="space-y-3 border-[var(--danger-border)] bg-[var(--danger-soft)]">
+        <div role="alert" className="space-y-1">
+          <p className="text-sm font-semibold text-[var(--danger)]">
+            No se pudo cargar el visor de documentos
+          </p>
+          <p className="text-xs text-[var(--text-secondary)]">
+            {this.state.isChunkError
+              ? "Hay una actualización pendiente o el visor no está disponible sin conexión. Recarga la aplicación o ábrelo externamente."
+              : "Ocurrió un error al inicializar el visor. Puedes recargar la aplicación o abrir el archivo externamente."}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              window.location.reload();
+            }}
+            className="rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+          >
+            Recargar aplicación
+          </button>
+          {this.props.onShareOrOpen ? (
+            <button
+              type="button"
+              onClick={this.props.onShareOrOpen}
+              className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
+            >
+              Abrir / Compartir
+            </button>
+          ) : null}
+        </div>
+      </Card>
+    );
+  }
+}
 import {
   classifyFileKind,
   formatBytes,
@@ -322,6 +393,10 @@ export function FileViewerPage() {
     refetchOnReconnect: (query) => !query.state.data?.blob,
   });
 
+  const courseQuery = useQuery({
+    ...courseDetailQueryOptions(token, courseId),
+    enabled: Number.isFinite(courseId),
+  });
   const modulesQuery = useQuery({
     ...courseModulesQueryOptions(token, courseId),
     enabled: Number.isFinite(courseId),
@@ -354,7 +429,13 @@ export function FileViewerPage() {
   }, [objectUrl]);
 
   const fileKind = resource ? classifyFileKind(resource.mimeType, resource.displayName) : null;
-  useHeaderTitle(resource?.displayName);
+  const courseName = courseQuery.data?.name?.trim();
+  const headerTitle = resource?.displayName
+    ? courseName
+      ? `${courseName} · ${resource.displayName}`
+      : resource.displayName
+    : undefined;
+  useHeaderTitle(headerTitle);
 
   async function handleManualDownload() {
     if (!resource?.fileMeta || !token || isManualDownloading) {
@@ -534,20 +615,27 @@ export function FileViewerPage() {
           </p>
         </Card>
       ) : fileKind ? (
-        <Suspense
-          fallback={<p className="text-sm text-[var(--text-secondary)]">Cargando visor...</p>}
+        <DocumentViewerErrorBoundary
+          key={`${fileId}-${resource.updatedAt ?? ""}`}
+          onShareOrOpen={() => {
+            void handleShareOrOpen();
+          }}
         >
-          <LazyDocumentFileViewer
-            uri={
-              resource.objectUrl ??
-              `offline://${fileId}/${encodeURIComponent(resource.displayName)}`
-            }
-            fileType={resource.fileType}
-            fileData={resource.fileData}
-            displayName={resource.displayName}
-            fileKind={fileKind}
-          />
-        </Suspense>
+          <Suspense
+            fallback={<p className="text-sm text-[var(--text-secondary)]">Cargando visor...</p>}
+          >
+            <LazyDocumentFileViewer
+              uri={
+                resource.objectUrl ??
+                `offline://${fileId}/${encodeURIComponent(resource.displayName)}`
+              }
+              fileType={resource.fileType}
+              fileData={resource.fileData}
+              displayName={resource.displayName}
+              fileKind={fileKind}
+            />
+          </Suspense>
+        </DocumentViewerErrorBoundary>
       ) : null}
     </section>
   );

@@ -1,9 +1,11 @@
 name = "modulo-7-5-web"
+main = "./worker.ts"
 compatibility_date = "2026-11-01"
 
 [assets]
 directory = "./dist"
-not_found_handling = "single-page-application"
+binding = "ASSETS"
+not_found_handling = "none"
 
 [observability.logs]
 enabled = true
