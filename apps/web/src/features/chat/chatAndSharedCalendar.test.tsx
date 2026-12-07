@@ -244,14 +244,34 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     await user.click(screen.getByRole("link", { name: /chat/i }));
     await user.click(await screen.findByText("María Gómez"));
 
-    // Interactive card detected from structured calendar message
+    // Interactive card detected from structured calendar message (without duplicate plain text)
     expect(await screen.findByText("Parcial 2 Compartido")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Hola, aquí tienes las fechas del parcial\./),
+    ).not.toBeInTheDocument();
+
     const addToCalendarBtn = screen.getByRole("button", { name: /agregar al calendario/i });
     await user.click(addToCalendarBtn);
 
+    // Confirmation dialog before importing
+    const confirmImportDialog = await screen.findByRole("dialog");
+    expect(
+      within(confirmImportDialog).getByRole("heading", {
+        name: /agregar eventos al calendario/i,
+      }),
+    ).toBeInTheDocument();
+    await user.click(within(confirmImportDialog).getByRole("button", { name: /cancelar/i }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^agregar al calendario$/i })).toBeInTheDocument();
+
+    // Confirm import
+    await user.click(screen.getByRole("button", { name: /agregar al calendario/i }));
+    const confirmDialog2 = await screen.findByRole("dialog");
+    await user.click(within(confirmDialog2).getByRole("button", { name: /confirmar y agregar/i }));
+
     // Visual confirmation after import + duplicate prevention
     expect(
-      await screen.findByText(/agregado al calendario|importado|ya agregado/i),
+      await screen.findByRole("button", { name: /agregado al calendario/i }),
     ).toBeInTheDocument();
 
     // Share calendar button inside the conversation
@@ -423,5 +443,55 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     // Entering María Gómez's conversation also shows the badge in the header
     await user.click(screen.getByText("María Gómez"));
     expect(await screen.findByText("En la app")).toBeInTheDocument();
+  });
+
+  it("sorts messages chronologically (oldest first, newest last) even when Canvas returns newest first", async () => {
+    const user = userEvent.setup();
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () => HttpResponse.json(MOCK_CONVERSATIONS)),
+      http.get("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json({
+          ...MOCK_CONVERSATION_DETAIL,
+          messages: [
+            {
+              id: 9203,
+              created_at: "2026-12-04T15:35:00Z",
+              body: "Mensaje más reciente",
+              author_id: fixtureProfile.id,
+            },
+            {
+              id: 9201,
+              created_at: "2026-12-04T15:20:00Z",
+              body: "Mensaje más antiguo",
+              author_id: 3001,
+            },
+            {
+              id: 9202,
+              created_at: "2026-12-04T15:25:00Z",
+              body: "Mensaje intermedio",
+              author_id: 3001,
+            },
+          ],
+        }),
+      ),
+      http.put("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json({ id: 701, workflow_state: "read" }),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+    await user.click(await screen.findByText("María Gómez"));
+
+    const first = await screen.findByText("Mensaje más antiguo");
+    const middle = screen.getByText("Mensaje intermedio");
+    const last = screen.getByText("Mensaje más reciente");
+
+    expect(first.compareDocumentPosition(middle) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(middle.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 });

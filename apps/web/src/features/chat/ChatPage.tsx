@@ -7,11 +7,12 @@ import {
 } from "@modulo7/shared";
 import { CalendarPlus, MagnifyingGlass, PaperPlaneTilt } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import {
   createCanvasClient,
   type CanvasConversation,
+  type CanvasConversationMessage,
   type CanvasConversationParticipant,
 } from "../../lib/canvas/client.ts";
 import { profileQueryOptions } from "../../lib/canvas/queries.ts";
@@ -22,6 +23,7 @@ import {
   saveCoursePeople,
 } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
+import { toast } from "../../lib/toast/toastStore.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { useCalendarEvents } from "../calendar/useCalendarEvents.ts";
@@ -106,6 +108,32 @@ function stripSharedCalendarBlock(body: string): string {
   return body.slice(0, markerIndex).trim();
 }
 
+function getConversationPreviewText(body: string | null | undefined): string {
+  if (!body) {
+    return "";
+  }
+  const parsed = parseSharedCalendarMessage(body);
+  if (parsed) {
+    return parsed.calendarName ? `Calendario: ${parsed.calendarName}` : "Calendario compartido";
+  }
+  return stripSharedCalendarBlock(body);
+}
+
+function sortMessagesChronologically(
+  messages: readonly CanvasConversationMessage[],
+): CanvasConversationMessage[] {
+  return [...messages].sort((a, b) => {
+    const timeA = Date.parse(a.created_at);
+    const timeB = Date.parse(b.created_at);
+    const validA = Number.isFinite(timeA);
+    const validB = Number.isFinite(timeB);
+    if (validA && validB && timeA !== timeB) {
+      return timeA - timeB;
+    }
+    return a.id - b.id;
+  });
+}
+
 type ShareScope = "all" | "course" | "selected";
 
 export function ChatPage() {
@@ -140,6 +168,11 @@ export function ChatPage() {
   const [composerText, setComposerText] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [importedCardKeys, setImportedCardKeys] = useState<Record<string, boolean>>({});
+  const [pendingImport, setPendingImport] = useState<{
+    cardKey: string;
+    payload: SharedCalendarMessagePayload;
+  } | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const recipientsQuery = useQuery({
     queryKey: ["chat", "recipients", token, searchQuery],
@@ -195,6 +228,13 @@ export function ChatPage() {
     }
   }, [token, selectedConversationId, conversationDetailQuery.data, queryClient]);
 
+  const activeMessageCount = conversationDetailQuery.data?.messages?.length ?? 0;
+  useEffect(() => {
+    if (selectedConversationId !== null && activeMessageCount > 0) {
+      messagesEndRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
+    }
+  }, [selectedConversationId, activeMessageCount]);
+
   // Deduplicate conversation list by other participant so each person appears once
   const { uniqueConversations, existingParticipantIds } = (() => {
     const list = conversationsQuery.data ?? [];
@@ -220,7 +260,7 @@ export function ChatPage() {
     }
     const other = getOtherParticipant(conv, selfId);
     const displayName = (other?.name ?? conv.subject ?? "").toLowerCase();
-    const lastMsg = stripSharedCalendarBlock(conv.last_message ?? "").toLowerCase();
+    const lastMsg = getConversationPreviewText(conv.last_message).toLowerCase();
     return displayName.includes(normalizedSearch) || lastMsg.includes(normalizedSearch);
   });
 
@@ -325,8 +365,16 @@ export function ChatPage() {
     if (!allAlreadyPresent) {
       const merged = await mergeCustomEvents(toImport);
       queryClient.setQueryData(["calendar", "custom-events"], merged);
+      toast.info(
+        toImport.length === 1
+          ? "Evento agregado al calendario."
+          : `${toImport.length} eventos agregados al calendario.`,
+      );
+    } else {
+      toast.info("Estos eventos ya estaban en tu calendario.");
     }
     setImportedCardKeys((prev) => ({ ...prev, [cardKey]: true }));
+    setPendingImport(null);
   }
 
   async function handleConfirmShareCalendar(): Promise<void> {
@@ -400,7 +448,7 @@ export function ChatPage() {
     const conv = selectedConversationId !== null ? conversationDetailQuery.data : undefined;
     const other = conv ? getOtherParticipant(conv, selfId) : null;
     const headerTitle = other?.name ?? conv?.subject ?? newRecipientName ?? "Conversación";
-    const messages = conv?.messages ?? [];
+    const messages = sortMessagesChronologically(conv?.messages ?? []);
     const lastOtherMessage = other
       ? [...messages].reverse().find((msg) => msg.author_id === other.id)
       : undefined;
@@ -455,7 +503,6 @@ export function ChatPage() {
             messages.map((msg) => {
               const isMine = selfId !== undefined && msg.author_id === selfId;
               const sharedCalendar = parseSharedCalendarMessage(msg.body);
-              const plainText = sharedCalendar ? stripSharedCalendarBlock(msg.body) : msg.body;
               const cardKey = `${selectedConversationId}:${msg.id}`;
               const isImported = Boolean(importedCardKeys[cardKey]);
 
@@ -468,8 +515,6 @@ export function ChatPage() {
                         : "rounded-bl-sm border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)]"
                     }`}
                   >
-                    {plainText ? <ChatMessageContent text={plainText} isMine={isMine} /> : null}
-
                     {sharedCalendar ? (
                       <div className="space-y-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] p-3 text-left text-[var(--text-primary)]">
                         <p className="text-xs font-bold text-[var(--brand-secondary)]">
@@ -492,13 +537,15 @@ export function ChatPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            void handleImportSharedCalendar(cardKey, sharedCalendar);
+                            setPendingImport({ cardKey, payload: sharedCalendar });
                           }}
                           className="w-full rounded-lg bg-[var(--brand-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
                         >
                           {isImported ? "Agregado al calendario" : "Agregar al calendario"}
                         </button>
                       </div>
+                    ) : msg.body ? (
+                      <ChatMessageContent text={msg.body} isMine={isMine} />
                     ) : null}
 
                     <p
@@ -513,6 +560,7 @@ export function ChatPage() {
               );
             })
           )}
+          <div ref={messagesEndRef} />
         </div>
 
         <form
@@ -540,6 +588,68 @@ export function ChatPage() {
             Enviar
           </button>
         </form>
+
+        {pendingImport ? (
+          <dialog
+            open
+            aria-modal="true"
+            aria-labelledby="confirm-import-calendar-title"
+            className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
+          >
+            <Card className="w-full max-w-md space-y-4">
+              <div className="space-y-1">
+                <h2
+                  id="confirm-import-calendar-title"
+                  className="text-lg font-bold text-[var(--text-primary)]"
+                >
+                  ¿Agregar eventos al calendario?
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Se agregarán {pendingImport.payload.events.length}{" "}
+                  {pendingImport.payload.events.length === 1 ? "evento" : "eventos"} de{" "}
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {pendingImport.payload.calendarName || "Calendario compartido"}
+                  </span>{" "}
+                  a tu calendario.
+                </p>
+              </div>
+
+              <ul className="max-h-48 space-y-1.5 overflow-y-auto rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] p-2.5 text-xs">
+                {pendingImport.payload.events.map((evt, idx) => (
+                  <li key={`${evt.title}-${idx}`} className="flex flex-col">
+                    <span className="font-semibold text-[var(--text-primary)]">{evt.title}</span>
+                    <span className="text-[11px] text-[var(--text-secondary)]">
+                      {formatUtcMinus4DateInput(evt.dueAt) || evt.dueAt}
+                      {evt.courseName ? ` · ${evt.courseName}` : ""}
+                      {typeof evt.weightPercent === "number" ? ` · ${evt.weightPercent}%` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="flex justify-end gap-2 border-t border-[var(--surface-border)]/70 pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingImport(null);
+                  }}
+                  className="rounded-xl border border-[var(--surface-border)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleImportSharedCalendar(pendingImport.cardKey, pendingImport.payload);
+                  }}
+                  className="rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+                >
+                  Confirmar y agregar
+                </button>
+              </div>
+            </Card>
+          </dialog>
+        ) : null}
 
         {isShareOpen ? (
           <dialog
@@ -715,7 +825,7 @@ export function ChatPage() {
             const other = getOtherParticipant(conv, selfId);
             const displayName = other?.name ?? conv.subject ?? "Conversación";
             const isUnread = conv.workflow_state === "unread";
-            const previewText = stripSharedCalendarBlock(conv.last_message ?? "");
+            const previewText = getConversationPreviewText(conv.last_message);
 
             return (
               <li key={`conv-${conv.id}`}>
