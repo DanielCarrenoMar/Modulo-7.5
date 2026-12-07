@@ -227,7 +227,7 @@ export function SwipeableCalendarEventCard({
             mouseEvent.stopPropagation();
             triggerAnimatedDelete();
           }}
-          className="absolute top-3 right-3 z-20 hidden h-8 w-8 items-center justify-center rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] opacity-70 transition hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 md:inline-flex"
+          className="absolute top-3 right-3 z-20 hidden h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] opacity-70 transition hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 md:inline-flex"
         >
           <Trash weight="bold" aria-hidden="true" className="h-4 w-4" />
         </button>
