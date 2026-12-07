@@ -426,4 +426,105 @@ describe("worker Canvas API proxy and write-method allowlist", () => {
       { id: 1001, name: "Ana App", registered_in_app: false },
     ]);
   });
+
+  it("dispatches chat_message push notifications to subscribed recipients on POST add_message", async () => {
+    const store = createInMemoryWorkerStore();
+    await store.upsertUser({
+      userId: "2002",
+      subscription: {
+        endpoint: "https://push.example/2002",
+        keys: { p256dh: "key-2002", auth: "auth-2002" },
+      },
+      preferences: {
+        gradeNotificationsEnabled: false,
+        remindersEnabled: false,
+        reminderWindowsHours: [24],
+        calendarFeedEnabled: false,
+        messageNotificationsEnabled: true,
+      },
+      feedToken: null,
+      courseColors: {},
+      customEvents: [],
+      deletedEventUids: [],
+      lastSeenAt: null,
+      lastSeenActivityAt: null,
+      updatedAt: "2026-12-06T00:00:00Z",
+    });
+    await store.upsertUser({
+      userId: "2003",
+      subscription: {
+        endpoint: "https://push.example/2003",
+        keys: { p256dh: "key-2003", auth: "auth-2003" },
+      },
+      preferences: {
+        gradeNotificationsEnabled: false,
+        remindersEnabled: false,
+        reminderWindowsHours: [24],
+        calendarFeedEnabled: false,
+        messageNotificationsEnabled: false,
+      },
+      feedToken: null,
+      courseColors: {},
+      customEvents: [],
+      deletedEventUids: [],
+      lastSeenAt: null,
+      lastSeenActivityAt: null,
+      updatedAt: "2026-12-06T00:00:00Z",
+    });
+
+    const sendWebPush = vi.fn<() => Promise<void>>(async () => {});
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      createResponse(
+        JSON.stringify({
+          id: 888,
+          workflow_state: "read",
+          participants: [
+            { id: 2001, name: "Carlos Remitente" },
+            { id: 2002, name: "Ana Receptora" },
+            { id: 2003, name: "Luis Silenciado" },
+          ],
+          messages: [
+            {
+              id: 999,
+              created_at: "2026-12-06T12:00:00Z",
+              body: "Hola Ana, ¿revisaste el proyecto?",
+              author_id: 2001,
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const worker = createWorkerHandler({ fetchImpl, store, sendWebPush });
+    const response = await worker.fetch(
+      createRequest("https://worker.test/canvas/api/v1/conversations/888/add_message", {
+        method: "POST",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: "Bearer pat-2001",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ body: "Hola Ana, ¿revisaste el proyecto?" }),
+      }),
+      env,
+    );
+
+    expect(response.status).toBe(200);
+    expect(sendWebPush).toHaveBeenCalledTimes(1);
+    expect(sendWebPush).toHaveBeenCalledWith({
+      subscription: {
+        endpoint: "https://push.example/2002",
+        keys: { p256dh: "key-2002", auth: "auth-2002" },
+      },
+      payload: {
+        kind: "chat_message",
+        title: "Nuevo mensaje de Carlos Remitente",
+        body: "Hola Ana, ¿revisaste el proyecto?",
+        tag: "chat-conversation-888",
+        url: "/chat/888",
+        data: { conversationId: 888 },
+      },
+    });
+  });
 });

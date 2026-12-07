@@ -35,9 +35,13 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
 
   app.use("*", createWorkerCorsMiddleware());
   app.use("*", async (c, next) => {
+    const resolvedSendWebPush =
+      deps.sendWebPush ??
+      ((message: WebPushDispatchMessage) => dispatchWebPush(message, c.env, fetchImpl));
     c.set("fetchImpl", fetchImpl);
     c.set("nowMs", getNowMs());
     c.set("store", resolveStore(deps, c.env));
+    c.set("sendWebPush", resolvedSendWebPush);
     await next();
   });
 

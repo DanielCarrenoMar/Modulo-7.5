@@ -111,6 +111,7 @@ export interface PushPreferences {
   remindersEnabled: boolean;
   reminderWindowsHours: number[];
   calendarFeedEnabled: boolean;
+  messageNotificationsEnabled?: boolean;
 }
 
 export interface WebPushSubscriptionPayload {

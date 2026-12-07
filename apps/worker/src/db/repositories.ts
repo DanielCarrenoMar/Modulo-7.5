@@ -97,6 +97,7 @@ function mapUserRow(row: D1UserRow): StoredUserRecord {
       remindersEnabled: false,
       reminderWindowsHours: [24, 6, 2],
       calendarFeedEnabled: false,
+      messageNotificationsEnabled: false,
     }),
     feedToken: row.feed_token ?? null,
     courseColors: parseJsonField<Record<number, string>>(row.course_colors_json, {}),

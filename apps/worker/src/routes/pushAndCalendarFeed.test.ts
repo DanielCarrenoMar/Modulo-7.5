@@ -448,6 +448,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
         remindersEnabled: false,
         reminderWindowsHours: [24, 6, 2],
         calendarFeedEnabled: false,
+        messageNotificationsEnabled: false,
       },
     });
 
@@ -494,6 +495,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
         remindersEnabled: false,
         reminderWindowsHours: [6],
         calendarFeedEnabled: true,
+        messageNotificationsEnabled: false,
       },
     });
   });

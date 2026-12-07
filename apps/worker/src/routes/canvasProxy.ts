@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { StatusCode } from "hono/utils/http-status";
 import type { WorkerHonoEnv } from "../appEnv.ts";
 import type { WorkerStore } from "../db/repositories.ts";
-import { resolveCanvasOrigin } from "../env.ts";
+import { resolveCanvasOrigin, type WebPushDispatchMessage } from "../env.ts";
 import { createHeaders } from "../httpUtils.ts";
 import { isCanvasProxyMethodAllowed } from "../security/methodPolicy.ts";
 import { forwardCanvasApiRequest } from "../services/canvasUpstream.ts";
@@ -13,6 +13,7 @@ const SAFE_UPSTREAM_HEADERS = ["content-type", "link", "cache-control", "etag"] 
 const COURSE_USERS_PATH_PATTERN = /^\/api\/v1\/courses\/\d+\/users$/;
 const SEARCH_RECIPIENTS_PATH_PATTERN = /^\/api\/v1\/search\/recipients$/;
 const CONVERSATIONS_PATH_PATTERN = /^\/api\/v1\/conversations(?:\/\d+(?:\/add_message)?)?$/;
+const CONVERSATION_SEND_PATH_PATTERN = /^\/api\/v1\/conversations(?:\/\d+\/add_message)?$/;
 const USER_PROFILE_PATH_PATTERN = /^\/api\/v1\/users\/(?:self|\d+)(?:\/profile)?$/;
 
 type JsonRecord = Record<string, unknown>;
@@ -154,6 +155,119 @@ async function resolveRegisteredIdsSafe(
   }
 }
 
+function formatChatPushPreview(rawBody: unknown): string {
+  if (typeof rawBody !== "string") {
+    return "Tienes un nuevo mensaje.";
+  }
+  if (rawBody.includes("---M7-CALENDAR-START---")) {
+    return "Te compartió eventos del calendario";
+  }
+  const compact = rawBody.replace(/\s+/g, " ").trim();
+  if (!compact) {
+    return "Tienes un nuevo mensaje.";
+  }
+  return compact.length > 120 ? `${compact.slice(0, 117)}...` : compact;
+}
+
+function pickLatestMessage(messages: readonly unknown[]): JsonRecord | null {
+  let best: JsonRecord | null = null;
+  let bestTime = Number.NEGATIVE_INFINITY;
+  let bestId = Number.NEGATIVE_INFINITY;
+
+  for (const item of messages) {
+    if (!isJsonRecord(item)) {
+      continue;
+    }
+    const createdMs =
+      typeof item.created_at === "string" ? Date.parse(item.created_at) : Number.NaN;
+    const msgId = typeof item.id === "number" && Number.isFinite(item.id) ? item.id : 0;
+    const timeScore = Number.isFinite(createdMs) ? createdMs : 0;
+    if (best === null || timeScore > bestTime || (timeScore === bestTime && msgId > bestId)) {
+      best = item;
+      bestTime = timeScore;
+      bestId = msgId;
+    }
+  }
+  return best;
+}
+
+async function notifyChatRecipients(
+  payload: unknown,
+  store: WorkerStore | null,
+  sendWebPush: (message: WebPushDispatchMessage) => Promise<void>,
+): Promise<void> {
+  if (!store) {
+    return;
+  }
+  const conversations = Array.isArray(payload) ? payload : isJsonRecord(payload) ? [payload] : [];
+  for (const conv of conversations) {
+    if (!isJsonRecord(conv)) {
+      continue;
+    }
+    const convId = extractNumericUserId(conv.id);
+    if (!convId || !Array.isArray(conv.participants)) {
+      continue;
+    }
+
+    const latestMessage = Array.isArray(conv.messages) ? pickLatestMessage(conv.messages) : null;
+    const authorId = latestMessage ? extractNumericUserId(latestMessage.author_id) : null;
+    const preview = formatChatPushPreview(latestMessage?.body ?? conv.last_message);
+
+    let senderName = "Alguien";
+    const recipientIds = new Set<string>();
+    for (const participant of conv.participants) {
+      if (!isJsonRecord(participant)) {
+        continue;
+      }
+      const participantId = extractNumericUserId(participant.id);
+      if (!participantId) {
+        continue;
+      }
+      if (authorId && participantId === authorId) {
+        const rawName =
+          typeof participant.name === "string" && participant.name.trim().length > 0
+            ? participant.name.trim()
+            : typeof participant.full_name === "string" && participant.full_name.trim().length > 0
+              ? participant.full_name.trim()
+              : null;
+        if (rawName) {
+          senderName = rawName;
+        }
+      } else {
+        recipientIds.add(participantId);
+      }
+    }
+
+    if (recipientIds.size === 0) {
+      continue;
+    }
+
+    await Promise.all(
+      Array.from(recipientIds).map(async (recipientId) => {
+        try {
+          const user = await store.getUserById(recipientId);
+          if (!user || !user.subscription || !user.preferences.messageNotificationsEnabled) {
+            return;
+          }
+          await sendWebPush({
+            subscription: user.subscription,
+            payload: {
+              kind: "chat_message",
+              title: `Nuevo mensaje de ${senderName}`,
+              body: preview,
+              tag: `chat-conversation-${convId}`,
+              url: `/chat/${convId}`,
+              data: { conversationId: Number(convId) },
+            },
+          });
+        } catch {
+          // Push delivery failure must never break the Canvas proxy response.
+        }
+      }),
+    );
+  }
+}
+
 export async function handleCanvasProxy(c: Context<WorkerHonoEnv>): Promise<Response> {
   const url = new URL(c.req.url);
   if (!isCanvasProxyMethodAllowed(c.req.method, url.pathname)) {
@@ -190,6 +304,19 @@ export async function handleCanvasProxy(c: Context<WorkerHonoEnv>): Promise<Resp
         const candidateIds = collectCandidateUserIds(endpointKind, parsed);
         const registeredIds = await resolveRegisteredIdsSafe(c.get("store"), candidateIds);
         const enriched = attachRegisteredFlag(endpointKind, parsed, registeredIds);
+
+        if (
+          c.req.method.toUpperCase() === "POST" &&
+          CONVERSATION_SEND_PATH_PATTERN.test(upstreamPath)
+        ) {
+          const notifyPromise = notifyChatRecipients(parsed, c.get("store"), c.get("sendWebPush"));
+          try {
+            c.executionCtx.waitUntil(notifyPromise);
+          } catch {
+            await notifyPromise;
+          }
+        }
+
         responseHeaders.delete("etag");
         return c.newResponse(JSON.stringify(enriched), {
           status: upstreamResponse.status as StatusCode,

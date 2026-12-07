@@ -32,6 +32,7 @@ const DEFAULT_PREFERENCES: PushPreferences = {
   remindersEnabled: false,
   reminderWindowsHours: [24, 6, 2],
   calendarFeedEnabled: false,
+  messageNotificationsEnabled: false,
 };
 
 function generateOpaqueFeedToken(): string {
@@ -101,6 +102,8 @@ function normalizePreferences(
       ? windows.filter((value) => typeof value === "number" && Number.isFinite(value) && value > 0)
       : [],
     calendarFeedEnabled: input?.calendarFeedEnabled ?? fallback.calendarFeedEnabled,
+    messageNotificationsEnabled:
+      input?.messageNotificationsEnabled ?? fallback.messageNotificationsEnabled ?? false,
   };
 }
 

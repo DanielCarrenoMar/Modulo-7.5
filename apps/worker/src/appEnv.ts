@@ -1,5 +1,5 @@
 import type { WorkerStore } from "./db/repositories.ts";
-import type { WorkerEnv } from "./env.ts";
+import type { WebPushDispatchMessage, WorkerEnv } from "./env.ts";
 
 export interface CanvasAuthContext {
   pat: string;
@@ -17,6 +17,7 @@ export interface WorkerHonoEnv {
     fetchImpl: typeof fetch;
     nowMs: number;
     store: WorkerStore | null;
+    sendWebPush: (message: WebPushDispatchMessage) => Promise<void>;
     canvasAuth: CanvasAuthContext;
     notebookAuth: NotebookAuthContext;
   };
