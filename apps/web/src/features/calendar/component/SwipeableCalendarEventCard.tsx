@@ -182,36 +182,38 @@ export function SwipeableCalendarEventCard({
               className="w-1 shrink-0 rounded-full"
               style={{ backgroundColor: event.color ?? "var(--brand-primary)" }}
             />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-2 md:pr-8">
-                <p className="min-w-0 truncate text-xs text-[var(--text-secondary)]">
-                  Vence: {formattedDueDate}
-                </p>
-                <span
-                  className="max-w-[45%] shrink-0 truncate text-xs font-medium text-[var(--text-secondary)]"
-                  style={event.color ? { color: event.color } : undefined}
-                >
-                  {event.courseName}
-                </span>
+            <div className="flex min-w-0 flex-1 flex-col justify-between gap-2.5">
+              <div>
+                <div className="flex items-center justify-between gap-2 md:pr-8">
+                  <p className="min-w-0 truncate text-xs text-[var(--text-secondary)]">
+                    Vence: {formattedDueDate}
+                  </p>
+                  <span
+                    className="max-w-[45%] shrink-0 truncate text-xs font-medium text-[var(--text-secondary)]"
+                    style={event.color ? { color: event.color } : undefined}
+                  >
+                    {event.courseName}
+                  </span>
+                </div>
+
+                <p className="mt-1 text-sm font-semibold text-[var(--text-primary)]">{event.title}</p>
+
+                {event.description ? (
+                  <p className="mt-1 line-clamp-3 whitespace-pre-line text-xs text-[var(--text-secondary)]">
+                    {event.description}
+                  </p>
+                ) : null}
+
+                {typeof event.weightPercent === "number" ? (
+                  <p className="mt-1.5 flex items-center gap-1.5 text-xs leading-none text-[var(--text-secondary)]">
+                    <Percent weight="bold" aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                    <span>{event.weightPercent}%</span>
+                  </p>
+                ) : null}
               </div>
 
-              <p className="mt-1 text-sm font-semibold text-[var(--text-primary)]">{event.title}</p>
-
-              {event.description ? (
-                <p className="mt-1 line-clamp-3 whitespace-pre-line text-xs text-[var(--text-secondary)]">
-                  {event.description}
-                </p>
-              ) : null}
-
-              {typeof event.weightPercent === "number" ? (
-                <p className="mt-1.5 flex items-center gap-1.5 text-xs leading-none text-[var(--text-secondary)]">
-                  <Percent weight="bold" aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                  <span>{event.weightPercent}%</span>
-                </p>
-              ) : null}
-
               {daysRemainingLabel ? (
-                <p className="mt-2.5 inline-flex w-fit items-center gap-1.5 rounded-full bg-[var(--brand-primary)]/12 px-2.5 py-1 text-xs leading-none font-semibold text-[var(--brand-primary)]">
+                <p className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[var(--brand-primary)]/12 px-2.5 py-1 text-xs leading-none font-semibold text-[var(--brand-primary)]">
                   <Clock weight="bold" aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                   <span>{daysRemainingLabel}</span>
                 </p>
