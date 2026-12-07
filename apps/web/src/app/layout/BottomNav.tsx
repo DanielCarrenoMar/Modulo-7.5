@@ -22,7 +22,7 @@ const NAV_ITEMS: readonly NavItem[] = [
  * - Escritorio (≥ lg): barra lateral fija a la izquierda con logo y etiquetas.
  * Se renderiza un único árbol DOM para no duplicar enlaces.
  */
-export function BottomNav() {
+export function BottomNav({ hasUnreadChat = false }: { hasUnreadChat?: boolean }) {
   return (
     <nav
       aria-label="Navegación principal"
@@ -50,11 +50,20 @@ export function BottomNav() {
           >
             {({ isActive }) => (
               <>
-                <IconComponent
-                  weight={isActive ? "fill" : "regular"}
-                  aria-hidden="true"
-                  className="h-6 w-6 lg:h-5 lg:w-5"
-                />
+                <span className="relative inline-flex">
+                  <IconComponent
+                    weight={isActive ? "fill" : "regular"}
+                    aria-hidden="true"
+                    className="h-6 w-6 lg:h-5 lg:w-5"
+                  />
+                  {to === "/chat" && hasUnreadChat ? (
+                    <span
+                      data-testid="chat-unread-indicator"
+                      aria-label="Mensajes sin leer"
+                      className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[var(--brand-primary)]"
+                    />
+                  ) : null}
+                </span>
                 <span>{label}</span>
               </>
             )}

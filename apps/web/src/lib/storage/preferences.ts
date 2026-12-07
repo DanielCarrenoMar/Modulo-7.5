@@ -34,6 +34,7 @@ export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   remindersEnabled: false,
   reminderWindowsHours: [24, 6, 2],
   calendarFeedEnabled: false,
+  messageNotificationsEnabled: false,
 };
 
 export const DEFAULT_AUTO_DOWNLOAD_LIMIT_MB = 10;
@@ -85,6 +86,7 @@ const pushPreferencesStore = createLocalStorageStore<PushPreferences>({
         ? parsed.reminderWindowsHours.filter((v) => typeof v === "number" && Number.isFinite(v))
         : DEFAULT_PUSH_PREFERENCES.reminderWindowsHours,
       calendarFeedEnabled: Boolean(parsed.calendarFeedEnabled),
+      messageNotificationsEnabled: Boolean(parsed.messageNotificationsEnabled),
     };
   },
   serialize: (preferences) => JSON.stringify(preferences),

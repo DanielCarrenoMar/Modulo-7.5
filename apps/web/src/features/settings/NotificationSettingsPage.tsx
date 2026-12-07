@@ -282,6 +282,22 @@ export function NotificationSettingsPage() {
     });
   }
 
+  function handleToggleMessages() {
+    const previous = getStoredPushPreferences();
+    const nextEnabled = !previous.messageNotificationsEnabled;
+    if (!ensureServerSyncEnabled(nextEnabled)) {
+      return;
+    }
+    const next: PushPreferences = {
+      ...previous,
+      messageNotificationsEnabled: nextEnabled,
+    };
+    setStoredPushPreferences(next);
+    void syncPreferencesToWorker(next, {
+      needsPushSubscription: nextEnabled && !hasSubscribedPush,
+    });
+  }
+
   function handleToggleWindow(hours: number) {
     const previous = getStoredPushPreferences();
     const exists = previous.reminderWindowsHours.includes(hours);
@@ -374,6 +390,13 @@ export function NotificationSettingsPage() {
           onToggle={handleToggleGrades}
         />
         <SwitchRow
+          id="push-messages-switch"
+          label="Notificaciones de mensajes (Chat)"
+          description="Alerta cuando recibas nuevos mensajes en el chat"
+          checked={Boolean(preferences.messageNotificationsEnabled)}
+          onToggle={handleToggleMessages}
+        />
+        <SwitchRow
           id="push-reminders-switch"
           label="Recordatorios de entrega"
           description="Recibe avisos antes de la fecha límite de tus entregas"
@@ -415,7 +438,9 @@ export function NotificationSettingsPage() {
             permissionState === "granted" ? hasActiveDeviceSubscription : false
           }
           pushFeaturesEnabled={
-            preferences.gradeNotificationsEnabled || preferences.remindersEnabled
+            preferences.gradeNotificationsEnabled ||
+            preferences.remindersEnabled ||
+            Boolean(preferences.messageNotificationsEnabled)
           }
           onRequestPermission={handleRequestPermission}
           onTestNotification={handleTestNotification}

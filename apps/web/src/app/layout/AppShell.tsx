@@ -14,6 +14,7 @@ import {
 } from "../../lib/pwa/connectivity.ts";
 import { RenewTokenModal } from "../../features/auth/component/RenewTokenModal.tsx";
 import { CalendarUndoProvider } from "../../features/calendar/CalendarUndoContext.tsx";
+import { getNotificationPermissionState, showLocalNotification } from "../../lib/push/pushApi.ts";
 import {
   setStoredPat,
   useLastSeenActivityAt,
@@ -21,6 +22,7 @@ import {
   useOfflineSyncOnCellular,
   usePat,
   usePatExpired,
+  usePushPreferences,
 } from "../../lib/storage/preferences.ts";
 import { createCanvasClient } from "../../lib/canvas/client.ts";
 import { cancelInFlightRevalidations } from "../../lib/canvas/queries.ts";
@@ -277,6 +279,65 @@ export function AppShell() {
   const contentWidth = getContentWidthClass(pathname);
 
   const lastSeenActivityAt = useLastSeenActivityAt();
+  const pushPreferences = usePushPreferences();
+  const chatConversationsQuery = useQuery({
+    queryKey: ["chat", "conversations", token ?? ""],
+    enabled: Boolean(token && isOnline && import.meta.env.MODE !== "test"),
+    queryFn: () => createCanvasClient(token ?? "").listConversations(),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
+  const hasUnreadChat = (chatConversationsQuery.data ?? []).some(
+    (conv) => conv.workflow_state === "unread",
+  );
+  const seenUnreadMessageKeysRef = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    const conversations = chatConversationsQuery.data;
+    if (!conversations) {
+      return;
+    }
+    const unreadKeys = new Set<string>();
+    const newlyArrived: typeof conversations = [];
+    for (const conv of conversations) {
+      if (conv.workflow_state !== "unread") {
+        continue;
+      }
+      const key = `${conv.id}:${conv.last_message_at ?? ""}`;
+      unreadKeys.add(key);
+      if (seenUnreadMessageKeysRef.current !== null && !seenUnreadMessageKeysRef.current.has(key)) {
+        newlyArrived.push(conv);
+      }
+    }
+    if (seenUnreadMessageKeysRef.current === null) {
+      seenUnreadMessageKeysRef.current = unreadKeys;
+      return;
+    }
+    seenUnreadMessageKeysRef.current = unreadKeys;
+
+    if (
+      newlyArrived.length === 0 ||
+      !pushPreferences.messageNotificationsEnabled ||
+      getNotificationPermissionState() !== "granted"
+    ) {
+      return;
+    }
+    for (const conv of newlyArrived) {
+      if (pathname === `/chat/${conv.id}`) {
+        continue;
+      }
+      const senderName =
+        conv.participants?.find((p) => p.name)?.name ?? conv.subject ?? "Nuevo mensaje";
+      const rawPreview = conv.last_message ?? "";
+      const body = rawPreview.includes("---M7-CALENDAR-START---")
+        ? "Te compartió eventos del calendario"
+        : rawPreview.trim() || "Tienes un nuevo mensaje en el chat.";
+      void showLocalNotification(`Nuevo mensaje de ${senderName}`, {
+        body,
+        tag: `chat-conversation-${conv.id}`,
+      });
+    }
+  }, [chatConversationsQuery.data, pathname, pushPreferences.messageNotificationsEnabled]);
   const appUpdatesQuery = useQuery({
     ...appUpdatesQueryOptions(),
     enabled: Boolean(token),
@@ -504,7 +565,7 @@ export function AppShell() {
             <Outlet />
           </main>
 
-          <BottomNav />
+          <BottomNav hasUnreadChat={hasUnreadChat} />
 
           <RenewTokenModal
             open={patExpired && !renewModalDismissed}

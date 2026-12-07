@@ -112,7 +112,7 @@ export async function showLocalNotification(
   }
 
   if (typeof window.Notification === "function") {
-    new window.Notification(title, notificationOptions);
+    Reflect.construct(window.Notification, [title, notificationOptions]);
     return true;
   }
 
