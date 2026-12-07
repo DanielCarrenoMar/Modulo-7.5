@@ -273,12 +273,7 @@ export function SettingsPage() {
           <SettingsIconBadge icon={CellSignalFull} colorClassName="bg-teal-500" />
           <label htmlFor="cellular-sync-switch" className="min-w-0 flex-1 cursor-pointer">
             <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">
-              Sincronización automática con datos móviles
-            </span>
-            <span className="block truncate text-xs text-[var(--text-secondary)]">
-              {isCellular && !offlineSyncOnCellular
-                ? "Pausada automáticamente porque estás usando datos móviles."
-                : "Permite sincronizar archivos y subir a Google Drive con datos móviles."}
+              Usar datos
             </span>
           </label>
           <button
@@ -286,7 +281,7 @@ export function SettingsPage() {
             type="button"
             role="switch"
             aria-checked={offlineSyncOnCellular}
-            aria-label="Sincronización automática con datos móviles"
+            aria-label="Usar datos"
             onClick={handleToggleCellularSync}
             className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition ${
               offlineSyncOnCellular ? "bg-[var(--brand-primary)]" : "bg-[var(--surface-border)]"
