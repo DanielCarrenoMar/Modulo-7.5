@@ -159,10 +159,21 @@ function getContentWidthClass(pathname: string): string {
   return "max-w-md md:max-w-3xl lg:max-w-5xl xl:max-w-6xl";
 }
 
+function getSafeBackToPath(state: unknown): string | null {
+  if (typeof state !== "object" || state === null) {
+    return null;
+  }
+  const backTo = (state as { backTo?: unknown }).backTo;
+  if (typeof backTo !== "string" || !backTo.startsWith("/") || backTo.startsWith("//")) {
+    return null;
+  }
+  return backTo;
+}
+
 const DESKTOP_CONTAINER_CLASS = "lg:mx-0 lg:max-w-none lg:px-10 xl:max-w-none xl:px-12";
 
 export function AppShell() {
-  const { pathname, search } = useLocation();
+  const { pathname, search, state } = useLocation();
   const navigate = useNavigate();
   const lastNonActivityPathRef = useRef<string>("/");
 
@@ -404,6 +415,11 @@ export function AppShell() {
   })();
 
   function handleBack() {
+    const backTo = getSafeBackToPath(state);
+    if (backTo) {
+      void navigate(backTo);
+      return;
+    }
     const parentPath = getParentBackPath(pathname);
     if (parentPath) {
       void navigate(parentPath);

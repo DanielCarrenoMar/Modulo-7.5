@@ -896,4 +896,50 @@ describe("course detail view, in-app sanitized content, and external redirects",
       vi.useRealTimers();
     }
   });
+
+  it("returns to Pendientes section when clicking Volver from an assignment opened in Pendientes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2026-12-01T12:00:00Z"));
+    try {
+      const user = userEvent.setup();
+      await openCourseDetail(user);
+
+      await openCourseSection(user, /^pendientes$/i);
+
+      const firstDeliverable = await screen.findByRole("link", {
+        name: /Entrega 1: Documento de Requisitos/i,
+      });
+      await user.click(firstDeliverable);
+
+      expect(await screen.findByRole("heading", { name: /^tarea$/i })).toBeInTheDocument();
+
+      const backButton = await screen.findByRole("button", { name: /^volver$/i });
+      await user.click(backButton);
+
+      expect(await screen.findByRole("tab", { name: /^pendientes$/i })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      expect(screen.getByText("Entrega 1: Documento de Requisitos")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("returns to Módulos section when clicking Volver from an assignment opened in Módulos", async () => {
+    const user = userEvent.setup();
+    await openCourseModules(user);
+
+    await user.click(getLinkOrButton(/Entrega 1: Documento de Requisitos/i));
+    expect(await screen.findByRole("heading", { name: /^tarea$/i })).toBeInTheDocument();
+
+    const backButton = await screen.findByRole("button", { name: /^volver$/i });
+    await user.click(backButton);
+
+    expect(await screen.findByRole("tab", { name: /^módulos$/i })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByText("Unidad 1: Arquitectura y Requisitos")).toBeInTheDocument();
+  });
 });

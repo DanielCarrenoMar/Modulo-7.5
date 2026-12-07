@@ -862,6 +862,7 @@ export function CourseDetailPage() {
               <Link
                 key={assignment.id}
                 to={`/courses/${courseId}/assignments/${assignment.id}`}
+                state={{ backTo: getCourseSectionPath(courseId, "deliverables") }}
                 className="block rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 shadow-xs transition hover:border-[var(--brand-secondary)]"
               >
                 <div className="flex items-start justify-between gap-3">

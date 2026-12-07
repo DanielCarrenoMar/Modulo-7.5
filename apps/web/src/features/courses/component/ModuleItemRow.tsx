@@ -41,6 +41,7 @@ export function ModuleItemRow({
         <li>
           <Link
             to={`/courses/${courseId}/pages/${encodeURIComponent(action.pageUrl)}`}
+            state={{ backTo: `/courses/${courseId}/modules` }}
             className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
           >
             <span className="flex min-w-0 items-center gap-2.5">
@@ -59,6 +60,7 @@ export function ModuleItemRow({
         <li>
           <Link
             to={`/courses/${courseId}/assignments/${action.assignmentId}`}
+            state={{ backTo: `/courses/${courseId}/modules` }}
             className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] px-3 py-2.5 text-sm font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
           >
             <span className="flex min-w-0 items-center gap-2.5">
