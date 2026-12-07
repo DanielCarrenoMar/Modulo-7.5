@@ -297,7 +297,9 @@ export function AppearanceSettingsPage() {
                 <span className="block text-sm font-semibold">{option.label}</span>
                 <span
                   className={`mt-1 block text-[11px] ${
-                    isSelected ? "text-[var(--brand-primary-fg)]/85" : "text-[var(--text-secondary)]"
+                    isSelected
+                      ? "text-[var(--brand-primary-fg)]/85"
+                      : "text-[var(--text-secondary)]"
                   }`}
                 >
                   {option.description}

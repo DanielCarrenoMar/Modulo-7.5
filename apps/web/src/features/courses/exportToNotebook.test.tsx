@@ -18,7 +18,9 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
     });
     await user.click(exportButton);
 
-    expect(await screen.findByText("Se requiere vincular una cuenta de Google.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Se requiere vincular una cuenta de Google."),
+    ).toBeInTheDocument();
     expect(
       await screen.findByRole("heading", { level: 1, name: /servicios de google/i }),
     ).toBeInTheDocument();
