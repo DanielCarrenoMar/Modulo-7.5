@@ -78,6 +78,7 @@ vi.mock("@phosphor-icons/react", () => {
     "Plus",
     "ShieldCheck",
     "SignOut",
+    "SlidersHorizontal",
     "Sparkle",
     "SquaresFour",
     "Star",

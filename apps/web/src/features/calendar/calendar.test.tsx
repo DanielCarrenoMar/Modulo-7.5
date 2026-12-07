@@ -418,6 +418,29 @@ describe("deadlines calendar and default calendar integration", () => {
     ).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("opens a bottom-sheet course filter menu from the mobile filter button and filters events", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+
+    await screen.findByText("Entrega 1: Documento de Requisitos");
+    expect(screen.getByText("Laboratorio Raft")).toBeInTheDocument();
+
+    const filterButton = screen.getByRole("button", { name: /filtrar por materia/i });
+    expect(filterButton).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(filterButton);
+
+    const dialog = await screen.findByRole("dialog", { name: /filtrar por materia/i });
+    expect(filterButton).toHaveAttribute("aria-expanded", "true");
+
+    await user.click(within(dialog).getByRole("button", { name: /sistemas distribuidos/i }));
+
+    expect(screen.queryByRole("dialog", { name: /filtrar por materia/i })).not.toBeInTheDocument();
+    expect(screen.getByText("Laboratorio Raft")).toBeInTheDocument();
+    expect(screen.queryByText("Entrega 1: Documento de Requisitos")).not.toBeInTheDocument();
+  });
+
   it("provides a direct desktop delete button on calendar event cards", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);

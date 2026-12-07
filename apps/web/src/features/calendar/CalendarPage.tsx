@@ -3,8 +3,10 @@ import {
   getCalendarDaysRemaining,
   groupCalendarEventsByWeek,
 } from "@modulo7/shared";
-import { Plus } from "@phosphor-icons/react";
+import { Plus, SlidersHorizontal } from "@phosphor-icons/react";
+import { useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { BottomSheetDialog } from "../../ui/BottomSheetDialog.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { CalendarAiExtractorControl } from "../ai/CalendarAiExtractorControl.tsx";
@@ -38,6 +40,7 @@ export function CalendarPage() {
   const { events, nowMs, favoriteCourses, courseColorById, isLoading, invalidateCustomEvents } =
     useCalendarEvents();
   const { pendingDeletionUids, requestDeleteEvent } = useCalendarUndo();
+  const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
   const selectedCourseFilter = parseCourseFilterParam(searchParams.get(COURSE_FILTER_PARAM));
 
   function setSelectedCourseFilter(nextFilter: CalendarCourseFilter) {
@@ -70,6 +73,26 @@ export function CalendarPage() {
     return event.courseId === effectiveFilter;
   });
   const weekGroups = groupCalendarEventsByWeek(filteredEvents, nowMs);
+  const hasCourseFilters =
+    visibleEvents.length > 0 && (favoriteCourses.length > 0 || hasPersonalEvents);
+
+  const filterOptions: Array<{
+    key: string;
+    value: CalendarCourseFilter;
+    label: string;
+    color?: string;
+  }> = [
+    { key: "all", value: "all", label: "Todas" },
+    ...favoriteCourses.map((course) => ({
+      key: String(course.id),
+      value: course.id,
+      label: course.name,
+      color: courseColorById[course.id],
+    })),
+    ...(hasPersonalEvents
+      ? [{ key: "personal", value: "personal" as const, label: "Evento personal" }]
+      : []),
+  ];
 
   return (
     <section className="space-y-4">
@@ -88,74 +111,106 @@ export function CalendarPage() {
           courseColorById={courseColorById}
           onEvaluationsSaved={invalidateCustomEvents}
         />
-      </div>
-
-      {visibleEvents.length > 0 && (favoriteCourses.length > 0 || hasPersonalEvents) ? (
-        <fieldset
-          aria-label="Filtrar por materia"
-          className="m-0 flex min-w-0 items-center gap-2 overflow-x-auto border-0 p-0 pb-1 md:flex-wrap"
-        >
+        {hasCourseFilters ? (
           <button
             type="button"
-            aria-pressed={effectiveFilter === "all"}
+            aria-label="Filtrar por materia"
+            aria-expanded={isFilterSheetOpen}
+            aria-pressed={effectiveFilter !== "all"}
             onClick={() => {
-              setSelectedCourseFilter("all");
+              setIsFilterSheetOpen(true);
             }}
-            className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${
-              effectiveFilter === "all"
-                ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                : "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className={`inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition md:hidden ${
+              effectiveFilter !== "all"
+                ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]/10 text-[var(--brand-primary)]"
+                : "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)] hover:border-[var(--text-primary)]"
             }`}
           >
-            Todas
+            <SlidersHorizontal className="h-4 w-4" weight="bold" aria-hidden="true" />
           </button>
+        ) : null}
+      </div>
 
-          {favoriteCourses.map((course) => {
-            const isActive = effectiveFilter === course.id;
-            const color = courseColorById[course.id];
-            return (
-              <button
-                key={course.id}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => {
-                  setSelectedCourseFilter(course.id);
-                }}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                  isActive
-                    ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                    : "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                {color ? (
-                  <span
-                    aria-hidden="true"
-                    className="inline-block h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: isActive ? "currentColor" : color }}
-                  />
-                ) : null}
-                <span className="max-w-44 truncate">{course.name}</span>
-              </button>
-            );
-          })}
+      {hasCourseFilters ? (
+        <>
+          <fieldset
+            aria-label="Filtrar por materia"
+            className="m-0 hidden min-w-0 items-center gap-2 border-0 p-0 pb-1 md:flex md:flex-wrap"
+          >
+            {filterOptions.map((option) => {
+              const isActive = effectiveFilter === option.value;
+              return (
+                <button
+                  key={option.key}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    setSelectedCourseFilter(option.value);
+                  }}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                    isActive
+                      ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                      : "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {option.color ? (
+                    <span
+                      aria-hidden="true"
+                      className="inline-block h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: isActive ? "currentColor" : option.color }}
+                    />
+                  ) : null}
+                  <span className="max-w-44 truncate">{option.label}</span>
+                </button>
+              );
+            })}
+          </fieldset>
 
-          {hasPersonalEvents ? (
-            <button
-              type="button"
-              aria-pressed={effectiveFilter === "personal"}
-              onClick={() => {
-                setSelectedCourseFilter("personal");
-              }}
-              className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                effectiveFilter === "personal"
-                  ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                  : "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              Evento personal
-            </button>
-          ) : null}
-        </fieldset>
+          <BottomSheetDialog
+            isOpen={isFilterSheetOpen}
+            ariaLabel="Filtrar por materia"
+            closeAriaLabel="Cerrar filtro de materias"
+            onClose={() => {
+              setIsFilterSheetOpen(false);
+            }}
+          >
+            <div className="px-5 pt-4 pb-2 text-center">
+              <p className="text-[11px] font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
+                Filtrar por materia
+              </p>
+            </div>
+            <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto px-5 pt-2 pb-5">
+              {filterOptions.map((option) => {
+                const isActive = effectiveFilter === option.value;
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      setSelectedCourseFilter(option.value);
+                      setIsFilterSheetOpen(false);
+                    }}
+                    className={`flex w-full items-center gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition ${
+                      isActive
+                        ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                        : "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {option.color ? (
+                      <span
+                        aria-hidden="true"
+                        className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: isActive ? "currentColor" : option.color }}
+                      />
+                    ) : null}
+                    <span className="truncate">{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </BottomSheetDialog>
+        </>
       ) : null}
 
       {isLoading ? (
