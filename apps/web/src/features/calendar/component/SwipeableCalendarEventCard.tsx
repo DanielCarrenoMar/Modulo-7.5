@@ -1,7 +1,7 @@
 import type { CalendarDeadlineEvent } from "@modulo7/shared";
 import { Clock, Percent, Trash } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { Card } from "../../../ui/Card.tsx";
 
 interface SwipeableCalendarEventCardProps {
@@ -24,6 +24,7 @@ export function SwipeableCalendarEventCard({
   daysRemainingLabel,
   onDelete,
 }: SwipeableCalendarEventCardProps) {
+  const { pathname, search } = useLocation();
   const [offsetX, setOffsetX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
@@ -171,6 +172,7 @@ export function SwipeableCalendarEventCard({
       >
         <Link
           to={`/calendar/events/${encodeURIComponent(event.uid)}`}
+          state={{ backTo: `${pathname}${search}` }}
           onClick={handleLinkClick}
           className="block rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] md:h-full"
         >

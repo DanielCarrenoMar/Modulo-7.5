@@ -4,7 +4,7 @@ import {
   groupCalendarEventsByWeek,
 } from "@modulo7/shared";
 import { Plus } from "@phosphor-icons/react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { Button } from "../../ui/Button.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { CalendarAiExtractorControl } from "../ai/CalendarAiExtractorControl.tsx";
@@ -31,8 +31,10 @@ function parseCourseFilterParam(rawValue: string | null): CalendarCourseFilter {
 }
 
 export function CalendarPage() {
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const backTo = `${location.pathname}${location.search}`;
   const { events, nowMs, favoriteCourses, courseColorById, isLoading, invalidateCustomEvents } =
     useCalendarEvents();
   const { pendingDeletionUids, requestDeleteEvent } = useCalendarUndo();
@@ -76,7 +78,7 @@ export function CalendarPage() {
           variant="secondary"
           icon={<Plus className="h-4 w-4" weight="bold" />}
           onClick={() => {
-            void navigate("/calendar/events/new");
+            void navigate("/calendar/events/new", { state: { backTo } });
           }}
         >
           Crear evento

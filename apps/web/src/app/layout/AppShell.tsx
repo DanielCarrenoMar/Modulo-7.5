@@ -159,7 +159,7 @@ function getContentWidthClass(pathname: string): string {
   return "max-w-md md:max-w-3xl lg:max-w-5xl xl:max-w-6xl";
 }
 
-function getSafeBackToPath(state: unknown): string | null {
+export function getSafeBackToPath(state: unknown): string | null {
   if (typeof state !== "object" || state === null) {
     return null;
   }

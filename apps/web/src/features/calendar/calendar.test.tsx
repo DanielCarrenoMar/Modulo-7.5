@@ -382,6 +382,42 @@ describe("deadlines calendar and default calendar integration", () => {
     invalidView.unmount();
   });
 
+  it("preserves URL course filters when navigating back from event detail or new event page", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+
+    await screen.findByText("Entrega 1: Documento de Requisitos");
+    const filterGroup = screen.getByRole("group", { name: /filtrar por materia/i });
+    await user.click(within(filterGroup).getByRole("button", { name: /sistemas distribuidos/i }));
+
+    expect(screen.getByText("Laboratorio Raft")).toBeInTheDocument();
+    expect(screen.queryByText("Entrega 1: Documento de Requisitos")).not.toBeInTheDocument();
+
+    await openEventDetail(user, "Laboratorio Raft");
+    await user.click(screen.getByRole("button", { name: "Volver" }));
+
+    await screen.findByText("Laboratorio Raft");
+    expect(screen.queryByText("Entrega 1: Documento de Requisitos")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: /filtrar por materia/i })).getByRole("button", {
+        name: /sistemas distribuidos/i,
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: /crear evento/i }));
+    await screen.findByRole("heading", { name: "Nuevo evento" });
+    await user.click(screen.getByRole("button", { name: "Volver" }));
+
+    await screen.findByText("Laboratorio Raft");
+    expect(screen.queryByText("Entrega 1: Documento de Requisitos")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: /filtrar por materia/i })).getByRole("button", {
+        name: /sistemas distribuidos/i,
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("provides a direct desktop delete button on calendar event cards", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
