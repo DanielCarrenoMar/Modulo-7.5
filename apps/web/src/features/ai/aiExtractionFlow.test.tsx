@@ -302,7 +302,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: /extraer eventos de documentos/i }));
+    await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
     expect(
       await screen.findByText(/se necesita configurar un proveedor de ia para continuar/i),
     ).toBeTruthy();
@@ -336,14 +336,14 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
         />,
       );
 
-      await user.click(screen.getByRole("button", { name: /extraer eventos de documentos/i }));
+      await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
       await screen.findByRole("checkbox", { name: /Plan de Evaluación 2026/i });
       expect(rankSpy).toHaveBeenCalledTimes(1);
 
       await user.click(screen.getByRole("button", { name: /cerrar/i }));
       expect(screen.queryByRole("checkbox", { name: /Plan de Evaluación 2026/i })).toBeNull();
 
-      await user.click(screen.getByRole("button", { name: /extraer eventos de documentos/i }));
+      await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
       await screen.findByRole("checkbox", { name: /Plan de Evaluación 2026/i });
       expect(rankSpy).toHaveBeenCalledTimes(1);
     } finally {
@@ -466,7 +466,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
         />,
       );
 
-      await user.click(screen.getByRole("button", { name: /extraer eventos de documentos/i }));
+      await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
 
       await screen.findByRole("checkbox", { name: /Plan 101/i });
       expect(screen.getByRole("checkbox", { name: /Plan 202/i })).toBeTruthy();
@@ -502,7 +502,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
         />,
       );
 
-      await user.click(screen.getByRole("button", { name: /extraer eventos de documentos/i }));
+      await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
 
       await screen.findByText(/Buscando documentos en tus materias/i);
       await screen.findByText(/Ingeniería de Software II — Cronograma 2026\.pdf/i);
