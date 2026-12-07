@@ -19,6 +19,11 @@ import {
 } from "@modulo7/shared";
 import { getStoredPat, setPatExpired } from "../storage/preferences.ts";
 import { createCanvasApiError, isCanvasApiError } from "./errors.ts";
+import { scheduleCanvasRequest, type CanvasRequestPriority } from "./requestScheduler.ts";
+
+export interface CanvasClientOptions {
+  priority?: CanvasRequestPriority;
+}
 
 export interface DownloadFileProgress {
   loadedBytes: number;
@@ -72,39 +77,58 @@ function toNextProxyUrl(nextLinkUrl: string): string | null {
   return null;
 }
 
-export function createCanvasClient(token: string) {
+export function createCanvasClient(token: string, clientOptions?: CanvasClientOptions) {
   const authHeader = `Bearer ${token}`;
+  const priority: CanvasRequestPriority = clientOptions?.priority ?? "high";
 
   async function fetchRaw(
     url: string,
     init?: RequestInit,
     timeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS,
   ): Promise<Response> {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-    const onOffline = () => controller.abort();
-    const parentSignal = init?.signal;
-    const onParentAbort = () => controller.abort();
-
-    if (typeof window !== "undefined") {
-      window.addEventListener("offline", onOffline, { once: true });
-    }
-    if (parentSignal) {
-      if (parentSignal.aborted) {
-        controller.abort();
-      } else {
-        parentSignal.addEventListener("abort", onParentAbort, { once: true });
-      }
-    }
+    const parentSignal = init?.signal ?? undefined;
 
     try {
-      const response = await fetch(url, {
-        ...init,
-        signal: controller.signal,
-        headers: {
-          Accept: "application/json",
-          Authorization: authHeader,
-          ...(init?.headers ?? {}),
+      const response = await scheduleCanvasRequest({
+        method: init?.method ?? "GET",
+        url,
+        token,
+        priority,
+        signal: parentSignal,
+        execute: async () => {
+          const attemptController = new AbortController();
+          const timeoutId = setTimeout(() => attemptController.abort(), timeoutMs);
+          const onOffline = () => attemptController.abort();
+          const onParentAbort = () => attemptController.abort();
+
+          if (typeof window !== "undefined") {
+            window.addEventListener("offline", onOffline, { once: true });
+          }
+          if (parentSignal) {
+            if (parentSignal.aborted) {
+              attemptController.abort();
+            } else {
+              parentSignal.addEventListener("abort", onParentAbort, { once: true });
+            }
+          }
+
+          try {
+            return await fetch(url, {
+              ...init,
+              signal: attemptController.signal,
+              headers: {
+                Accept: "application/json",
+                Authorization: authHeader,
+                ...(init?.headers ?? {}),
+              },
+            });
+          } finally {
+            clearTimeout(timeoutId);
+            if (typeof window !== "undefined") {
+              window.removeEventListener("offline", onOffline);
+            }
+            parentSignal?.removeEventListener("abort", onParentAbort);
+          }
         },
       });
 
@@ -124,12 +148,6 @@ export function createCanvasClient(token: string) {
         throw error;
       }
       throw createCanvasApiError(0, "No se pudo conectar con Módulo 7.");
-    } finally {
-      clearTimeout(timeoutId);
-      if (typeof window !== "undefined") {
-        window.removeEventListener("offline", onOffline);
-      }
-      parentSignal?.removeEventListener("abort", onParentAbort);
     }
   }
 
@@ -165,12 +183,12 @@ export function createCanvasClient(token: string) {
     },
     getFavoriteCourses(): Promise<CanvasCourse[]> {
       return requestPaginated<CanvasCourse>(
-        "/users/self/favorites/courses?include[]=course_image&include[]=term",
+        "/users/self/favorites/courses?per_page=100&include[]=course_image&include[]=term",
       );
     },
     getAllCourses(): Promise<CanvasCourse[]> {
       return requestPaginated<CanvasCourse>(
-        "/courses?enrollment_state=active&include[]=term&include[]=favorites&include[]=course_image",
+        "/courses?per_page=100&enrollment_state=active&include[]=term&include[]=favorites&include[]=course_image",
       );
     },
     addFavoriteCourse(courseId: number): Promise<CanvasCourse> {
@@ -199,10 +217,12 @@ export function createCanvasClient(token: string) {
       }
     },
     getCourseModules(courseId: number): Promise<CanvasModule[]> {
-      return requestPaginated<CanvasModule>(`/courses/${courseId}/modules?include[]=items`);
+      return requestPaginated<CanvasModule>(
+        `/courses/${courseId}/modules?per_page=100&include[]=items`,
+      );
     },
     getCourseFiles(courseId: number): Promise<CanvasFile[]> {
-      return requestPaginated<CanvasFile>(`/courses/${courseId}/files`);
+      return requestPaginated<CanvasFile>(`/courses/${courseId}/files?per_page=100`);
     },
     getCourseFile(courseId: number, fileId: number): Promise<CanvasFile> {
       return requestJson<CanvasFile>(`/courses/${courseId}/files/${fileId}`);
@@ -215,20 +235,20 @@ export function createCanvasClient(token: string) {
     },
     getCourseAssignments(courseId: number): Promise<CanvasAssignment[]> {
       return requestPaginated<CanvasAssignment>(
-        `/courses/${courseId}/assignments?include[]=submission&include[]=score_statistics`,
+        `/courses/${courseId}/assignments?per_page=100&include[]=submission&include[]=score_statistics`,
       );
     },
     getCourseAnnouncements(courseId: number): Promise<CanvasAnnouncement[]> {
       return requestPaginated<CanvasAnnouncement>(
-        `/announcements?context_codes[]=course_${courseId}`,
+        `/announcements?per_page=100&context_codes[]=course_${courseId}`,
       );
     },
     getCourseTabs(courseId: number): Promise<CanvasCourseTab[]> {
-      return requestPaginated<CanvasCourseTab>(`/courses/${courseId}/tabs`);
+      return requestPaginated<CanvasCourseTab>(`/courses/${courseId}/tabs?per_page=100`);
     },
     getCoursePeople(courseId: number): Promise<CanvasCourseUser[]> {
       return requestPaginated<CanvasCourseUser>(
-        `/courses/${courseId}/users?include[]=enrollments&include[]=avatar_url`,
+        `/courses/${courseId}/users?per_page=100&include[]=enrollments&include[]=avatar_url`,
       );
     },
     async getCourseConferences(courseId: number): Promise<CanvasConference[]> {

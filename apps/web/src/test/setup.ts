@@ -93,6 +93,7 @@ vi.mock("@phosphor-icons/react", () => {
   }
   return exportsMap;
 });
+import { resetCanvasRequestScheduler } from "../lib/canvas/requestScheduler.ts";
 import { clearActiveDatabaseForTests } from "../lib/storage/db.ts";
 import { clearToasts } from "../lib/toast/toastStore.ts";
 import {
@@ -125,6 +126,7 @@ beforeAll(() => {
 afterEach(async () => {
   cleanup();
   clearToasts();
+  resetCanvasRequestScheduler();
   mswServer.resetHandlers();
   localStorage.clear();
   await clearActiveDatabaseForTests();
