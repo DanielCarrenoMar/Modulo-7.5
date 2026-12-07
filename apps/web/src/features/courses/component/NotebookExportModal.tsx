@@ -332,7 +332,7 @@ export function NotebookExportModal({
                 group.files.length === 1 ? "1 archivo" : `${group.files.length} archivos`;
 
               return (
-                <Card key={group.id}>
+                <Card key={group.id} className="overflow-hidden !p-0">
                   <button
                     type="button"
                     aria-expanded={isExpanded}
@@ -340,7 +340,7 @@ export function NotebookExportModal({
                     onClick={() => {
                       toggleGroup(group);
                     }}
-                    className="flex w-full items-center justify-between gap-3 text-left"
+                    className="flex w-full cursor-pointer items-center justify-between gap-3 p-3 text-left transition-colors hover:bg-[var(--surface-elevated)]"
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <ChevronDownIcon
@@ -358,7 +358,7 @@ export function NotebookExportModal({
                   </button>
 
                   {isExpanded ? (
-                    <div id={panelId} className="mt-3 space-y-2">
+                    <div id={panelId} className="space-y-2 px-3 pb-3">
                       {group.files.map((item) => {
                         const isSelected = selectedIds.has(item.file.id);
                         const isDisabled = isSubmitting || (!isSelected && limitReached);

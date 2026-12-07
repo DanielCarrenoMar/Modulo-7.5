@@ -31,7 +31,7 @@ export function ModuleGroupCard({
   const itemsLabel = sortedItems.length === 1 ? "1 elemento" : `${sortedItems.length} elementos`;
 
   return (
-    <Card>
+    <Card className="overflow-hidden !p-0">
       <button
         type="button"
         aria-expanded={isExpanded}
@@ -39,7 +39,7 @@ export function ModuleGroupCard({
         onClick={() => {
           onToggle(courseModule.id);
         }}
-        className="flex w-full items-center justify-between gap-3 text-left"
+        className="flex w-full cursor-pointer items-center justify-between gap-3 p-3 text-left transition-colors hover:bg-[var(--surface-elevated)]"
       >
         <span className="flex min-w-0 items-center gap-2">
           <ChevronDownIcon
@@ -55,7 +55,7 @@ export function ModuleGroupCard({
       </button>
 
       {isExpanded ? (
-        <div id={panelId} className="mt-3">
+        <div id={panelId} className="px-3 pb-3">
           {sortedItems.length === 0 ? (
             <p className="text-xs text-[var(--text-secondary)]">Sin contenidos.</p>
           ) : (
