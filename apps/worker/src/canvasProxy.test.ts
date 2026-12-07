@@ -527,4 +527,35 @@ describe("worker Canvas API proxy and write-method allowlist", () => {
       },
     });
   });
+
+  it("forwards Retry-After, X-Rate-Limit-Remaining, and X-Request-Cost from Canvas", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      createResponse(JSON.stringify({ errors: [{ message: "Rate limit exceeded" }] }), {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+          "Retry-After": "2",
+          "X-Rate-Limit-Remaining": "0",
+          "X-Request-Cost": "1.5",
+        },
+      }),
+    );
+
+    const worker = createWorkerHandler({ fetchImpl });
+    const response = await worker.fetch(
+      createRequest("https://worker.test/canvas/api/v1/courses/3625/files", {
+        method: "GET",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: "Bearer pat-ucab-secret-123",
+        },
+      }),
+      env,
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("2");
+    expect(response.headers.get("X-Rate-Limit-Remaining")).toBe("0");
+    expect(response.headers.get("X-Request-Cost")).toBe("1.5");
+  });
 });

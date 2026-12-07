@@ -4,7 +4,7 @@ import type { WorkerHonoEnv } from "../appEnv.ts";
 
 const ALLOWED_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 const ALLOWED_HEADERS = ["Authorization", "Content-Type"];
-const EXPOSED_HEADERS = ["Link"];
+const EXPOSED_HEADERS = ["Link", "Retry-After", "X-Rate-Limit-Remaining", "X-Request-Cost"];
 
 export function parseAllowedOrigins(rawOrigins: string | undefined): string[] {
   if (!rawOrigins) {
