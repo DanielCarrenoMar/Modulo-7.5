@@ -1,10 +1,17 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fixtureAssignmentsByCourse } from "@modulo7/shared/fixtures";
-import { screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
+import { createQueryClient } from "../../app/queryClient.ts";
+import { saveCustomEvents } from "../../lib/storage/db.ts";
+import { setStoredPat } from "../../lib/storage/preferences.ts";
 import { authenticateWithPat, setupIcsDownloadCapture } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
+import { CalendarPage } from "./CalendarPage.tsx";
+import { CalendarUndoProvider } from "./CalendarUndoContext.tsx";
 
 async function openEventDetail(user: ReturnType<typeof userEvent.setup>, titleText: string) {
   await user.click(screen.getByText(titleText));
@@ -280,6 +287,99 @@ describe("deadlines calendar and default calendar integration", () => {
     await user.click(within(filterGroup).getByRole("button", { name: /^todas$/i }));
     expect(screen.getByText("Entrega 1: Documento de Requisitos")).toBeInTheDocument();
     expect(screen.getByText("Laboratorio Raft")).toBeInTheDocument();
+  });
+
+  it("initializes the calendar course filter from the URL query parameter", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, "", "/calendar?course=102");
+
+    await authenticateWithPat(user);
+
+    await screen.findByText("Laboratorio Raft");
+    expect(screen.queryByText("Entrega 1: Documento de Requisitos")).not.toBeInTheDocument();
+
+    const filterGroup = screen.getByRole("group", { name: /filtrar por materia/i });
+    expect(
+      within(filterGroup).getByRole("button", { name: /sistemas distribuidos/i }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("syncs course and personal filters to URL search params and falls back to all on invalid values", async () => {
+    const user = userEvent.setup();
+    setStoredPat("pat-ucab-valid-token");
+    await saveCustomEvents([
+      {
+        id: "personal-1",
+        courseId: 0,
+        courseName: "Evento personal",
+        title: "Cita médica personal",
+        date: "2026-12-08",
+        weightPercent: null,
+      },
+    ]);
+
+    function LocationProbe() {
+      const location = useLocation();
+      return <output data-testid="location-search">{location.search}</output>;
+    }
+
+    function renderCalendarAt(initialEntry: string) {
+      const queryClient = createQueryClient();
+      return render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={[initialEntry]}>
+            <CalendarUndoProvider>
+              <Routes>
+                <Route
+                  path="/calendar"
+                  element={
+                    <>
+                      <CalendarPage />
+                      <LocationProbe />
+                    </>
+                  }
+                />
+              </Routes>
+            </CalendarUndoProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    }
+
+    const firstView = renderCalendarAt("/calendar");
+    await screen.findByText("Entrega 1: Documento de Requisitos");
+
+    const filterGroup = await screen.findByRole("group", { name: /filtrar por materia/i });
+    const sisDistribuidosBtn = await within(filterGroup).findByRole("button", {
+      name: /sistemas distribuidos/i,
+    });
+    await user.click(sisDistribuidosBtn);
+    expect(screen.getByTestId("location-search")).toHaveTextContent("?course=102");
+
+    const personalBtn = await within(filterGroup).findByRole("button", {
+      name: /evento personal/i,
+    });
+    await user.click(personalBtn);
+    expect(screen.getByTestId("location-search")).toHaveTextContent("?course=personal");
+    expect(screen.getByText("Cita médica personal")).toBeInTheDocument();
+    expect(screen.queryByText("Entrega 1: Documento de Requisitos")).not.toBeInTheDocument();
+
+    await user.click(within(filterGroup).getByRole("button", { name: /^todas$/i }));
+    expect(screen.getByTestId("location-search").textContent).toBe("");
+    expect(screen.getByText("Entrega 1: Documento de Requisitos")).toBeInTheDocument();
+    firstView.unmount();
+
+    const invalidView = renderCalendarAt("/calendar?course=invalid");
+    await screen.findByText("Entrega 1: Documento de Requisitos");
+    const invalidFilterGroup = await screen.findByRole("group", {
+      name: /filtrar por materia/i,
+    });
+    expect(within(invalidFilterGroup).getByRole("button", { name: /^todas$/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(await screen.findByText("Cita médica personal")).toBeInTheDocument();
+    invalidView.unmount();
   });
 
   it("provides a direct desktop delete button on calendar event cards", async () => {

@@ -4,8 +4,7 @@ import {
   groupCalendarEventsByWeek,
 } from "@modulo7/shared";
 import { Plus } from "@phosphor-icons/react";
-import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { Button } from "../../ui/Button.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { CalendarAiExtractorControl } from "../ai/CalendarAiExtractorControl.tsx";
@@ -13,14 +12,41 @@ import { useCalendarUndo } from "./CalendarUndoContext.tsx";
 import { SwipeableCalendarEventCard } from "./component/SwipeableCalendarEventCard.tsx";
 import { useCalendarEvents } from "./useCalendarEvents.ts";
 
+type CalendarCourseFilter = "all" | "personal" | number;
+
+const COURSE_FILTER_PARAM = "course";
+
+function parseCourseFilterParam(rawValue: string | null): CalendarCourseFilter {
+  if (rawValue === "personal") {
+    return "personal";
+  }
+  if (!rawValue) {
+    return "all";
+  }
+  const parsedCourseId = Number(rawValue);
+  if (Number.isInteger(parsedCourseId) && parsedCourseId > 0) {
+    return parsedCourseId;
+  }
+  return "all";
+}
+
 export function CalendarPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { events, nowMs, favoriteCourses, courseColorById, isLoading, invalidateCustomEvents } =
     useCalendarEvents();
   const { pendingDeletionUids, requestDeleteEvent } = useCalendarUndo();
-  const [selectedCourseFilter, setSelectedCourseFilter] = useState<"all" | "personal" | number>(
-    "all",
-  );
+  const selectedCourseFilter = parseCourseFilterParam(searchParams.get(COURSE_FILTER_PARAM));
+
+  function setSelectedCourseFilter(nextFilter: CalendarCourseFilter) {
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextFilter === "all") {
+      nextParams.delete(COURSE_FILTER_PARAM);
+    } else {
+      nextParams.set(COURSE_FILTER_PARAM, String(nextFilter));
+    }
+    setSearchParams(nextParams, { replace: true });
+  }
 
   const visibleEvents = events.filter((event) => !pendingDeletionUids.has(event.uid));
   const hasPersonalEvents = visibleEvents.some((event) => event.courseId === 0);
