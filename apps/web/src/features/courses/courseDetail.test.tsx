@@ -197,6 +197,9 @@ describe("course detail view, in-app sanitized content, and external redirects",
     const user = userEvent.setup();
     mswServer.use(
       http.get("*/canvas/api/v1/courses/101/tabs", () => HttpResponse.json([])),
+      http.get("*/canvas/api/v1/courses/101/users", () =>
+        HttpResponse.json({ errors: [{ message: "forbidden" }] }, { status: 403 }),
+      ),
       http.get("*/canvas/api/v1/courses/101/assignments", () => HttpResponse.json([])),
     );
 
@@ -205,6 +208,41 @@ describe("course detail view, in-app sanitized content, and external redirects",
 
     const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
     expect(tabs).toEqual(["Inicio"]);
+  });
+
+  it("shows Personas tab via /users fallback even when hidden in /tabs and renders 2-line bio on PersonCard", async () => {
+    const user = userEvent.setup();
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/tabs", () =>
+        HttpResponse.json([
+          { id: "home", label: "Inicio", position: 1, hidden: false, visibility: "public" },
+          { id: "people", label: "Personas", position: 2, hidden: true, visibility: "admins" },
+        ]),
+      ),
+      http.get("*/canvas/api/v1/courses/101/users", () =>
+        HttpResponse.json([
+          {
+            id: 501,
+            name: "María Rodríguez",
+            email: "maria@example.com",
+            bio: "Estudiante de ingeniería informática interesada en sistemas distribuidos y desarrollo web.",
+            enrollments: [{ type: "StudentEnrollment", role: "StudentEnrollment" }],
+          },
+        ]),
+      ),
+      http.get("*/canvas/api/v1/courses/101/assignments", () => HttpResponse.json([])),
+    );
+
+    await openCourseDetail(user);
+
+    const peopleTab = await screen.findByRole("tab", { name: /^personas$/i });
+    expect(peopleTab).toBeInTheDocument();
+
+    await openCourseSection(user, /^personas$/i);
+    expect(await screen.findByText("María Rodríguez")).toBeInTheDocument();
+    const bioElement = screen.getByText(/Estudiante de ingeniería informática/i);
+    expect(bioElement).toBeInTheDocument();
+    expect(bioElement).toHaveClass("line-clamp-2");
   });
 
   it("renders course People and Conferences when those sections are enabled", async () => {

@@ -248,7 +248,7 @@ export function createCanvasClient(token: string, clientOptions?: CanvasClientOp
     },
     getCoursePeople(courseId: number): Promise<CanvasCourseUser[]> {
       return requestPaginated<CanvasCourseUser>(
-        `/courses/${courseId}/users?per_page=100&include[]=enrollments&include[]=avatar_url`,
+        `/courses/${courseId}/users?per_page=100&include[]=enrollments&include[]=avatar_url&include[]=bio`,
       );
     },
     async getCourseConferences(courseId: number): Promise<CanvasConference[]> {

@@ -441,11 +441,22 @@ export function CourseDetailPage() {
   const [nowMs] = useState(() => Date.now());
   const activeDeliverables = getActiveDeliverables(assignmentsQuery.data, nowMs);
   const hasModulesTab = Boolean(findAvailableTab(tabsQuery.data, "modules"));
+  const peopleTab = findAvailableTab(tabsQuery.data, "people");
+  const shouldProbePeople = tabsQuery.isSuccess && !peopleTab;
+
+  const peopleQuery = useQuery({
+    ...coursePeopleQueryOptions(token, courseId),
+    enabled: Number.isFinite(courseId) && (requestedSection === "people" || shouldProbePeople),
+    retry: false,
+  });
+
+  const hasPeopleAccess =
+    Boolean(peopleTab) || (peopleQuery.isSuccess && (peopleQuery.data?.length ?? 0) > 0);
 
   const visibleSections: ReadonlyArray<{ id: CourseSection; label: string }> = [
     { id: "home", label: "Inicio" },
     ...CONDITIONAL_COURSE_SECTIONS.filter((section) =>
-      Boolean(findAvailableTab(tabsQuery.data, section.id)),
+      section.id === "people" ? hasPeopleAccess : Boolean(findAvailableTab(tabsQuery.data, section.id)),
     ),
     ...(activeDeliverables.length > 0
       ? [{ id: "deliverables" as const, label: "Pendientes" }]
@@ -468,7 +479,11 @@ export function CourseDetailPage() {
     }
 
     const isSectionAvailabilityPending =
-      requestedSection === "deliverables" ? assignmentsQuery.isPending : tabsQuery.isPending;
+      requestedSection === "deliverables"
+        ? assignmentsQuery.isPending
+        : requestedSection === "people"
+          ? tabsQuery.isPending || (!peopleTab && peopleQuery.isPending)
+          : tabsQuery.isPending;
 
     if (!isSectionAvailabilityPending && !isRequestedSectionVisible) {
       void navigate(getCourseSectionPath(courseId, "home"), { replace: true });
@@ -483,12 +498,13 @@ export function CourseDetailPage() {
     courseId,
     isRequestedSectionVisible,
     navigate,
+    peopleQuery.isPending,
+    peopleTab,
     rawSection,
     requestedSection,
     tabsQuery.isPending,
   ]);
 
-  const peopleTab = findAvailableTab(tabsQuery.data, "people");
   const conferencesTab = findAvailableTab(tabsQuery.data, "conferences");
 
   const modulesQuery = useQuery({
@@ -506,10 +522,6 @@ export function CourseDetailPage() {
   const announcementsQuery = useQuery({
     ...courseAnnouncementsQueryOptions(token, courseId),
     enabled: currentSection === "announcements" && Number.isFinite(courseId),
-  });
-  const peopleQuery = useQuery({
-    ...coursePeopleQueryOptions(token, courseId),
-    enabled: currentSection === "people" && Number.isFinite(courseId),
   });
   const conferencesQuery = useQuery({
     ...courseConferencesQueryOptions(token, courseId),
