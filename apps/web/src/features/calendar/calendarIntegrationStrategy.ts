@@ -47,7 +47,7 @@ export type CalendarIntegrationStrategy = (
 export type CalendarFeedSubscriptionStrategy = (webcalUrl: string) => CalendarLinkAction;
 
 function triggerIcsDownload(events: readonly CalendarDeadlineEvent[], filename: string): void {
-  const icsContent = generateIcsCalendar(events);
+  const icsContent = generateIcsCalendar(events, { maxOverdueMs: Number.POSITIVE_INFINITY });
   const blob = Reflect.construct(Blob, [
     [icsContent],
     { type: "text/calendar;charset=utf-8" },
@@ -70,7 +70,10 @@ export const googleCalendarStrategy: CalendarIntegrationStrategy = (event) => ({
 /** Opens Apple Calendar via a text/calendar data URI (default for iOS). */
 export const appleCalendarStrategy: CalendarIntegrationStrategy = (event) => ({
   kind: "link",
-  href: buildIcsDataUrl([event], { dtStamp: event.dueAt }),
+  href: buildIcsDataUrl([event], {
+    dtStamp: event.dueAt,
+    maxOverdueMs: Number.POSITIVE_INFINITY,
+  }),
   openInNewTab: false,
 });
 
