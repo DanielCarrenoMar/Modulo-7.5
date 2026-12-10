@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler d1 migrations apply modulo75-db --remote && wrangler deploy",
-    "preview": "wrangler preview",
+    "preview": "wrangler d1 migrations apply modulo75-db-preview --remote --env preview -y && wrangler preview",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "build": "wrangler deploy --dry-run --outdir dist"
