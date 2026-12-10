@@ -7,7 +7,9 @@ import {
   buildIcsDataUrl,
   customEventsToCalendarEvents,
   formatCalendarDaysRemaining,
+  formatCalendarDueDate,
   formatUtcMinus4DateInput,
+  formatUtcMinus4TimeInput,
   generateIcsCalendar,
   getCalendarDaysRemaining,
   groupCalendarEventsByWeek,
@@ -453,5 +455,26 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
     expect(
       customEventsToCalendarEvents(merged, { now: Date.parse("2026-12-10T00:00:00.000Z") }),
     ).toEqual([]);
+  });
+
+  it("formats due dates with weekday first, date second, and omits time when unconfigured", () => {
+    const dateOnly = formatCalendarDueDate("2026-12-15");
+    expect(dateOnly).toMatch(/^Martes/i);
+    expect(dateOnly).toContain("15/12/2026");
+    expect(dateOnly).not.toMatch(/vence/i);
+    expect(dateOnly).not.toMatch(/12:00|00:00|a\.\s*m\.|p\.\s*m\./i);
+
+    const midnightUtcMinus4 = formatCalendarDueDate("2026-12-15T00:00:00-04:00");
+    expect(midnightUtcMinus4).toBe(dateOnly);
+
+    const withTime = formatCalendarDueDate("2026-12-15T14:30:00-04:00");
+    expect(withTime).toMatch(/^Martes/i);
+    expect(withTime).toContain("15/12/2026");
+    expect(withTime).toMatch(/2:30/);
+    expect(withTime).not.toMatch(/vence/i);
+
+    expect(formatUtcMinus4TimeInput("2026-12-15")).toBe("");
+    expect(formatUtcMinus4TimeInput("2026-12-15T00:00:00-04:00")).toBe("");
+    expect(formatUtcMinus4TimeInput("2026-12-15T14:30:00-04:00")).toBe("14:30");
   });
 });

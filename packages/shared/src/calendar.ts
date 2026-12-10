@@ -732,6 +732,65 @@ export function formatUtcMinus4DateInput(isoDate: string): string {
   return `${String(year).padStart(4, "0")}-${padTwo(month)}-${padTwo(day)}`;
 }
 
+function getUtcMinus4TimeParts(timestampMs: number): {
+  hours: number;
+  minutes: number;
+  seconds: number;
+} {
+  const shifted = Reflect.construct(Date, [timestampMs - UTC_MINUS_4_OFFSET_MS]) as Date;
+  return {
+    hours: shifted.getUTCHours(),
+    minutes: shifted.getUTCMinutes(),
+    seconds: shifted.getUTCSeconds(),
+  };
+}
+
+/**
+ * Extracts `HH:MM` in UTC-4 from an ISO timestamp, returning an empty string
+ * when no time is configured (midnight UTC-4) or the date is invalid.
+ */
+export function formatUtcMinus4TimeInput(isoDate: string): string {
+  const timestamp = parseTimestamp(isoDate);
+  if (timestamp === null) {
+    return "";
+  }
+  const { hours, minutes, seconds } = getUtcMinus4TimeParts(timestamp);
+  if (hours === 0 && minutes === 0 && seconds === 0) {
+    return "";
+  }
+  return `${padTwo(hours)}:${padTwo(minutes)}`;
+}
+
+/**
+ * Formats a deadline timestamp for cards in `es-VE` (UTC-4): weekday first,
+ * followed by the date, and the time at the end only when configured.
+ */
+export function formatCalendarDueDate(isoDate: string): string {
+  const timestamp = parseTimestamp(isoDate);
+  if (timestamp === null) {
+    return "";
+  }
+  const dateObj = Reflect.construct(Date, [timestamp]) as Date;
+  const dateText = dateObj.toLocaleDateString("es-VE", {
+    timeZone: "America/Caracas",
+    weekday: "long",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+  const formattedDate = dateText.charAt(0).toUpperCase() + dateText.slice(1);
+  const { hours, minutes, seconds } = getUtcMinus4TimeParts(timestamp);
+  if (hours === 0 && minutes === 0 && seconds === 0) {
+    return formattedDate;
+  }
+  const timeText = dateObj.toLocaleTimeString("es-VE", {
+    timeZone: "America/Caracas",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return `${formattedDate}, ${timeText}`;
+}
+
 export function applyCalendarEventOverrides(
   events: readonly CalendarDeadlineEvent[],
   overridesByUid: Readonly<Record<string, CalendarEventOverride>>,
