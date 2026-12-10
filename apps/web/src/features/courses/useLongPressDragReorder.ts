@@ -146,6 +146,13 @@ export function useLongPressDragReorder({
       }, 0);
     };
 
+    const handleTouchMove = (event: TouchEvent) => {
+      // Prevent mobile browsers from hijacking an active drag for native scroll (which fires pointercancel).
+      if (sessionRef.current?.isDragging && event.cancelable) {
+        event.preventDefault();
+      }
+    };
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && sessionRef.current?.isDragging) {
         clearSession();
@@ -154,12 +161,14 @@ export function useLongPressDragReorder({
     };
 
     window.addEventListener("pointermove", handlePointerMove, { passive: false });
+    window.addEventListener("touchmove", handleTouchMove, { passive: false });
     window.addEventListener("pointerup", handlePointerUp);
     window.addEventListener("pointercancel", handlePointerCancel);
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
       window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("touchmove", handleTouchMove);
       window.removeEventListener("pointerup", handlePointerUp);
       window.removeEventListener("pointercancel", handlePointerCancel);
       window.removeEventListener("keydown", handleKeyDown);
