@@ -134,9 +134,9 @@ describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evalua
       now,
     });
 
-    expect(ics).toContain("SUMMARY:Parcial 1 (Ingeniería de Software II) [30%]\r\n");
-    expect(ics).toContain("SUMMARY:Proyecto Final (Ingeniería de Software II) [35%]\r\n");
-    expect(ics).toContain("SUMMARY:Defensa de Laboratorio (Sistemas Distribuidos)\r\n");
+    expect(ics).toContain("SUMMARY:Parcial 1 30% Ingeniería de Software II\r\n");
+    expect(ics).toContain("SUMMARY:Proyecto Final 35% Ingeniería de Software II\r\n");
+    expect(ics).toContain("SUMMARY:Defensa de Laboratorio Sistemas Distribuidos\r\n");
     expect(ics).not.toContain("Quiz vencido hace 10 días");
     expect(ics).toContain("COLOR:seagreen");
   });

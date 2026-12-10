@@ -265,7 +265,7 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
       }),
     );
     expect(weightedUrl?.searchParams.get("text")).toBe(
-      "Entrega 1: Documento de Requisitos — Ingeniería de Software II [25%]",
+      "Entrega 1: Documento de Requisitos 25% Ingeniería de Software II",
     );
   });
 
