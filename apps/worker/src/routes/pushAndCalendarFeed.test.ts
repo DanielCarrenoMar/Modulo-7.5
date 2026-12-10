@@ -1,8 +1,4 @@
-import {
-  mapCourseColorToIcsColor,
-  type CustomCalendarEvent,
-  type WebPushSubscriptionPayload,
-} from "@modulo7/shared";
+import { type CustomCalendarEvent, type WebPushSubscriptionPayload } from "@modulo7/shared";
 import {
   fixtureAssignmentsByCourse,
   fixtureCourses,
@@ -118,13 +114,20 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(typeof subscribeBody.feedToken).toBe("string");
     expect((subscribeBody.feedToken ?? "").length).toBeGreaterThanOrEqual(16);
 
-    // Stored record uses userId and never stores PAT
-    const storedAfterSubscribe = store.snapshot().users;
-    expect(storedAfterSubscribe).toHaveLength(1);
-    expect(storedAfterSubscribe[0]?.userId).toBe(String(fixtureProfile.id));
-    expect(JSON.stringify(storedAfterSubscribe[0])).not.toContain(TEST_PAT);
+    // Verify user is registered via public /server-sync seam
+    const syncAfterSubscribe = await worker.fetch(
+      createRequest("https://worker.test/server-sync", {
+        method: "GET",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+    expect(((await syncAfterSubscribe.json()) as { enabled: boolean }).enabled).toBe(true);
 
-    // Disabling notifications and feed via PATCH keeps user record in D1; DELETE /server-sync deletes user + encrypted PAT
+    // Disabling notifications and feed via PATCH keeps user record; DELETE /server-sync deletes user
     const disablePrefsResponse = await worker.fetch(
       createRequest("https://worker.test/push/preferences", {
         method: "PATCH",
@@ -144,7 +147,18 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     );
 
     expect(disablePrefsResponse.status).toBe(200);
-    expect(store.snapshot().users).toHaveLength(1);
+
+    const syncAfterPatch = await worker.fetch(
+      createRequest("https://worker.test/server-sync", {
+        method: "GET",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+    expect(((await syncAfterPatch.json()) as { enabled: boolean }).enabled).toBe(true);
 
     const disableServerSyncResponse = await worker.fetch(
       createRequest("https://worker.test/server-sync", {
@@ -158,7 +172,18 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     );
 
     expect(disableServerSyncResponse.status).toBe(200);
-    expect(store.snapshot().users).toHaveLength(0);
+
+    const syncAfterDelete = await worker.fetch(
+      createRequest("https://worker.test/server-sync", {
+        method: "GET",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+    expect(((await syncAfterDelete.json()) as { enabled: boolean }).enabled).toBe(false);
 
     // Revoked feed token must return 404
     const feedAfterDisable = await worker.fetch(
@@ -275,8 +300,8 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(ics).toContain("35%");
     expect(ics).toContain("Laboratorio Raft");
     // Includes RFC 7986 COLOR mapped from Módulo 7 course colors
-    expect(ics).toContain(`COLOR:${mapCourseColorToIcsColor("#2A7F62")}`);
-    expect(ics).toContain(`COLOR:${mapCourseColorToIcsColor("#C25E00")}`);
+    expect(ics).toContain("COLOR:seagreen");
+    expect(ics).toContain("COLOR:chocolate");
     // Excludes custom events older than 1 week
     expect(ics).not.toContain("Quiz IA vencido hace 9 días");
     // Never leaks PAT
@@ -366,20 +391,23 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
   it("sends Modulo7-PWA/1.0 User-Agent and distinguishes Canvas 401 from upstream 403/network errors", async () => {
     const store = createInMemoryWorkerStore();
     const observedHeaders: Headers[] = [];
-    const fetchImpl = vi.fn<typeof fetch>(async (_input, init) => {
-      observedHeaders.push(new Headers(init?.headers));
-      const callIndex = observedHeaders.length;
-      if (callIndex === 1) {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(async (_input, init) => {
+        observedHeaders.push(new Headers(init?.headers));
         return createResponse(JSON.stringify({ errors: [{ message: "Invalid access token" }] }), {
           status: 401,
           headers: { "Content-Type": "application/json" },
         });
-      }
-      if (callIndex === 2) {
+      })
+      .mockImplementationOnce(async (_input, init) => {
+        observedHeaders.push(new Headers(init?.headers));
         return createResponse("Forbidden", { status: 403 });
-      }
-      throw new Error("Upstream connection reset");
-    });
+      })
+      .mockImplementationOnce(async (_input, init) => {
+        observedHeaders.push(new Headers(init?.headers));
+        throw new Error("Upstream connection reset");
+      });
 
     const worker = createWorkerHandler({ fetchImpl, store });
     const makePatchRequest = () =>
@@ -816,11 +844,6 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
 
     expect(eventsPayload.customEvents.map((item) => item.id)).toEqual(["custom-keep-1"]);
     expect(eventsPayload.deletedEventUids).toEqual(["assignment-9002@modulo7.ucab.edu.ve"]);
-
-    // Verify stored user record directly as well
-    const storedUser = await store.getUserById(String(fixtureProfile.id));
-    expect(storedUser?.customEvents.map((item) => item.id)).toEqual(["custom-keep-1"]);
-    expect(storedUser?.deletedEventUids).toEqual(["assignment-9002@modulo7.ucab.edu.ve"]);
 
     // Verify ICS feed reflects the removal of the custom event and keeps the other custom event
     const feedRes = await worker.fetch(

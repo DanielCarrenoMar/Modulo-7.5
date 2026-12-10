@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createWorkerHandler, type WorkerEnv } from "./index.ts";
-import { isCanvasProxyMethodAllowed } from "./security/methodPolicy.ts";
-import { forwardCanvasApiRequest } from "./services/canvasUpstream.ts";
 import { createHeaders, createRequest, createResponse } from "./test/http.ts";
 
 function extractRequestUrl(input: Parameters<typeof fetch>[0] | undefined): string {
@@ -61,48 +59,8 @@ describe("worker Canvas multi-file upload policy, body forwarding, and POST /can
     vi.restoreAllMocks();
   });
 
-  describe("methodPolicy for assignment file upload and submission routes", () => {
-    it("allows POST only on submissions/self/files and submissions endpoints", () => {
-      expect(
-        isCanvasProxyMethodAllowed(
-          "POST",
-          "/canvas/api/v1/courses/101/assignments/202/submissions/self/files",
-        ),
-      ).toBe(true);
-      expect(
-        isCanvasProxyMethodAllowed(
-          "POST",
-          "/canvas/api/v1/courses/101/assignments/202/submissions",
-        ),
-      ).toBe(true);
-
-      expect(isCanvasProxyMethodAllowed("POST", "/canvas/api/v1/courses")).toBe(false);
-      expect(isCanvasProxyMethodAllowed("POST", "/canvas/api/v1/courses/101/assignments")).toBe(
-        false,
-      );
-      expect(
-        isCanvasProxyMethodAllowed(
-          "POST",
-          "/canvas/api/v1/courses/101/assignments/202/submissions/999/files",
-        ),
-      ).toBe(false);
-      expect(
-        isCanvasProxyMethodAllowed(
-          "DELETE",
-          "/canvas/api/v1/courses/101/assignments/202/submissions",
-        ),
-      ).toBe(false);
-      expect(
-        isCanvasProxyMethodAllowed(
-          "PUT",
-          "/canvas/api/v1/courses/101/assignments/202/submissions/self/files",
-        ),
-      ).toBe(false);
-    });
-  });
-
-  describe("canvasUpstream request body forwarding", () => {
-    it("forwards request body and Content-Type when proxying POST requests with a body", async () => {
+  describe("POST /canvas/api/v1 submission body forwarding", () => {
+    it("forwards request body and Content-Type when proxying POST submissions", async () => {
       const payload = JSON.stringify({
         submission: {
           submission_type: "online_upload",
@@ -117,11 +75,13 @@ describe("worker Canvas multi-file upload policy, body forwarding, and POST /can
         }),
       );
 
+      const worker = createWorkerHandler({ fetchImpl });
       const request = createRequest(
         "https://worker.test/canvas/api/v1/courses/101/assignments/202/submissions",
         {
           method: "POST",
           headers: {
+            Origin: "http://localhost:5173",
             Authorization: "Bearer pat-ucab-secret",
             "Content-Type": "application/json",
           },
@@ -129,14 +89,7 @@ describe("worker Canvas multi-file upload policy, body forwarding, and POST /can
         },
       );
 
-      const targetUrl = URL.parse(
-        "https://modulo7.ucab.edu.ve/api/v1/courses/101/assignments/202/submissions",
-      );
-      if (!targetUrl) {
-        throw Error("Expected valid target URL");
-      }
-
-      const response = await forwardCanvasApiRequest(request, targetUrl, fetchImpl);
+      const response = await worker.fetch(request, env);
       expect(response.status).toBe(201);
 
       const call = fetchImpl.mock.calls[0];

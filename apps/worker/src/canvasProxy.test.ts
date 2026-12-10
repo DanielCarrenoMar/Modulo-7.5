@@ -252,155 +252,146 @@ describe("worker Canvas API proxy and write-method allowlist", () => {
     expect(allLogged).not.toContain(secretToken);
   });
 
-  it("enriches course users, chat recipients, conversation participants, and user profile with registered_in_app from D1", async () => {
-    const store = createInMemoryWorkerStore();
-    await store.upsertUser({
-      userId: "1001",
-      subscription: null,
-      preferences: {
-        gradeNotificationsEnabled: false,
-        remindersEnabled: false,
-        reminderWindowsHours: [24, 6, 2],
-        calendarFeedEnabled: false,
+  it.each([
+    {
+      label: "course users",
+      path: "/canvas/api/v1/courses/101/users",
+      upstreamBody: [
+        { id: 1001, name: "Ana App" },
+        { id: 1002, name: "Luis Canvas" },
+      ],
+      upstreamHeaders: {
+        "Content-Type": "application/json",
+        Link: '<https://modulo7.ucab.edu.ve/api/v1/courses/101/users?page=2>; rel="next"',
       },
-      feedToken: null,
-      courseColors: {},
-      customEvents: [],
-      deletedEventUids: [],
-      lastSeenAt: null,
-      lastSeenActivityAt: null,
-      updatedAt: "2026-01-01T00:00:00.000Z",
-    });
-
-    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
-      const url = URL.parse(extractRequestUrl(input));
-      if (url?.pathname === "/api/v1/courses/101/users") {
-        return createResponse(
-          JSON.stringify([
+      expectedBody: [
+        { id: 1001, name: "Ana App", registered_in_app: true },
+        { id: 1002, name: "Luis Canvas", registered_in_app: false },
+      ],
+      expectedLinkFragment: "page=2",
+    },
+    {
+      label: "chat recipients",
+      path: "/canvas/api/v1/search/recipients",
+      upstreamBody: [
+        { id: 1001, name: "Ana App", type: "user" },
+        { id: "1003", name: "Pedro Outside", type: "user" },
+        { id: "course_101", name: "Cálculo I", type: "context" },
+      ],
+      upstreamHeaders: { "Content-Type": "application/json" },
+      expectedBody: [
+        { id: 1001, name: "Ana App", type: "user", registered_in_app: true },
+        { id: "1003", name: "Pedro Outside", type: "user", registered_in_app: false },
+        { id: "course_101", name: "Cálculo I", type: "context" },
+      ],
+      expectedLinkFragment: null,
+    },
+    {
+      label: "conversations list",
+      path: "/canvas/api/v1/conversations",
+      upstreamBody: [
+        {
+          id: 501,
+          subject: "Duda",
+          workflow_state: "read",
+          participants: [
             { id: 1001, name: "Ana App" },
             { id: 1002, name: "Luis Canvas" },
-          ]),
-          {
-            status: 200,
-            headers: {
-              "Content-Type": "application/json",
-              Link: '<https://modulo7.ucab.edu.ve/api/v1/courses/101/users?page=2>; rel="next"',
-            },
-          },
-        );
-      }
-      if (url?.pathname === "/api/v1/search/recipients") {
-        return createResponse(
-          JSON.stringify([
-            { id: 1001, name: "Ana App", type: "user" },
-            { id: "1003", name: "Pedro Outside", type: "user" },
-            { id: "course_101", name: "Cálculo I", type: "context" },
-          ]),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      if (url?.pathname === "/api/v1/conversations") {
-        return createResponse(
-          JSON.stringify([
-            {
-              id: 501,
-              subject: "Duda",
-              workflow_state: "read",
-              participants: [
-                { id: 1001, name: "Ana App" },
-                { id: 1002, name: "Luis Canvas" },
-              ],
-            },
-          ]),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      if (url?.pathname === "/api/v1/conversations/501") {
-        return createResponse(
-          JSON.stringify({
-            id: 501,
-            workflow_state: "read",
-            participants: [{ id: 1001, name: "Ana App" }],
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      if (url?.pathname === "/api/v1/users/self/profile") {
-        return createResponse(JSON.stringify({ id: 1001, name: "Ana App" }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-      return createResponse("{}", { status: 404 });
-    });
-
-    const worker = createWorkerHandler({ fetchImpl, store });
-    const headers = {
-      Origin: "http://localhost:5173",
-      Authorization: "Bearer pat-123",
-    };
-
-    const courseUsersRes = await worker.fetch(
-      createRequest("https://worker.test/canvas/api/v1/courses/101/users", { headers }),
-      env,
-    );
-    expect(courseUsersRes.status).toBe(200);
-    expect(courseUsersRes.headers.get("Link")).toContain("page=2");
-    await expect(courseUsersRes.json()).resolves.toEqual([
-      { id: 1001, name: "Ana App", registered_in_app: true },
-      { id: 1002, name: "Luis Canvas", registered_in_app: false },
-    ]);
-
-    const recipientsRes = await worker.fetch(
-      createRequest("https://worker.test/canvas/api/v1/search/recipients", { headers }),
-      env,
-    );
-    expect(recipientsRes.status).toBe(200);
-    await expect(recipientsRes.json()).resolves.toEqual([
-      { id: 1001, name: "Ana App", type: "user", registered_in_app: true },
-      { id: "1003", name: "Pedro Outside", type: "user", registered_in_app: false },
-      { id: "course_101", name: "Cálculo I", type: "context" },
-    ]);
-
-    const conversationsRes = await worker.fetch(
-      createRequest("https://worker.test/canvas/api/v1/conversations", { headers }),
-      env,
-    );
-    expect(conversationsRes.status).toBe(200);
-    await expect(conversationsRes.json()).resolves.toEqual([
-      {
+          ],
+        },
+      ],
+      upstreamHeaders: { "Content-Type": "application/json" },
+      expectedBody: [
+        {
+          id: 501,
+          subject: "Duda",
+          workflow_state: "read",
+          participants: [
+            { id: 1001, name: "Ana App", registered_in_app: true },
+            { id: 1002, name: "Luis Canvas", registered_in_app: false },
+          ],
+        },
+      ],
+      expectedLinkFragment: null,
+    },
+    {
+      label: "conversation detail",
+      path: "/canvas/api/v1/conversations/501",
+      upstreamBody: {
         id: 501,
-        subject: "Duda",
         workflow_state: "read",
-        participants: [
-          { id: 1001, name: "Ana App", registered_in_app: true },
-          { id: 1002, name: "Luis Canvas", registered_in_app: false },
-        ],
+        participants: [{ id: 1001, name: "Ana App" }],
       },
-    ]);
+      upstreamHeaders: { "Content-Type": "application/json" },
+      expectedBody: {
+        id: 501,
+        workflow_state: "read",
+        participants: [{ id: 1001, name: "Ana App", registered_in_app: true }],
+      },
+      expectedLinkFragment: null,
+    },
+    {
+      label: "user profile",
+      path: "/canvas/api/v1/users/self/profile",
+      upstreamBody: { id: 1001, name: "Ana App" },
+      upstreamHeaders: { "Content-Type": "application/json" },
+      expectedBody: {
+        id: 1001,
+        name: "Ana App",
+        registered_in_app: true,
+      },
+      expectedLinkFragment: null,
+    },
+  ])(
+    "enriches $label with registered_in_app from D1",
+    async ({ path, upstreamBody, upstreamHeaders, expectedBody, expectedLinkFragment }) => {
+      const store = createInMemoryWorkerStore();
+      await store.upsertUser({
+        userId: "1001",
+        subscription: null,
+        preferences: {
+          gradeNotificationsEnabled: false,
+          remindersEnabled: false,
+          reminderWindowsHours: [24, 6, 2],
+          calendarFeedEnabled: false,
+        },
+        feedToken: null,
+        courseColors: {},
+        customEvents: [],
+        deletedEventUids: [],
+        lastSeenAt: null,
+        lastSeenActivityAt: null,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      });
 
-    const conversationDetailRes = await worker.fetch(
-      createRequest("https://worker.test/canvas/api/v1/conversations/501", { headers }),
-      env,
-    );
-    expect(conversationDetailRes.status).toBe(200);
-    await expect(conversationDetailRes.json()).resolves.toEqual({
-      id: 501,
-      workflow_state: "read",
-      participants: [{ id: 1001, name: "Ana App", registered_in_app: true }],
-    });
+      const fetchImpl = vi.fn<typeof fetch>(async () =>
+        createResponse(JSON.stringify(upstreamBody), {
+          status: 200,
+          headers: upstreamHeaders as Record<string, string>,
+        }),
+      );
 
-    const profileRes = await worker.fetch(
-      createRequest("https://worker.test/canvas/api/v1/users/self/profile", { headers }),
-      env,
-    );
-    expect(profileRes.status).toBe(200);
-    await expect(profileRes.json()).resolves.toEqual({
-      id: 1001,
-      name: "Ana App",
-      registered_in_app: true,
-    });
-  });
+      const worker = createWorkerHandler({ fetchImpl, store });
+      const res = await worker.fetch(
+        createRequest(`https://worker.test${path}`, {
+          headers: {
+            Origin: "http://localhost:5173",
+            Authorization: "Bearer pat-123",
+          },
+        }),
+        env,
+      );
+
+      expect(res.status).toBe(200);
+      const linkHeader = res.headers.get("Link");
+      expect(
+        expectedLinkFragment === null
+          ? linkHeader === null
+          : (linkHeader?.includes(expectedLinkFragment) ?? false),
+      ).toBe(true);
+      await expect(res.json()).resolves.toEqual(expectedBody);
+    },
+  );
 
   it("defaults registered_in_app to false when D1 store is not configured", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async () =>
