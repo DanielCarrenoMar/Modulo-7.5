@@ -128,6 +128,24 @@ export function cancelInFlightRevalidations(): void {
   revalidationEpoch += 1;
 }
 
+/**
+ * Invalidates the given queries so cache-first queries trigger background network
+ * revalidation, and awaits any resulting in-flight revalidation tasks.
+ */
+export async function revalidateQueriesAndWait(
+  client: QueryClient,
+  queryKeys: readonly QueryKey[],
+): Promise<void> {
+  await Promise.all(queryKeys.map((queryKey) => client.invalidateQueries({ queryKey })));
+  const clientRevalidations = getClientRevalidationMap(client);
+  const pendingTasks = queryKeys
+    .map((queryKey) => clientRevalidations[JSON.stringify(queryKey)])
+    .filter((task): task is Promise<void> => Boolean(task));
+  if (pendingTasks.length > 0) {
+    await Promise.allSettled(pendingTasks);
+  }
+}
+
 onDatabaseReset(() => {
   cancelInFlightRevalidations();
 });

@@ -10,10 +10,14 @@ import {
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
+  canvasQueryKeys,
   favoriteAssignmentsQueryOptions,
   favoriteCoursesQueryOptions,
+  revalidateQueriesAndWait,
   userColorsQueryOptions,
 } from "../../lib/canvas/queries.ts";
+import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
+import { toast } from "../../lib/toast/toastStore.ts";
 import { deleteCalendarEventOnWorker, syncCalendarEventsOnWorker } from "../../lib/push/pushApi.ts";
 import {
   addDeletedCalendarEventUid,
@@ -262,6 +266,34 @@ export function useCalendarEvents() {
     deletedUidsQuery.isPending ||
     overridesQuery.isPending;
 
+  async function refreshCalendarEvents(): Promise<void> {
+    if (!token) {
+      return;
+    }
+    if (!getNavigatorOnline()) {
+      toast.info("Sin conexión. Mostrando eventos guardados.");
+      return;
+    }
+    const workerSyncPromise = syncCalendarEventsWithWorker(token).then(
+      ({ deletedEventUids, customEvents: syncedCustomEvents }) => {
+        queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], deletedEventUids);
+        queryClient.setQueryData<CustomCalendarEvent[]>(
+          ["calendar", "custom-events"],
+          syncedCustomEvents,
+        );
+      },
+    );
+    await Promise.allSettled([
+      workerSyncPromise,
+      revalidateQueriesAndWait(queryClient, [
+        canvasQueryKeys.favoriteAssignments(token),
+        canvasQueryKeys.favoriteCourses(token),
+        canvasQueryKeys.userColors(token),
+      ]),
+      queryClient.invalidateQueries({ queryKey: ["calendar", "event-overrides"] }),
+    ]);
+  }
+
   return {
     events,
     nowMs,
@@ -271,6 +303,7 @@ export function useCalendarEvents() {
     isLoading,
     saveEventEdit,
     createCustomEvent,
+    refreshCalendarEvents,
     invalidateCustomEvents: () => {
       void queryClient.invalidateQueries({ queryKey: ["calendar", "custom-events"] });
     },
