@@ -455,6 +455,64 @@ export function isCustomEventUid(uid: string): boolean {
   return parseCustomEventIdFromUid(uid) !== null;
 }
 
+/** Returns true when the custom event is not soft-deleted. */
+export function isActiveCustomEvent(event: CustomCalendarEvent): boolean {
+  return typeof event.deletedAt !== "string" || event.deletedAt.trim().length === 0;
+}
+
+/** Returns the latest valid sync timestamp (ms) from updatedAt/deletedAt, or null for legacy events. */
+export function getCustomEventTimestampMs(event: CustomCalendarEvent): number | null {
+  const updatedMs = parseTimestamp(event.updatedAt);
+  const deletedMs = parseTimestamp(event.deletedAt ?? undefined);
+  if (updatedMs !== null && deletedMs !== null) {
+    return Math.max(updatedMs, deletedMs);
+  }
+  return updatedMs ?? deletedMs;
+}
+
+/** Resolves a conflict between two versions of the same custom event using Last-Write-Wins timestamps. */
+export function resolveNewerCustomEvent(
+  existing: CustomCalendarEvent,
+  incoming: CustomCalendarEvent,
+): CustomCalendarEvent {
+  const existingMs = getCustomEventTimestampMs(existing);
+  const incomingMs = getCustomEventTimestampMs(incoming);
+
+  if (incomingMs !== null && existingMs === null) {
+    return incoming;
+  }
+  if (existingMs !== null && incomingMs === null) {
+    return existing;
+  }
+  if (existingMs !== null && incomingMs !== null) {
+    return incomingMs >= existingMs ? incoming : existing;
+  }
+  return incoming;
+}
+
+/** Merges two custom event lists by id, keeping the newer version of each event. */
+export function mergeCustomCalendarEvents(
+  existing: readonly CustomCalendarEvent[],
+  incoming?: readonly CustomCalendarEvent[],
+): CustomCalendarEvent[] {
+  const merged = new Map<string, CustomCalendarEvent>();
+  for (const event of existing) {
+    if (event && typeof event.id === "string" && event.id.trim().length > 0) {
+      const current = merged.get(event.id);
+      merged.set(event.id, current ? resolveNewerCustomEvent(current, event) : event);
+    }
+  }
+  if (Array.isArray(incoming)) {
+    for (const event of incoming) {
+      if (event && typeof event.id === "string" && event.id.trim().length > 0) {
+        const current = merged.get(event.id);
+        merged.set(event.id, current ? resolveNewerCustomEvent(current, event) : event);
+      }
+    }
+  }
+  return Array.from(merged.values());
+}
+
 export function customEventsToCalendarEvents(
   customEvents: readonly CustomCalendarEvent[],
   options?: CustomEventsToCalendarEventsOptions,
@@ -466,6 +524,9 @@ export function customEventsToCalendarEvents(
   const items: Array<{ timestamp: number; event: CalendarDeadlineEvent }> = [];
 
   for (const customEvent of customEvents) {
+    if (!isActiveCustomEvent(customEvent)) {
+      continue;
+    }
     const normalizedDueAt = normalizeDateOnlyToUtcMinus4(customEvent.date);
     const timestamp = parseTimestamp(normalizedDueAt);
     if (timestamp === null || timestamp < minTimestamp) {

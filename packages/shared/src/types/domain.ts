@@ -75,6 +75,8 @@ export interface CustomCalendarEvent {
   date: string;
   weightPercent: number | null;
   description?: string;
+  updatedAt?: string;
+  deletedAt?: string | null;
 }
 
 export interface SharedCalendarEventPayload {

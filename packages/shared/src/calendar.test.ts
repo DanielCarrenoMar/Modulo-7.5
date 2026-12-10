@@ -5,13 +5,17 @@ import {
   assignmentsToCalendarEvents,
   buildGoogleCalendarUrl,
   buildIcsDataUrl,
+  customEventsToCalendarEvents,
   formatCalendarDaysRemaining,
   formatUtcMinus4DateInput,
   generateIcsCalendar,
   getCalendarDaysRemaining,
   groupCalendarEventsByWeek,
+  mergeCustomCalendarEvents,
+  resolveNewerCustomEvent,
   type CalendarDeadlineEvent,
   type CanvasAssignment,
+  type CustomCalendarEvent,
 } from "./index.ts";
 
 function requireDefined<T>(value: T | undefined, message: string): T {
@@ -402,5 +406,52 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
       { key: "2026-12-14", label: "Semana del 14 de diciembre", count: 1 },
       { key: "2027-01-04", label: "Semana del 4 de enero de 2027", count: 1 },
     ]);
+  });
+
+  it("resolves newer custom events by updatedAt/deletedAt and skips tombstones", () => {
+    const legacy: CustomCalendarEvent = {
+      id: "ev-1",
+      title: "Legacy",
+      date: "2026-12-10",
+      weightPercent: null,
+    };
+    const older: CustomCalendarEvent = {
+      id: "ev-1",
+      title: "Older",
+      date: "2026-12-10",
+      weightPercent: 10,
+      updatedAt: "2026-12-10T10:00:00.000Z",
+    };
+    const newer: CustomCalendarEvent = {
+      id: "ev-1",
+      title: "Newer",
+      date: "2026-12-11",
+      weightPercent: 20,
+      updatedAt: "2026-12-10T12:00:00.000Z",
+    };
+    const deletedLater: CustomCalendarEvent = {
+      ...newer,
+      updatedAt: "2026-12-10T13:00:00.000Z",
+      deletedAt: "2026-12-10T13:00:00.000Z",
+    };
+    const editedAfterDelete: CustomCalendarEvent = {
+      ...newer,
+      title: "Resurrected",
+      updatedAt: "2026-12-10T14:00:00.000Z",
+      deletedAt: null,
+    };
+
+    expect(resolveNewerCustomEvent(legacy, older)).toEqual(older);
+    expect(resolveNewerCustomEvent(older, legacy)).toEqual(older);
+    expect(resolveNewerCustomEvent(older, newer)).toEqual(newer);
+    expect(resolveNewerCustomEvent(newer, older)).toEqual(newer);
+    expect(resolveNewerCustomEvent(newer, deletedLater)).toEqual(deletedLater);
+    expect(resolveNewerCustomEvent(deletedLater, editedAfterDelete)).toEqual(editedAfterDelete);
+
+    const merged = mergeCustomCalendarEvents([older], [deletedLater]);
+    expect(merged).toEqual([deletedLater]);
+    expect(
+      customEventsToCalendarEvents(merged, { now: Date.parse("2026-12-10T00:00:00.000Z") }),
+    ).toEqual([]);
   });
 });
