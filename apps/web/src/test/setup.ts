@@ -29,9 +29,12 @@ vi.mock("@phosphor-icons/react", () => {
   }
 
   const iconNames = [
+    "ArrowDown",
     "ArrowLeft",
     "ArrowSquareOut",
+    "ArrowUp",
     "ArrowsClockwise",
+    "ArrowsDownUp",
     "ArrowUpRight",
     "Article",
     "Bell",

@@ -72,6 +72,15 @@ function findFixtureFileByDownloadUrl(targetUrl: string) {
 export const defaultCanvasHandlers = [
   http.get("*/canvas/api/v1/users/self/profile", () => HttpResponse.json(fixtureProfile)),
   http.get("*/canvas/api/v1/users/self/colors", () => HttpResponse.json(fixtureUserColors)),
+  http.get("*/canvas/api/v1/users/self/dashboard_positions", () =>
+    HttpResponse.json({ dashboard_positions: {} }),
+  ),
+  http.put("*/canvas/api/v1/users/self/dashboard_positions", async ({ request }) => {
+    const body = (await request.json().catch(() => ({}))) as {
+      dashboard_positions?: Record<string, number>;
+    };
+    return HttpResponse.json({ dashboard_positions: body.dashboard_positions ?? {} });
+  }),
   http.get("*/canvas/api/v1/users/self/favorites/courses", () =>
     HttpResponse.json(fixtureCourses.filter((course) => course.is_favorite)),
   ),

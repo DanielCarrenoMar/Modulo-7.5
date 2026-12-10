@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
 import {
+  getPendingDashboardPositions,
   getStoredAllCourses,
   getStoredFavoriteCourses,
   saveAllCourses,
@@ -271,5 +272,153 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
 
     const storedUpdated = await getStoredAllCourses();
     expect(storedUpdated.map((course) => course.id)).toEqual([101, 102, 99]);
+  });
+
+  it("orders favorite courses using Canvas dashboard_positions and syncs reorders via PUT", async () => {
+    const user = userEvent.setup();
+    const favorites = fixtureCourses.filter((c) => c.is_favorite);
+    const first = favorites[0]!;
+    const second = favorites[1]!;
+    let putPayload: { dashboard_positions?: Record<string, number> } | null = null;
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/users/self/favorites/courses", () =>
+        HttpResponse.json([first, second]),
+      ),
+      http.get("*/canvas/api/v1/users/self/dashboard_positions", () =>
+        HttpResponse.json({
+          dashboard_positions: {
+            [`course_${second.id}`]: 0,
+            [`course_${first.id}`]: 1,
+          },
+        }),
+      ),
+      http.put("*/canvas/api/v1/users/self/dashboard_positions", async ({ request }) => {
+        putPayload = (await request.json()) as { dashboard_positions?: Record<string, number> };
+        return HttpResponse.json(putPayload);
+      }),
+    );
+
+    await authenticateWithPat(user, "pat-dashboard-positions");
+    await screen.findByText(second.name);
+
+    const getDashboardItems = () =>
+      screen
+        .getAllByTestId(/^course-item-\d+$/)
+        .map((node) => node.getAttribute("data-testid"));
+
+    expect(getDashboardItems()).toEqual([
+      `course-item-${second.id}`,
+      `course-item-${first.id}`,
+    ]);
+
+    await user.click(screen.getByRole("button", { name: /ordenar materias/i }));
+    await user.click(screen.getByRole("button", { name: new RegExp(`mover ${first.name} antes`, "i") }));
+
+    await waitFor(() => {
+      expect(getDashboardItems()).toEqual([
+        `course-item-${first.id}`,
+        `course-item-${second.id}`,
+      ]);
+    });
+
+    await waitFor(() => {
+      expect(putPayload).toEqual({
+        dashboard_positions: {
+          [`course_${first.id}`]: 0,
+          [`course_${second.id}`]: 1,
+        },
+      });
+    });
+
+    const stored = await getStoredFavoriteCourses();
+    expect(stored.map((c) => c.id)).toEqual([first.id, second.id]);
+    expect(await getPendingDashboardPositions()).toBeNull();
+  });
+
+  it("persists offline reorder locally and keeps local order over conflicting remote order on reconnect", async () => {
+    const user = userEvent.setup();
+    const favorites = fixtureCourses.filter((c) => c.is_favorite);
+    const first = favorites[0]!;
+    const second = favorites[1]!;
+    let syncedRemotePositions: Record<string, number> | null = null;
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/users/self/favorites/courses", () =>
+        HttpResponse.json([first, second]),
+      ),
+      http.get("*/canvas/api/v1/users/self/dashboard_positions", () =>
+        HttpResponse.json({
+          dashboard_positions: {
+            [`course_${first.id}`]: 0,
+            [`course_${second.id}`]: 1,
+          },
+        }),
+      ),
+      http.put("*/canvas/api/v1/users/self/dashboard_positions", async ({ request }) => {
+        const body = (await request.json()) as { dashboard_positions: Record<string, number> };
+        syncedRemotePositions = body.dashboard_positions;
+        return HttpResponse.json({ dashboard_positions: syncedRemotePositions });
+      }),
+    );
+
+    const firstRender = await authenticateWithPat(user, "pat-offline-order");
+    await screen.findByText(first.name);
+
+    const getDashboardItems = () =>
+      screen
+        .getAllByTestId(/^course-item-\d+$/)
+        .map((node) => node.getAttribute("data-testid"));
+
+    expect(getDashboardItems()).toEqual([
+      `course-item-${first.id}`,
+      `course-item-${second.id}`,
+    ]);
+
+    Object.defineProperty(window.navigator, "onLine", { value: false, configurable: true });
+    window.dispatchEvent(new Event("offline"));
+
+    await user.click(screen.getByRole("button", { name: /ordenar materias/i }));
+    await user.click(
+      screen.getByRole("button", { name: new RegExp(`mover ${second.name} antes`, "i") }),
+    );
+
+    await waitFor(() => {
+      expect(getDashboardItems()).toEqual([
+        `course-item-${second.id}`,
+        `course-item-${first.id}`,
+      ]);
+    });
+
+    const pending = await getPendingDashboardPositions();
+    expect(pending?.positions).toEqual({
+      [`course_${second.id}`]: 0,
+      [`course_${first.id}`]: 1,
+    });
+    expect(syncedRemotePositions).toBeNull();
+
+    firstRender.unmount();
+
+    // Reconnect and simulate conflicting remote order (first before second)
+    Object.defineProperty(window.navigator, "onLine", { value: true, configurable: true });
+    window.dispatchEvent(new Event("online"));
+
+    render(<App />);
+    await screen.findByText(second.name);
+
+    await waitFor(() => {
+      expect(syncedRemotePositions).toEqual({
+        [`course_${second.id}`]: 0,
+        [`course_${first.id}`]: 1,
+      });
+    });
+
+    await waitFor(async () => {
+      expect(await getPendingDashboardPositions()).toBeNull();
+    });
+    expect(getDashboardItems()).toEqual([
+      `course-item-${second.id}`,
+      `course-item-${first.id}`,
+    ]);
   });
 });
