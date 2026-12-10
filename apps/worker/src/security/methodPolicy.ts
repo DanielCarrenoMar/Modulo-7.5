@@ -7,6 +7,7 @@ const CONVERSATIONS_COLLECTION_PATH_PATTERN = /^\/canvas\/api\/v1\/conversations
 const CONVERSATION_ADD_MESSAGE_PATH_PATTERN =
   /^\/canvas\/api\/v1\/conversations\/(\d+)\/add_message$/;
 const CONVERSATION_ITEM_PATH_PATTERN = /^\/canvas\/api\/v1\/conversations\/(\d+)$/;
+const DASHBOARD_POSITIONS_PATH_PATTERN = /^\/canvas\/api\/v1\/users\/self\/dashboard_positions$/;
 
 export function isCanvasProxyMethodAllowed(method: string, pathname: string): boolean {
   const normalizedMethod = method.toUpperCase();
@@ -23,7 +24,10 @@ export function isCanvasProxyMethodAllowed(method: string, pathname: string): bo
     );
   }
   if (normalizedMethod === "PUT") {
-    return CONVERSATION_ITEM_PATH_PATTERN.test(pathname);
+    return (
+      CONVERSATION_ITEM_PATH_PATTERN.test(pathname) ||
+      DASHBOARD_POSITIONS_PATH_PATTERN.test(pathname)
+    );
   }
   if (normalizedMethod === "DELETE") {
     return FAVORITE_COURSE_PATH_PATTERN.test(pathname);
