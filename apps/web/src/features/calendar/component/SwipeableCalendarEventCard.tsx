@@ -196,7 +196,9 @@ export function SwipeableCalendarEventCard({
                   </span>
                 </div>
 
-                <p className="mt-1 text-sm font-semibold text-[var(--text-primary)]">{event.title}</p>
+                <p className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+                  {event.title}
+                </p>
 
                 {event.description ? (
                   <p className="mt-1 line-clamp-3 whitespace-pre-line text-xs text-[var(--text-secondary)]">

@@ -456,7 +456,9 @@ export function CourseDetailPage() {
   const visibleSections: ReadonlyArray<{ id: CourseSection; label: string }> = [
     { id: "home", label: "Inicio" },
     ...CONDITIONAL_COURSE_SECTIONS.filter((section) =>
-      section.id === "people" ? hasPeopleAccess : Boolean(findAvailableTab(tabsQuery.data, section.id)),
+      section.id === "people"
+        ? hasPeopleAccess
+        : Boolean(findAvailableTab(tabsQuery.data, section.id)),
     ),
     ...(activeDeliverables.length > 0
       ? [{ id: "deliverables" as const, label: "Pendientes" }]
