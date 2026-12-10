@@ -248,6 +248,13 @@ export const defaultCanvasHandlers = [
   http.get("*/app-updates", () => HttpResponse.json({ updates: [] })),
   http.get("*/canvas/api/v1/conversations", () => HttpResponse.json([])),
   http.get("*/canvas/api/v1/search/recipients", () => HttpResponse.json([])),
+  http.get("https://www.googleapis.com/drive/v3/files", () => HttpResponse.json({ files: [] })),
+  http.post("https://www.googleapis.com/drive/v3/files", () =>
+    HttpResponse.json({ id: "drive-folder-default", name: "default" }),
+  ),
+  http.post("https://www.googleapis.com/upload/drive/v3/files", () =>
+    HttpResponse.json({ id: "drive-file-default" }),
+  ),
 ];
 
 export const mswServer = setupServer(...defaultCanvasHandlers);
