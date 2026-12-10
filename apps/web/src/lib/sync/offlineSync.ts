@@ -9,6 +9,7 @@ import {
 } from "@modulo7/shared";
 import { createCanvasClient } from "../canvas/client.ts";
 import { isCanvasApiError } from "../canvas/errors.ts";
+import { runWithConcurrency, type CanvasRequestPriority } from "../canvas/requestScheduler.ts";
 import {
   canRunDriveAutoSync,
   syncAllFavoriteCoursesToDrive,
@@ -141,11 +142,15 @@ export async function resolveFreshFileMetadata(
   token: string,
   courseId: number,
   fileId: number,
+  priority: CanvasRequestPriority = "background",
 ): Promise<CanvasFile | null> {
-  const client = createCanvasClient(token);
+  const client = createCanvasClient(token, { priority });
   try {
     return await client.getCourseFile(courseId, fileId);
-  } catch {
+  } catch (error) {
+    if (!isCanvasApiError(error) || (error.status !== 403 && error.status !== 404)) {
+      return null;
+    }
     try {
       return await client.getFile(fileId);
     } catch {
@@ -301,7 +306,9 @@ async function downloadAndCacheImage(
       return;
     }
 
-    const client = createCanvasClient(token);
+    const client = createCanvasClient(token, {
+      priority: trigger === "manual" ? "high" : "background",
+    });
     const { blob, contentType } = await client.downloadFile(imageUrl);
     if (expectedEpoch !== syncEpoch) {
       return;
@@ -354,18 +361,20 @@ async function cacheCourseCoverImages(
   if (expectedEpoch !== syncEpoch || !canRunOfflineSync(trigger)) {
     return;
   }
-  await Promise.allSettled(
-    courses.map((course) => {
-      const normalized = isAutoDownloadableImageUrl(course.image_download_url);
-      if (!normalized) {
-        return Promise.resolve();
-      }
-      return downloadAndCacheImage(token, course.id, normalized, expectedEpoch, {
+  await runWithConcurrency(courses, 3, async (course) => {
+    const normalized = isAutoDownloadableImageUrl(course.image_download_url);
+    if (!normalized) {
+      return;
+    }
+    try {
+      await downloadAndCacheImage(token, course.id, normalized, expectedEpoch, {
         isCourseCover: true,
         trigger,
       });
-    }),
-  );
+    } catch {
+      // Keep syncing remaining course cover images if one fails.
+    }
+  });
 }
 
 function findCourseTab(
@@ -391,7 +400,7 @@ async function syncSingleFavoriteCourse(
   if (expectedEpoch !== syncEpoch || !canRunOfflineSync(trigger)) {
     return;
   }
-  const client = createCanvasClient(token);
+  const client = createCanvasClient(token, { priority: "background" });
   const storedCourse = await getStoredCourse(courseId);
 
   const [
@@ -500,12 +509,14 @@ async function syncSingleFavoriteCourse(
       }
     }
   }
-  await Promise.allSettled(
-    pageUrls.map(async (pageUrl) => {
+  await runWithConcurrency(pageUrls, 2, async (pageUrl) => {
+    try {
       const page = await client.getCoursePage(courseId, pageUrl);
       await persistIfCurrent(() => saveCoursePage(courseId, page));
-    }),
-  );
+    } catch {
+      // Keep syncing remaining module pages if one fails.
+    }
+  });
 
   // Persist files and auto-download those within the configured size limit.
   const linkedIds = collectLinkedFileIds(modules);
@@ -527,8 +538,8 @@ async function syncSingleFavoriteCourse(
     await setCourseFilesForbidden(courseId, true);
     const linkedFileIdList = Object.keys(linkedIds).map(Number);
     if (linkedFileIdList.length > 0 && expectedEpoch === syncEpoch) {
-      const resolvedLinked = await Promise.all(
-        linkedFileIdList.map((fileId) => resolveFreshFileMetadata(token, courseId, fileId)),
+      const resolvedLinked = await runWithConcurrency(linkedFileIdList, 2, (fileId) =>
+        resolveFreshFileMetadata(token, courseId, fileId, "background"),
       );
       const validLinkedFiles = resolvedLinked.filter(
         (file): file is CanvasFile => file !== null && Boolean(file.url),
@@ -550,22 +561,24 @@ async function syncSingleFavoriteCourse(
       seenFileIds[file.id] = true;
       return true;
     });
-    await Promise.allSettled(
-      autoDownloadCandidates.map(async (file) => {
-        if (expectedEpoch !== syncEpoch || !canRunOfflineSync(trigger)) {
-          return;
-        }
-        const currentLimitBytes = getStoredAutoDownloadLimitMb() * BYTES_PER_MEGABYTE;
-        if (file.size > currentLimitBytes) {
-          return;
-        }
-        const existingBlob = await getStoredFileBlob(file.id);
-        if (existingBlob) {
-          return;
-        }
+    await runWithConcurrency(autoDownloadCandidates, 2, async (file) => {
+      if (expectedEpoch !== syncEpoch || !canRunOfflineSync(trigger)) {
+        return;
+      }
+      const currentLimitBytes = getStoredAutoDownloadLimitMb() * BYTES_PER_MEGABYTE;
+      if (file.size > currentLimitBytes) {
+        return;
+      }
+      const existingBlob = await getStoredFileBlob(file.id);
+      if (existingBlob) {
+        return;
+      }
+      try {
         await downloadAndCacheFile(token, courseId, file);
-      }),
-    );
+      } catch {
+        // Keep syncing remaining files if one fails.
+      }
+    });
   }
 
   // Auto-download course cover image, front page images, and people avatars.
@@ -591,11 +604,13 @@ async function syncSingleFavoriteCourse(
     }
 
     if (uniqueImageUrls.length > 0) {
-      await Promise.allSettled(
-        uniqueImageUrls.map((imageUrl) =>
-          downloadAndCacheImage(token, courseId, imageUrl, expectedEpoch, { trigger }),
-        ),
-      );
+      await runWithConcurrency(uniqueImageUrls, 3, async (imageUrl) => {
+        try {
+          await downloadAndCacheImage(token, courseId, imageUrl, expectedEpoch, { trigger });
+        } catch {
+          // Keep syncing remaining images if one fails.
+        }
+      });
     }
   }
 }
@@ -743,7 +758,7 @@ export function syncFavoriteCourseDetailsInBackground(
   setSyncInProgress(true);
 
   const promise = (async (): Promise<CanvasCourse[]> => {
-    const client = createCanvasClient(token);
+    const client = createCanvasClient(token, { priority: "background" });
     const [profileResult, colorsResult] = await Promise.allSettled([
       client.getProfile(),
       client.getUserColors(),
@@ -762,11 +777,13 @@ export function syncFavoriteCourseDetailsInBackground(
 
     await cacheCourseCoverImages(token, favoriteCourses, currentEpoch, trigger);
 
-    await Promise.allSettled(
-      favoriteCourses.map((course) =>
-        syncSingleFavoriteCourse(token, course.id, currentEpoch, course, trigger),
-      ),
-    );
+    await runWithConcurrency(favoriteCourses, 2, async (course) => {
+      try {
+        await syncSingleFavoriteCourse(token, course.id, currentEpoch, course, trigger);
+      } catch {
+        // Keep syncing remaining courses if one fails.
+      }
+    });
 
     if (currentEpoch === syncEpoch) {
       setLastSyncedAt();
@@ -829,7 +846,7 @@ export function syncFavoriteCoursesOffline(
   setSyncInProgress(true);
 
   const promise = (async (): Promise<CanvasCourse[]> => {
-    const client = createCanvasClient(token);
+    const client = createCanvasClient(token, { priority: "background" });
 
     const favoriteCourses = await fetchOrderedFavoriteCourses(token);
     if (currentEpoch !== syncEpoch) {
@@ -856,11 +873,13 @@ export function syncFavoriteCoursesOffline(
 
     await cacheCourseCoverImages(token, favoriteCourses, currentEpoch, trigger);
 
-    await Promise.allSettled(
-      favoriteCourses.map((course) =>
-        syncSingleFavoriteCourse(token, course.id, currentEpoch, course, trigger),
-      ),
-    );
+    await runWithConcurrency(favoriteCourses, 2, async (course) => {
+      try {
+        await syncSingleFavoriteCourse(token, course.id, currentEpoch, course, trigger);
+      } catch {
+        // Keep syncing remaining courses if one fails.
+      }
+    });
 
     if (currentEpoch === syncEpoch) {
       setLastSyncedAt();

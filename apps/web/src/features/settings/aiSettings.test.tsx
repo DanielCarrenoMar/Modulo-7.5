@@ -1,8 +1,8 @@
-import { screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { getStoredAiProviderConfig } from "../../lib/ai/config.ts";
+import { App } from "../../App.tsx";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
@@ -43,11 +43,12 @@ describe("Settings > Extras > IA", () => {
 
     expect(await screen.findByRole("heading", { name: /^extras$/i })).toBeInTheDocument();
     expect(screen.getByText("gpt-4.1-nano")).toBeInTheDocument();
-    expect(getStoredAiProviderConfig()).toEqual({
-      provider: "openai",
-      apiKey: "sk-openai-settings",
-      model: "gpt-4.1-nano",
-      useWorkerProxy: true,
-    });
+
+    // Verify persistence across remount
+    cleanup();
+    window.history.replaceState({}, "", "/");
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: /ajustes/i }));
+    expect(await screen.findByText("gpt-4.1-nano")).toBeInTheDocument();
   });
 });

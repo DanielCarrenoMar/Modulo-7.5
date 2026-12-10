@@ -6,8 +6,8 @@ import {
 } from "@modulo7/shared";
 import { Trash } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { getSafeBackToPath, useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { Button, getButtonClassName } from "../../ui/Button.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
@@ -280,7 +280,9 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
   const isCreateMode = mode === "create";
   const { eventUid = "" } = useParams<{ eventUid: string }>();
   const decodedUid = decodeURIComponent(eventUid);
+  const location = useLocation();
   const navigate = useNavigate();
+  const backTo = getSafeBackToPath(location.state) ?? "/calendar";
   const { events, strategy, favoriteCourses, isLoading, saveEventEdit, createCustomEvent } =
     useCalendarEvents();
   const { pendingDeletionUids, requestDeleteEvent } = useCalendarUndo();
@@ -302,7 +304,7 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
           favoriteCourses={favoriteCourses}
           onCreate={async (newEvent) => {
             await createCustomEvent(newEvent);
-            void navigate("/calendar", { replace: true });
+            void navigate(backTo, { replace: true });
           }}
         />
       </section>
@@ -322,7 +324,7 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
         />
         <div className="flex justify-center">
           <Link
-            to="/calendar"
+            to={backTo}
             className="inline-flex items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-primary)]"
           >
             Volver al calendario
@@ -343,11 +345,11 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
         calendarAction={calendarAction}
         onDelete={() => {
           requestDeleteEvent(event);
-          void navigate("/calendar", { replace: true });
+          void navigate(backTo, { replace: true });
         }}
         onSave={async (fields) => {
           await saveEventEdit(event, fields);
-          void navigate("/calendar", { replace: true });
+          void navigate(backTo, { replace: true });
         }}
       />
     </section>

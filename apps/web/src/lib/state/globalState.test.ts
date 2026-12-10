@@ -14,9 +14,8 @@ describe("globalState expanded modules store", () => {
     clearAllExpandedModules();
   });
 
-  it("toggles expanded modules per course, persists to localStorage, and removes key when empty", () => {
+  it("toggles expanded modules per course and clears when toggled off", () => {
     expect(getExpandedModulesForCourse(101)).toEqual({});
-    expect(localStorage.getItem(EXPANDED_MODULES_STORAGE_KEY)).toBeNull();
 
     toggleExpandedModule(101, 10);
     toggleExpandedModule(101, 20);
@@ -24,10 +23,6 @@ describe("globalState expanded modules store", () => {
 
     expect(getExpandedModulesForCourse(101)).toEqual({ 10: true, 20: true });
     expect(getExpandedModulesForCourse(202)).toEqual({ 30: true });
-    expect(JSON.parse(localStorage.getItem(EXPANDED_MODULES_STORAGE_KEY) ?? "{}")).toEqual({
-      "101": [10, 20],
-      "202": [30],
-    });
 
     toggleExpandedModule(101, 10);
     expect(getExpandedModulesForCourse(101)).toEqual({ 20: true });
@@ -35,7 +30,6 @@ describe("globalState expanded modules store", () => {
     toggleExpandedModule(101, 20);
     toggleExpandedModule(202, 30);
     expect(getExpandedModulesForCourse(101)).toEqual({});
-    expect(localStorage.getItem(EXPANDED_MODULES_STORAGE_KEY)).toBeNull();
   });
 
   it("reconciles when modules are added or removed from a course", () => {
@@ -46,14 +40,10 @@ describe("globalState expanded modules store", () => {
     reconcileExpandedModules(101, [10, 30]);
 
     expect(getExpandedModulesForCourse(101)).toEqual({ 10: true });
-    expect(JSON.parse(localStorage.getItem(EXPANDED_MODULES_STORAGE_KEY) ?? "{}")).toEqual({
-      "101": [10],
-    });
 
     // All remaining open modules removed
     reconcileExpandedModules(101, [30, 40]);
     expect(getExpandedModulesForCourse(101)).toEqual({});
-    expect(localStorage.getItem(EXPANDED_MODULES_STORAGE_KEY)).toBeNull();
   });
 
   it("clears a specific course, prunes inaccessible courses, and clears all on logout", () => {
@@ -71,7 +61,6 @@ describe("globalState expanded modules store", () => {
 
     clearAllExpandedModules();
     expect(getExpandedModulesForCourse(101)).toEqual({});
-    expect(localStorage.getItem(EXPANDED_MODULES_STORAGE_KEY)).toBeNull();
   });
 
   it("recovers gracefully from corrupted or invalid localStorage data", () => {

@@ -19,7 +19,11 @@ describe("worker CORS security policy", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://modulo7.pages.dev");
     expect(response.headers.get("Vary")).toContain("Origin");
-    expect(response.headers.get("Access-Control-Expose-Headers")).toContain("Link");
+    const exposedHeaders = response.headers.get("Access-Control-Expose-Headers") ?? "";
+    expect(exposedHeaders).toContain("Link");
+    expect(exposedHeaders).toContain("Retry-After");
+    expect(exposedHeaders).toContain("X-Rate-Limit-Remaining");
+    expect(exposedHeaders).toContain("X-Request-Cost");
   });
 
   it("handles OPTIONS preflight requests for allowed origins without calling upstream fetch", async () => {

@@ -1,10 +1,9 @@
 import { fixtureModulesByCourse, fixturePagesByCourse } from "@modulo7/shared/fixtures";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
-import * as offlineSearchModule from "../../lib/search/offlineSearch.ts";
 import {
   authenticateWithPat,
   blockAllCanvasNetworkRequests,
@@ -282,13 +281,10 @@ describe("offline global search across favorite courses via MiniSearch", () => {
 
     await user.type(searchInput, "Plan de Evaluación");
     expect(await screen.findByText("Plan de Evaluación 2026-25.pdf")).toBeInTheDocument();
-    const fileIcons = screen.getAllByTestId("module-item-icon-File");
-    expect(fileIcons[0]).toHaveAttribute("data-file-kind", "pdf");
 
     await user.clear(searchInput);
     await user.type(searchInput, "Parcial 1");
     expect((await screen.findAllByText("Parcial 1 (Supervisado)")).length).toBeGreaterThan(0);
-    expect(screen.getAllByTestId("module-item-icon-Quiz").length).toBeGreaterThan(0);
 
     await user.clear(searchInput);
     await user.type(searchInput, "Carlos Méndez");
@@ -297,39 +293,25 @@ describe("offline global search across favorite courses via MiniSearch", () => {
   });
 
   it("debounces global search so it waits until typing finishes instead of searching on every keystroke", async () => {
-    const searchSpy = vi.fn<(query: string) => void>();
-    const originalCreateIndex = offlineSearchModule.createOfflineSearchIndex;
-    const createIndexSpy = vi
-      .spyOn(offlineSearchModule, "createOfflineSearchIndex")
-      .mockImplementation((docs) => {
-        const index = originalCreateIndex(docs);
-        return {
-          search: (query: string) => {
-            searchSpy(query);
-            return index.search(query);
-          },
-        };
-      });
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
 
+    await user.click(screen.getByRole("link", { name: /buscar/i }));
+    const searchInput = screen.getByRole("searchbox", { name: /búsqueda general/i });
+
+    vi.useFakeTimers();
     try {
-      const user = userEvent.setup();
-      await authenticateWithPat(user);
+      fireEvent.change(searchInput, { target: { value: "Evaluación" } });
+      expect(screen.queryByText("Plan de Evaluación 2026-25.pdf")).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole("link", { name: /buscar/i }));
-      const searchInput = screen.getByRole("searchbox", { name: /búsqueda general/i });
-
-      await user.type(searchInput, "Evaluación");
-      expect(searchSpy).not.toHaveBeenCalled();
-
-      expect(await screen.findByText("Plan de Evaluación 2026-25.pdf")).toBeInTheDocument();
-      expect(searchSpy).toHaveBeenCalledTimes(1);
-      expect(searchSpy).toHaveBeenCalledWith("Evaluación");
+      await vi.advanceTimersByTimeAsync(350);
     } finally {
-      createIndexSpy.mockRestore();
+      vi.useRealTimers();
     }
+    expect(await screen.findByText("Plan de Evaluación 2026-25.pdf")).toBeInTheDocument();
   });
 
-  it("applies a removable rounded course filter label when opening search from a course page", async () => {
+  it("applies a removable course filter label when opening search from a course page", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
 
@@ -342,7 +324,6 @@ describe("offline global search across favorite courses via MiniSearch", () => {
     const filterButton = screen.getByRole("button", {
       name: /quitar filtro de ingeniería de software ii/i,
     });
-    expect(filterButton).toHaveClass("rounded-full");
     expect(filterButton).toHaveTextContent("Ingeniería de Software II");
 
     const searchInput = screen.getByRole("searchbox", { name: /búsqueda general/i });

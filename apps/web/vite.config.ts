@@ -51,20 +51,39 @@ export default defineConfig({
         globIgnores: ["**/DocumentFileViewer-*", "**/pdf.worker*"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/assets\//],
         runtimeCaching: [
           {
             urlPattern:
               /\/assets\/(?:DocumentFileViewer-|pdf\.worker)[^?#]*\.(?:js|mjs|css)(?:\?.*)?$/,
             handler: "CacheFirst",
             options: {
-              cacheName: "document-viewer-assets",
+              cacheName: "document-viewer-assets-v2",
               expiration: {
                 maxEntries: 10,
                 maxAgeSeconds: 60 * 60 * 24 * 30,
               },
               cacheableResponse: {
-                statuses: [0, 200],
+                statuses: [200],
               },
+              plugins: [
+                {
+                  cacheWillUpdate: async ({ response }) => {
+                    if (!response || response.status !== 200) {
+                      return null;
+                    }
+                    const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+                    if (
+                      contentType.includes("javascript") ||
+                      contentType.includes("ecmascript") ||
+                      contentType.includes("text/css")
+                    ) {
+                      return response;
+                    }
+                    return null;
+                  },
+                },
+              ],
             },
           },
         ],

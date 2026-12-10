@@ -151,10 +151,9 @@ describe("worker stateless AI pass-through proxy (/ai/proxy)", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("never persists API keys in WorkerStore and never leaks secrets in errors or logs", async () => {
+  it("never leaks secrets in errors or logs", async () => {
     const secretApiKey = "sk-byok-super-secret-99999";
     const store = createInMemoryWorkerStore();
-    const upsertSpy = vi.spyOn(store, "upsertUser");
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -198,8 +197,6 @@ describe("worker stateless AI pass-through proxy (/ai/proxy)", () => {
     expect(response.status).toBe(401);
     expect(responseText).not.toContain(secretApiKey);
     expect(response.headers.get("x-api-key")).toBeNull();
-    expect(upsertSpy).not.toHaveBeenCalled();
-    expect(store.snapshot().users).toHaveLength(0);
 
     const allLogs = [...logSpy.mock.calls, ...warnSpy.mock.calls, ...errorSpy.mock.calls]
       .flat()

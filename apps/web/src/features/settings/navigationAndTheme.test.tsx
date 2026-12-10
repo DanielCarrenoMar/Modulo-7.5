@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
 import { authenticateWithPat, setSystemPrefersDark } from "../../test/helpers.ts";
 
@@ -13,70 +13,74 @@ function selectThemeOption(user: ReturnType<typeof userEvent.setup>, labelPatter
 
 describe("mobile bottom navigation, header titles, search icon, and theme persistence", () => {
   it("renders 4 bottom navigation items with icons including settings, shows search icon in header, and supports general search", async () => {
-    const user = userEvent.setup();
-    await authenticateWithPat(user);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2026-12-01T12:00:00Z"));
+    try {
+      const user = userEvent.setup();
+      await authenticateWithPat(user);
 
-    const header = screen.getByRole("banner");
-    const nav = screen.getByRole("navigation");
-    expect(nav).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Mis materias" })).toBeInTheDocument();
+      const header = screen.getByRole("banner");
+      const nav = screen.getByRole("navigation");
+      expect(nav).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Mis materias" })).toBeInTheDocument();
 
-    const homeLink = screen.getByRole("link", { name: /inicio|materias/i });
-    const calendarLink = screen.getByRole("link", { name: /calendario/i });
-    const chatLink = screen.getByRole("link", { name: /chat/i });
-    const activityLink = screen.getByRole("link", { name: /novedades/i });
-    const settingsLink = screen.getByRole("link", { name: /ajustes/i });
-    const searchLink = screen.getByRole("link", { name: /buscar/i });
+      const homeLink = screen.getByRole("link", { name: /inicio|materias/i });
+      const calendarLink = screen.getByRole("link", { name: /calendario/i });
+      const chatLink = screen.getByRole("link", { name: /chat/i });
+      const activityLink = screen.getByRole("link", { name: /novedades/i });
+      const settingsLink = screen.getByRole("link", { name: /ajustes/i });
+      const searchLink = screen.getByRole("link", { name: /buscar/i });
 
-    expect(nav).toContainElement(homeLink);
-    expect(nav).toContainElement(calendarLink);
-    expect(nav).toContainElement(chatLink);
-    expect(nav).toContainElement(settingsLink);
-    expect(header).toContainElement(searchLink);
-    expect(header).toContainElement(activityLink);
-    expect(header).not.toContainElement(settingsLink);
+      expect(nav).toContainElement(homeLink);
+      expect(nav).toContainElement(calendarLink);
+      expect(nav).toContainElement(chatLink);
+      expect(nav).toContainElement(settingsLink);
+      expect(header).toContainElement(searchLink);
+      expect(header).toContainElement(activityLink);
+      expect(header).not.toContainElement(settingsLink);
 
-    for (const link of [homeLink, calendarLink, chatLink, settingsLink]) {
-      expect(link.querySelector("svg")).not.toBeNull();
+      await user.click(calendarLink);
+      expect(await screen.findByText("Entrega 1: Documento de Requisitos")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Calendario de entregas" }),
+      ).toBeInTheDocument();
+
+      await user.click(activityLink);
+      expect(await screen.findByText(/17\.50\s*\/\s*20/)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Novedades" })).toBeInTheDocument();
+
+      await user.click(settingsLink);
+      expect(screen.getByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /apariencia/i })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /almacenamiento local/i })).toBeInTheDocument();
+
+      await user.click(screen.getByRole("link", { name: /apariencia/i }));
+      expect(await screen.findByRole("heading", { name: /paletas/i })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: /modo visual/i })).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Apariencia" })).toBeInTheDocument();
+
+      await user.click(searchLink);
+      expect(screen.getByRole("heading", { level: 1, name: "Buscar" })).toBeInTheDocument();
+      const searchInput = screen.getByRole("searchbox", { name: /búsqueda general/i });
+      expect(searchInput).toHaveFocus();
+      await user.type(searchInput, "requisitos");
+      expect(await screen.findByText("Entrega 1: Documento de Requisitos")).toBeInTheDocument();
+
+      await user.clear(searchInput);
+      await user.type(searchInput, "ingenieria");
+      expect((await screen.findAllByText("Ingeniería de Software II")).length).toBeGreaterThan(0);
+      expect(
+        screen.getByRole("heading", { level: 2, name: /materias \(1\)/i }),
+      ).toBeInTheDocument();
+
+      await user.click(homeLink);
+      expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Mis materias" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
     }
-
-    await user.click(calendarLink);
-    expect(await screen.findByText("Entrega 1: Documento de Requisitos")).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Calendario de entregas" }),
-    ).toBeInTheDocument();
-
-    await user.click(activityLink);
-    expect(await screen.findByText(/17\.50\s*\/\s*20/)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Novedades" })).toBeInTheDocument();
-
-    await user.click(settingsLink);
-    expect(screen.getByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /apariencia/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /almacenamiento local/i })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("link", { name: /apariencia/i }));
-    expect(await screen.findByRole("heading", { name: /paletas/i })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /modo visual/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Apariencia" })).toBeInTheDocument();
-
-    await user.click(searchLink);
-    expect(screen.getByRole("heading", { level: 1, name: "Buscar" })).toBeInTheDocument();
-    const searchInput = screen.getByRole("searchbox", { name: /búsqueda general/i });
-    expect(searchInput).toHaveFocus();
-    await user.type(searchInput, "requisitos");
-    expect(await screen.findByText("Entrega 1: Documento de Requisitos")).toBeInTheDocument();
-
-    await user.clear(searchInput);
-    await user.type(searchInput, "ingenieria");
-    expect((await screen.findAllByText("Ingeniería de Software II")).length).toBeGreaterThan(0);
-    expect(screen.getByRole("heading", { level: 2, name: /materias \(1\)/i })).toBeInTheDocument();
-
-    await user.click(homeLink);
-    expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Mis materias" })).toBeInTheDocument();
   });
 
   it("persists Claro, Oscuro, and Sistema theme preferences and syncs .dark on documentElement", async () => {

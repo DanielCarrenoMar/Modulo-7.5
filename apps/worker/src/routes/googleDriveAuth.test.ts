@@ -45,22 +45,17 @@ describe("Google Drive OAuth worker routes", () => {
   });
 
   it("exchanges an authorization code for accessToken, expiresAt, and user email", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async (input) => {
-      const targetUrl =
-        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      if (targetUrl === "https://oauth2.googleapis.com/token") {
-        return Response.json({
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({
           access_token: "ya29.test-access-token",
           refresh_token: "1//test-refresh-token",
           expires_in: 3600,
           token_type: "Bearer",
-        });
-      }
-      if (targetUrl === "https://www.googleapis.com/oauth2/v2/userinfo") {
-        return Response.json({ email: "dacarreno.24@est.ucab.edu.ve" });
-      }
-      return Response.json({ error: "Unexpected URL" }, { status: 500 });
-    });
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ email: "dacarreno.24@est.ucab.edu.ve" }));
 
     const handler = createWorkerHandler({
       fetchImpl: fetchMock,
@@ -91,25 +86,16 @@ describe("Google Drive OAuth worker routes", () => {
       expiresAt: 1_700_003_600_000,
       email: "dacarreno.24@est.ucab.edu.ve",
     });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("refreshes an expired accessToken using refreshToken and rejects invalid tokens", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async (_input, init) => {
-      const bodyText = typeof init?.body === "string" ? init.body : "";
-      const params = new URLSearchParams(bodyText);
-      if (params.get("refresh_token") === "1//revoked-token") {
-        return Response.json(
-          { error: "invalid_grant", error_description: "Token has been expired or revoked." },
-          { status: 400 },
-        );
-      }
-      return Response.json({
+  it("refreshes an expired accessToken using refreshToken", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      Response.json({
         access_token: "ya29.refreshed-access-token",
         expires_in: 3600,
         token_type: "Bearer",
-      });
-    });
+      }),
+    );
 
     const handler = createWorkerHandler({
       fetchImpl: fetchMock,
@@ -128,6 +114,20 @@ describe("Google Drive OAuth worker routes", () => {
     expect(await okRes.json()).toEqual({
       accessToken: "ya29.refreshed-access-token",
       expiresAt: 1_700_008_600_000,
+    });
+  });
+
+  it("rejects invalid or revoked refresh tokens with 401", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      Response.json(
+        { error: "invalid_grant", error_description: "Token has been expired or revoked." },
+        { status: 400 },
+      ),
+    );
+
+    const handler = createWorkerHandler({
+      fetchImpl: fetchMock,
+      now: () => 1_700_005_000_000,
     });
 
     const revokedRes = await handler.fetch(

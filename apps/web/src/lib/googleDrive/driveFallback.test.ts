@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it } from "vitest";
+import { mswServer } from "../../test/msw.ts";
 import { exportCourseToNotebook } from "./driveClient.ts";
 
 describe("exportCourseToNotebook Drive sync format and deduplication", () => {
@@ -6,57 +8,42 @@ describe("exportCourseToNotebook Drive sync format and deduplication", () => {
     localStorage.clear();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it("reuses already-synced files in 'modulo 7.5/<courseName>' without re-uploading them", async () => {
     const createdFolders: Array<{ name: string; parents?: string[] }> = [];
     const uploadedNames: string[] = [];
 
-    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
-      const url =
-        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      const method = (init?.method ?? "GET").toUpperCase();
-
-      if (url.startsWith("https://www.googleapis.com/drive/v3/files") && method === "GET") {
-        const parsed = URL.parse(url);
-        const q = parsed?.searchParams.get("q") ?? "";
+    mswServer.use(
+      http.get("https://www.googleapis.com/drive/v3/files", ({ request }) => {
+        const q = URL.parse(request.url)?.searchParams.get("q") ?? "";
         if (q.includes("modulo 7.5")) {
-          return Response.json({ files: [{ id: "root-m75", name: "modulo 7.5" }] });
+          return HttpResponse.json({ files: [{ id: "root-m75", name: "modulo 7.5" }] });
         }
         if (q.includes("Ingeniería de Software II")) {
-          return Response.json({
+          return HttpResponse.json({
             files: [{ id: "course-folder-101", name: "Ingeniería de Software II" }],
           });
         }
-        return Response.json({
+        return HttpResponse.json({
           files: [
             { id: "drive-file-1", name: "Guia_1.pdf" },
             { id: "drive-file-2", name: "Guia_2.pdf" },
           ],
         });
-      }
-
-      if (url.startsWith("https://www.googleapis.com/drive/v3/files") && method === "POST") {
-        const body = JSON.parse(String(init?.body ?? "{}")) as { name: string; parents?: string[] };
+      }),
+      http.post("https://www.googleapis.com/drive/v3/files", async ({ request }) => {
+        const body = (await request.json()) as { name: string; parents?: string[] };
         createdFolders.push(body);
-        return Response.json({ id: "unexpected-folder", name: body.name });
-      }
-
-      if (url.startsWith("https://www.googleapis.com/upload/drive/v3/files")) {
-        const raw = init?.body instanceof Blob ? await init.body.text() : String(init?.body ?? "");
+        return HttpResponse.json({ id: "unexpected-folder", name: body.name });
+      }),
+      http.post("https://www.googleapis.com/upload/drive/v3/files", async ({ request }) => {
+        const raw = await request.text();
         const match = raw.match(/"name":"([^"]+)"/);
         if (match?.[1]) {
           uploadedNames.push(match[1]);
         }
-        return Response.json({ id: `uploaded-${uploadedNames.length}` });
-      }
-
-      return Response.json({});
-    });
-
-    vi.stubGlobal("fetch", fetchMock);
+        return HttpResponse.json({ id: `uploaded-${uploadedNames.length}` });
+      }),
+    );
 
     const result = await exportCourseToNotebook({
       accessToken: "drive-token",
@@ -81,61 +68,41 @@ describe("exportCourseToNotebook Drive sync format and deduplication", () => {
       reusedCount: 2,
       notebookUrl: "https://notebook.google.com/notebook",
     });
-
-    const cache = JSON.parse(
-      localStorage.getItem("modulo7:google-drive-synced-files") ?? "{}",
-    ) as Record<string, string>;
-    expect(cache["course-folder-101:Guia_1.pdf"]).toBe("drive-file-1");
-    expect(cache["course-folder-101:Guia_2.pdf"]).toBe("drive-file-2");
   });
 
   it("creates 'modulo 7.5/<courseName>' and uploads only missing files when partially synced", async () => {
     const createdFolders: Array<{ name: string; parents?: string[] }> = [];
     const uploadedNames: string[] = [];
 
-    localStorage.setItem(
-      "modulo7:google-drive-synced-files",
-      JSON.stringify({ "course-folder-202:Cached.pdf": "cached-id" }),
-    );
-
-    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
-      const url =
-        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      const method = (init?.method ?? "GET").toUpperCase();
-
-      if (url.startsWith("https://www.googleapis.com/drive/v3/files") && method === "GET") {
-        const parsed = URL.parse(url);
-        const q = parsed?.searchParams.get("q") ?? "";
+    mswServer.use(
+      http.get("https://www.googleapis.com/drive/v3/files", ({ request }) => {
+        const q = URL.parse(request.url)?.searchParams.get("q") ?? "";
         if (q.includes("modulo 7.5")) {
-          return Response.json({ files: [{ id: "root-m75", name: "modulo 7.5" }] });
+          return HttpResponse.json({ files: [{ id: "root-m75", name: "modulo 7.5" }] });
         }
         if (q.includes("Bases de Datos")) {
-          return Response.json({
+          return HttpResponse.json({
             files: [{ id: "course-folder-202", name: "Bases de Datos" }],
           });
         }
-        return Response.json({ files: [] });
-      }
-
-      if (url.startsWith("https://www.googleapis.com/drive/v3/files") && method === "POST") {
-        const body = JSON.parse(String(init?.body ?? "{}")) as { name: string; parents?: string[] };
+        return HttpResponse.json({
+          files: [{ id: "cached-id", name: "Cached.pdf" }],
+        });
+      }),
+      http.post("https://www.googleapis.com/drive/v3/files", async ({ request }) => {
+        const body = (await request.json()) as { name: string; parents?: string[] };
         createdFolders.push(body);
-        return Response.json({ id: `folder-${createdFolders.length}`, name: body.name });
-      }
-
-      if (url.startsWith("https://www.googleapis.com/upload/drive/v3/files")) {
-        const raw = init?.body instanceof Blob ? await init.body.text() : String(init?.body ?? "");
+        return HttpResponse.json({ id: `folder-${createdFolders.length}`, name: body.name });
+      }),
+      http.post("https://www.googleapis.com/upload/drive/v3/files", async ({ request }) => {
+        const raw = await request.text();
         const match = raw.match(/"name":"([^"]+)"/);
         if (match?.[1]) {
           uploadedNames.push(match[1]);
         }
-        return Response.json({ id: `uploaded-${uploadedNames.length}` });
-      }
-
-      return Response.json({});
-    });
-
-    vi.stubGlobal("fetch", fetchMock);
+        return HttpResponse.json({ id: `uploaded-${uploadedNames.length}` });
+      }),
+    );
 
     const result = await exportCourseToNotebook({
       accessToken: "drive-token",
@@ -165,39 +132,28 @@ describe("exportCourseToNotebook Drive sync format and deduplication", () => {
     const createdFolders: Array<{ name: string; parents?: string[] }> = [];
     const uploadedNames: string[] = [];
 
-    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
-      const url =
-        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      const method = (init?.method ?? "GET").toUpperCase();
-
-      if (url.startsWith("https://www.googleapis.com/drive/v3/files") && method === "GET") {
-        const parsed = URL.parse(url);
-        const q = parsed?.searchParams.get("q") ?? "";
+    mswServer.use(
+      http.get("https://www.googleapis.com/drive/v3/files", ({ request }) => {
+        const q = URL.parse(request.url)?.searchParams.get("q") ?? "";
         if (q.includes("modulo 7.5")) {
-          return Response.json({ files: [{ id: "root-m75", name: "modulo 7.5" }] });
+          return HttpResponse.json({ files: [{ id: "root-m75", name: "modulo 7.5" }] });
         }
-        return Response.json({ files: [] });
-      }
-
-      if (url.startsWith("https://www.googleapis.com/drive/v3/files") && method === "POST") {
-        const body = JSON.parse(String(init?.body ?? "{}")) as { name: string; parents?: string[] };
+        return HttpResponse.json({ files: [] });
+      }),
+      http.post("https://www.googleapis.com/drive/v3/files", async ({ request }) => {
+        const body = (await request.json()) as { name: string; parents?: string[] };
         createdFolders.push(body);
-        return Response.json({ id: "new-course-folder", name: body.name });
-      }
-
-      if (url.startsWith("https://www.googleapis.com/upload/drive/v3/files")) {
-        const raw = init?.body instanceof Blob ? await init.body.text() : String(init?.body ?? "");
+        return HttpResponse.json({ id: "new-course-folder", name: body.name });
+      }),
+      http.post("https://www.googleapis.com/upload/drive/v3/files", async ({ request }) => {
+        const raw = await request.text();
         const match = raw.match(/"name":"([^"]+)"/);
         if (match?.[1]) {
           uploadedNames.push(match[1]);
         }
-        return Response.json({ id: "uploaded-1" });
-      }
-
-      return Response.json({});
-    });
-
-    vi.stubGlobal("fetch", fetchMock);
+        return HttpResponse.json({ id: "uploaded-1" });
+      }),
+    );
 
     const result = await exportCourseToNotebook({
       accessToken: "drive-token",

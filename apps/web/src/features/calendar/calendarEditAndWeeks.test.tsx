@@ -1,12 +1,9 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import {
-  getCalendarEventOverrides,
-  getStoredCustomEvents,
-  saveCustomEvents,
-} from "../../lib/storage/db.ts";
+import { App } from "../../App.tsx";
+import { saveCustomEvents } from "../../lib/storage/db.ts";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
@@ -129,7 +126,6 @@ describe("calendar editing, days remaining, and week separators", () => {
     const dateInput = screen.getByLabelText("Fecha");
     const weightInput = screen.getByLabelText("Ponderación (%)");
     const descriptionInput = screen.getByLabelText("Descripción");
-    expect(descriptionInput).toHaveAttribute("rows", "6");
 
     await user.clear(nameInput);
     await user.type(nameInput, "Entrega Editada");
@@ -147,16 +143,11 @@ describe("calendar editing, days remaining, and week separators", () => {
     expect(screen.getByText("Subir informe final y presentación")).toBeInTheDocument();
     expect(screen.getByText("Faltan 8 días")).toBeInTheDocument();
 
-    await waitFor(async () => {
-      const overrides = await getCalendarEventOverrides();
-      expect(overrides["assignment-9910@modulo7.ucab.edu.ve"]).toEqual({
-        uid: "assignment-9910@modulo7.ucab.edu.ve",
-        title: "Entrega Editada",
-        weightPercent: 30,
-        description: "Subir informe final y presentación",
-        dueAt: `${updatedDate}T00:00:00-04:00`,
-      });
-    });
+    cleanup();
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: /calendario/i }));
+    expect(await screen.findByText("Entrega Editada")).toBeInTheDocument();
+    expect(screen.getByText("30%")).toBeInTheDocument();
   });
 
   it("edits an AI evaluation event and syncs the updated fields to IndexedDB and worker", async () => {
@@ -224,21 +215,6 @@ describe("calendar editing, days remaining, and week separators", () => {
     expect(screen.getByText("Temas 1 al 4, aula 203")).toBeInTheDocument();
     expect(screen.getByText("Faltan 10 días")).toBeInTheDocument();
 
-    await waitFor(async () => {
-      const stored = await getStoredCustomEvents();
-      expect(stored).toEqual([
-        {
-          id: "eval-edit-1",
-          courseId: 101,
-          courseName: "Ingeniería de Software II",
-          title: "Parcial I Reprogramado",
-          date: updatedDate,
-          weightPercent: 25,
-          description: "Temas 1 al 4, aula 203",
-        },
-      ]);
-    });
-
     await waitFor(() => {
       expect(
         syncedPayloads.some((payload) =>
@@ -246,5 +222,10 @@ describe("calendar editing, days remaining, and week separators", () => {
         ),
       ).toBe(true);
     });
+
+    cleanup();
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: /calendario/i }));
+    expect(await screen.findByText("Parcial I Reprogramado")).toBeInTheDocument();
   });
 });

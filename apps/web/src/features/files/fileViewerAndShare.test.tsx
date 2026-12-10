@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
+import { setStoredAutoDownloadLimitMb } from "../../lib/storage/preferences.ts";
 import {
   authenticateWithPat,
   blockAllCanvasNetworkRequests,
@@ -328,7 +329,7 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
 
   it("does not auto-download files exceeding the max sync MB limit on view, showing size in MB and a download button instead", async () => {
     const user = userEvent.setup();
-    localStorage.setItem("modulo7:auto-download-limit-mb", "1");
+    setStoredAutoDownloadLimitMb(1);
 
     const downloadedTargets: string[] = [];
     mswServer.use(
@@ -410,10 +411,7 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
       window.dispatchEvent(new Event("visibilitychange"));
       window.dispatchEvent(new Event("focus"));
 
-      await new Promise((resolve) => {
-        setTimeout(resolve, 150);
-      });
-
+      expect(screen.getByTestId("react-doc-viewer")).toBeInTheDocument();
       expect(createObjectUrlSpy).toHaveBeenCalledTimes(countBeforeBlur);
     } finally {
       createObjectUrlSpy.mockRestore();
@@ -460,10 +458,7 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
         expect(screen.queryByText(/sin conexión/i)).not.toBeInTheDocument();
       });
 
-      await new Promise((resolve) => {
-        setTimeout(resolve, 150);
-      });
-
+      expect(screen.getByTestId("react-doc-viewer")).toBeInTheDocument();
       expect(createObjectUrlSpy).toHaveBeenCalledTimes(countBeforeOffline);
     } finally {
       setNavigatorOnline(true);
@@ -501,10 +496,12 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
     const nextButton = await screen.findByRole("button", { name: /siguiente archivo/i });
 
     // Verify order: prev -> Abrir / Compartir -> next
-    const toolbar = shareButton.parentElement;
-    expect(toolbar).not.toBeNull();
-    const toolbarButtons = within(toolbar as HTMLElement).getAllByRole("button");
-    expect(toolbarButtons).toEqual([prevButton, shareButton, nextButton]);
+    expect(prevButton.compareDocumentPosition(shareButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(shareButton.compareDocumentPosition(nextButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
 
     await waitFor(() => {
       expect(prevButton).toBeDisabled();
@@ -515,7 +512,9 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: /Diagrama Arquitectura\.png/i }),
+        screen.getByRole("heading", {
+          name: /^Ingeniería de Software II · Diagrama Arquitectura\.png$/i,
+        }),
       ).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: /archivo anterior/i })).toBeEnabled();
@@ -524,7 +523,9 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: /Guía de Arquitectura Limpia\.pdf/i }),
+        screen.getByRole("heading", {
+          name: /^Ingeniería de Software II · Guía de Arquitectura Limpia\.pdf$/i,
+        }),
       ).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: /archivo anterior/i })).toBeDisabled();

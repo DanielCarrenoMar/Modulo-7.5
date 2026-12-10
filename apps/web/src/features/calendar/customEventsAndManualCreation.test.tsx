@@ -1,25 +1,12 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import * as dbModule from "../../lib/storage/db.ts";
+import { App } from "../../App.tsx";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
-const dbExports = dbModule as Record<string, unknown>;
-
-describe("S4: Custom calendar events (zero legacy) and manual event creation in CalendarEventDetailPage", () => {
-  it("uses custom event storage helpers in IndexedDB without legacy aiEvaluation helpers", () => {
-    expect(typeof dbExports.getStoredCustomEvents).toBe("function");
-    expect(typeof dbExports.saveCustomEvents).toBe("function");
-    expect(typeof dbExports.deleteCustomEvent).toBe("function");
-
-    // Zero legacy helpers allowed
-    expect("getStoredAiEvaluations" in dbExports).toBe(false);
-    expect("saveAiEvaluations" in dbExports).toBe(false);
-    expect("deleteAiEvaluation" in dbExports).toBe(false);
-  });
-
+describe("S4: Custom calendar events and manual event creation in CalendarEventDetailPage", () => {
   it("reuses the event detail screen for manual event creation, validates fields, and saves custom event", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
@@ -62,25 +49,12 @@ describe("S4: Custom calendar events (zero legacy) and manual event creation in 
     expect(await screen.findByText("Taller Presencial")).toBeInTheDocument();
     expect(screen.getByText(/20%/)).toBeInTheDocument();
 
-    // Verify stored as custom event in IndexedDB
-    const getStoredCustomEvents = dbExports.getStoredCustomEvents as () => Promise<
-      Array<{
-        title: string;
-        weightPercent: number | null;
-        description?: string;
-        courseId?: number;
-      }>
-    >;
-    const saved = await getStoredCustomEvents();
-    expect(
-      saved.some(
-        (event) =>
-          event.title === "Taller Presencial" &&
-          event.weightPercent === 20 &&
-          event.description === "Llevar laptop y guía impresa" &&
-          event.courseId === 101,
-      ),
-    ).toBe(true);
+    // Verify persistence across app remount
+    cleanup();
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: /calendario/i }));
+    expect(await screen.findByText("Taller Presencial")).toBeInTheDocument();
+    expect(screen.getByText(/20%/)).toBeInTheDocument();
   });
 
   it("returns to calendar immediately after local save without waiting for server sync confirmation", async () => {

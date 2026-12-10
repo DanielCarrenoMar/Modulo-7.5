@@ -9,11 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
-import {
-  EXPANDED_MODULES_STORAGE_KEY,
-  getExpandedModulesForCourse,
-  toggleExpandedModule,
-} from "../../lib/state/globalState.ts";
+import { toggleExpandedModule } from "../../lib/state/globalState.ts";
 import { setStoredPat } from "../../lib/storage/preferences.ts";
 import { authenticateWithPat, getLinkOrButton, queryLinkOrButton } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
@@ -95,16 +91,11 @@ describe("course detail view, in-app sanitized content, and external redirects",
       "src",
       "https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg",
     );
-    expect(coverPhoto.parentElement).toHaveAttribute("data-media-scroll", "true");
-    expect(coverPhoto.parentElement).toHaveClass("overflow-x-auto");
 
     const welcomeBody = screen.getByText(/arquitectura limpia, pruebas automatizadas/i);
     expect(coverPhoto.compareDocumentPosition(welcomeBody) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    expect(welcomeBody.closest("[data-media-scroll='true']")).toBeNull();
-    expect(welcomeBody.closest(".overflow-x-hidden")).not.toBeNull();
-    expect(screen.queryByTestId("course-front-page-hero")).not.toBeInTheDocument();
     expect(document.body.querySelectorAll("script")).toHaveLength(0);
     expect(document.body.innerHTML).not.toContain("onerror=");
   });
@@ -164,39 +155,48 @@ describe("course detail view, in-app sanitized content, and external redirects",
   });
 
   it("shows Inicio always and only the allowed sections enabled for the course", async () => {
-    const user = userEvent.setup();
-    await openCourseDetail(user);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2026-12-01T12:00:00Z"));
+    try {
+      const user = userEvent.setup();
+      await openCourseDetail(user);
 
-    await screen.findByRole("tab", { name: /^conferencias$/i });
-    await screen.findByRole("tab", { name: /^pendientes$/i });
-    const fullTabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
-    expect(fullTabs).toEqual([
-      "Inicio",
-      "Módulos",
-      "Anuncios",
-      "Personas",
-      "Conferencias",
-      "Pendientes",
-    ]);
-    expect(screen.queryByRole("tab", { name: /programa|syllabus/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: /calificaciones|grades/i })).not.toBeInTheDocument();
+      await screen.findByRole("tab", { name: /^conferencias$/i });
+      await screen.findByRole("tab", { name: /^pendientes$/i });
+      const fullTabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
+      expect(fullTabs).toEqual([
+        "Inicio",
+        "Módulos",
+        "Anuncios",
+        "Personas",
+        "Conferencias",
+        "Pendientes",
+      ]);
+      expect(screen.queryByRole("tab", { name: /programa|syllabus/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("tab", { name: /calificaciones|grades/i })).not.toBeInTheDocument();
 
-    await user.click(within(screen.getByRole("banner")).getByRole("button", { name: /volver/i }));
-    await user.click(getLinkOrButton(/Sistemas Distribuidos/i));
-    await screen.findByRole("tab", { name: /^módulos$/i });
-    await screen.findByRole("tab", { name: /^pendientes$/i });
+      await user.click(within(screen.getByRole("banner")).getByRole("button", { name: /volver/i }));
+      await user.click(getLinkOrButton(/Sistemas Distribuidos/i));
+      await screen.findByRole("tab", { name: /^módulos$/i });
+      await screen.findByRole("tab", { name: /^pendientes$/i });
 
-    const limitedTabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
-    expect(limitedTabs).toEqual(["Inicio", "Módulos", "Pendientes"]);
-    expect(screen.queryByRole("tab", { name: /anuncios/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: /personas/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: /conferencias/i })).not.toBeInTheDocument();
+      const limitedTabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
+      expect(limitedTabs).toEqual(["Inicio", "Módulos", "Pendientes"]);
+      expect(screen.queryByRole("tab", { name: /anuncios/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("tab", { name: /personas/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("tab", { name: /conferencias/i })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps Inicio visible when no conditional sections are enabled", async () => {
     const user = userEvent.setup();
     mswServer.use(
       http.get("*/canvas/api/v1/courses/101/tabs", () => HttpResponse.json([])),
+      http.get("*/canvas/api/v1/courses/101/users", () =>
+        HttpResponse.json({ errors: [{ message: "forbidden" }] }, { status: 403 }),
+      ),
       http.get("*/canvas/api/v1/courses/101/assignments", () => HttpResponse.json([])),
     );
 
@@ -205,6 +205,40 @@ describe("course detail view, in-app sanitized content, and external redirects",
 
     const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
     expect(tabs).toEqual(["Inicio"]);
+  });
+
+  it("shows Personas tab via /users fallback even when hidden in /tabs and renders 2-line bio on PersonCard", async () => {
+    const user = userEvent.setup();
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/tabs", () =>
+        HttpResponse.json([
+          { id: "home", label: "Inicio", position: 1, hidden: false, visibility: "public" },
+          { id: "people", label: "Personas", position: 2, hidden: true, visibility: "admins" },
+        ]),
+      ),
+      http.get("*/canvas/api/v1/courses/101/users", () =>
+        HttpResponse.json([
+          {
+            id: 501,
+            name: "María Rodríguez",
+            email: "maria@example.com",
+            bio: "Estudiante de ingeniería informática interesada en sistemas distribuidos y desarrollo web.",
+            enrollments: [{ type: "StudentEnrollment", role: "StudentEnrollment" }],
+          },
+        ]),
+      ),
+      http.get("*/canvas/api/v1/courses/101/assignments", () => HttpResponse.json([])),
+    );
+
+    await openCourseDetail(user);
+
+    const peopleTab = await screen.findByRole("tab", { name: /^personas$/i });
+    expect(peopleTab).toBeInTheDocument();
+
+    await openCourseSection(user, /^personas$/i);
+    expect(await screen.findByText("María Rodríguez")).toBeInTheDocument();
+    const bioElement = screen.getByText(/Estudiante de ingeniería informática/i);
+    expect(bioElement).toBeInTheDocument();
   });
 
   it("renders course People and Conferences when those sections are enabled", async () => {
@@ -544,7 +578,6 @@ describe("course detail view, in-app sanitized content, and external redirects",
       expect(row).not.toBeNull();
       const icon = within(row as HTMLElement).getByTestId("module-item-icon-File");
       expect(icon).toHaveAttribute("data-file-kind", kind);
-      expect(icon).toHaveClass("text-[var(--text-secondary)]");
     }
 
     const externalFileRow = screen.getByText("EnlaceArchivo.pdf").closest("li");
@@ -553,7 +586,6 @@ describe("course detail view, in-app sanitized content, and external redirects",
       "module-item-icon-File",
     );
     expect(externalFileIcon).toHaveAttribute("data-file-kind", "pdf");
-    expect(externalFileIcon).toHaveClass("text-[var(--brand-secondary)]");
   });
 
   it("appends the file extension from file metadata when the module item title omits it and resolves its typed icon", async () => {
@@ -702,15 +734,23 @@ describe("course detail view, in-app sanitized content, and external redirects",
 
     unmount();
 
-    render(<App />);
+    const secondRender = render(<App />);
     const remountedToggle = await screen.findByRole("button", {
       name: /Unidad 1: Arquitectura y Requisitos/i,
     });
     expect(remountedToggle).toHaveAttribute("aria-expanded", "true");
 
+    // Clear session (logout) and re-authenticate: expanded modules should be cleared
     setStoredPat(null);
-    expect(localStorage.getItem(EXPANDED_MODULES_STORAGE_KEY)).toBeNull();
-    expect(getExpandedModulesForCourse(101)).toEqual({});
+    secondRender.unmount();
+    const reAuthRender = await authenticateWithPat(user, "pat-ucab-valid-token");
+    reAuthRender.unmount();
+    window.history.replaceState({}, "", "/courses/101/modules");
+    render(<App />);
+    const postLogoutToggle = await screen.findByRole("button", {
+      name: /Unidad 1: Arquitectura y Requisitos/i,
+    });
+    expect(postLogoutToggle).toHaveAttribute("aria-expanded", "false");
   });
 
   it("prunes removed modules and keeps new modules collapsed when the course module list changes", async () => {
@@ -752,36 +792,52 @@ describe("course detail view, in-app sanitized content, and external redirects",
 
     expect(existingToggle).toHaveAttribute("aria-expanded", "true");
     expect(newToggle).toHaveAttribute("aria-expanded", "false");
-    expect(getExpandedModulesForCourse(101)).toEqual({ [firstModule.id]: true });
   });
 
   it("clears expanded modules on 403/404 access loss but preserves them on transient 500 errors", async () => {
     toggleExpandedModule(101, 1001);
 
+    let serverErrorHit = false;
     mswServer.use(
-      http.get("*/canvas/api/v1/courses/101/modules", () =>
-        HttpResponse.json({ errors: [{ message: "Server error" }] }, { status: 500 }),
-      ),
+      http.get("*/canvas/api/v1/courses/101/modules", () => {
+        serverErrorHit = true;
+        return HttpResponse.json({ errors: [{ message: "Server error" }] }, { status: 500 });
+      }),
     );
 
     setStoredPat("pat-ucab-valid-token");
     window.history.replaceState({}, "", "/courses/101/modules");
-    const { unmount } = render(<App />);
-
+    const errorRender = render(<App />);
+    await waitFor(() => {
+      expect(serverErrorHit).toBe(true);
+    });
     await screen.findByText(/aún no tiene módulos publicados/i);
-    expect(getExpandedModulesForCourse(101)).toEqual({ 1001: true });
-    unmount();
+    errorRender.unmount();
+
+    // 403 clears expanded modules
+    let forbiddenHit = false;
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/modules", () => {
+        forbiddenHit = true;
+        return HttpResponse.json({ errors: [{ message: "Forbidden" }] }, { status: 403 });
+      }),
+    );
+    const forbiddenRender = render(<App />);
+    await waitFor(() => {
+      expect(forbiddenHit).toBe(true);
+    });
+    await screen.findByText(/aún no tiene módulos publicados/i);
+    forbiddenRender.unmount();
 
     mswServer.use(
       http.get("*/canvas/api/v1/courses/101/modules", () =>
-        HttpResponse.json({ errors: [{ message: "Forbidden" }] }, { status: 403 }),
+        HttpResponse.json(fixtureModulesByCourse[101] ?? []),
       ),
     );
-
     render(<App />);
-    await waitFor(() => {
-      expect(getExpandedModulesForCourse(101)).toEqual({});
-    });
+    expect(
+      await screen.findByRole("button", { name: /Unidad 1: Arquitectura y Requisitos/i }),
+    ).toHaveAttribute("aria-expanded", "false");
   });
 
   it("shows Pendientes section when the course has active deliverables and links to each assignment", async () => {

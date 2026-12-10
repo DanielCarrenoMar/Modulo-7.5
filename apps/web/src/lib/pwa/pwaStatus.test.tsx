@@ -11,7 +11,7 @@ import {
   setNavigatorOnline,
 } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
-import { downloadAndCacheFile, syncFavoriteCoursesOffline } from "../sync/offlineSync.ts";
+import { downloadAndCacheFile } from "../sync/offlineSync.ts";
 
 describe("PWA connectivity indicator, download progress, and last-sync status", () => {
   afterEach(() => {
@@ -21,18 +21,14 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
     const user = userEvent.setup();
     await authenticateWithPat(user);
 
-    await waitFor(() => {
-      expect(localStorage.getItem("modulo7:last-synced-at")).toBeTruthy();
-    });
+    await user.click(getLinkOrButton(/ajustes/i));
+    expect(await screen.findByText(/última sincronización:/i)).toBeInTheDocument();
 
     const header = screen.getByRole("banner");
     expect(
       within(header).queryByText(/en línea|sin conexión|descargando/i),
     ).not.toBeInTheDocument();
     expect(within(header).queryByText(/última sincronización/i)).not.toBeInTheDocument();
-
-    await user.click(getLinkOrButton(/ajustes/i));
-    expect(await screen.findByText(/última sincronización:/i)).toBeInTheDocument();
   });
 
   it("shows the offline header bar only while offline and hides it again when back online", async () => {
@@ -61,9 +57,8 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
   it("persists the last-sync timestamp in Settings and the offline header across reload when relaunched offline", async () => {
     const user = userEvent.setup();
     const firstRender = await authenticateWithPat(user);
-    await waitFor(() => {
-      expect(localStorage.getItem("modulo7:last-synced-at")).toBeTruthy();
-    });
+    await user.click(getLinkOrButton(/ajustes/i));
+    expect(await screen.findByText(/última sincronización:/i)).toBeInTheDocument();
 
     firstRender.unmount();
     setNavigatorOnline(false);
@@ -143,7 +138,14 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
   it("loads IndexedDB-cached course modules after disconnecting WiFi without reopening the app", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
-    await syncFavoriteCoursesOffline("valid-pat-token", { trigger: "manual" });
+    await user.click(getLinkOrButton(/ajustes/i));
+    await user.click(await screen.findByRole("link", { name: /almacenamiento local/i }));
+    await user.click(await screen.findByRole("button", { name: /sincronizar ahora/i }));
+    await user.click(
+      within(screen.getByRole("navigation", { name: /navegación principal/i })).getByRole("link", {
+        name: /inicio|materias/i,
+      }),
+    );
 
     setNavigatorOnline(false);
     blockAllCanvasNetworkRequests();

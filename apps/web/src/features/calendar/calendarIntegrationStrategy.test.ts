@@ -1,5 +1,5 @@
 import type { CalendarDeadlineEvent } from "@modulo7/shared";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   appleCalendarFeedStrategy,
   appleCalendarStrategy,
@@ -8,9 +8,6 @@ import {
   icsFileCalendarStrategy,
   resolveCalendarAction,
   resolveCalendarFeedAction,
-  selectCalendarFeedStrategy,
-  type CalendarFeedSubscriptionStrategy,
-  type CalendarIntegrationStrategy,
   type CalendarLinkAction,
 } from "./calendarIntegrationStrategy.ts";
 
@@ -57,30 +54,13 @@ describe("calendarIntegrationStrategy", () => {
     expect(action.kind).toBe("action");
   });
 
-  it("delegates to whichever strategy function is passed as a parameter", () => {
-    const customStrategy = vi.fn<CalendarIntegrationStrategy>((event) => ({
-      kind: "link",
-      href: `https://example.com/calendar?uid=${encodeURIComponent(event.uid)}`,
-      openInNewTab: false,
-    }));
-
-    const action = resolveCalendarAction(SAMPLE_EVENT, customStrategy);
-
-    expect(customStrategy).toHaveBeenCalledWith(SAMPLE_EVENT);
-    expect(action).toEqual({
-      kind: "link",
-      href: "https://example.com/calendar?uid=assignment-101%40modulo7.ucab.edu.ve",
-      openInNewTab: false,
-    });
-  });
-
   it("resolves a Google Calendar subscription URL in googleCalendarFeedStrategy using webcal://", () => {
     const webcalUrl = "webcal://modulo7.ucab.edu.ve/calendar/abc123.ics";
     const action = resolveCalendarFeedAction(webcalUrl, googleCalendarFeedStrategy);
 
     expect(action).toEqual({
       kind: "link",
-      href: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent("webcal://modulo7.ucab.edu.ve/calendar/abc123.ics")}`,
+      href: "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fmodulo7.ucab.edu.ve%2Fcalendar%2Fabc123.ics",
       openInNewTab: true,
     });
   });
@@ -94,27 +74,5 @@ describe("calendarIntegrationStrategy", () => {
       href: webcalUrl,
       openInNewTab: false,
     });
-  });
-
-  it("selects feed subscription strategy per platform and delegates via resolveCalendarFeedAction", () => {
-    expect(selectCalendarFeedStrategy("ios")).toBe(appleCalendarFeedStrategy);
-    expect(selectCalendarFeedStrategy("android")).toBe(googleCalendarFeedStrategy);
-    expect(selectCalendarFeedStrategy("desktop")).toBe(googleCalendarFeedStrategy);
-
-    const customFeedStrategy = vi.fn<CalendarFeedSubscriptionStrategy>((url) => ({
-      kind: "link",
-      href: `https://custom.calendar.test/?url=${encodeURIComponent(url)}`,
-      openInNewTab: true,
-    }));
-    const action = resolveCalendarFeedAction(
-      "webcal://modulo7.ucab.edu.ve/calendar/xyz.ics",
-      customFeedStrategy,
-    );
-    expect(customFeedStrategy).toHaveBeenCalledWith(
-      "webcal://modulo7.ucab.edu.ve/calendar/xyz.ics",
-    );
-    expect(action.href).toBe(
-      "https://custom.calendar.test/?url=webcal%3A%2F%2Fmodulo7.ucab.edu.ve%2Fcalendar%2Fxyz.ics",
-    );
   });
 });

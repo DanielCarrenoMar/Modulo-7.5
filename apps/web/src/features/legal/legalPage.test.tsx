@@ -2,7 +2,6 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
-import { GOOGLE_DRIVE_SCOPE } from "../../lib/googleDrive/driveClient.ts";
 import { authenticateWithPat } from "../../test/helpers.ts";
 
 describe("Privacy Policy and Terms of Service pages", () => {
@@ -23,7 +22,7 @@ describe("Privacy Policy and Terms of Service pages", () => {
     expect(
       screen.queryByRole("heading", { level: 2, name: /^condiciones de servicio$/i }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText(GOOGLE_DRIVE_SCOPE)).toBeInTheDocument();
+    expect(screen.getByText("https://www.googleapis.com/auth/drive.file")).toBeInTheDocument();
     expect(
       screen.getByRole("link", {
         name: /política de datos de usuario de los servicios api de google/i,

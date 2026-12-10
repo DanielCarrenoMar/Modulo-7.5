@@ -4,13 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
-import {
-  getPendingDashboardPositions,
-  getStoredAllCourses,
-  getStoredFavoriteCourses,
-  saveAllCourses,
-  saveFavoriteCourses,
-} from "../../lib/storage/db.ts";
+import { saveAllCourses, saveFavoriteCourses } from "../../lib/storage/db.ts";
 import { authenticateWithPat, createDeferred, getLinkOrButton } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
@@ -192,18 +186,12 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     expect(await screen.findByTestId("courses-blocks-view")).toBeInTheDocument();
   });
 
-  it("preserves Canvas course order in IndexedDB across reloads for favorites and all courses", async () => {
+  it("preserves Canvas course order across reloads for favorites and all courses", async () => {
     const favoritesReversed = [...fixtureCourses.filter((c) => c.is_favorite)].reverse();
     const allReversed = [...fixtureCourses].reverse();
 
     await saveFavoriteCourses(favoritesReversed);
     await saveAllCourses(allReversed);
-
-    const storedFavorites = await getStoredFavoriteCourses();
-    const storedAll = await getStoredAllCourses();
-
-    expect(storedFavorites.map((c) => c.id)).toEqual(favoritesReversed.map((c) => c.id));
-    expect(storedAll.map((c) => c.id)).toEqual(allReversed.map((c) => c.id));
 
     const user = userEvent.setup();
     mswServer.use(
@@ -231,15 +219,13 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     expect(itemsAfter[1]).toContain(favoritesReversed[1]?.name);
   });
 
-  it("preserves Canvas course order in db.meta across cached loads and updates when Canvas order changes", async () => {
+  it("preserves cached Canvas course order and updates when Canvas order changes", async () => {
     const user = userEvent.setup();
     const byId = new Map(fixtureCourses.map((course) => [course.id, course]));
     const initialOrder = [byId.get(102)!, byId.get(99)!, byId.get(101)!];
     const updatedOrder = [byId.get(101)!, byId.get(102)!, byId.get(99)!];
 
     await saveAllCourses(initialOrder);
-    const storedInitial = await getStoredAllCourses();
-    expect(storedInitial.map((course) => course.id)).toEqual([102, 99, 101]);
 
     const deferredRefresh = createDeferred<Response>();
     mswServer.use(http.get("*/canvas/api/v1/courses", () => deferredRefresh.promise));
@@ -248,30 +234,25 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     await user.click(getLinkOrButton(/todas las materias/i));
 
     await screen.findByText("Sistemas Distribuidos");
-    const getRenderedCourseNames = () =>
+    const getRenderedCourseTexts = () =>
       screen
         .getAllByRole("link")
         .filter((link) => /\/courses\/\d+$/.test(link.getAttribute("href") ?? ""))
-        .map((link) => link.querySelector("p")?.textContent);
+        .map((link) => link.textContent ?? "");
 
-    expect(getRenderedCourseNames()).toEqual([
-      "Sistemas Distribuidos",
-      "Bases de Datos I (Semestre Pasado)",
-      "Ingeniería de Software II",
-    ]);
+    const initialTexts = getRenderedCourseTexts();
+    expect(initialTexts[0]).toContain("Sistemas Distribuidos");
+    expect(initialTexts[1]).toContain("Bases de Datos I (Semestre Pasado)");
+    expect(initialTexts[2]).toContain("Ingeniería de Software II");
 
     deferredRefresh.resolve(HttpResponse.json(updatedOrder));
 
     await waitFor(() => {
-      expect(getRenderedCourseNames()).toEqual([
-        "Ingeniería de Software II",
-        "Sistemas Distribuidos",
-        "Bases de Datos I (Semestre Pasado)",
-      ]);
+      const updatedTexts = getRenderedCourseTexts();
+      expect(updatedTexts[0]).toContain("Ingeniería de Software II");
+      expect(updatedTexts[1]).toContain("Sistemas Distribuidos");
+      expect(updatedTexts[2]).toContain("Bases de Datos I (Semestre Pasado)");
     });
-
-    const storedUpdated = await getStoredAllCourses();
-    expect(storedUpdated.map((course) => course.id)).toEqual([101, 102, 99]);
   });
 
   it("orders favorite courses using Canvas dashboard_positions and syncs reorders via PUT", async () => {
@@ -299,27 +280,27 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
       }),
     );
 
-    await authenticateWithPat(user, "pat-dashboard-positions");
+    const firstRender = await authenticateWithPat(user, "pat-dashboard-positions");
     await screen.findByText(second.name);
 
-    const getDashboardItems = () =>
+    const getRenderedCourseTexts = () =>
       screen
-        .getAllByTestId(/^course-item-\d+$/)
-        .map((node) => node.getAttribute("data-testid"));
+        .getAllByRole("link")
+        .filter((link) => /\/courses\/\d+$/.test(link.getAttribute("href") ?? ""))
+        .map((link) => link.textContent ?? "");
 
-    expect(getDashboardItems()).toEqual([
-      `course-item-${second.id}`,
-      `course-item-${first.id}`,
-    ]);
+    expect(getRenderedCourseTexts()[0]).toContain(second.name);
+    expect(getRenderedCourseTexts()[1]).toContain(first.name);
 
     await user.click(screen.getByRole("button", { name: /ordenar materias/i }));
-    await user.click(screen.getByRole("button", { name: new RegExp(`mover ${first.name} antes`, "i") }));
+    await user.click(
+      screen.getByRole("button", { name: new RegExp(`mover ${first.name} antes`, "i") }),
+    );
 
     await waitFor(() => {
-      expect(getDashboardItems()).toEqual([
-        `course-item-${first.id}`,
-        `course-item-${second.id}`,
-      ]);
+      const updated = getRenderedCourseTexts();
+      expect(updated[0]).toContain(first.name);
+      expect(updated[1]).toContain(second.name);
     });
 
     await waitFor(() => {
@@ -331,9 +312,18 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
       });
     });
 
-    const stored = await getStoredFavoriteCourses();
-    expect(stored.map((c) => c.id)).toEqual([first.id, second.id]);
-    expect(await getPendingDashboardPositions()).toBeNull();
+    firstRender.unmount();
+
+    // Verify reordered list persists across reload
+    mswServer.use(
+      http.get("*/canvas/api/v1/users/self/dashboard_positions", () =>
+        HttpResponse.json(putPayload ?? { dashboard_positions: {} }),
+      ),
+    );
+    render(<App />);
+    await screen.findByText(first.name);
+    expect(getRenderedCourseTexts()[0]).toContain(first.name);
+    expect(getRenderedCourseTexts()[1]).toContain(second.name);
   });
 
   it("persists offline reorder locally and keeps local order over conflicting remote order on reconnect", async () => {
@@ -365,15 +355,14 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     const firstRender = await authenticateWithPat(user, "pat-offline-order");
     await screen.findByText(first.name);
 
-    const getDashboardItems = () =>
+    const getRenderedCourseTexts = () =>
       screen
-        .getAllByTestId(/^course-item-\d+$/)
-        .map((node) => node.getAttribute("data-testid"));
+        .getAllByRole("link")
+        .filter((link) => /\/courses\/\d+$/.test(link.getAttribute("href") ?? ""))
+        .map((link) => link.textContent ?? "");
 
-    expect(getDashboardItems()).toEqual([
-      `course-item-${first.id}`,
-      `course-item-${second.id}`,
-    ]);
+    expect(getRenderedCourseTexts()[0]).toContain(first.name);
+    expect(getRenderedCourseTexts()[1]).toContain(second.name);
 
     Object.defineProperty(window.navigator, "onLine", { value: false, configurable: true });
     window.dispatchEvent(new Event("offline"));
@@ -384,20 +373,19 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     );
 
     await waitFor(() => {
-      expect(getDashboardItems()).toEqual([
-        `course-item-${second.id}`,
-        `course-item-${first.id}`,
-      ]);
-    });
-
-    const pending = await getPendingDashboardPositions();
-    expect(pending?.positions).toEqual({
-      [`course_${second.id}`]: 0,
-      [`course_${first.id}`]: 1,
+      const reordered = getRenderedCourseTexts();
+      expect(reordered[0]).toContain(second.name);
+      expect(reordered[1]).toContain(first.name);
     });
     expect(syncedRemotePositions).toBeNull();
 
+    // Reload while still offline: local order must persist
     firstRender.unmount();
+    const offlineReload = render(<App />);
+    await screen.findByText(second.name);
+    expect(getRenderedCourseTexts()[0]).toContain(second.name);
+    expect(getRenderedCourseTexts()[1]).toContain(first.name);
+    offlineReload.unmount();
 
     // Reconnect and simulate conflicting remote order (first before second)
     Object.defineProperty(window.navigator, "onLine", { value: true, configurable: true });
@@ -413,12 +401,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
       });
     });
 
-    await waitFor(async () => {
-      expect(await getPendingDashboardPositions()).toBeNull();
-    });
-    expect(getDashboardItems()).toEqual([
-      `course-item-${second.id}`,
-      `course-item-${first.id}`,
-    ]);
+    expect(getRenderedCourseTexts()[0]).toContain(second.name);
+    expect(getRenderedCourseTexts()[1]).toContain(first.name);
   });
 });

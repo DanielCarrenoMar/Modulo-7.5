@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
+import { App } from "../../App.tsx";
 import { setStoredServerSyncEnabled } from "../../lib/storage/preferences.ts";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
@@ -25,7 +26,7 @@ describe("S5: Activity bell relocated to header right of Search with unread indi
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it("shows a circular indicator in var(--brand-primary) for unread activity, clears it on visit, and syncs last_seen_activity_at only when serverSyncEnabled is true", async () => {
+  it("shows an unread indicator for unread activity, clears it on visit, and syncs last_seen_activity_at only when serverSyncEnabled is true", async () => {
     const user = userEvent.setup();
     const remoteActivitySyncPayloads: Array<Record<string, unknown>> = [];
 
@@ -50,12 +51,10 @@ describe("S5: Activity bell relocated to header right of Search with unread indi
     const header = screen.getByRole("banner");
     const activityLink = within(header).getByRole("link", { name: /novedades/i });
 
-    // Unread indicator circle using var(--brand-primary) must be visible
     await waitFor(() => {
-      const indicator = activityLink.querySelector(
-        '[data-testid="activity-unread-indicator"], span[class*="brand-primary"]',
-      );
-      expect(indicator).not.toBeNull();
+      expect(
+        activityLink.querySelector('[data-testid="activity-unread-indicator"]'),
+      ).not.toBeNull();
     });
 
     await user.click(activityLink);
@@ -63,22 +62,22 @@ describe("S5: Activity bell relocated to header right of Search with unread indi
       await screen.findByRole("heading", { level: 1, name: /novedades/i }),
     ).toBeInTheDocument();
 
-    // Visiting Novedades updates local last_seen_activity_at and clears the indicator
+    // Visiting Novedades clears the indicator
     await waitFor(() => {
-      const updatedTimestamp = localStorage.getItem("modulo7:last-seen-activity-at");
-      expect(updatedTimestamp).not.toBeNull();
-      expect(updatedTimestamp).not.toBe("2026-01-01T00:00:00.000Z");
-    });
-
-    await waitFor(() => {
-      const indicator = activityLink.querySelector(
-        '[data-testid="activity-unread-indicator"], span[class*="brand-primary"]',
-      );
-      expect(indicator).toBeNull();
+      expect(activityLink.querySelector('[data-testid="activity-unread-indicator"]')).toBeNull();
     });
 
     // Strict opt-in: no remote sync when serverSyncEnabled is false
     expect(remoteActivitySyncPayloads).toHaveLength(0);
+
+    // Persists across remount without re-appearing
+    cleanup();
+    render(<App />);
+    const remountedHeader = await screen.findByRole("banner");
+    const remountedActivityLink = within(remountedHeader).getByRole("link", { name: /novedades/i });
+    expect(
+      remountedActivityLink.querySelector('[data-testid="activity-unread-indicator"]'),
+    ).toBeNull();
   });
 
   it("syncs last_seen_activity_at to the worker when serverSyncEnabled is true", async () => {

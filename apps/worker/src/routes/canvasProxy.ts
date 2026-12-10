@@ -8,7 +8,15 @@ import { isCanvasProxyMethodAllowed } from "../security/methodPolicy.ts";
 import { forwardCanvasApiRequest } from "../services/canvasUpstream.ts";
 
 const CANVAS_PROXY_PREFIX = "/canvas";
-const SAFE_UPSTREAM_HEADERS = ["content-type", "link", "cache-control", "etag"] as const;
+const SAFE_UPSTREAM_HEADERS = [
+  "content-type",
+  "link",
+  "cache-control",
+  "etag",
+  "retry-after",
+  "x-rate-limit-remaining",
+  "x-request-cost",
+] as const;
 
 const COURSE_USERS_PATH_PATTERN = /^\/api\/v1\/courses\/\d+\/users$/;
 const SEARCH_RECIPIENTS_PATH_PATTERN = /^\/api\/v1\/search\/recipients$/;

@@ -27,17 +27,8 @@ describe("unlinked course files ('Otros archivos del curso') and 403 graceful de
     const sectionHeading = await screen.findByRole("heading", {
       name: /Otros archivos del curso/i,
     });
-    let sectionContainer: HTMLElement | null = sectionHeading;
-    while (
-      sectionContainer &&
-      sectionContainer !== document.body &&
-      sectionContainer.tagName !== "SECTION" &&
-      sectionContainer.tagName !== "ARTICLE" &&
-      !sectionContainer.className.includes("rounded-2xl")
-    ) {
-      sectionContainer = sectionContainer.parentElement;
-    }
-    const targetContainer = sectionContainer ?? document.body;
+    const targetContainer =
+      sectionHeading.closest("section") ?? sectionHeading.parentElement ?? document.body;
 
     expect(
       await within(targetContainer).findByText("Plan de Evaluación 2026-25.pdf"),
@@ -85,13 +76,9 @@ describe("unlinked course files ('Otros archivos del curso') and 403 graceful de
     await user.click(moduleToggle);
     expect(await screen.findByText("Introducción a la unidad")).toBeInTheDocument();
 
-    const linkedFileTitle = await screen.findByText("Guía de Arquitectura Limpia.pdf");
-    const linkedFileLink = linkedFileTitle.closest("a");
-    expect(linkedFileLink).not.toBeNull();
-    expect(linkedFileLink?.querySelector('[data-testid="module-item-icon-File"]')).toHaveAttribute(
-      "data-file-kind",
-      "pdf",
-    );
+    expect(
+      await screen.findByRole("link", { name: /Guía de Arquitectura Limpia\.pdf/i }),
+    ).toBeInTheDocument();
   });
 
   it("continues showing cached 'Otros archivos del curso' when offline", async () => {

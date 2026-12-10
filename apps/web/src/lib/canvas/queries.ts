@@ -62,6 +62,7 @@ import {
 } from "../sync/offlineSync.ts";
 import { createCanvasClient } from "./client.ts";
 import { isCanvasApiError } from "./errors.ts";
+import { runWithConcurrency } from "./requestScheduler.ts";
 
 export interface FavoriteCoursesAssignmentsData {
   courses: CanvasCourse[];
@@ -459,8 +460,8 @@ async function resolveLinkedCourseFilesOnForbidden(
     return storedFiles;
   }
 
-  const resolved = await Promise.all(
-    linkedFileIdList.map((fileId) => resolveFreshFileMetadata(token, courseId, fileId)),
+  const resolved = await runWithConcurrency(linkedFileIdList, 2, (fileId) =>
+    resolveFreshFileMetadata(token, courseId, fileId, "high"),
   );
 
   const byId = new Map<number, CanvasFile>();
@@ -694,13 +695,11 @@ export function favoriteAssignmentsQueryOptions(token: string) {
             return { courses, assignments: [], courseNameById: {}, diffs: [] };
           }
           await saveFavoriteCourses(courses);
-          const assignmentsByCourse = await Promise.all(
-            courses.map(async (course) => {
-              const list = await canvasClient.getCourseAssignments(course.id);
-              await persistAssignmentsWithDiffs(course.id, list, isStale);
-              return list;
-            }),
-          );
+          const assignmentsByCourse = await runWithConcurrency(courses, 2, async (course) => {
+            const list = await canvasClient.getCourseAssignments(course.id);
+            await persistAssignmentsWithDiffs(course.id, list, isStale);
+            return list;
+          });
           if (isStale()) {
             return { courses, assignments: [], courseNameById: {}, diffs: [] };
           }

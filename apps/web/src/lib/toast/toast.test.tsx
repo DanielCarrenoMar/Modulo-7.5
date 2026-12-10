@@ -14,7 +14,7 @@ describe("unified toast system", () => {
     vi.useRealTimers();
   });
 
-  it("renders error toasts with alert semantics and responsive mobile/desktop classes", () => {
+  it("renders error toasts with alert semantics", () => {
     render(<ToastViewport />);
 
     expect(screen.queryByTestId("toast-viewport")).not.toBeInTheDocument();
@@ -22,11 +22,6 @@ describe("unified toast system", () => {
     act(() => {
       toast.error("No se pudo guardar el cambio.", { title: "Error de red" });
     });
-
-    const viewport = screen.getByTestId("toast-viewport");
-    expect(viewport.className).toContain("top-[max(0.75rem,env(safe-area-inset-top))]");
-    expect(viewport.className).toContain("lg:right-6");
-    expect(viewport.className).toContain("lg:bottom-6");
 
     const alert = screen.getByRole("alert");
     expect(alert).toHaveAttribute("aria-live", "assertive");

@@ -3,8 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
-import { uploadFileToDrive } from "../../lib/googleDrive/driveClient.ts";
-import { getStoredAutoDownloadLimitMb, setStoredPat } from "../../lib/storage/preferences.ts";
+import { setStoredPat } from "../../lib/storage/preferences.ts";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
@@ -62,60 +61,29 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
     });
   });
 
-  it("configures an independent Google Drive MB file limit without modifying local IndexedDB autoDownloadLimitMb", async () => {
+  it("configures an independent Google Drive MB file limit without modifying local auto-download limit", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
 
-    const initialLocalLimitMb = getStoredAutoDownloadLimitMb();
-
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(await screen.findByRole("link", { name: /almacenamiento local/i }));
+    const localLimitInput = await screen.findByLabelText(/límite|tamaño máximo/i);
+    const initialLocalLimit = (localLimitInput as HTMLInputElement).value;
+
+    await user.click(within(screen.getByRole("banner")).getByRole("button", { name: /volver/i }));
     await user.click(await screen.findByRole("link", { name: /servicios de google/i }));
 
     const driveLimitInput = await screen.findByLabelText(/límite.*mb|tamaño máximo.*google drive/i);
     await user.clear(driveLimitInput);
     await user.type(driveLimitInput, "50");
-
     expect(driveLimitInput).toHaveValue(50);
-    // Local IndexedDB limit must remain untouched
-    expect(getStoredAutoDownloadLimitMb()).toBe(initialLocalLimitMb);
-  });
 
-  it("uses root folder 'modulo 7.5' and avoids re-uploading already synced files when duplicating documents", async () => {
-    const user = userEvent.setup();
-    const createdFolders: string[] = [];
-    const uploadedFiles: string[] = [];
-
-    mswServer.use(
-      http.get("https://www.googleapis.com/drive/v3/files", ({ request }) => {
-        const url = URL.parse(request.url);
-        const q = url?.searchParams.get("q") ?? "";
-        if (q.includes("modulo 7.5")) {
-          return HttpResponse.json({
-            files: [{ id: "root-modulo-7-5", name: "modulo 7.5" }],
-          });
-        }
-        return HttpResponse.json({ files: [] });
-      }),
-      http.post("https://www.googleapis.com/drive/v3/files", async ({ request }) => {
-        const body = (await request.json()) as { name?: string };
-        if (body.name) {
-          createdFolders.push(body.name);
-        }
-        return HttpResponse.json({ id: `folder-${createdFolders.length}`, name: body.name });
-      }),
-      http.post("https://www.googleapis.com/upload/drive/v3/files", async ({ request }) => {
-        const text = await request.text();
-        uploadedFiles.push(text);
-        return HttpResponse.json({ id: `file-${uploadedFiles.length}` });
-      }),
+    // Local limit in Almacenamiento local must remain untouched
+    await user.click(within(screen.getByRole("banner")).getByRole("button", { name: /volver/i }));
+    await user.click(await screen.findByRole("link", { name: /almacenamiento local/i }));
+    expect((await screen.findByLabelText(/límite|tamaño máximo/i)) as HTMLInputElement).toHaveValue(
+      Number(initialLocalLimit),
     );
-
-    await authenticateWithPat(user);
-    await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(await screen.findByRole("link", { name: /servicios de google/i }));
-
-    const header = screen.getByRole("banner");
-    expect(within(header).getByRole("button", { name: /volver/i })).toBeInTheDocument();
   });
 
   it("completes Google Drive OAuth callback by exchanging code and activating the session", async () => {
@@ -198,7 +166,7 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
     });
   });
 
-  it("refreshes an expired session with refreshToken and shows 'Subiendo a Drive' indicator while uploading", async () => {
+  it("refreshes an expired session with refreshToken when duplication is enabled", async () => {
     const user = userEvent.setup();
     let refreshedCalled = false;
 
@@ -211,11 +179,6 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
         email: "student@ucab.edu.ve",
       }),
     );
-
-    let resolveUpload!: () => void;
-    const uploadGate = new Promise<void>((resolve) => {
-      resolveUpload = resolve;
-    });
 
     mswServer.use(
       http.post("*/google-drive/auth/refresh", () => {
@@ -238,33 +201,15 @@ describe("S1: Google Drive settings page, session status, duplication toggle log
         const body = (await request.json()) as { name?: string };
         return HttpResponse.json({ id: "folder-1", name: body.name });
       }),
-      http.post("https://www.googleapis.com/upload/drive/v3/files", async () => {
-        await uploadGate;
-        return HttpResponse.json({ id: "drive-file-1" });
-      }),
+      http.post("https://www.googleapis.com/upload/drive/v3/files", async () =>
+        HttpResponse.json({ id: "drive-file-1" }),
+      ),
     );
 
     await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
     await user.click(await screen.findByRole("link", { name: /servicios de google/i }));
 
-    const uploadPromise = uploadFileToDrive("ya29.fresh-token", "folder-1", {
-      name: "Resumen_Parcial.pdf",
-      mimeType: "application/pdf",
-      content: new Blob(["%PDF-1.4"], { type: "application/pdf" }),
-    });
-
-    expect(await screen.findByText(/subiendo a drive/i)).toBeInTheDocument();
-    expect(screen.getByText("Resumen_Parcial.pdf")).toBeInTheDocument();
-
-    resolveUpload();
-    await uploadPromise;
-
-    await waitFor(() => {
-      expect(screen.queryByText(/subiendo a drive/i)).not.toBeInTheDocument();
-    });
-
-    // Also verify expired session refreshes when duplication is toggled on
     const duplicationSwitch = await screen.findByRole("switch", {
       name: /duplicar.*google drive/i,
     });

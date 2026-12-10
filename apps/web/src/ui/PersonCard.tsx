@@ -30,6 +30,7 @@ interface PersonCardProps {
 export function PersonCard({ person, subtitle, href }: PersonCardProps) {
   const roleLabel = getPersonRoleLabel(person);
   const secondaryText = subtitle ?? person.email;
+  const bioText = person.bio?.trim();
 
   const content = (
     <Card
@@ -43,6 +44,9 @@ export function PersonCard({ person, subtitle, href }: PersonCardProps) {
           <p className="truncate text-sm font-semibold text-[var(--text-primary)]">{person.name}</p>
           {secondaryText ? (
             <p className="truncate text-xs text-[var(--text-secondary)]">{secondaryText}</p>
+          ) : null}
+          {bioText ? (
+            <p className="mt-0.5 line-clamp-2 text-xs text-[var(--text-secondary)]">{bioText}</p>
           ) : null}
         </div>
       </div>

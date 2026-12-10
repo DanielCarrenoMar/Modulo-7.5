@@ -184,6 +184,7 @@ export interface CanvasCourseUser {
   short_name?: string;
   sortable_name?: string;
   avatar_url?: string | null;
+  bio?: string | null;
   email?: string;
   enrollments?: CanvasEnrollmentSummary[];
   registered_in_app?: boolean;

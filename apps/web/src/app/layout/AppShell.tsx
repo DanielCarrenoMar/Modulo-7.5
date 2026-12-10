@@ -159,7 +159,7 @@ function getContentWidthClass(pathname: string): string {
   return "max-w-md md:max-w-3xl lg:max-w-5xl xl:max-w-6xl";
 }
 
-function getSafeBackToPath(state: unknown): string | null {
+export function getSafeBackToPath(state: unknown): string | null {
   if (typeof state !== "object" || state === null) {
     return null;
   }
@@ -436,7 +436,7 @@ export function AppShell() {
     <HeaderTitleContext value={{ setTitleOverride }}>
       <CalendarUndoProvider>
         <div className="min-h-dvh bg-[var(--surface-bg)] pb-20 text-[var(--text-primary)] lg:pb-0 lg:pl-64 xl:pl-72">
-          <header className="sticky top-0 z-10 border-b border-[var(--surface-border)]/60 bg-[var(--surface-bg)]/90 backdrop-blur-md">
+          <header className="sticky top-0 z-10 bg-[var(--surface-bg)]/90 backdrop-blur-md">
             <div
               className={`mx-auto flex ${contentWidth} items-center justify-between gap-3 px-4 py-3 lg:py-4 ${DESKTOP_CONTAINER_CLASS}`}
             >

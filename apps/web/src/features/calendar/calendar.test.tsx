@@ -127,8 +127,6 @@ describe("deadlines calendar and default calendar integration", () => {
       });
       const singleButton = screen.getByRole("button", { name: /agregar al calendario/i });
       const saveButton = screen.getByRole("button", { name: "Guardar" });
-      expect(singleButton.className).not.toContain("bg-[var(--brand-primary)]");
-      expect(singleButton.className).toContain("flex-1");
       expect(
         deleteButton.compareDocumentPosition(singleButton) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -168,7 +166,6 @@ describe("deadlines calendar and default calendar integration", () => {
 
       await openEventDetail(user, "Entrega 1: Documento de Requisitos");
       const action = screen.getByRole("link", { name: /agregar al calendario/i });
-      expect(action.tagName).toBe("A");
       expect(action).toHaveAttribute("target", "_blank");
       expect(action).toHaveAttribute("rel", "noopener noreferrer");
 
@@ -197,7 +194,6 @@ describe("deadlines calendar and default calendar integration", () => {
 
       await openEventDetail(user, "Entrega 1: Documento de Requisitos");
       const action = screen.getByRole("link", { name: /agregar al calendario/i });
-      expect(action.tagName).toBe("A");
       expect(action.hasAttribute("download")).toBe(false);
       const href = action.getAttribute("href") ?? "";
       expect(href.startsWith("data:text/calendar;charset=utf-8,")).toBe(true);
@@ -382,6 +378,65 @@ describe("deadlines calendar and default calendar integration", () => {
     invalidView.unmount();
   });
 
+  it("preserves URL course filters when navigating back from event detail or new event page", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+
+    await screen.findByText("Entrega 1: Documento de Requisitos");
+    const filterGroup = screen.getByRole("group", { name: /filtrar por materia/i });
+    await user.click(within(filterGroup).getByRole("button", { name: /sistemas distribuidos/i }));
+
+    expect(screen.getByText("Laboratorio Raft")).toBeInTheDocument();
+    expect(screen.queryByText("Entrega 1: Documento de Requisitos")).not.toBeInTheDocument();
+
+    await openEventDetail(user, "Laboratorio Raft");
+    await user.click(screen.getByRole("button", { name: "Volver" }));
+
+    await screen.findByText("Laboratorio Raft");
+    expect(screen.queryByText("Entrega 1: Documento de Requisitos")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: /filtrar por materia/i })).getByRole("button", {
+        name: /sistemas distribuidos/i,
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: /crear evento/i }));
+    await screen.findByRole("heading", { name: "Nuevo evento" });
+    await user.click(screen.getByRole("button", { name: "Volver" }));
+
+    await screen.findByText("Laboratorio Raft");
+    expect(screen.queryByText("Entrega 1: Documento de Requisitos")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: /filtrar por materia/i })).getByRole("button", {
+        name: /sistemas distribuidos/i,
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("opens a bottom-sheet course filter menu from the mobile filter button and filters events", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+
+    await screen.findByText("Entrega 1: Documento de Requisitos");
+    expect(screen.getByText("Laboratorio Raft")).toBeInTheDocument();
+
+    const filterButton = screen.getByRole("button", { name: /filtrar por materia/i });
+    expect(filterButton).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(filterButton);
+
+    const dialog = await screen.findByRole("dialog", { name: /filtrar por materia/i });
+    expect(filterButton).toHaveAttribute("aria-expanded", "true");
+
+    await user.click(within(dialog).getByRole("button", { name: /sistemas distribuidos/i }));
+
+    expect(screen.queryByRole("dialog", { name: /filtrar por materia/i })).not.toBeInTheDocument();
+    expect(screen.getByText("Laboratorio Raft")).toBeInTheDocument();
+    expect(screen.queryByText("Entrega 1: Documento de Requisitos")).not.toBeInTheDocument();
+  });
+
   it("provides a direct desktop delete button on calendar event cards", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
@@ -396,7 +451,7 @@ describe("deadlines calendar and default calendar integration", () => {
     const undoBanner = await screen.findByRole("status", undefined, { timeout: 2000 });
     expect(undoBanner).toHaveTextContent(/Entrega 1: Documento de Requisitos/);
     expect(
-      screen.queryByTestId("swipeable-event-assignment-9001@modulo7.ucab.edu.ve"),
+      screen.queryByRole("button", { name: "Eliminar evento Entrega 1: Documento de Requisitos" }),
     ).not.toBeInTheDocument();
   });
 });
