@@ -83,16 +83,6 @@ function sanitizeNodeTree(root: ParentNode): void {
         element.setAttribute("rel", "noopener noreferrer");
       }
     }
-
-    if (tagName === "IMG") {
-      if (element.parentElement?.getAttribute("data-media-scroll") !== "true") {
-        const wrapper = document.createElement("span");
-        wrapper.setAttribute("data-media-scroll", "true");
-        wrapper.setAttribute("class", "block w-full max-w-full overflow-x-auto");
-        element.replaceWith(wrapper);
-        wrapper.appendChild(element);
-      }
-    }
   }
 }
 
