@@ -511,11 +511,12 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
     await user.click(nextButton);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole("heading", {
-          name: /^Ingeniería de Software II · Diagrama Arquitectura\.png$/i,
-        }),
-      ).toBeInTheDocument();
+      const heading = screen.getByRole("heading", {
+        name: /^Ingeniería de Software II · Diagrama Arquitectura\.png$/i,
+      });
+      expect(heading).toBeInTheDocument();
+      const coursePrefix = within(heading).getByText(/Ingeniería de Software II ·/i);
+      expect(coursePrefix).toHaveClass("hidden", "md:inline");
     });
     expect(screen.getByRole("button", { name: /archivo anterior/i })).toBeEnabled();
 

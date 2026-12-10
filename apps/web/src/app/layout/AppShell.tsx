@@ -1,7 +1,7 @@
 import type { CustomCalendarEvent } from "@modulo7/shared";
 import { ArrowLeft, Bell, MagnifyingGlass } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
 import { appUpdatesQueryOptions } from "../../lib/appUpdates/appUpdatesApi.ts";
@@ -45,23 +45,23 @@ import {
 import { BottomNav } from "./BottomNav.tsx";
 
 interface HeaderTitleContextValue {
-  setTitleOverride: (title: string | null) => void;
+  setTitleOverride: (title: string | null, desktopPrefix?: string) => void;
 }
 
 const HeaderTitleContext = createContext<HeaderTitleContextValue | null>(null);
 
-export function useHeaderTitle(title: string | undefined) {
+export function useHeaderTitle(title: string | undefined, desktopPrefix?: string) {
   const context = useContext(HeaderTitleContext);
 
   useEffect(() => {
     if (!context) {
       return;
     }
-    context.setTitleOverride(title ?? null);
+    context.setTitleOverride(title ?? null, desktopPrefix);
     return () => {
       context.setTitleOverride(null);
     };
-  }, [context, title]);
+  }, [context, title, desktopPrefix]);
 }
 
 const ROOT_TAB_PATHS = new Set(["/", "/calendar", "/chat", "/activity", "/settings"]);
@@ -197,7 +197,11 @@ export function AppShell() {
   const activeDownload = useActiveDownload();
   const lastSyncedAt = useLastSyncedAt();
   const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
-  const [override, setOverride] = useState<{ pathname: string; title: string } | null>(null);
+  const [override, setOverride] = useState<{
+    pathname: string;
+    title: string;
+    desktopPrefix?: string;
+  } | null>(null);
   const wasOnlineRef = useRef(isOnline);
 
   useEffect(() => {
@@ -276,12 +280,39 @@ export function AppShell() {
     void syncAllFavoriteCoursesToDrive(token);
   }, [token, isOnline, isCellular, offlineSyncOnCellular, driveDuplicationEnabled, driveSession]);
 
-  const setTitleOverride = (title: string | null) => {
-    setOverride(title ? { pathname, title } : null);
-  };
+  const setTitleOverride = useCallback(
+    (title: string | null, desktopPrefix?: string) => {
+      setOverride((prev) => {
+        if (!title) {
+          return prev?.pathname === pathname ? null : prev;
+        }
+        if (
+          prev &&
+          prev.pathname === pathname &&
+          prev.title === title &&
+          prev.desktopPrefix === desktopPrefix
+        ) {
+          return prev;
+        }
+        return { pathname, title, desktopPrefix };
+      });
+    },
+    [pathname],
+  );
 
-  const pageTitle =
-    override && override.pathname === pathname ? override.title : getDefaultPageTitle(pathname);
+  const activeOverride = override && override.pathname === pathname ? override : null;
+  const pageTitle = activeOverride ? (
+    activeOverride.desktopPrefix ? (
+      <>
+        <span className="hidden md:inline">{activeOverride.desktopPrefix} ·</span>{" "}
+        {activeOverride.title}
+      </>
+    ) : (
+      activeOverride.title
+    )
+  ) : (
+    getDefaultPageTitle(pathname)
+  );
   const isRootTab = ROOT_TAB_PATHS.has(pathname);
   const isSearchPage = pathname === "/search";
   const activeCourseId = getActiveCourseId(pathname);

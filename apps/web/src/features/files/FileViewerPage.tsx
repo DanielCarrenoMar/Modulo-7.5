@@ -431,12 +431,7 @@ export function FileViewerPage() {
 
   const fileKind = resource ? classifyFileKind(resource.mimeType, resource.displayName) : null;
   const courseName = courseQuery.data?.name?.trim();
-  const headerTitle = resource?.displayName
-    ? courseName
-      ? `${courseName} · ${resource.displayName}`
-      : resource.displayName
-    : undefined;
-  useHeaderTitle(headerTitle);
+  useHeaderTitle(resource?.displayName, courseName || undefined);
 
   async function handleManualDownload() {
     if (!resource?.fileMeta || !token || isManualDownloading) {
