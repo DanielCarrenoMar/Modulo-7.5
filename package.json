@@ -11,9 +11,11 @@
     "format:check": "oxfmt --check .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "test:changed": "pnpm --filter \"...[origin/main]\" --filter \"!.\" test",
     "build": "pnpm -r build",
     "stadisticts": "node scripts/startup-statistics.mjs",
-    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build"
+    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build",
+    "verify:changed": "pnpm lint && pnpm format:check && pnpm --filter \"...[origin/main]\" --filter \"!.\" typecheck && pnpm test:changed && pnpm --filter \"...[origin/main]\" --filter \"!.\" build"
   },
   "devDependencies": {
     "eslint-plugin-react-hooks": "^7.1.1",
