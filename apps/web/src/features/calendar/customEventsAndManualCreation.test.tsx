@@ -22,12 +22,14 @@ describe("S4: Custom calendar events and manual event creation in CalendarEventD
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /cancelar/i })).not.toBeInTheDocument();
 
-    // Required fields: title and date; optional: description, weightPercent (0-100), course
+    // Required fields: title and date; optional: time, description, weightPercent (0-100), course
     const titleInput = screen.getByLabelText("Nombre");
     const descriptionInput = screen.getByLabelText("Descripción");
     const dateInput = screen.getByLabelText("Fecha");
+    const timeInput = screen.getByLabelText(/hora/i);
     const weightInput = screen.getByLabelText("Ponderación (%)");
     const courseSelect = screen.getByLabelText(/materia/i);
+    expect(timeInput).toHaveAttribute("type", "time");
 
     // Invalid weight (> 100) should block submission
     await user.type(titleInput, "Taller Presencial");
@@ -48,6 +50,8 @@ describe("S4: Custom calendar events and manual event creation in CalendarEventD
     await screen.findByRole("heading", { name: "Calendario de entregas" });
     expect(await screen.findByText("Taller Presencial")).toBeInTheDocument();
     expect(screen.getByText(/20%/)).toBeInTheDocument();
+    expect(screen.getByText(/Martes,?\s*15\/12\/2026/i)).toBeInTheDocument();
+    expect(screen.queryByText(/vence:/i)).not.toBeInTheDocument();
 
     // Verify persistence across app remount
     cleanup();
@@ -109,5 +113,24 @@ describe("S4: Custom calendar events and manual event creation in CalendarEventD
         customEvents: [],
       }),
     );
+  });
+
+  it("allows setting an optional time when creating an event and shows it on the card", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+    await user.click(await screen.findByRole("button", { name: /crear evento/i }));
+    await screen.findByRole("heading", { name: "Nuevo evento" });
+
+    await user.type(screen.getByLabelText("Nombre"), "Defensa de Proyecto");
+    fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2026-12-16" } });
+    fireEvent.change(screen.getByLabelText(/hora/i), { target: { value: "14:30" } });
+    await user.click(screen.getByRole("button", { name: "Crear" }));
+
+    await screen.findByRole("heading", { name: "Calendario de entregas" });
+    expect(await screen.findByText("Defensa de Proyecto")).toBeInTheDocument();
+    expect(screen.getByText(/Miércoles,?\s*16\/12\/2026,\s*2:30/i)).toBeInTheDocument();
+    expect(screen.queryByText(/vence:/i)).not.toBeInTheDocument();
   });
 });

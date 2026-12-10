@@ -1,5 +1,6 @@
 import {
   formatCalendarDaysRemaining,
+  formatCalendarDueDate,
   getCalendarDaysRemaining,
   groupCalendarEventsByWeek,
 } from "@modulo7/shared";
@@ -250,9 +251,7 @@ export function CalendarPage() {
 
               <ul className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
                 {group.events.map((event) => {
-                  const formattedDueDate = (
-                    Reflect.construct(Date, [event.dueAt]) as Date
-                  ).toLocaleString("es-VE");
+                  const formattedDueDate = formatCalendarDueDate(event.dueAt);
                   const daysRemaining = getCalendarDaysRemaining(event.dueAt, nowMs);
                   const daysRemainingLabel =
                     daysRemaining !== null ? formatCalendarDaysRemaining(daysRemaining) : null;

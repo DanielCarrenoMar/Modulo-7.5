@@ -1,5 +1,6 @@
 import {
   formatUtcMinus4DateInput,
+  formatUtcMinus4TimeInput,
   normalizeDateOnlyToUtcMinus4,
   type CalendarDeadlineEvent,
   type CustomCalendarEvent,
@@ -47,12 +48,14 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
   const isCreateMode = props.mode === "create";
   const event = props.mode === "edit" ? props.event : undefined;
   const initialDateInput = event ? formatUtcMinus4DateInput(event.dueAt) : "";
+  const initialTimeInput = event ? formatUtcMinus4TimeInput(event.dueAt) : "";
   const [title, setTitle] = useState(event?.title ?? "");
   const [weightInput, setWeightInput] = useState(
     typeof event?.weightPercent === "number" ? String(event.weightPercent) : "",
   );
   const [description, setDescription] = useState(event?.description ?? "");
   const [dateInput, setDateInput] = useState(initialDateInput);
+  const [timeInput, setTimeInput] = useState(initialTimeInput);
   const [selectedCourseId, setSelectedCourseId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -70,6 +73,14 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
       setError("Selecciona una fecha válida.");
       return;
     }
+
+    const trimmedTime = timeInput.trim();
+    if (trimmedTime.length > 0 && !/^\d{2}:\d{2}$/.test(trimmedTime)) {
+      setError("Selecciona una hora válida.");
+      return;
+    }
+
+    const dateValue = trimmedTime.length > 0 ? `${trimmedDate}T${trimmedTime}:00-04:00` : trimmedDate;
 
     const trimmedWeight = weightInput.trim();
     let parsedWeight: number | null = null;
@@ -95,7 +106,7 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
             : undefined;
         await props.onCreate({
           title: trimmedTitle,
-          date: trimmedDate,
+          date: dateValue,
           weightPercent: parsedWeight,
           ...(trimmedDescription.length > 0 ? { description: trimmedDescription } : {}),
           ...(matchedCourse ? { courseId: matchedCourse.id, courseName: matchedCourse.name } : {}),
@@ -104,15 +115,17 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
       }
 
       const nextDueAt =
-        trimmedDate === initialDateInput
+        trimmedDate === initialDateInput && trimmedTime === initialTimeInput
           ? props.event.dueAt
-          : normalizeDateOnlyToUtcMinus4(trimmedDate);
+          : trimmedTime.length > 0
+            ? dateValue
+            : normalizeDateOnlyToUtcMinus4(trimmedDate);
       await props.onSave({
         title: trimmedTitle,
         weightPercent: parsedWeight,
         description: trimmedDescription.length > 0 ? trimmedDescription : null,
         dueAt: nextDueAt,
-        dateInput: trimmedDate,
+        dateInput: dateValue,
       });
     } finally {
       setIsSaving(false);
@@ -223,7 +236,7 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
           />
         </label>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-3">
           <label className="block text-xs font-medium text-[var(--text-secondary)]">
             Fecha
             <input
@@ -237,21 +250,33 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
           </label>
 
           <label className="block text-xs font-medium text-[var(--text-secondary)]">
-            Ponderación (%)
+            Hora (opcional)
             <input
-              type="number"
-              min={0}
-              max={100}
-              step="any"
-              placeholder="Ej. 20"
-              value={weightInput}
+              type="time"
+              value={timeInput}
               onChange={(changeEvent) => {
-                setWeightInput(changeEvent.target.value);
+                setTimeInput(changeEvent.target.value);
               }}
               className={INPUT_CLASS}
             />
           </label>
         </div>
+
+        <label className="block text-xs font-medium text-[var(--text-secondary)]">
+          Ponderación (%)
+          <input
+            type="number"
+            min={0}
+            max={100}
+            step="any"
+            placeholder="Ej. 20"
+            value={weightInput}
+            onChange={(changeEvent) => {
+              setWeightInput(changeEvent.target.value);
+            }}
+            className={INPUT_CLASS}
+          />
+        </label>
 
         <label className="block text-xs font-medium text-[var(--text-secondary)]">
           Descripción

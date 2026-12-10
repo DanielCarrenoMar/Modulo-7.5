@@ -186,7 +186,7 @@ export function SwipeableCalendarEventCard({
               <div>
                 <div className="flex items-center justify-between gap-2 md:pr-8">
                   <p className="min-w-0 truncate text-xs text-[var(--text-secondary)]">
-                    Vence: {formattedDueDate}
+                    {formattedDueDate}
                   </p>
                   <span
                     className="max-w-[45%] shrink-0 truncate text-xs font-medium text-[var(--text-secondary)]"
