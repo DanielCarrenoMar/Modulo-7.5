@@ -854,6 +854,10 @@ describe("course detail view, in-app sanitized content, and external redirects",
       });
       expect(firstDeliverable).toHaveAttribute("href", "/courses/101/assignments/9001");
       expect(firstDeliverable).toHaveTextContent("Calificado");
+      expect(firstDeliverable).not.toHaveTextContent(/vence/i);
+      expect(firstDeliverable).toHaveTextContent(
+        /(Lunes|Martes|Miércoles|Jueves|Viernes|Sábado|Domingo)/i,
+      );
 
       const secondDeliverable = screen.getByRole("link", {
         name: /Parcial 1 \(Supervisado\)/i,

@@ -1,5 +1,6 @@
 import {
   classifyModuleItem,
+  formatCalendarDueDate,
   MODULO7_ORIGIN,
   sanitizeExternalUrl,
   type CanvasAssignment,
@@ -202,11 +203,7 @@ function formatDeliverableDueDate(dueAt: string | null): string {
   if (!dueAt) {
     return "Sin fecha límite";
   }
-  const timestamp = parseOptionalTimestamp(dueAt);
-  if (timestamp === null) {
-    return "Sin fecha límite";
-  }
-  return `Vence: ${(Reflect.construct(Date, [timestamp]) as Date).toLocaleString("es-VE")}`;
+  return formatCalendarDueDate(dueAt) || "Sin fecha límite";
 }
 
 export function CourseDetailPage() {
