@@ -68,7 +68,7 @@ async function longPressAndDragCourse(sourceCourseId: number, targetCourseId: nu
   expect(sourceItem).not.toHaveAttribute("data-dragging", "true");
 
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 280));
+    await new Promise((resolve) => setTimeout(resolve, 150));
   });
 
   expect(sourceItem).toHaveAttribute("data-dragging", "true");
