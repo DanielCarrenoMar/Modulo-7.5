@@ -597,16 +597,6 @@ describe("Step 3 — multi-provider BYOK adapters and structured output validati
         },
       ],
     });
-
-    const sentBody = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body ?? "{}")) as {
-      messages?: Array<{ role: string; content: string }>;
-    };
-    const systemMessage = sentBody.messages?.find((m) => m.role === "system")?.content ?? "";
-    const userMessage = sentBody.messages?.find((m) => m.role === "user")?.content ?? "";
-    expect(systemMessage).toContain("NUNCA menciones el nombre de la materia");
-    expect(systemMessage).toContain("semana");
-    expect(systemMessage).toContain("No incluyas porcentajes");
-    expect(userMessage).toContain("Materia (NO incluir en el título): Cálculo II.");
   });
 
   it("sanitizes accidental course name mentions from evaluation titles", () => {

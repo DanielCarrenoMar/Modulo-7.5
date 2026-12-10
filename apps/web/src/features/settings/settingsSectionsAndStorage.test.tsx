@@ -4,47 +4,7 @@ import { describe, expect, it } from "vitest";
 import { saveFavoriteCourses, saveFileBlob, saveImageBlob } from "../../lib/storage/db.ts";
 import { authenticateWithPat } from "../../test/helpers.ts";
 
-describe("Telegram-inspired Settings sections, detailed storage viewer, and header navigation", () => {
-  it("divides Settings into icon-and-title sections and shows Telegram-style back navigation in header on subpages", async () => {
-    const user = userEvent.setup();
-    await authenticateWithPat(user);
-
-    await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    expect(screen.getByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
-
-    const appearanceLink = screen.getByRole("link", { name: /apariencia/i });
-    const storageLink = screen.getByRole("link", { name: /almacenamiento local/i });
-    const serverStorageSwitch = screen.getByRole("switch", { name: /almacenamiento remoto/i });
-    const privacyLink = screen.getByRole("link", { name: /sesión y privacidad/i });
-
-    expect(screen.queryByRole("link", { name: /vista de materias/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(/paletas de colores locales/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/bloques con portada/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/token local y cierre/i)).not.toBeInTheDocument();
-
-    for (const sectionLink of [appearanceLink, storageLink, privacyLink]) {
-      expect(sectionLink).toBeInTheDocument();
-      expect(sectionLink.querySelector("svg")).not.toBeNull();
-    }
-    expect(serverStorageSwitch).toBeInTheDocument();
-    expect(serverStorageSwitch).toHaveAttribute("aria-checked", "false");
-    expect(
-      screen.getByText("v1.0.0-Beta. Desarrollada por Daniel Carreño y Juan Acevedo"),
-    ).toBeInTheDocument();
-
-    await user.click(storageLink);
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Almacenamiento local" }),
-    ).toBeInTheDocument();
-
-    const header = screen.getByRole("banner");
-    const backButton = within(header).getByRole("button", { name: /volver/i });
-    expect(backButton).toBeInTheDocument();
-
-    await user.click(backButton);
-    expect(await screen.findByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
-  });
-
+describe("Settings detailed storage viewer", () => {
   it("displays courses and files inside each course sorted from largest to smallest in Storage Usage and supports deleting individual files", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);

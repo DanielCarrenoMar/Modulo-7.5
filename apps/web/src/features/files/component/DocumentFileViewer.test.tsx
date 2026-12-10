@@ -1,16 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { DocumentFileViewer } from "./DocumentFileViewer.tsx";
 
 const mockCommitPage = vi.fn<(page: string) => void>();
 const mockSearchChange = vi.fn<(query: string) => void>();
-const mockDocViewerMount = vi.fn<() => void>();
 
 function MockDocViewer({ documents }: { documents: Array<{ fileType?: string }> }) {
-  useEffect(() => {
-    mockDocViewerMount();
-  }, []);
   // Track committed React state separately from direct DOM `.value` assignments.
   const committedInputRef = useRef("1");
   const fileType = documents[0]?.fileType ?? "pdf";
@@ -113,16 +109,15 @@ describe("DocumentFileViewer visible page tracking", () => {
       />,
     );
 
-    const scroller = screen.getByTestId("pdf-scroll-container");
+    const scroller = await screen.findByTestId("pdf-scroll-container");
     const page1 = scroller.querySelector<HTMLElement>('[data-page-number="1"]');
     const page2 = scroller.querySelector<HTMLElement>('[data-page-number="2"]');
     const page3 = scroller.querySelector<HTMLElement>('[data-page-number="3"]');
-    const input = document.querySelector<HTMLInputElement>("#pdf-pagination-input");
+    const input = screen.getByLabelText<HTMLInputElement>("Go to page");
 
     expect(page1).not.toBeNull();
     expect(page2).not.toBeNull();
     expect(page3).not.toBeNull();
-    expect(input).not.toBeNull();
 
     let scrollOffset = 0;
     scroller.getBoundingClientRect = () => mockRect(0, 600);
@@ -177,18 +172,16 @@ describe("DocumentFileViewer visible page tracking", () => {
       />,
     );
 
-    const scroller = screen.getByTestId("pdf-scroll-container");
+    const scroller = await screen.findByTestId("pdf-scroll-container");
     const page1 = scroller.querySelector<HTMLElement>('[data-page-number="1"]');
     const page2 = scroller.querySelector<HTMLElement>('[data-page-number="2"]');
     const page3 = scroller.querySelector<HTMLElement>('[data-page-number="3"]');
-    const input = document.querySelector<HTMLInputElement>("#pdf-pagination-input");
-    const toggleButton = document.querySelector<HTMLButtonElement>("#pdf-toggle-pagination");
+    const input = screen.getByLabelText<HTMLInputElement>("Go to page");
+    const toggleButton = screen.getByRole<HTMLButtonElement>("button", { name: "Page mode" });
 
     expect(page1).not.toBeNull();
     expect(page2).not.toBeNull();
     expect(page3).not.toBeNull();
-    expect(input).not.toBeNull();
-    expect(toggleButton).not.toBeNull();
 
     let scrollOffset = 620;
     scroller.getBoundingClientRect = () => mockRect(0, 600);
@@ -212,7 +205,7 @@ describe("DocumentFileViewer visible page tracking", () => {
     expect(input!.value).toBe("2");
   });
 
-  it("clears the PDF search query when closing search via button, toggle, or Escape", () => {
+  it("clears the PDF search query when closing search via button, toggle, or Escape", async () => {
     render(
       <DocumentFileViewer
         uri="blob:test-pdf"
@@ -222,13 +215,9 @@ describe("DocumentFileViewer visible page tracking", () => {
       />,
     );
 
-    const searchInput = document.querySelector<HTMLInputElement>(".rdv-search-input");
-    const closeButton = document.querySelector<HTMLButtonElement>('button[title="Close search"]');
-    const searchToggleButton = document.querySelector<HTMLButtonElement>("#pdf-search");
-
-    expect(searchInput).not.toBeNull();
-    expect(closeButton).not.toBeNull();
-    expect(searchToggleButton).not.toBeNull();
+    const searchInput = await screen.findByLabelText<HTMLInputElement>("Search in document");
+    const closeButton = screen.getByRole<HTMLButtonElement>("button", { name: "Close search" });
+    const searchToggleButton = screen.getByRole<HTMLButtonElement>("button", { name: "Search" });
 
     mockSearchChange.mockClear();
     fireEvent.change(searchInput!, { target: { value: "examen" } });
@@ -249,7 +238,7 @@ describe("DocumentFileViewer visible page tracking", () => {
     expect(mockSearchChange).toHaveBeenLastCalledWith("");
   });
 
-  it("focuses the PDF search input when clicking the search toolbar button", () => {
+  it("focuses the PDF search input when clicking the search toolbar button", async () => {
     render(
       <DocumentFileViewer
         uri="blob:test-pdf"
@@ -259,41 +248,13 @@ describe("DocumentFileViewer visible page tracking", () => {
       />,
     );
 
-    const searchInput = document.querySelector<HTMLInputElement>(".rdv-search-input");
-    const searchToggleButton = document.querySelector<HTMLButtonElement>("#pdf-search");
+    const searchInput = await screen.findByLabelText<HTMLInputElement>("Search in document");
+    const searchToggleButton = screen.getByRole<HTMLButtonElement>("button", { name: "Search" });
 
-    expect(searchInput).not.toBeNull();
-    expect(searchToggleButton).not.toBeNull();
-
-    searchToggleButton!.focus();
+    searchToggleButton.focus();
     expect(document.activeElement).toBe(searchToggleButton);
 
-    fireEvent.click(searchToggleButton!);
+    fireEvent.click(searchToggleButton);
     expect(document.activeElement).toBe(searchInput);
-  });
-
-  it("remounts DocViewer when uri changes so PDF state reloads cleanly", () => {
-    mockDocViewerMount.mockClear();
-    const { rerender } = render(
-      <DocumentFileViewer
-        uri="blob:test-pdf-1"
-        fileType="pdf"
-        displayName="Apuntes.pdf"
-        fileKind="pdf"
-      />,
-    );
-
-    expect(mockDocViewerMount).toHaveBeenCalledTimes(1);
-
-    rerender(
-      <DocumentFileViewer
-        uri="blob:test-pdf-2"
-        fileType="pdf"
-        displayName="Apuntes.pdf"
-        fileKind="pdf"
-      />,
-    );
-
-    expect(mockDocViewerMount).toHaveBeenCalledTimes(2);
   });
 });

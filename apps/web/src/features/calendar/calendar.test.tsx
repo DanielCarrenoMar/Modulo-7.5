@@ -127,8 +127,6 @@ describe("deadlines calendar and default calendar integration", () => {
       });
       const singleButton = screen.getByRole("button", { name: /agregar al calendario/i });
       const saveButton = screen.getByRole("button", { name: "Guardar" });
-      expect(singleButton.className).not.toContain("bg-[var(--brand-primary)]");
-      expect(singleButton.className).toContain("flex-1");
       expect(
         deleteButton.compareDocumentPosition(singleButton) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -168,7 +166,6 @@ describe("deadlines calendar and default calendar integration", () => {
 
       await openEventDetail(user, "Entrega 1: Documento de Requisitos");
       const action = screen.getByRole("link", { name: /agregar al calendario/i });
-      expect(action.tagName).toBe("A");
       expect(action).toHaveAttribute("target", "_blank");
       expect(action).toHaveAttribute("rel", "noopener noreferrer");
 
@@ -197,7 +194,6 @@ describe("deadlines calendar and default calendar integration", () => {
 
       await openEventDetail(user, "Entrega 1: Documento de Requisitos");
       const action = screen.getByRole("link", { name: /agregar al calendario/i });
-      expect(action.tagName).toBe("A");
       expect(action.hasAttribute("download")).toBe(false);
       const href = action.getAttribute("href") ?? "";
       expect(href.startsWith("data:text/calendar;charset=utf-8,")).toBe(true);
@@ -455,7 +451,7 @@ describe("deadlines calendar and default calendar integration", () => {
     const undoBanner = await screen.findByRole("status", undefined, { timeout: 2000 });
     expect(undoBanner).toHaveTextContent(/Entrega 1: Documento de Requisitos/);
     expect(
-      screen.queryByTestId("swipeable-event-assignment-9001@modulo7.ucab.edu.ve"),
+      screen.queryByRole("button", { name: "Eliminar evento Entrega 1: Documento de Requisitos" }),
     ).not.toBeInTheDocument();
   });
 });

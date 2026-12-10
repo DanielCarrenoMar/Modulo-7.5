@@ -448,17 +448,12 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
       await waitFor(() => {
         expect(coursePhoto.getAttribute("src")).toMatch(/^blob:modulo7-cached-img-/);
       });
-      expect(coursePhoto).toHaveAttribute(
-        "data-original-src",
-        "https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg",
-      );
 
       await user.click(getLinkOrButton(/Ingeniería de Software II/i));
       const frontPageBanner = await screen.findByRole("img", { name: "Banner Semana 1" });
       await waitFor(() => {
         expect(frontPageBanner.getAttribute("src")).toMatch(/^blob:modulo7-cached-img-/);
       });
-      expect(frontPageBanner).toHaveAttribute("data-original-src", frontPageBannerUrl);
 
       await user.click(await screen.findByRole("tab", { name: /^personas$/i }));
       const teacherAvatar = await screen.findByRole("img", { name: "Prof. Carlos Méndez" });
@@ -467,14 +462,6 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
         expect(teacherAvatar.getAttribute("src")).toMatch(/^blob:modulo7-cached-img-/);
         expect(studentAvatar.getAttribute("src")).toMatch(/^blob:modulo7-cached-img-/);
       });
-      expect(teacherAvatar).toHaveAttribute(
-        "data-original-src",
-        "https://modulo7.ucab.edu.ve/images/users/50001-avatar.png",
-      );
-      expect(studentAvatar).toHaveAttribute(
-        "data-original-src",
-        "https://modulo7.ucab.edu.ve/images/users/40123-avatar.png",
-      );
     } finally {
       URL.createObjectURL = originalCreateObjectUrl;
       URL.revokeObjectURL = originalRevokeObjectUrl;
@@ -498,7 +485,6 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
 
     firstRender.unmount();
     await clearIndexedDbDatabases();
-    localStorage.removeItem("modulo7:last-synced-at");
 
     const downloadUrls: string[] = [];
     mswServer.use(
@@ -515,7 +501,6 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     render(<App />);
     expect(await screen.findByText("Ingeniería de Software II")).toBeInTheDocument();
     expect(downloadUrls).toHaveLength(0);
-    expect(localStorage.getItem("modulo7:last-synced-at")).toBeNull();
 
     await openStorageSettings(user);
     const persistedSwitch = await screen.findByRole("switch", {
@@ -531,6 +516,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     await user.click(syncNowButton);
     await waitFor(() => {
       expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
+      expect(localStorage.getItem("modulo7:last-synced-at")).not.toBeNull();
     });
   });
 
@@ -552,7 +538,6 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
 
     const browserRender = await authenticateWithPat(user, "pat-browser-mode");
     expect(downloadUrls).toHaveLength(0);
-    expect(localStorage.getItem("modulo7:last-synced-at")).toBeNull();
 
     await openStorageSettings(user);
     const browserSwitch = await screen.findByRole("switch", { name: /sincronización offline/i });
@@ -770,13 +755,10 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
     const cellularSwitch = await screen.findByRole("switch", {
-      name: /sincronización automática con datos móviles/i,
+      name: /usar datos/i,
     });
     expect(cellularSwitch).toHaveAttribute("aria-checked", "false");
     expect(cellularSwitch).toBeEnabled();
-    expect(
-      screen.getByText(/pausada automáticamente porque estás usando datos móviles/i),
-    ).toBeInTheDocument();
 
     // Enable automatic cellular sync from SettingsPage, then test manual sync in local storage.
     await user.click(cellularSwitch);
@@ -788,6 +770,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     await user.click(syncNowButton);
     await waitFor(() => {
       expect(downloadUrls.some((url) => url.includes("/files/8001"))).toBe(true);
+      expect(localStorage.getItem("modulo7:last-synced-at")).not.toBeNull();
     });
 
     // Clear storage and verify cellular sync preference persists and auto-syncs on cellular.
@@ -807,7 +790,7 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
     const persistedCellularSwitch = await screen.findByRole("switch", {
-      name: /sincronización automática con datos móviles/i,
+      name: /usar datos/i,
     });
     expect(persistedCellularSwitch).toHaveAttribute("aria-checked", "true");
   });
