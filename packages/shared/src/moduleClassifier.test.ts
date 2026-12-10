@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fixtureModulesByCourse } from "./fixtures/canvas.ts";
-import {
-  MODULO7_ORIGIN,
-  classifyModuleItem,
-  sanitizeExternalUrl,
-  type CanvasModuleItem,
-} from "./index.ts";
+import { classifyModuleItem, sanitizeExternalUrl, type CanvasModuleItem } from "./index.ts";
 
 function requireDefined<T>(value: T | undefined, message: string): T {
   if (value === undefined) {
@@ -107,14 +102,16 @@ describe("module item classifier and external URL sanitizer", () => {
     expect(sanitizeExternalUrl("https://modulo7.ucab.edu.ve/courses/101")).toBe(
       "https://modulo7.ucab.edu.ve/courses/101",
     );
-    expect(sanitizeExternalUrl("javascript:alert(1)")).toBe(MODULO7_ORIGIN);
-    expect(sanitizeExternalUrl("data:text/html,<script>alert(1)</script>")).toBe(MODULO7_ORIGIN);
-    expect(sanitizeExternalUrl("vbscript:msgbox(1)")).toBe(MODULO7_ORIGIN);
+    expect(sanitizeExternalUrl("javascript:alert(1)")).toBe("https://modulo7.ucab.edu.ve");
+    expect(sanitizeExternalUrl("data:text/html,<script>alert(1)</script>")).toBe(
+      "https://modulo7.ucab.edu.ve",
+    );
+    expect(sanitizeExternalUrl("vbscript:msgbox(1)")).toBe("https://modulo7.ucab.edu.ve");
     expect(
       sanitizeExternalUrl("file:///etc/passwd", "https://modulo7.ucab.edu.ve/courses/101"),
     ).toBe("https://modulo7.ucab.edu.ve/courses/101");
-    expect(sanitizeExternalUrl("")).toBe(MODULO7_ORIGIN);
-    expect(sanitizeExternalUrl(null)).toBe(MODULO7_ORIGIN);
+    expect(sanitizeExternalUrl("")).toBe("https://modulo7.ucab.edu.ve");
+    expect(sanitizeExternalUrl(null)).toBe("https://modulo7.ucab.edu.ve");
 
     const maliciousExternalItem: CanvasModuleItem = {
       id: 6999,
@@ -129,8 +126,7 @@ describe("module item classifier and external URL sanitizer", () => {
     if (sanitizedAction.kind !== "external_link") {
       throw Error("Expected external_link action");
     }
-    expect(sanitizedAction.url.startsWith("javascript:")).toBe(false);
-    expect(sanitizedAction.url).toBe(MODULO7_ORIGIN);
+    expect(sanitizedAction.url).toBe("https://modulo7.ucab.edu.ve");
   });
 
   it("builds safe modulo7.ucab.edu.ve fallback URLs for Quiz and Discussion when html_url is omitted", () => {

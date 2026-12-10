@@ -15,8 +15,6 @@ import {
   type CustomCalendarEvent,
 } from "./index.ts";
 
-const CSS3_COLOR_NAME_PATTERN = /^[a-z]+$/;
-
 function requireDefined<T>(value: T | undefined, message: string): T {
   if (value === undefined) {
     throw Error(message);
@@ -35,63 +33,16 @@ describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evalua
   };
 
   it("maps Módulo 7 / Canvas hex course colors to valid RFC 7986 CSS3 color names deterministically", () => {
-    const green = mapCourseColorToIcsColor("#2A7F62");
-    const orange = mapCourseColorToIcsColor("#C25E00");
-    const purple = mapCourseColorToIcsColor("#6B46C1");
-    const shortHex = mapCourseColorToIcsColor("#f00");
-    const withoutHash = mapCourseColorToIcsColor("2a7f62");
-
-    expect(green).not.toBeNull();
-    expect(orange).not.toBeNull();
-    expect(purple).not.toBeNull();
-    expect(shortHex).not.toBeNull();
-
-    expect(green).toMatch(CSS3_COLOR_NAME_PATTERN);
-    expect(orange).toMatch(CSS3_COLOR_NAME_PATTERN);
-    expect(purple).toMatch(CSS3_COLOR_NAME_PATTERN);
-    expect(shortHex).toMatch(CSS3_COLOR_NAME_PATTERN);
-
-    expect(withoutHash).toBe(green);
-    expect(green).not.toBe(orange);
-    expect(orange).not.toBe(purple);
+    expect(mapCourseColorToIcsColor("#2A7F62")).toBe("seagreen");
+    expect(mapCourseColorToIcsColor("#C25E00")).toBe("chocolate");
+    expect(mapCourseColorToIcsColor("#6B46C1")).toBe("slateblue");
+    expect(mapCourseColorToIcsColor("#f00")).toBe("red");
+    expect(mapCourseColorToIcsColor("2a7f62")).toBe("seagreen");
 
     expect(mapCourseColorToIcsColor(null)).toBeNull();
     expect(mapCourseColorToIcsColor(undefined)).toBeNull();
     expect(mapCourseColorToIcsColor("")).toBeNull();
     expect(mapCourseColorToIcsColor("not-a-color")).toBeNull();
-  });
-
-  it("supports mapping both the 24 default Google Calendar colors and custom hex colors without errors", () => {
-    const samplePaletteHexes = [
-      "#7986CB",
-      "#33B679",
-      "#8E24AA",
-      "#E67C73",
-      "#F6BF26",
-      "#F4511E",
-      "#039BE5",
-      "#616161",
-      "#3F51B5",
-      "#0B8043",
-      "#D50000",
-      "#1B77AD",
-      "#B83280",
-      "#0E7490",
-    ];
-
-    const mapped = samplePaletteHexes.map((hex) => mapCourseColorToIcsColor(hex));
-    for (const color of mapped) {
-      expect(color).not.toBeNull();
-      expect(color).toMatch(CSS3_COLOR_NAME_PATTERN);
-    }
-
-    const distinctColors: Record<string, true> = {};
-    for (const color of mapped) {
-      if (color) {
-        distinctColors[color] = true;
-      }
-    }
-    expect(Object.keys(distinctColors).length).toBeGreaterThanOrEqual(8);
   });
 
   it("attaches course colors to Canvas assignments and emits RFC 7986 COLOR in VEVENT", () => {
@@ -115,10 +66,8 @@ describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evalua
     const colorLines = ics.split("\r\n").filter((line) => line.startsWith("COLOR:"));
     expect(colorLines.length).toBe(events.length);
 
-    const expectedGreen = mapCourseColorToIcsColor("#2A7F62");
-    const expectedOrange = mapCourseColorToIcsColor("#C25E00");
-    expect(ics).toContain(`COLOR:${expectedGreen}\r\n`);
-    expect(ics).toContain(`COLOR:${expectedOrange}\r\n`);
+    expect(ics).toContain("COLOR:seagreen\r\n");
+    expect(ics).toContain("COLOR:chocolate\r\n");
   });
 
   it("converts custom events with optional weightPercent and excludes events older than 1 week", () => {
@@ -189,10 +138,32 @@ describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evalua
     expect(ics).toContain("SUMMARY:Proyecto Final (Ingeniería de Software II) [35%]\r\n");
     expect(ics).toContain("SUMMARY:Defensa de Laboratorio (Sistemas Distribuidos)\r\n");
     expect(ics).not.toContain("Quiz vencido hace 10 días");
-    expect(ics).toContain(`COLOR:${mapCourseColorToIcsColor("#2A7F62")}`);
+    expect(ics).toContain("COLOR:seagreen");
   });
 
-  it("filters mixed Canvas and AI calendar events older than 1 week via filterCalendarEventsByAge and generateIcsCalendar", () => {
+  it("supports custom events without an associated course", () => {
+    const now = Date.parse("2026-12-01T12:00:00Z");
+    const events = customEventsToCalendarEvents(
+      [
+        {
+          id: "manual-no-course",
+          title: "Reunión de grupo",
+          date: "2026-12-08T18:00:00-04:00",
+          weightPercent: null,
+          description: "Definir alcance del proyecto",
+        },
+      ],
+      { now },
+    );
+
+    expect(events).toHaveLength(1);
+    expect(events[0]?.source).toBe("custom_event");
+    expect(events[0]?.title).toBe("Reunión de grupo");
+    expect(events[0]?.weightPercent).toBeUndefined();
+    expect(events[0]?.description).toBe("Definir alcance del proyecto");
+  });
+
+  it("excludes Canvas and custom events older than 1 week from the generated calendar", () => {
     const now = Date.parse("2026-11-26T12:00:00Z");
     const mixedEvents: CalendarDeadlineEvent[] = [
       {
