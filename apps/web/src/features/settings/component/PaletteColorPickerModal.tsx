@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   Alpha,
-  ShadeSlider,
   Wheel,
   hexToHsva,
   hsvaToHex,
@@ -146,24 +145,29 @@ export function PaletteColorPickerModal({
         />
 
         <div className="flex items-center gap-4">
-          <ShadeSlider
-            hsva={hsva}
+          <Alpha
+            aria-label="Brillo"
+            hsva={{ ...hsva, a: hsva.v / 100 }}
             direction="vertical"
             width={10}
             height={220}
             radius={999}
+            background={`linear-gradient(to bottom, ${hsvaToHex({ ...hsva, v: 100, a: 1 })}, rgb(0, 0, 0))`}
+            innerProps={{ style: { touchAction: "none" } }}
             pointer={SliderThumb}
-            onChange={(newShade) => {
-              setHsva((prev) => ({ ...prev, ...newShade }));
+            onChange={(newBrightness) => {
+              setHsva((prev) => ({ ...prev, v: newBrightness.a * 100 }));
             }}
           />
 
           <Alpha
+            aria-label="Opacidad"
             hsva={hsva}
             direction="vertical"
             width={10}
             height={220}
             radius={999}
+            innerProps={{ style: { touchAction: "none" } }}
             pointer={SliderThumb}
             onChange={(newAlpha) => {
               setHsva((prev) => ({ ...prev, ...newAlpha }));
