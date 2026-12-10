@@ -1,9 +1,8 @@
-import { monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { reorder } from "@atlaskit/pragmatic-drag-and-drop/reorder";
 import type { CanvasCourse } from "@modulo7/shared";
-import { ArrowsDownUp, Star } from "@phosphor-icons/react";
+import { Star } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { useNavigate } from "react-router";
 import { createCanvasClient } from "../../lib/canvas/client.ts";
 import {
@@ -23,15 +22,15 @@ import { useCoursesViewPreference, usePat } from "../../lib/storage/preferences.
 import { EmptyState } from "../../ui/EmptyState.tsx";
 import { CourseBlockCard } from "./component/CourseBlockCard.tsx";
 import { CourseListRow } from "./component/CourseListRow.tsx";
-import { COURSE_DND_TYPE, DraggableCourseItem } from "./component/DraggableCourseItem.tsx";
+import { DraggableCourseItem } from "./component/DraggableCourseItem.tsx";
 import { resolveCourseColor } from "./courseVisuals.ts";
+import { useLongPressDragReorder } from "./useLongPressDragReorder.ts";
 
 export function CoursesDashboardPage() {
   const token = usePat() ?? "";
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const viewMode = useCoursesViewPreference();
-  const [isReorderMode, setIsReorderMode] = useState(false);
   const favoritesQuery = useQuery(favoriteCoursesQueryOptions(token));
   const colorsQuery = useQuery(userColorsQueryOptions(token));
   const customColors = colorsQuery.data?.custom_colors;
@@ -84,30 +83,18 @@ export function CoursesDashboardPage() {
     [favoritesQuery.data, reorderMutation],
   );
 
-  useEffect(() => {
-    const currentCourses = favoritesQuery.data;
-    if (!currentCourses || currentCourses.length < 2) {
-      return;
-    }
-
-    return monitorForElements({
-      canMonitor: ({ source }) => source.data.type === COURSE_DND_TYPE,
-      onDrop: ({ source, location }) => {
-        const target = location.current.dropTargets[0];
-        if (!target) {
-          return;
-        }
-        const sourceId = source.data.courseId;
-        const targetId = target.data.courseId;
-        if (typeof sourceId !== "number" || typeof targetId !== "number" || sourceId === targetId) {
-          return;
-        }
-        const startIndex = currentCourses.findIndex((course) => course.id === sourceId);
-        const finishIndex = currentCourses.findIndex((course) => course.id === targetId);
-        handleReorder(startIndex, finishIndex);
-      },
-    });
-  }, [favoritesQuery.data, handleReorder]);
+  const handleReorderById = useCallback(
+    (sourceId: number, targetId: number) => {
+      const currentCourses = favoritesQuery.data;
+      if (!currentCourses || sourceId === targetId) {
+        return;
+      }
+      const startIndex = currentCourses.findIndex((course) => course.id === sourceId);
+      const finishIndex = currentCourses.findIndex((course) => course.id === targetId);
+      handleReorder(startIndex, finishIndex);
+    },
+    [favoritesQuery.data, handleReorder],
+  );
 
   useEffect(() => {
     if (!token) {
@@ -128,26 +115,22 @@ export function CoursesDashboardPage() {
 
   const courses = favoritesQuery.data ?? [];
   const canReorder = courses.length > 1;
+  const {
+    activeDragId,
+    dragOverId,
+    dragOffset,
+    registerItem,
+    handlePointerDown,
+    handleClickCapture,
+    handleContextMenu,
+  } = useLongPressDragReorder({
+    enabled: canReorder,
+    onReorderById: handleReorderById,
+  });
 
   return (
     <section className="space-y-4">
       <div className="flex justify-end gap-2">
-        {canReorder ? (
-          <button
-            type="button"
-            aria-pressed={isReorderMode}
-            onClick={() => setIsReorderMode((prev) => !prev)}
-            aria-label={isReorderMode ? "Terminar de ordenar materias" : "Ordenar materias"}
-            title={isReorderMode ? "Terminar de ordenar materias" : "Ordenar materias"}
-            className={`inline-flex items-center justify-center rounded-xl border p-2 transition ${
-              isReorderMode
-                ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                : "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--brand-secondary)] hover:bg-[var(--surface-elevated)] hover:text-[var(--brand-secondary)]"
-            }`}
-          >
-            <ArrowsDownUp size={18} aria-hidden="true" />
-          </button>
-        ) : null}
         <button
           type="button"
           onClick={() => {
@@ -178,16 +161,18 @@ export function CoursesDashboardPage() {
           data-testid="courses-list-view"
           className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0 xl:grid-cols-3"
         >
-          {courses.map((course, index) => (
+          {courses.map((course) => (
             <DraggableCourseItem
               key={course.id}
               courseId={course.id}
-              courseName={course.name}
-              index={index}
-              total={courses.length}
               canReorder={canReorder}
-              isReorderMode={isReorderMode}
-              onMove={handleReorder}
+              isDragging={activeDragId === course.id}
+              isDraggedOver={dragOverId === course.id}
+              dragOffset={activeDragId === course.id ? dragOffset : null}
+              registerItem={registerItem}
+              onPointerDown={handlePointerDown}
+              onClickCapture={handleClickCapture}
+              onContextMenu={handleContextMenu}
             >
               <CourseListRow course={course} color={resolveCourseColor(course.id, customColors)} />
             </DraggableCourseItem>
@@ -198,16 +183,18 @@ export function CoursesDashboardPage() {
           data-testid="courses-blocks-view"
           className="-mx-4 grid grid-cols-2 gap-0 sm:grid-cols-3 md:mx-0 lg:grid-cols-3 xl:grid-cols-4"
         >
-          {courses.map((course, index) => (
+          {courses.map((course) => (
             <DraggableCourseItem
               key={course.id}
               courseId={course.id}
-              courseName={course.name}
-              index={index}
-              total={courses.length}
               canReorder={canReorder}
-              isReorderMode={isReorderMode}
-              onMove={handleReorder}
+              isDragging={activeDragId === course.id}
+              isDraggedOver={dragOverId === course.id}
+              dragOffset={activeDragId === course.id ? dragOffset : null}
+              registerItem={registerItem}
+              onPointerDown={handlePointerDown}
+              onClickCapture={handleClickCapture}
+              onContextMenu={handleContextMenu}
             >
               <CourseBlockCard
                 course={course}

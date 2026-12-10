@@ -1,5 +1,5 @@
 import { fixtureCourses } from "@modulo7/shared/fixtures";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -24,6 +24,68 @@ function findFavoriteButtonForCourse(courseName: string): HTMLButtonElement {
   }
 
   throw Error(`Could not locate unique favorite toggle button for course "${courseName}"`);
+}
+
+async function longPressAndDragCourse(sourceCourseId: number, targetCourseId: number) {
+  const sourceItem = screen.getByTestId(`course-item-${sourceCourseId}`);
+  const targetItem = screen.getByTestId(`course-item-${targetCourseId}`);
+
+  sourceItem.getBoundingClientRect = () =>
+    ({
+      left: 0,
+      top: 0,
+      right: 100,
+      bottom: 100,
+      width: 100,
+      height: 100,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect;
+
+  targetItem.getBoundingClientRect = () =>
+    ({
+      left: 120,
+      top: 0,
+      right: 220,
+      bottom: 100,
+      width: 100,
+      height: 100,
+      x: 120,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect;
+
+  fireEvent.pointerDown(sourceItem, {
+    pointerId: 1,
+    pointerType: "touch",
+    button: 0,
+    clientX: 50,
+    clientY: 50,
+  });
+
+  // Short hold should not activate dragging yet
+  expect(sourceItem).not.toHaveAttribute("data-dragging", "true");
+
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 280));
+  });
+
+  expect(sourceItem).toHaveAttribute("data-dragging", "true");
+
+  fireEvent.pointerMove(window, {
+    pointerId: 1,
+    pointerType: "touch",
+    clientX: 160,
+    clientY: 50,
+  });
+
+  fireEvent.pointerUp(window, {
+    pointerId: 1,
+    pointerType: "touch",
+    clientX: 160,
+    clientY: 50,
+  });
 }
 
 describe("courses dashboard and optimistic favorites synchronization", () => {
@@ -289,13 +351,12 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
         .filter((link) => /\/courses\/\d+$/.test(link.getAttribute("href") ?? ""))
         .map((link) => link.textContent ?? "");
 
+    expect(screen.queryByRole("button", { name: /ordenar materias/i })).not.toBeInTheDocument();
+
     expect(getRenderedCourseTexts()[0]).toContain(second.name);
     expect(getRenderedCourseTexts()[1]).toContain(first.name);
 
-    await user.click(screen.getByRole("button", { name: /ordenar materias/i }));
-    await user.click(
-      screen.getByRole("button", { name: new RegExp(`mover ${first.name} antes`, "i") }),
-    );
+    await longPressAndDragCourse(first.id, second.id);
 
     await waitFor(() => {
       const updated = getRenderedCourseTexts();
@@ -367,10 +428,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     Object.defineProperty(window.navigator, "onLine", { value: false, configurable: true });
     window.dispatchEvent(new Event("offline"));
 
-    await user.click(screen.getByRole("button", { name: /ordenar materias/i }));
-    await user.click(
-      screen.getByRole("button", { name: new RegExp(`mover ${second.name} antes`, "i") }),
-    );
+    await longPressAndDragCourse(second.id, first.id);
 
     await waitFor(() => {
       const reordered = getRenderedCourseTexts();

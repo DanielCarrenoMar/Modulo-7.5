@@ -36,6 +36,7 @@ export function CourseBlockCard({ course, color }: CourseBlockCardProps) {
               data-original-src={course.image_download_url ?? undefined}
               alt={course.name}
               loading="lazy"
+              draggable={false}
               onError={() => {
                 setFailedUrl(imageUrl);
               }}
