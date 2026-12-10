@@ -135,6 +135,31 @@ function sortMessagesChronologically(
   });
 }
 
+function mergeConversationUpdate(
+  prev: CanvasConversation | undefined,
+  updated: CanvasConversation,
+): CanvasConversation {
+  if (!prev) {
+    return updated;
+  }
+  const mergedById = new Map<number, CanvasConversationMessage>();
+  for (const msg of prev.messages ?? []) {
+    mergedById.set(msg.id, msg);
+  }
+  for (const msg of updated.messages ?? []) {
+    mergedById.set(msg.id, msg);
+  }
+  return {
+    ...prev,
+    ...updated,
+    participants:
+      updated.participants && updated.participants.length > 0
+        ? updated.participants
+        : prev.participants,
+    messages: Array.from(mergedById.values()),
+  };
+}
+
 type ShareScope = "all" | "course" | "selected";
 
 export function ChatPage() {
@@ -338,7 +363,10 @@ export function ChatPage() {
         selectedConversationId,
         trimmed,
       );
-      queryClient.setQueryData(["chat", "conversation", token, selectedConversationId], updated);
+      queryClient.setQueryData<CanvasConversation>(
+        ["chat", "conversation", token, selectedConversationId],
+        (prev) => mergeConversationUpdate(prev, updated),
+      );
       setComposerText("");
       void queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
     } finally {
@@ -436,7 +464,10 @@ export function ChatPage() {
         selectedConversationId,
         messageBody,
       );
-      queryClient.setQueryData(["chat", "conversation", token, selectedConversationId], updated);
+      queryClient.setQueryData<CanvasConversation>(
+        ["chat", "conversation", token, selectedConversationId],
+        (prev) => mergeConversationUpdate(prev, updated),
+      );
       setIsShareOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
     } finally {

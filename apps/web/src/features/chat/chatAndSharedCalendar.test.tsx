@@ -183,10 +183,10 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
       http.post("*/canvas/api/v1/conversations/701/add_message", async ({ request }) => {
         const payload = (await request.json()) as { body?: string };
         sentMessages.push({ body: payload.body ?? "" });
+        // Canvas add_message returns only the newly created message in `messages`
         return HttpResponse.json({
           ...MOCK_CONVERSATION_DETAIL,
           messages: [
-            ...MOCK_CONVERSATION_DETAIL.messages,
             {
               id: 9003,
               created_at: "2026-12-04T15:35:00Z",
@@ -219,6 +219,9 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     await waitFor(() => {
       expect(sentMessages.some((msg) => msg.body.includes("Sí, ya lo subimos hoy."))).toBe(true);
     });
+
+    expect(screen.getByText("¿Ya subieron el documento de arquitectura?")).toBeInTheDocument();
+    expect(screen.getByText("Sí, ya lo subimos hoy.")).toBeInTheDocument();
   });
 
   it("detects structured shared calendar messages, renders 'Agregar al calendario' card, imports into custom events without duplicates, and allows sharing calendar from chat", async () => {
