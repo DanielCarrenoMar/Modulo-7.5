@@ -190,6 +190,7 @@ export function useCalendarEvents() {
   ): Promise<void> {
     const customEventId = parseCustomEventIdFromUid(targetEvent.uid);
     if (customEventId !== null) {
+      const nowIso = Reflect.construct(Date, []).toISOString();
       const updatedEvent: CustomCalendarEvent = {
         id: customEventId,
         ...(targetEvent.courseId > 0 ? { courseId: targetEvent.courseId } : {}),
@@ -198,6 +199,8 @@ export function useCalendarEvents() {
         date: fields.dateInput,
         weightPercent: fields.weightPercent,
         ...(fields.description ? { description: fields.description } : {}),
+        updatedAt: nowIso,
+        deletedAt: null,
       };
       const nextEvents = await updateCustomEvent(updatedEvent);
       queryClient.setQueryData<CustomCalendarEvent[]>(["calendar", "custom-events"], nextEvents);
@@ -233,9 +236,12 @@ export function useCalendarEvents() {
       typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
         ? `manual-${crypto.randomUUID()}`
         : `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const nowIso = Reflect.construct(Date, []).toISOString();
     const record: CustomCalendarEvent = {
       id,
       ...newEvent,
+      updatedAt: newEvent.updatedAt ?? nowIso,
+      deletedAt: newEvent.deletedAt ?? null,
     };
     const nextEvents = await updateCustomEvent(record);
     queryClient.setQueryData<CustomCalendarEvent[]>(["calendar", "custom-events"], nextEvents);

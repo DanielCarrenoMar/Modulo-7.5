@@ -1,6 +1,9 @@
 import {
   detectAssignmentDiffs,
   formatCustomEventUid,
+  isActiveCustomEvent,
+  mergeCustomCalendarEvents,
+  resolveNewerCustomEvent,
   type CanvasCourse,
   type CanvasCourseTab,
   type CanvasFile,
@@ -32,13 +35,13 @@ import {
 } from "../push/pushApi.ts";
 import {
   clearPendingDashboardPositions,
+  getAllStoredCustomEvents,
   getDeletedCalendarEventUids,
   getPendingDashboardPositions,
   getPendingDeletedCustomEventIds,
   getPendingUpdatedCustomEventIds,
   getStoredCourse,
   getStoredCourseAssignments,
-  getStoredCustomEvents,
   getStoredFileBlob,
   getStoredImageBlob,
   mergeCustomEvents,
@@ -623,17 +626,18 @@ export interface CalendarEventsSyncResult {
 export async function syncCalendarEventsWithWorker(
   token: string,
 ): Promise<CalendarEventsSyncResult> {
-  const [localDeleted, localCustomEvents, pendingDeletedCustomIds, pendingUpdatedCustomIds] =
+  const [localDeleted, localAllCustomEvents, pendingDeletedCustomIds, pendingUpdatedCustomIds] =
     await Promise.all([
       getDeletedCalendarEventUids(),
-      getStoredCustomEvents(),
+      getAllStoredCustomEvents(),
       getPendingDeletedCustomEventIds(),
       getPendingUpdatedCustomEventIds(),
     ]);
+  const localActiveCustomEvents = localAllCustomEvents.filter(isActiveCustomEvent);
   if (!token || !getNavigatorOnline()) {
     return {
       deletedEventUids: localDeleted,
-      customEvents: localCustomEvents,
+      customEvents: localActiveCustomEvents,
     };
   }
 
@@ -650,7 +654,7 @@ export async function syncCalendarEventsWithWorker(
     }
 
     const remainingPendingUpdatedCustomIds = new Set(pendingUpdatedCustomIds);
-    const pendingUpdatedToPush = localCustomEvents.filter(
+    const pendingUpdatedToPush = localAllCustomEvents.filter(
       (event) =>
         remainingPendingUpdatedCustomIds.has(event.id) &&
         !remainingPendingDeletedCustomIds.has(event.id),
@@ -671,7 +675,7 @@ export async function syncCalendarEventsWithWorker(
     if (!remote.synced) {
       return {
         deletedEventUids: localDeleted,
-        customEvents: localCustomEvents,
+        customEvents: localActiveCustomEvents,
       };
     }
 
@@ -685,7 +689,7 @@ export async function syncCalendarEventsWithWorker(
         )
       : [];
 
-    const [mergedDeleted, mergedCustomEvents] = await Promise.all([
+    const [mergedDeleted, mergedActiveCustomEvents] = await Promise.all([
       mergeDeletedCalendarEventUids(remoteDeleted),
       mergeCustomEvents(remoteCustomEvents),
     ]);
@@ -693,15 +697,30 @@ export async function syncCalendarEventsWithWorker(
     const remoteDeletedSet = new Set(remoteDeleted);
     const hasPendingLocalDeletions = localDeleted.some((uid) => !remoteDeletedSet.has(uid));
 
-    const remoteCustomIdSet = new Set(remoteCustomEvents.map((event) => event.id));
-    const hasPendingLocalCustomEvents = localCustomEvents.some(
-      (event) => !remoteCustomIdSet.has(event.id),
-    );
+    const remoteCustomById = new Map(remoteCustomEvents.map((event) => [event.id, event]));
+    const customEventsToPush = localAllCustomEvents.filter((localEvent) => {
+      if (remainingPendingDeletedCustomIds.has(localEvent.id)) {
+        return false;
+      }
+      const remoteEvent = remoteCustomById.get(localEvent.id);
+      if (!remoteEvent) {
+        return isActiveCustomEvent(localEvent);
+      }
+      return (
+        resolveNewerCustomEvent(remoteEvent, localEvent) === localEvent &&
+        JSON.stringify(remoteEvent) !== JSON.stringify(localEvent)
+      );
+    });
 
-    if (hasPendingLocalDeletions || hasPendingLocalCustomEvents) {
+    if (hasPendingLocalDeletions || customEventsToPush.length > 0) {
+      const mergedAllForPush = mergeCustomCalendarEvents(localAllCustomEvents, remoteCustomEvents).filter(
+        (event) =>
+          !remainingPendingDeletedCustomIds.has(event.id) &&
+          (isActiveCustomEvent(event) || remoteCustomById.has(event.id)),
+      );
       const updated = await syncCalendarEventsOnWorker(token, {
         ...(hasPendingLocalDeletions ? { deletedEventUids: mergedDeleted } : {}),
-        ...(hasPendingLocalCustomEvents ? { customEvents: mergedCustomEvents } : {}),
+        ...(customEventsToPush.length > 0 ? { customEvents: mergedAllForPush } : {}),
       });
       const finalDeleted =
         Array.isArray(updated.deletedEventUids) && updated.deletedEventUids.length > 0
@@ -713,7 +732,7 @@ export async function syncCalendarEventsWithWorker(
       const finalCustomEvents =
         updatedCustomEvents.length > 0
           ? await mergeCustomEvents(updatedCustomEvents)
-          : mergedCustomEvents;
+          : mergedActiveCustomEvents;
 
       return {
         deletedEventUids: finalDeleted,
@@ -723,12 +742,12 @@ export async function syncCalendarEventsWithWorker(
 
     return {
       deletedEventUids: mergedDeleted,
-      customEvents: mergedCustomEvents,
+      customEvents: mergedActiveCustomEvents,
     };
   } catch {
     return {
       deletedEventUids: localDeleted,
-      customEvents: localCustomEvents,
+      customEvents: localActiveCustomEvents,
     };
   }
 }

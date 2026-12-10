@@ -1,5 +1,7 @@
 import {
+  isActiveCustomEvent,
   isCustomEventUid,
+  mergeCustomCalendarEvents,
   type AssignmentDiffRecord,
   type CalendarEventOverride,
   type CanvasAnnouncement,
@@ -1081,18 +1083,35 @@ export async function saveCustomEvents(events: readonly CustomCalendarEvent[]): 
   await saveMetaValue(CUSTOM_EVENTS_META_KEY, [...events]);
 }
 
-export async function getStoredCustomEvents(): Promise<CustomCalendarEvent[]> {
+export async function getAllStoredCustomEvents(): Promise<CustomCalendarEvent[]> {
   const stored = await getMetaValue<CustomCalendarEvent[]>(CUSTOM_EVENTS_META_KEY);
   return Array.isArray(stored) ? stored : [];
 }
 
+export async function getStoredCustomEvents(): Promise<CustomCalendarEvent[]> {
+  const all = await getAllStoredCustomEvents();
+  return all.filter(isActiveCustomEvent);
+}
+
 export async function deleteCustomEvent(eventId: string): Promise<CustomCalendarEvent[]> {
-  const existing = await getStoredCustomEvents();
-  const next = existing.filter((item) => item.id !== eventId);
-  if (next.length !== existing.length) {
+  const existing = await getAllStoredCustomEvents();
+  const nowIso = Reflect.construct(Date, []).toISOString();
+  let changed = false;
+  const next = existing.map((item) => {
+    if (item.id !== eventId) {
+      return item;
+    }
+    changed = true;
+    return {
+      ...item,
+      updatedAt: nowIso,
+      deletedAt: nowIso,
+    };
+  });
+  if (changed) {
     await saveCustomEvents(next);
   }
-  return next;
+  return next.filter(isActiveCustomEvent);
 }
 
 export async function getPendingDeletedCustomEventIds(): Promise<string[]> {
@@ -1124,31 +1143,12 @@ export async function removePendingDeletedCustomEventId(eventId: string): Promis
 export async function mergeCustomEvents(
   events: readonly CustomCalendarEvent[],
 ): Promise<CustomCalendarEvent[]> {
-  const existing = await getStoredCustomEvents();
-  const byId = new Map<string, CustomCalendarEvent>();
-  for (const item of existing) {
-    if (item && typeof item.id === "string" && item.id.trim().length > 0) {
-      byId.set(item.id, item);
-    }
-  }
-
-  let changed = false;
-  for (const incoming of events) {
-    if (!incoming || typeof incoming.id !== "string" || incoming.id.trim().length === 0) {
-      continue;
-    }
-    const previous = byId.get(incoming.id);
-    if (!previous || JSON.stringify(previous) !== JSON.stringify(incoming)) {
-      byId.set(incoming.id, incoming);
-      changed = true;
-    }
-  }
-
-  const next = Array.from(byId.values());
-  if (changed) {
+  const existing = await getAllStoredCustomEvents();
+  const next = mergeCustomCalendarEvents(existing, events);
+  if (JSON.stringify(existing) !== JSON.stringify(next)) {
     await saveCustomEvents(next);
   }
-  return next;
+  return next.filter(isActiveCustomEvent);
 }
 
 export async function getDeletedCalendarEventUids(): Promise<string[]> {
@@ -1201,20 +1201,26 @@ export async function mergeDeletedCalendarEventUids(uids: readonly string[]): Pr
 export async function updateCustomEvent(
   updated: CustomCalendarEvent,
 ): Promise<CustomCalendarEvent[]> {
-  const existing = await getStoredCustomEvents();
+  const existing = await getAllStoredCustomEvents();
+  const nowIso = Reflect.construct(Date, []).toISOString();
+  const normalized: CustomCalendarEvent = {
+    ...updated,
+    updatedAt: updated.updatedAt ?? nowIso,
+    deletedAt: updated.deletedAt ?? null,
+  };
   let found = false;
   const next = existing.map((item) => {
-    if (item.id === updated.id) {
+    if (item.id === normalized.id) {
       found = true;
-      return updated;
+      return normalized;
     }
     return item;
   });
   if (!found) {
-    next.push(updated);
+    next.push(normalized);
   }
   await saveCustomEvents(next);
-  return next;
+  return next.filter(isActiveCustomEvent);
 }
 
 export async function getPendingUpdatedCustomEventIds(): Promise<string[]> {

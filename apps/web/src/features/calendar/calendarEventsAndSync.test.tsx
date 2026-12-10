@@ -5,7 +5,11 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
 import { clearAiProviderConfig, saveAiProviderConfig } from "../../lib/ai/config.ts";
-import { addDeletedCalendarEventUid, saveCustomEvents } from "../../lib/storage/db.ts";
+import {
+  addDeletedCalendarEventUid,
+  getStoredCustomEvents,
+  saveCustomEvents,
+} from "../../lib/storage/db.ts";
 import {
   authenticateWithPat,
   setNavigatorOnline,
@@ -453,5 +457,105 @@ describe("calendar events: temporary .ics with COLOR, AI evaluations with weight
       expect(deletedRequestUids).toContain("custom-event-ai-offline-delete-1@modulo7.ucab.edu.ve");
     });
     expect(screen.queryByText("Entrega IA Offline")).not.toBeInTheDocument();
+  });
+
+  it("resolves local vs remote custom event conflicts by updatedAt/deletedAt on sync", async () => {
+    const user = userEvent.setup();
+    const now = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const dueIso = (Reflect.construct(Date, [now + 3 * dayMs]) as Date).toISOString();
+
+    const localNewer: CustomCalendarEvent = {
+      id: "sync-lww-local-wins",
+      courseId: 101,
+      courseName: "Ingeniería de Software II",
+      title: "Título Local Más Nuevo",
+      date: dueIso,
+      weightPercent: 20,
+      updatedAt: "2026-12-10T15:00:00.000Z",
+      deletedAt: null,
+    };
+    const remoteOlder: CustomCalendarEvent = {
+      ...localNewer,
+      title: "Título Remoto Viejo",
+      updatedAt: "2026-12-10T10:00:00.000Z",
+    };
+
+    const localLegacy: CustomCalendarEvent = {
+      id: "sync-lww-remote-wins",
+      courseId: 101,
+      courseName: "Ingeniería de Software II",
+      title: "Título Local Legacy",
+      date: dueIso,
+      weightPercent: 10,
+    };
+    const remoteNewer: CustomCalendarEvent = {
+      ...localLegacy,
+      title: "Título Remoto Con Timestamp",
+      updatedAt: "2026-12-10T11:00:00.000Z",
+      deletedAt: null,
+    };
+
+    const localToDelete: CustomCalendarEvent = {
+      id: "sync-lww-remote-deleted",
+      courseId: 101,
+      courseName: "Ingeniería de Software II",
+      title: "Evento Borrado En Remoto",
+      date: dueIso,
+      weightPercent: 15,
+      updatedAt: "2026-12-10T09:00:00.000Z",
+      deletedAt: null,
+    };
+    const remoteTombstone: CustomCalendarEvent = {
+      ...localToDelete,
+      updatedAt: "2026-12-10T12:00:00.000Z",
+      deletedAt: "2026-12-10T12:00:00.000Z",
+    };
+
+    const pushedPayloads: Array<{ customEvents?: CustomCalendarEvent[] }> = [];
+
+    mswServer.use(
+      http.get("*/calendar/events", () =>
+        HttpResponse.json({
+          ok: true,
+          synced: true,
+          deletedEventUids: [],
+          customEvents: [remoteOlder, remoteNewer, remoteTombstone],
+        }),
+      ),
+      http.put("*/calendar/events", async ({ request }) => {
+        const body = (await request.json()) as { customEvents?: CustomCalendarEvent[] };
+        pushedPayloads.push(body);
+        return HttpResponse.json({
+          ok: true,
+          deletedEventUids: [],
+          customEvents: body.customEvents ?? [],
+        });
+      }),
+    );
+
+    await saveCustomEvents([localNewer, localLegacy, localToDelete]);
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+
+    expect(await screen.findByText("Título Local Más Nuevo")).toBeInTheDocument();
+    expect(await screen.findByText("Título Remoto Con Timestamp")).toBeInTheDocument();
+    expect(screen.queryByText("Título Remoto Viejo")).not.toBeInTheDocument();
+    expect(screen.queryByText("Título Local Legacy")).not.toBeInTheDocument();
+    expect(screen.queryByText("Evento Borrado En Remoto")).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(pushedPayloads.length).toBeGreaterThanOrEqual(1);
+    });
+    const pushedWinner = pushedPayloads[0]?.customEvents?.find(
+      (item) => item.id === "sync-lww-local-wins",
+    );
+    expect(pushedWinner?.title).toBe("Título Local Más Nuevo");
+
+    const storedActive = await getStoredCustomEvents();
+    expect(storedActive.map((item) => item.id).sort()).toEqual([
+      "sync-lww-local-wins",
+      "sync-lww-remote-wins",
+    ]);
   });
 });
