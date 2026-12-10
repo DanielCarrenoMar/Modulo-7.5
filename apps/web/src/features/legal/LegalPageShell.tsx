@@ -24,7 +24,7 @@ export function LegalPageShell({ standalone = false, title, children }: LegalPag
               <h1 className="text-sm font-bold leading-tight text-[var(--text-primary)]">
                 {title}
               </h1>
-              <p className="text-[11px] text-[var(--text-secondary)]">modulo 7.5</p>
+              <p className="text-[11px] text-[var(--text-secondary)]">Módulo 7.5</p>
             </div>
           </div>
 

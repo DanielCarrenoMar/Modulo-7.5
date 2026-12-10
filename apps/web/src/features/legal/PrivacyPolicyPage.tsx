@@ -21,7 +21,7 @@ export function PrivacyPolicyPage({ standalone = false }: PrivacyPolicyPageProps
         <div className="space-y-1">
           <h2 className="text-lg font-bold text-[var(--text-primary)]">Política de Privacidad</h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Última actualización: {LAST_UPDATED} · Aplicación: <strong>modulo 7.5</strong>
+            Última actualización: {LAST_UPDATED} · Aplicación: <strong>Módulo 7.5</strong>
           </p>
         </div>
 
@@ -30,7 +30,7 @@ export function PrivacyPolicyPage({ standalone = false }: PrivacyPolicyPageProps
             1. Información que procesa la aplicación
           </h3>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-            <strong>modulo 7.5</strong> es una aplicación web enfocada en estudiantes de la UCAB
+            <strong>Módulo 7.5</strong> es una aplicación web enfocada en estudiantes de la UCAB
             para mejorar la experiencia de uso de Módulo 7 (Canvas LMS). Para funcionar, procesa
             únicamente la información necesaria para mostrar tus materias, tareas, calificaciones,
             archivos y calendario académico.
@@ -57,7 +57,7 @@ export function PrivacyPolicyPage({ standalone = false }: PrivacyPolicyPageProps
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
             Si decides conectar tu cuenta de Google de forma opcional, la aplicación solicita
             únicamente el alcance mínimo <code>{GOOGLE_DRIVE_SCOPE}</code>, el cual limita el acceso
-            de <strong>modulo 7.5</strong> exclusivamente a los archivos y carpetas creados o
+            de <strong>Módulo 7.5</strong> exclusivamente a los archivos y carpetas creados o
             abiertos por la propia aplicación dentro de la carpeta raíz{" "}
             <strong>{GOOGLE_DRIVE_ROOT_FOLDER_NAME}</strong> en tu Google Drive.
           </p>
@@ -73,7 +73,7 @@ export function PrivacyPolicyPage({ standalone = false }: PrivacyPolicyPageProps
             </li>
             <li>
               El uso y la transferencia de información recibida de las APIs de Google por parte de{" "}
-              <strong>modulo 7.5</strong> cumplen estrictamente con la{" "}
+              <strong>Módulo 7.5</strong> cumplen estrictamente con la{" "}
               <a
                 href="https://developers.google.com/terms/api-services-user-data-policy"
                 target="_blank"

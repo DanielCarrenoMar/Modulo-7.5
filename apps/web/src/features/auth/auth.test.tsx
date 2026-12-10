@@ -27,7 +27,7 @@ describe("PAT onboarding, authentication guard, and logout", () => {
     expect(screen.queryByLabelText(/token|pat/i)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /entendido, continuar/i }));
 
-    expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /módulo 7\.5/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/token|pat/i)).toBeInTheDocument();
 
     const settingsLink = screen

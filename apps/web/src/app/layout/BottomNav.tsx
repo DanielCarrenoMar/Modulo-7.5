@@ -31,7 +31,7 @@ export function BottomNav({ hasUnreadChat = false }: { hasUnreadChat?: boolean }
       <div aria-hidden="true" className="hidden items-center gap-2.5 px-6 pt-6 pb-8 lg:flex">
         <Modulo7Logo className="h-8 w-8 shrink-0 text-[var(--text-primary)]" />
         <span className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
-          Módulo 7
+          Módulo 7.5
         </span>
       </div>
       <div className="mx-auto grid max-w-2xl grid-cols-4 lg:mx-0 lg:flex lg:max-w-none lg:flex-col lg:gap-1 lg:px-3">

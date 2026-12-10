@@ -10,7 +10,7 @@ export function Modulo7Logo({
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 850 850"
       role="img"
-      aria-label="Logo de modulo 7.5"
+      aria-label="Logo de Módulo 7.5"
       className={className}
     >
       <path

@@ -22,7 +22,7 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
       const header = screen.getByRole("banner");
       const nav = screen.getByRole("navigation");
       expect(nav).toBeInTheDocument();
-      expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: /módulo 7\.5/i })).toBeInTheDocument();
       expect(screen.getByRole("heading", { level: 1, name: "Mis materias" })).toBeInTheDocument();
 
       const homeLink = screen.getByRole("link", { name: /inicio|materias/i });
@@ -52,7 +52,7 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
 
       await user.click(settingsLink);
       expect(screen.getByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
-      expect(screen.getByRole("img", { name: /modulo 7\.5/i })).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: /módulo 7\.5/i })).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /apariencia/i })).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /almacenamiento local/i })).toBeInTheDocument();
 

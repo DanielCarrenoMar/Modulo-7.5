@@ -9,7 +9,7 @@ self.addEventListener("push", (event) => {
     }
   }
 
-  const title = typeof payload.title === "string" && payload.title ? payload.title : "Módulo 7";
+  const title = typeof payload.title === "string" && payload.title ? payload.title : "Módulo 7.5";
   const body =
     typeof payload.body === "string" && payload.body
       ? payload.body

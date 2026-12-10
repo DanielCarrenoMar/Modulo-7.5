@@ -13,8 +13,8 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["logo.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png"],
       manifest: {
-        name: "Módulo 7",
-        short_name: "Módulo 7",
+        name: "Módulo 7.5",
+        short_name: "Módulo 7.5",
         description:
           "Aplicación Web Progresiva móvil y local-first para estudiantes de Módulo 7 (UCAB).",
         start_url: "/",

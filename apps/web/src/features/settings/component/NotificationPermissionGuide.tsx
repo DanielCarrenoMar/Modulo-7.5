@@ -15,18 +15,18 @@ interface NotificationPermissionGuideProps {
 const IOS_INSTALL_STEPS = [
   "Toca el botón Compartir (cuadro con flecha hacia arriba) en Safari.",
   "Selecciona «Agregar a pantalla de inicio».",
-  "Abre Módulo 7 desde ese ícono y vuelve a Ajustes → Notificaciones.",
+  "Abre Módulo 7.5 desde ese ícono y vuelve a Ajustes → Notificaciones.",
 ] as const;
 
 const UNBLOCK_STEPS_BY_PLATFORM: Record<CalendarPlatform, readonly string[]> = {
   android: [
-    "Toca el ícono de ajustes o candado junto a la barra de direcciones (o abre Ajustes de Android → Aplicaciones → Módulo 7 / Chrome → Notificaciones).",
+    "Toca el ícono de ajustes o candado junto a la barra de direcciones (o abre Ajustes de Android → Aplicaciones → Módulo 7.5 / Chrome → Notificaciones).",
     "Cambia el permiso de Notificaciones a «Permitir».",
     "Vuelve a la app y pulsa «Probar notificación».",
   ],
   ios: [
     "Abre Ajustes de tu iPhone o iPad.",
-    "Busca «Módulo 7» (o entra en Notificaciones → Módulo 7).",
+    "Busca «Módulo 7.5» (o entra en Notificaciones → Módulo 7.5).",
     "Activa «Permitir notificaciones» y vuelve a la app.",
   ],
   desktop: [
@@ -38,13 +38,13 @@ const UNBLOCK_STEPS_BY_PLATFORM: Record<CalendarPlatform, readonly string[]> = {
 
 const SYSTEM_CHECK_STEPS_BY_PLATFORM: Record<CalendarPlatform, readonly string[]> = {
   android: [
-    "Mantén presionado el ícono de Módulo 7 → Información de la app → Notificaciones y confirma que estén activadas.",
+    "Mantén presionado el ícono de Módulo 7.5 → Información de la app → Notificaciones y confirma que estén activadas.",
     "Verifica también en Ajustes de Android → Aplicaciones → Chrome → Notificaciones.",
     "Comprueba que no esté activo el modo «No molestar» o el ahorro de batería restrictivo.",
   ],
   ios: [
-    "Asegúrate de abrir Módulo 7 desde el ícono instalado en tu pantalla de inicio (no desde Safari).",
-    "Ve a Ajustes de iOS → Notificaciones → Módulo 7 y verifica que «Permitir notificaciones» esté activo.",
+    "Asegúrate de abrir Módulo 7.5 desde el ícono instalado en tu pantalla de inicio (no desde Safari).",
+    "Ve a Ajustes de iOS → Notificaciones → Módulo 7.5 y verifica que «Permitir notificaciones» esté activo.",
     "Revisa que no tengas activo un modo de Concentración o «No molestar».",
   ],
   desktop: [
@@ -178,7 +178,7 @@ export function NotificationPermissionGuide({
         />
       ) : permissionState === "unsupported" ? (
         <p className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)]/70 p-3 text-xs text-[var(--text-secondary)]">
-          Este navegador no expone la API de notificaciones push. Prueba abrir Módulo 7 en Chrome o
+          Este navegador no expone la API de notificaciones push. Prueba abrir Módulo 7.5 en Chrome o
           Edge (Android/escritorio), o instálala desde Safari en iOS 16.4+.
         </p>
       ) : permissionState === "denied" ? (

@@ -93,7 +93,7 @@ function getDefaultPageTitle(pathname: string): string {
   if (matchPath("/courses/:courseId/files/:fileId", pathname)) return "Archivo";
   if (matchPath("/courses/:courseId/:section?", pathname)) return "Materia";
   if (matchPath("/calendar/events/:eventUid", pathname)) return "Evento";
-  return "Módulo 7";
+  return "Módulo 7.5";
 }
 
 function getActiveCourseId(pathname: string): number | null {

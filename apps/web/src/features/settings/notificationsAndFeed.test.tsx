@@ -350,7 +350,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
 
       await waitFor(() => {
         expect(grantedMock.showNotification).toHaveBeenCalledWith(
-          "Módulo 7",
+          "Módulo 7.5",
           expect.objectContaining({
             body: expect.stringMatching(/notificaciones están activas/i),
             icon: "/icon-192.png",

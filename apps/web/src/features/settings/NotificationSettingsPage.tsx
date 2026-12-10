@@ -351,7 +351,7 @@ export function NotificationSettingsPage() {
   }
 
   async function handleTestNotification() {
-    const shown = await showLocalNotification("Módulo 7", {
+    const shown = await showLocalNotification("Módulo 7.5", {
       body: "Las notificaciones están activas en este dispositivo.",
       tag: "modulo7-test-notification",
     });

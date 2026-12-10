@@ -17,7 +17,7 @@ export function TermsOfServicePage({ standalone = false }: TermsOfServicePagePro
         <div className="space-y-1">
           <h2 className="text-lg font-bold text-[var(--text-primary)]">Condiciones de Servicio</h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Última actualización: {LAST_UPDATED} · Aplicación: <strong>modulo 7.5</strong>
+            Última actualización: {LAST_UPDATED} · Aplicación: <strong>Módulo 7.5</strong>
           </p>
         </div>
 
@@ -26,7 +26,7 @@ export function TermsOfServicePage({ standalone = false }: TermsOfServicePagePro
             1. Naturaleza del servicio
           </h3>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-            <strong>modulo 7.5</strong> es una herramienta independiente desarrollada por Daniel
+            <strong>Módulo 7.5</strong> es una herramienta independiente desarrollada por Daniel
             Carreño y Juan Acevedo para facilitar la consulta y organización académica de
             estudiantes de la UCAB. No es un producto oficial de la UCAB ni de Instructure (Canvas)
             y no está afiliada ni respaldada por dichas instituciones.
@@ -65,7 +65,7 @@ export function TermsOfServicePage({ standalone = false }: TermsOfServicePagePro
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
             Podemos actualizar estas Condiciones de Servicio cuando incorporemos nuevas funciones o
             requisitos legales. Si tienes dudas sobre el servicio o sobre el manejo de datos, puedes
-            comunicarte con los desarrolladores de <strong>modulo 7.5</strong> a través del
+            comunicarte con los desarrolladores de <strong>Módulo 7.5</strong> a través del
             repositorio oficial del proyecto.
           </p>
         </section>
