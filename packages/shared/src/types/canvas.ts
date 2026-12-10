@@ -39,6 +39,10 @@ export interface CanvasUserColorsResponse {
   custom_colors: Record<string, string>;
 }
 
+export interface CanvasDashboardPositionsResponse {
+  dashboard_positions: Record<string, number>;
+}
+
 export type CanvasModuleItemType =
   | "File"
   | "Page"

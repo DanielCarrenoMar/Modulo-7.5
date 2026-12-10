@@ -8,6 +8,7 @@ import {
   type CanvasCourseTab,
   type CanvasCourseUser,
   type CanvasCreateSubmissionPayload,
+  type CanvasDashboardPositionsResponse,
   type CanvasFile,
   type CanvasFileUploadPreRegisterResponse,
   type CanvasModule,
@@ -162,6 +163,20 @@ export function createCanvasClient(token: string) {
     },
     getUserColors(): Promise<CanvasUserColorsResponse> {
       return requestJson<CanvasUserColorsResponse>("/users/self/colors");
+    },
+    getDashboardPositions(): Promise<CanvasDashboardPositionsResponse> {
+      return requestJson<CanvasDashboardPositionsResponse>("/users/self/dashboard_positions");
+    },
+    updateDashboardPositions(
+      dashboardPositions: Record<string, number>,
+    ): Promise<CanvasDashboardPositionsResponse> {
+      return requestJson<CanvasDashboardPositionsResponse>("/users/self/dashboard_positions", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ dashboard_positions: dashboardPositions }),
+      });
     },
     getFavoriteCourses(): Promise<CanvasCourse[]> {
       return requestPaginated<CanvasCourse>(

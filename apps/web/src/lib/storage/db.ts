@@ -1073,6 +1073,7 @@ export async function getStoredCourseConferences(courseId: number): Promise<Stor
 const CUSTOM_EVENTS_META_KEY = "customEvents";
 const PENDING_DELETED_CUSTOM_EVENT_IDS_META_KEY = "pendingDeletedCustomEventIds";
 const PENDING_UPDATED_CUSTOM_EVENT_IDS_META_KEY = "pendingUpdatedCustomEventIds";
+const PENDING_DASHBOARD_POSITIONS_META_KEY = "pendingDashboardPositions";
 const DELETED_CALENDAR_EVENT_UIDS_META_KEY = "deletedCalendarEventUids";
 const CALENDAR_EVENT_OVERRIDES_META_KEY = "calendarEventOverrides";
 
@@ -1275,4 +1276,73 @@ export async function removeCalendarEventOverride(
   delete next[uid];
   await saveMetaValue(CALENDAR_EVENT_OVERRIDES_META_KEY, next);
   return next;
+}
+
+export interface PendingDashboardPositions {
+  positions: Record<string, number>;
+  updatedAt: string;
+}
+
+export function buildDashboardPositionsMap(
+  courses: readonly Pick<CanvasCourse, "id">[],
+): Record<string, number> {
+  const positions: Record<string, number> = {};
+  courses.forEach((course, index) => {
+    positions[`course_${course.id}`] = index;
+  });
+  return positions;
+}
+
+export function sortCoursesByDashboardPositions<T extends Pick<CanvasCourse, "id">>(
+  courses: readonly T[],
+  positions: Record<string, number> | null | undefined,
+): T[] {
+  if (!positions || Object.keys(positions).length === 0) {
+    return [...courses];
+  }
+  return courses
+    .map((course, index) => ({
+      course,
+      index,
+      position: positions[`course_${course.id}`],
+    }))
+    .sort((a, b) => {
+      const aPos = typeof a.position === "number" ? a.position : Number.MAX_SAFE_INTEGER;
+      const bPos = typeof b.position === "number" ? b.position : Number.MAX_SAFE_INTEGER;
+      return aPos !== bPos ? aPos - bPos : a.index - b.index;
+    })
+    .map((entry) => entry.course);
+}
+
+export async function getPendingDashboardPositions(): Promise<PendingDashboardPositions | null> {
+  const stored = await getMetaValue<PendingDashboardPositions | null>(
+    PENDING_DASHBOARD_POSITIONS_META_KEY,
+  );
+  if (
+    !stored ||
+    typeof stored !== "object" ||
+    !stored.positions ||
+    typeof stored.positions !== "object" ||
+    Array.isArray(stored.positions)
+  ) {
+    return null;
+  }
+  return stored;
+}
+
+export async function savePendingDashboardPositions(
+  positions: Record<string, number>,
+): Promise<PendingDashboardPositions> {
+  const record: PendingDashboardPositions = {
+    positions: { ...positions },
+    updatedAt: (Reflect.construct(Date, []) as Date).toISOString(),
+  };
+  await saveMetaValue(PENDING_DASHBOARD_POSITIONS_META_KEY, record);
+  return record;
+}
+
+export async function clearPendingDashboardPositions(): Promise<void> {
+  await withDbRecovery(async (db) => {
+    await db.meta.delete(PENDING_DASHBOARD_POSITIONS_META_KEY);
+  });
 }

@@ -30,7 +30,9 @@ import {
   syncCalendarEventsOnWorker,
 } from "../push/pushApi.ts";
 import {
+  clearPendingDashboardPositions,
   getDeletedCalendarEventUids,
+  getPendingDashboardPositions,
   getPendingDeletedCustomEventIds,
   getPendingUpdatedCustomEventIds,
   getStoredCourse,
@@ -59,6 +61,7 @@ import {
   saveImageBlob,
   saveMetaValue,
   setCourseFilesForbidden,
+  sortCoursesByDashboardPositions,
 } from "../storage/db.ts";
 import {
   getStoredAutoDownloadLimitMb,
@@ -785,6 +788,28 @@ export function syncFavoriteCourseDetailsInBackground(
   return promise.then(() => undefined);
 }
 
+export async function fetchOrderedFavoriteCourses(token: string): Promise<CanvasCourse[]> {
+  const client = createCanvasClient(token);
+  const pending = await getPendingDashboardPositions();
+
+  if (pending) {
+    const [courses] = await Promise.all([
+      client.getFavoriteCourses(),
+      client
+        .updateDashboardPositions(pending.positions)
+        .then(() => clearPendingDashboardPositions())
+        .catch(() => undefined),
+    ]);
+    return sortCoursesByDashboardPositions(courses, pending.positions);
+  }
+
+  const [courses, positionsResponse] = await Promise.all([
+    client.getFavoriteCourses(),
+    client.getDashboardPositions().catch(() => null),
+  ]);
+  return sortCoursesByDashboardPositions(courses, positionsResponse?.dashboard_positions);
+}
+
 export function syncFavoriteCoursesOffline(
   token: string,
   options?: OfflineSyncOptions,
@@ -806,7 +831,7 @@ export function syncFavoriteCoursesOffline(
   const promise = (async (): Promise<CanvasCourse[]> => {
     const client = createCanvasClient(token);
 
-    const favoriteCourses = await client.getFavoriteCourses();
+    const favoriteCourses = await fetchOrderedFavoriteCourses(token);
     if (currentEpoch !== syncEpoch) {
       return favoriteCourses;
     }

@@ -55,6 +55,7 @@ import {
 import {
   canRunOfflineSync,
   collectLinkedFileIds,
+  fetchOrderedFavoriteCourses,
   resolveFreshFileMetadata,
   syncFavoriteCourseDetailsInBackground,
   syncFavoriteCoursesOffline,
@@ -336,7 +337,7 @@ export function favoriteCoursesQueryOptions(token: string) {
           ) {
             return syncFavoriteCoursesOffline(token, { trigger: "auto" });
           }
-          const courses = await createCanvasClient(token).getFavoriteCourses();
+          const courses = await fetchOrderedFavoriteCourses(token);
           if (isStale()) {
             return courses;
           }
