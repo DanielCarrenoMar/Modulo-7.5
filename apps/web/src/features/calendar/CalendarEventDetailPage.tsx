@@ -12,6 +12,7 @@ import { getSafeBackToPath, useHeaderTitle } from "../../app/layout/AppShell.tsx
 import { Button, getButtonClassName } from "../../ui/Button.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
+import { LoadingState } from "../../ui/LoadingState.tsx";
 import { useCalendarUndo } from "./CalendarUndoContext.tsx";
 import {
   resolveCalendarAction,
@@ -80,7 +81,8 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
       return;
     }
 
-    const dateValue = trimmedTime.length > 0 ? `${trimmedDate}T${trimmedTime}:00-04:00` : trimmedDate;
+    const dateValue =
+      trimmedTime.length > 0 ? `${trimmedDate}T${trimmedTime}:00-04:00` : trimmedDate;
 
     const trimmedWeight = weightInput.trim();
     let parsedWeight: number | null = null;
@@ -337,7 +339,7 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
   }
 
   if (isLoading) {
-    return <p className="text-sm text-[var(--text-secondary)]">Cargando evento...</p>;
+    return <LoadingState label="Cargando evento..." />;
   }
 
   if (!event) {

@@ -19,6 +19,7 @@ import { downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
+import { LoadingState } from "../../ui/LoadingState.tsx";
 
 const LazyDocumentFileViewer = lazyWithChunkRecovery(async () => {
   const module = await import("./component/DocumentFileViewer.tsx");
@@ -537,7 +538,7 @@ export function FileViewerPage() {
       ) : null}
 
       {fileQuery.isPending ? (
-        <p className="text-sm text-[var(--text-secondary)]">Cargando archivo...</p>
+        <LoadingState label="Cargando archivo..." />
       ) : !resource ? (
         <EmptyState title="No se encontró este archivo" />
       ) : effectiveQuotaExceeded ? (
@@ -621,9 +622,7 @@ export function FileViewerPage() {
             void handleShareOrOpen();
           }}
         >
-          <Suspense
-            fallback={<p className="text-sm text-[var(--text-secondary)]">Cargando visor...</p>}
-          >
+          <Suspense fallback={<LoadingState label="Cargando visor..." />}>
             <LazyDocumentFileViewer
               uri={
                 resource.objectUrl ??

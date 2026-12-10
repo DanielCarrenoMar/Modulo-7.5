@@ -20,6 +20,7 @@ import {
 } from "../../lib/storage/preferences.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
+import { LoadingState } from "../../ui/LoadingState.tsx";
 import { MarkdownContent } from "../../ui/MarkdownContent.tsx";
 
 const SPANISH_MONTHS = [
@@ -187,7 +188,7 @@ export function ActivityFeedPage() {
   return (
     <section className="space-y-4">
       {assignmentsQuery.isPending && appUpdatesQuery.isPending ? (
-        <p className="text-sm text-[var(--text-secondary)]">Cargando novedades...</p>
+        <LoadingState label="Cargando novedades..." />
       ) : dayGroups.length === 0 ? (
         <EmptyState
           title="Sin calificaciones publicadas"

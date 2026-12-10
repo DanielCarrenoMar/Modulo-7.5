@@ -26,6 +26,7 @@ import { usePat } from "../../lib/storage/preferences.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";
+import { LoadingState } from "../../ui/LoadingState.tsx";
 import { useCalendarEvents } from "../calendar/useCalendarEvents.ts";
 import { ChatMessageContent } from "./component/ChatMessageContent.tsx";
 
@@ -492,7 +493,7 @@ export function ChatPage() {
 
         <div className="space-y-2.5 rounded-2xl border border-[var(--surface-border)]/70 bg-[var(--surface-bg)] p-3">
           {selectedConversationId !== null && conversationDetailQuery.isPending ? (
-            <p className="text-xs text-[var(--text-secondary)]">Cargando mensajes...</p>
+            <LoadingState compact label="Cargando mensajes..." />
           ) : messages.length === 0 ? (
             <p className="text-xs text-[var(--text-secondary)]">
               {isNewDraftChat
@@ -809,7 +810,7 @@ export function ChatPage() {
       </div>
 
       {isLoadingList ? (
-        <p className="text-sm text-[var(--text-secondary)]">Cargando conversaciones...</p>
+        <LoadingState label="Cargando conversaciones..." />
       ) : !hasVisibleEntries ? (
         <EmptyState
           title="Sin resultados"
