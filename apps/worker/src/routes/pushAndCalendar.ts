@@ -1,6 +1,8 @@
 import {
   customEventsToCalendarEvents,
   generateIcsCalendar,
+  isActiveCustomEvent,
+  mergeCustomCalendarEvents,
   parseCustomEventIdFromUid,
   type CustomCalendarEvent,
   type PushPreferences,
@@ -69,26 +71,6 @@ function mergeUniqueEventUids(existing: readonly string[], incoming?: readonly s
   return Array.from(merged);
 }
 
-function mergeUniqueCustomEvents(
-  existing: readonly CustomCalendarEvent[],
-  incoming?: readonly CustomCalendarEvent[],
-): CustomCalendarEvent[] {
-  const merged = new Map<string, CustomCalendarEvent>();
-  for (const event of existing) {
-    if (event && typeof event.id === "string" && event.id.trim().length > 0) {
-      merged.set(event.id, event);
-    }
-  }
-  if (Array.isArray(incoming)) {
-    for (const event of incoming) {
-      if (event && typeof event.id === "string" && event.id.trim().length > 0) {
-        merged.set(event.id, event);
-      }
-    }
-  }
-  return Array.from(merged.values());
-}
-
 function normalizePreferences(
   input: Partial<PushPreferences> | undefined,
   fallback: PushPreferences = DEFAULT_PREFERENCES,
@@ -127,17 +109,18 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
     return c.json({ error: "Invalid JSON body" }, 400);
   }
 
-  const existing = await store.getUserById(auth.userId);
+  const [existing, existingCustomEvents, existingDeletedUids] = await Promise.all([
+    store.getUserById(auth.userId),
+    store.getCalendarEvents(auth.userId),
+    store.getDeletedCanvasEventUids(auth.userId),
+  ]);
   const preferences = normalizePreferences(body.preferences, existing?.preferences);
 
   const feedToken = preferences.calendarFeedEnabled
     ? (existing?.feedToken ?? generateOpaqueFeedToken())
     : null;
-  const deletedEventUids = mergeUniqueEventUids(
-    existing?.deletedEventUids ?? [],
-    body.deletedEventUids,
-  );
-  const customEvents = mergeUniqueCustomEvents(existing?.customEvents ?? [], body.customEvents);
+  const deletedEventUids = mergeUniqueEventUids(existingDeletedUids, body.deletedEventUids);
+  const customEvents = mergeCustomCalendarEvents(existingCustomEvents, body.customEvents);
   const nowIso = Reflect.construct(Date, [nowMs]).toISOString();
 
   const record: StoredUserRecord = {
@@ -147,21 +130,26 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
     preferences,
     feedToken,
     courseColors: body.courseColors ?? existing?.courseColors ?? {},
-    customEvents,
-    deletedEventUids,
+    customEvents: existing?.customEvents ?? [],
+    deletedEventUids: existing?.deletedEventUids ?? [],
     lastSeenAt: resolveNextLastSeenAt(existing?.lastSeenAt ?? null, nowMs),
     lastSeenActivityAt: existing?.lastSeenActivityAt ?? null,
     updatedAt: nowIso,
   };
 
   await store.upsertUser(record);
+  await Promise.all([
+    store.upsertCalendarEvents(auth.userId, customEvents, nowIso),
+    store.addDeletedCanvasEventUids(auth.userId, deletedEventUids, nowIso),
+  ]);
+  const storedCustomEvents = await store.getCalendarEvents(auth.userId);
   return c.json({
     ok: true,
     enabled: true,
     feedToken,
     preferences,
     deletedEventUids,
-    customEvents,
+    customEvents: storedCustomEvents,
   });
 });
 
@@ -265,9 +253,11 @@ pushAndCalendarRoutes.get("/server-sync", requireStore, requireCanvasAuth, async
     });
   }
 
-  const [gradeStates, sentReminderKeys] = await Promise.all([
+  const [gradeStates, sentReminderKeys, customEvents, deletedEventUids] = await Promise.all([
     store.getGradeStates(auth.userId),
     store.getSentReminderKeys(auth.userId),
+    store.getCalendarEvents(auth.userId),
+    store.getDeletedCanvasEventUids(auth.userId),
   ]);
   const preferences = normalizePreferences(existing.preferences);
 
@@ -281,8 +271,8 @@ pushAndCalendarRoutes.get("/server-sync", requireStore, requireCanvasAuth, async
     feedToken: preferences.calendarFeedEnabled ? existing.feedToken : null,
     preferences,
     stats: {
-      deletedEventUidsCount: mergeUniqueEventUids(existing.deletedEventUids).length,
-      customEventsCount: existing.customEvents.length,
+      deletedEventUidsCount: mergeUniqueEventUids(deletedEventUids).length,
+      customEventsCount: customEvents.filter(isActiveCustomEvent).length,
       gradeStatesCount: gradeStates.length,
       sentRemindersCount: sentReminderKeys.length,
     },
@@ -371,11 +361,16 @@ pushAndCalendarRoutes.get("/calendar/events", requireStore, requireCanvasAuth, a
     });
   }
 
+  const [customEvents, deletedEventUids] = await Promise.all([
+    store.getCalendarEvents(auth.userId),
+    store.getDeletedCanvasEventUids(auth.userId),
+  ]);
+
   return c.json({
     ok: true,
     synced: true,
-    deletedEventUids: mergeUniqueEventUids(existing.deletedEventUids),
-    customEvents: existing.customEvents,
+    deletedEventUids: mergeUniqueEventUids(deletedEventUids),
+    customEvents,
     lastSeenActivityAt: existing.lastSeenActivityAt,
   });
 });
@@ -401,18 +396,33 @@ pushAndCalendarRoutes.put("/calendar/events", requireStore, requireCanvasAuth, a
     return c.json({ error: "Sync is not enabled for this user" }, 404);
   }
 
-  const deletedEventUids = mergeUniqueEventUids(existing.deletedEventUids, body.deletedEventUids);
-  const customEvents = mergeUniqueCustomEvents(existing.customEvents, body.customEvents);
-  await store.upsertUser({
-    ...existing,
-    customEvents,
-    courseColors: body.courseColors ?? existing.courseColors,
-    deletedEventUids,
-    lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
-    updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
-  });
+  const nowIso = Reflect.construct(Date, [nowMs]).toISOString();
+  const [existingCustomEvents, existingDeletedUids] = await Promise.all([
+    store.getCalendarEvents(auth.userId),
+    store.getDeletedCanvasEventUids(auth.userId),
+  ]);
 
-  return c.json({ ok: true, deletedEventUids, customEvents });
+  const deletedEventUids = mergeUniqueEventUids(existingDeletedUids, body.deletedEventUids);
+  const mergedCustomEvents = mergeCustomCalendarEvents(existingCustomEvents, body.customEvents);
+  const nextLastSeenAt = resolveNextLastSeenAt(existing.lastSeenAt, nowMs);
+
+  await Promise.all([
+    store.upsertCalendarEvents(auth.userId, mergedCustomEvents, nowIso),
+    store.addDeletedCanvasEventUids(auth.userId, deletedEventUids, nowIso),
+    ...(body.courseColors !== undefined || nextLastSeenAt !== existing.lastSeenAt
+      ? [
+          store.upsertUser({
+            ...existing,
+            courseColors: body.courseColors ?? existing.courseColors,
+            lastSeenAt: nextLastSeenAt,
+            updatedAt: nowIso,
+          }),
+        ]
+      : []),
+  ]);
+
+  const finalCustomEvents = await store.getCalendarEvents(auth.userId);
+  return c.json({ ok: true, deletedEventUids, customEvents: finalCustomEvents });
 });
 
 pushAndCalendarRoutes.delete(
@@ -430,32 +440,15 @@ pushAndCalendarRoutes.delete(
       return c.json({ ok: true, uid });
     }
 
+    const nowIso = Reflect.construct(Date, [nowMs]).toISOString();
     const customEventId = parseCustomEventIdFromUid(uid);
-    const canvasDeletedEventUids = mergeUniqueEventUids(existing.deletedEventUids);
 
     if (customEventId !== null) {
-      const nextCustomEvents = existing.customEvents.filter((event) => event.id !== customEventId);
-      await store.upsertUser({
-        ...existing,
-        customEvents: nextCustomEvents,
-        deletedEventUids: canvasDeletedEventUids,
-        lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
-        updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
-      });
-
+      await store.softDeleteCalendarEvent(auth.userId, customEventId, nowIso);
       return c.json({ ok: true, uid });
     }
 
-    const deletedSet = new Set(canvasDeletedEventUids);
-    deletedSet.add(uid);
-
-    await store.upsertUser({
-      ...existing,
-      deletedEventUids: Array.from(deletedSet),
-      lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
-      updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
-    });
-
+    await store.addDeletedCanvasEventUids(auth.userId, [uid], nowIso);
     return c.json({ ok: true, uid });
   },
 );
@@ -485,8 +478,12 @@ pushAndCalendarRoutes.on(
       return c.newResponse(null, { status: 200, headers });
     }
 
-    const deletedUids = new Set(user.deletedEventUids);
-    const customEvents = customEventsToCalendarEvents(user.customEvents, {
+    const [storedCustomEvents, storedDeletedUids] = await Promise.all([
+      store.getCalendarEvents(user.userId),
+      store.getDeletedCanvasEventUids(user.userId),
+    ]);
+    const deletedUids = new Set(storedDeletedUids);
+    const customEvents = customEventsToCalendarEvents(storedCustomEvents, {
       now: nowMs,
       courseColorById: user.courseColors,
     }).filter((event) => !deletedUids.has(event.uid));
@@ -518,7 +515,8 @@ export async function runScheduledNotifications(
       continue;
     }
 
-    const customEvents = customEventsToCalendarEvents(user.customEvents, {
+    const storedCustomEvents = await store.getCalendarEvents(user.userId);
+    const customEvents = customEventsToCalendarEvents(storedCustomEvents, {
       now: nowMs,
       courseColorById: user.courseColors,
     });

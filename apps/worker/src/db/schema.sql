@@ -13,6 +13,33 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE INDEX IF NOT EXISTS idx_users_feed_token ON users (feed_token);
 
+CREATE TABLE IF NOT EXISTS calendar_events (
+  user_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  course_id INTEGER,
+  course_name TEXT,
+  title TEXT NOT NULL,
+  event_date TEXT NOT NULL,
+  weight_percent REAL,
+  description TEXT,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT,
+  PRIMARY KEY (user_id, event_id),
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_calendar_events_user_active_date
+  ON calendar_events (user_id, event_date)
+  WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS calendar_deleted_canvas_events (
+  user_id TEXT NOT NULL,
+  event_uid TEXT NOT NULL,
+  deleted_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, event_uid),
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS grade_states (
   user_id TEXT NOT NULL,
   assignment_id INTEGER NOT NULL,

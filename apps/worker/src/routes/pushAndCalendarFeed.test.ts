@@ -635,13 +635,23 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       baseEnv,
     );
     expect(mergeRes.status).toBe(200);
+    const expectedInitial = {
+      ...initialCustomEvent,
+      updatedAt: "2026-11-26T12:00:00.000Z",
+      deletedAt: null,
+    };
+    const expectedIncoming = {
+      ...incomingCustomEvent,
+      updatedAt: "2026-11-26T12:00:00.000Z",
+      deletedAt: null,
+    };
     expect(await mergeRes.json()).toEqual({
       ok: true,
       deletedEventUids: [
         "assignment-101@modulo7.ucab.edu.ve",
         "assignment-202@modulo7.ucab.edu.ve",
       ],
-      customEvents: [initialCustomEvent, incomingCustomEvent],
+      customEvents: [expectedInitial, expectedIncoming],
     });
 
     const emptyPutRes = await worker.fetch(
@@ -665,7 +675,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
         "assignment-101@modulo7.ucab.edu.ve",
         "assignment-202@modulo7.ucab.edu.ve",
       ],
-      customEvents: [initialCustomEvent, incomingCustomEvent],
+      customEvents: [expectedInitial, expectedIncoming],
     });
 
     const afterEvents = await worker.fetch(
@@ -686,7 +696,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
         "assignment-101@modulo7.ucab.edu.ve",
         "assignment-202@modulo7.ucab.edu.ve",
       ],
-      customEvents: [initialCustomEvent, incomingCustomEvent],
+      customEvents: [expectedInitial, expectedIncoming],
       lastSeenActivityAt: null,
     });
 
@@ -842,7 +852,11 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       customEvents: CustomCalendarEvent[];
     };
 
-    expect(eventsPayload.customEvents.map((item) => item.id)).toEqual(["custom-keep-1"]);
+    expect(eventsPayload.customEvents.filter((item) => !item.deletedAt).map((item) => item.id)).toEqual([
+      "custom-keep-1",
+    ]);
+    const tombstone = eventsPayload.customEvents.find((item) => item.id === "custom-delete-2");
+    expect(tombstone?.deletedAt).toBe("2026-11-26T12:00:00.000Z");
     expect(eventsPayload.deletedEventUids).toEqual(["assignment-9002@modulo7.ucab.edu.ve"]);
 
     // Verify ICS feed reflects the removal of the custom event and keeps the other custom event
@@ -854,5 +868,100 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(ics).toContain("Evaluación IA Conservada");
     expect(ics).not.toContain("Evaluación IA Eliminable");
     expect(ics).not.toContain("Parcial 1 (Supervisado)");
+  });
+
+  it("keeps the newer custom event by updatedAt/deletedAt on PUT /calendar/events", async () => {
+    const store = createInMemoryWorkerStore();
+    let currentNow = Date.parse("2026-11-26T12:00:00Z");
+    const worker = createWorkerHandler({
+      fetchImpl: createCanvasFetchMock(),
+      store,
+      now: () => currentNow,
+    });
+
+    await worker.fetch(
+      createRequest("https://worker.test/push/subscribe", {
+        method: "POST",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          subscription: null,
+          preferences: {
+            gradeNotificationsEnabled: false,
+            remindersEnabled: false,
+            reminderWindowsHours: [],
+            calendarFeedEnabled: false,
+          },
+          customEvents: [
+            {
+              id: "custom-lww-1",
+              title: "Versión 2 (Más nueva)",
+              date: "2026-12-10",
+              weightPercent: 25,
+              updatedAt: "2026-11-26T15:00:00.000Z",
+            },
+          ],
+        }),
+      }),
+      baseEnv,
+    );
+
+    // Older PUT must not overwrite newer stored version
+    const stalePutRes = await worker.fetch(
+      createRequest("https://worker.test/calendar/events", {
+        method: "PUT",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          customEvents: [
+            {
+              id: "custom-lww-1",
+              title: "Versión 1 (Vieja)",
+              date: "2026-12-09",
+              weightPercent: 10,
+              updatedAt: "2026-11-26T10:00:00.000Z",
+            },
+          ],
+        }),
+      }),
+      baseEnv,
+    );
+    expect(stalePutRes.status).toBe(200);
+    const stalePayload = (await stalePutRes.json()) as { customEvents: CustomCalendarEvent[] };
+    expect(stalePayload.customEvents[0]?.title).toBe("Versión 2 (Más nueva)");
+
+    // Newer PUT overwrites older stored version
+    currentNow = Date.parse("2026-11-26T16:00:00Z");
+    const newerPutRes = await worker.fetch(
+      createRequest("https://worker.test/calendar/events", {
+        method: "PUT",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          customEvents: [
+            {
+              id: "custom-lww-1",
+              title: "Versión 3 (Actualizada)",
+              date: "2026-12-12",
+              weightPercent: 30,
+              updatedAt: "2026-11-26T16:00:00.000Z",
+            },
+          ],
+        }),
+      }),
+      baseEnv,
+    );
+    expect(newerPutRes.status).toBe(200);
+    const newerPayload = (await newerPutRes.json()) as { customEvents: CustomCalendarEvent[] };
+    expect(newerPayload.customEvents[0]?.title).toBe("Versión 3 (Actualizada)");
   });
 });

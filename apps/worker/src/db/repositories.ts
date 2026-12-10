@@ -35,6 +35,19 @@ export interface WorkerStore {
   getRegisteredUserIds(userIds: readonly string[]): Promise<Set<string>>;
   upsertUser(record: StoredUserRecord): Promise<void>;
   deleteUser(userId: string): Promise<void>;
+  getCalendarEvents(userId: string): Promise<CustomCalendarEvent[]>;
+  upsertCalendarEvents(
+    userId: string,
+    events: readonly CustomCalendarEvent[],
+    fallbackUpdatedAt: string,
+  ): Promise<void>;
+  softDeleteCalendarEvent(userId: string, eventId: string, deletedAt: string): Promise<void>;
+  getDeletedCanvasEventUids(userId: string): Promise<string[]>;
+  addDeletedCanvasEventUids(
+    userId: string,
+    uids: readonly string[],
+    deletedAt: string,
+  ): Promise<void>;
   getGradeStates(userId: string): Promise<StoredGradeState[]>;
   upsertGradeStates(userId: string, states: readonly StoredGradeState[]): Promise<void>;
   getSentReminderKeys(userId: string): Promise<string[]>;
@@ -75,6 +88,41 @@ interface D1AppUpdateRow {
   content_markdown: string;
   published_at: string;
   created_at: string;
+}
+
+interface D1CalendarEventRow {
+  user_id: string;
+  event_id: string;
+  course_id: number | null;
+  course_name: string | null;
+  title: string;
+  event_date: string;
+  weight_percent: number | null;
+  description: string | null;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+interface D1DeletedCanvasEventRow {
+  event_uid: string;
+}
+
+function mapCalendarEventRow(row: D1CalendarEventRow): CustomCalendarEvent {
+  return {
+    id: row.event_id,
+    ...(typeof row.course_id === "number" ? { courseId: row.course_id } : {}),
+    ...(typeof row.course_name === "string" && row.course_name.length > 0
+      ? { courseName: row.course_name }
+      : {}),
+    title: row.title,
+    date: row.event_date,
+    weightPercent: row.weight_percent ?? null,
+    ...(typeof row.description === "string" && row.description.length > 0
+      ? { description: row.description }
+      : {}),
+    updatedAt: row.updated_at,
+    deletedAt: row.deleted_at ?? null,
+  };
 }
 
 function parseJsonField<T>(raw: string | null | undefined, fallback: T): T {
@@ -189,8 +237,84 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
       await db.batch([
         db.prepare("DELETE FROM sent_reminders WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM grade_states WHERE user_id = ?").bind(userId),
+        db.prepare("DELETE FROM calendar_events WHERE user_id = ?").bind(userId),
+        db.prepare("DELETE FROM calendar_deleted_canvas_events WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM users WHERE user_id = ?").bind(userId),
       ]);
+    },
+    async getCalendarEvents(userId) {
+      const result = await db
+        .prepare("SELECT * FROM calendar_events WHERE user_id = ? ORDER BY event_date ASC, event_id ASC")
+        .bind(userId)
+        .all<D1CalendarEventRow>();
+      return result.results.map(mapCalendarEventRow);
+    },
+    async upsertCalendarEvents(userId, events, fallbackUpdatedAt) {
+      if (events.length === 0) {
+        return;
+      }
+      const statements = events.map((event) =>
+        db
+          .prepare(
+            `INSERT INTO calendar_events (
+              user_id, event_id, course_id, course_name, title, event_date,
+              weight_percent, description, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, event_id) DO UPDATE SET
+              course_id = excluded.course_id,
+              course_name = excluded.course_name,
+              title = excluded.title,
+              event_date = excluded.event_date,
+              weight_percent = excluded.weight_percent,
+              description = excluded.description,
+              updated_at = excluded.updated_at,
+              deleted_at = excluded.deleted_at`,
+          )
+          .bind(
+            userId,
+            event.id,
+            typeof event.courseId === "number" ? event.courseId : null,
+            event.courseName ?? null,
+            event.title,
+            event.date,
+            event.weightPercent ?? null,
+            event.description ?? null,
+            event.updatedAt ?? fallbackUpdatedAt,
+            event.deletedAt ?? null,
+          ),
+      );
+      await db.batch(statements);
+    },
+    async softDeleteCalendarEvent(userId, eventId, deletedAt) {
+      await db
+        .prepare(
+          `UPDATE calendar_events
+           SET deleted_at = ?, updated_at = ?
+           WHERE user_id = ? AND event_id = ?`,
+        )
+        .bind(deletedAt, deletedAt, userId, eventId)
+        .run();
+    },
+    async getDeletedCanvasEventUids(userId) {
+      const result = await db
+        .prepare("SELECT event_uid FROM calendar_deleted_canvas_events WHERE user_id = ?")
+        .bind(userId)
+        .all<D1DeletedCanvasEventRow>();
+      return result.results.map((row) => row.event_uid);
+    },
+    async addDeletedCanvasEventUids(userId, uids, deletedAt) {
+      if (uids.length === 0) {
+        return;
+      }
+      const statements = uids.map((uid) =>
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO calendar_deleted_canvas_events (user_id, event_uid, deleted_at)
+             VALUES (?, ?, ?)`,
+          )
+          .bind(userId, uid, deletedAt),
+      );
+      await db.batch(statements);
     },
     async getGradeStates(userId) {
       const result = await db

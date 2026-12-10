@@ -1,10 +1,16 @@
-import type { AppUpdateRecord } from "@modulo7/shared";
+import {
+  mergeCustomCalendarEvents,
+  type AppUpdateRecord,
+  type CustomCalendarEvent,
+} from "@modulo7/shared";
 import type { WorkerStore, StoredGradeState, StoredUserRecord } from "../db/repositories.ts";
 
 export interface InMemoryWorkerStore extends WorkerStore {
   setAppUpdates(updates: readonly AppUpdateRecord[]): void;
   snapshot(): {
     users: StoredUserRecord[];
+    calendarEventsByUser: Record<string, CustomCalendarEvent[]>;
+    deletedCanvasEventUidsByUser: Record<string, string[]>;
     gradeStatesByUser: Record<string, StoredGradeState[]>;
     sentRemindersByUser: Record<string, string[]>;
     appUpdates: AppUpdateRecord[];
@@ -13,6 +19,8 @@ export interface InMemoryWorkerStore extends WorkerStore {
 
 export function createInMemoryWorkerStore(): InMemoryWorkerStore {
   const usersById: Record<string, StoredUserRecord> = {};
+  const calendarEventsByUser: Record<string, CustomCalendarEvent[]> = {};
+  const deletedCanvasEventUidsByUser: Record<string, string[]> = {};
   const gradeStatesByUser: Record<string, StoredGradeState[]> = {};
   const sentRemindersByUser: Record<string, string[]> = {};
   let appUpdates: AppUpdateRecord[] = [];
@@ -42,8 +50,42 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
     },
     async deleteUser(userId) {
       Reflect.deleteProperty(usersById, userId);
+      Reflect.deleteProperty(calendarEventsByUser, userId);
+      Reflect.deleteProperty(deletedCanvasEventUidsByUser, userId);
       Reflect.deleteProperty(gradeStatesByUser, userId);
       Reflect.deleteProperty(sentRemindersByUser, userId);
+    },
+    async getCalendarEvents(userId) {
+      return [...(calendarEventsByUser[userId] ?? [])];
+    },
+    async upsertCalendarEvents(userId, events, fallbackUpdatedAt) {
+      const normalized = events.map((event) => ({
+        ...event,
+        updatedAt: event.updatedAt ?? fallbackUpdatedAt,
+        deletedAt: event.deletedAt ?? null,
+      }));
+      calendarEventsByUser[userId] = mergeCustomCalendarEvents(
+        calendarEventsByUser[userId] ?? [],
+        normalized,
+      );
+    },
+    async softDeleteCalendarEvent(userId, eventId, deletedAt) {
+      const existing = calendarEventsByUser[userId] ?? [];
+      calendarEventsByUser[userId] = existing.map((event) =>
+        event.id === eventId ? { ...event, deletedAt, updatedAt: deletedAt } : event,
+      );
+    },
+    async getDeletedCanvasEventUids(userId) {
+      return [...(deletedCanvasEventUidsByUser[userId] ?? [])];
+    },
+    async addDeletedCanvasEventUids(userId, uids) {
+      const existing = new Set(deletedCanvasEventUidsByUser[userId] ?? []);
+      for (const uid of uids) {
+        if (typeof uid === "string" && uid.trim().length > 0) {
+          existing.add(uid);
+        }
+      }
+      deletedCanvasEventUidsByUser[userId] = Array.from(existing);
     },
     async getGradeStates(userId) {
       return [...(gradeStatesByUser[userId] ?? [])];
@@ -84,6 +126,8 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
     snapshot() {
       return {
         users: Object.values(usersById),
+        calendarEventsByUser: { ...calendarEventsByUser },
+        deletedCanvasEventUidsByUser: { ...deletedCanvasEventUidsByUser },
         gradeStatesByUser: { ...gradeStatesByUser },
         sentRemindersByUser: { ...sentRemindersByUser },
         appUpdates: [...appUpdates],
