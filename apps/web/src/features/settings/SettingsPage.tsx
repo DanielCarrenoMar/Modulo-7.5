@@ -20,7 +20,11 @@ import {
   getServerSyncStatusFromWorker,
   subscribePushOnWorker,
 } from "../../lib/push/pushApi.ts";
-import { useIsCellularConnection, useLastSyncedAt } from "../../lib/pwa/connectivity.ts";
+import {
+  useIsCellularConnection,
+  useIsNetworkTypeSupported,
+  useLastSyncedAt,
+} from "../../lib/pwa/connectivity.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import {
   getDeletedCalendarEventUids,
@@ -74,6 +78,7 @@ export function SettingsPage() {
   const offlineSyncEnabled = useOfflineSyncEnabled();
   const offlineSyncOnCellular = useOfflineSyncOnCellular();
   const isCellular = useIsCellularConnection();
+  const isNetworkTypeSupported = useIsNetworkTypeSupported();
   const serverSyncEnabled = useServerSyncEnabled();
   const lastSyncedAt = useLastSyncedAt();
   const aiProviderConfig = useAiProviderConfig();
@@ -179,6 +184,9 @@ export function SettingsPage() {
   }
 
   function handleToggleCellularSync() {
+    if (!isNetworkTypeSupported) {
+      return;
+    }
     const nextEnabled = !offlineSyncOnCellular;
     setStoredOfflineSyncOnCellular(nextEnabled);
     if (!nextEnabled && isCellular) {
@@ -271,10 +279,18 @@ export function SettingsPage() {
         </div>
         <div className="flex items-center gap-3.5 px-4 py-3">
           <SettingsIconBadge icon={CellSignalFull} colorClassName="bg-teal-500" />
-          <label htmlFor="cellular-sync-switch" className="min-w-0 flex-1 cursor-pointer">
+          <label
+            htmlFor="cellular-sync-switch"
+            className={`min-w-0 flex-1 ${isNetworkTypeSupported ? "cursor-pointer" : "cursor-default"}`}
+          >
             <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">
               Usar datos
             </span>
+            {!isNetworkTypeSupported ? (
+              <span className="block text-xs text-[var(--text-secondary)]">
+                Este navegador no soporta esta opción.
+              </span>
+            ) : null}
           </label>
           <button
             id="cellular-sync-switch"
@@ -282,8 +298,9 @@ export function SettingsPage() {
             role="switch"
             aria-checked={offlineSyncOnCellular}
             aria-label="Usar datos"
+            disabled={!isNetworkTypeSupported}
             onClick={handleToggleCellularSync}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition ${
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
               offlineSyncOnCellular ? "bg-[var(--brand-primary)]" : "bg-[var(--surface-border)]"
             }`}
           >
