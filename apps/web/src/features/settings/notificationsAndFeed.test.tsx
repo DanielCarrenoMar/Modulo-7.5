@@ -128,7 +128,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
           preferences: {
             gradeNotificationsEnabled: false,
             remindersEnabled: false,
-            reminderWindowsHours: [24, 6, 2],
+            reminderWindowsHours: [168, 72, 24],
             calendarFeedEnabled: false,
           },
         }),
@@ -143,7 +143,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
           preferences: {
             gradeNotificationsEnabled: false,
             remindersEnabled: false,
-            reminderWindowsHours: [24, 6, 2],
+            reminderWindowsHours: [168, 72, 24],
             calendarFeedEnabled: false,
           },
           stats: {
@@ -228,13 +228,13 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
       await user.click(reminderSwitch);
       expect(reminderSwitch).toHaveAttribute("aria-checked", "true");
 
-      const window24h = await screen.findByRole("checkbox", { name: /24\s*h/i });
-      const window6h = screen.getByRole("checkbox", { name: /6\s*h/i });
-      const window2h = screen.getByRole("checkbox", { name: /2\s*h/i });
-      expect(window24h).toBeChecked();
-      expect(window2h).toBeChecked();
-      if (window6h instanceof HTMLInputElement && window6h.checked) {
-        await user.click(window6h);
+      const window7d = await screen.findByRole("checkbox", { name: /7\s*d[ií]as/i });
+      const window3d = screen.getByRole("checkbox", { name: /3\s*d[ií]as/i });
+      const window1d = screen.getByRole("checkbox", { name: /1\s*d[ií]a/i });
+      expect(window7d).toBeChecked();
+      expect(window1d).toBeChecked();
+      if (window3d instanceof HTMLInputElement && window3d.checked) {
+        await user.click(window3d);
       }
 
       await waitFor(() => {

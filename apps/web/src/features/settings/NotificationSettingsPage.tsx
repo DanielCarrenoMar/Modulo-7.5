@@ -41,15 +41,15 @@ import { NotificationPermissionGuide } from "./component/NotificationPermissionG
 import { SettingsGroup } from "./component/SettingsShared.tsx";
 
 const REMINDER_WINDOWS = [
-  { hours: 24, label: "24h antes" },
-  { hours: 6, label: "6h antes" },
-  { hours: 2, label: "2h antes" },
+  { hours: 168, label: "7 días antes" },
+  { hours: 72, label: "3 días antes" },
+  { hours: 24, label: "1 día antes" },
 ] as const;
 
 interface SwitchRowProps {
   id: string;
   label: string;
-  description: string;
+  description?: string;
   checked: boolean;
   onToggle: () => void;
 }
@@ -61,7 +61,7 @@ function SwitchRow({ id, label, description, checked, onToggle }: SwitchRowProps
         <label htmlFor={id} className="block text-sm font-semibold text-[var(--text-primary)]">
           {label}
         </label>
-        <p className="text-xs text-[var(--text-secondary)]">{description}</p>
+        {description ? <p className="text-xs text-[var(--text-secondary)]">{description}</p> : null}
       </div>
       <button
         id={id}
@@ -378,28 +378,22 @@ export function NotificationSettingsPage() {
 
   return (
     <div className="space-y-4">
-      <SettingsGroup
-        title="Notificaciones Push"
-        footer="Todas las alertas requieren tener activa la sincronización con servidor privado. Puedes activarla o desactivarla desde Ajustes > Almacenamiento remoto."
-      >
+      <SettingsGroup title="Notificaciones">
         <SwitchRow
           id="push-grades-switch"
-          label="Notificaciones de calificaciones (Push)"
-          description="Alerta en segundo plano cuando se publiquen notas en base 20"
+          label="Notificaciones de calificaciones"
           checked={preferences.gradeNotificationsEnabled}
           onToggle={handleToggleGrades}
         />
         <SwitchRow
           id="push-messages-switch"
-          label="Notificaciones de mensajes (Chat)"
-          description="Alerta cuando recibas nuevos mensajes en el chat"
+          label="Notificaciones de mensajes"
           checked={Boolean(preferences.messageNotificationsEnabled)}
           onToggle={handleToggleMessages}
         />
         <SwitchRow
           id="push-reminders-switch"
           label="Recordatorios de entrega"
-          description="Recibe avisos antes de la fecha límite de tus entregas"
           checked={preferences.remindersEnabled}
           onToggle={handleToggleReminders}
         />
@@ -447,14 +441,10 @@ export function NotificationSettingsPage() {
         />
       </SettingsGroup>
 
-      <SettingsGroup
-        title="Calendario suscribible"
-        footer="Sincroniza entregas de Módulo 7 y evaluaciones con tu calendario externo."
-      >
+      <SettingsGroup title="Calendario suscribible">
         <SwitchRow
           id="calendar-feed-switch"
-          label="Feed de calendario suscribible (.ics)"
-          description="Genera un enlace privado compatible con Google Calendar y Apple Calendar"
+          label="Suscribir calendario"
           checked={preferences.calendarFeedEnabled}
           onToggle={handleToggleCalendarFeed}
         />
@@ -463,9 +453,6 @@ export function NotificationSettingsPage() {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-[var(--text-primary)]">
                 Suscripción al calendario
-              </p>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Abre tu calendario para sincronizar entregas automáticamente
               </p>
             </div>
             <a

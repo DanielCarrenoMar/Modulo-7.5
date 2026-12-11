@@ -1,6 +1,8 @@
 import {
+  formatCalendarDueDate,
   formatUtcMinus4DateInput,
   formatUtcMinus4TimeInput,
+  isCustomEventUid,
   normalizeDateOnlyToUtcMinus4,
   type CalendarDeadlineEvent,
   type CustomCalendarEvent,
@@ -362,6 +364,93 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
   }
 
   const calendarAction = resolveCalendarAction(event, strategy);
+  const isCustomEvent = isCustomEventUid(event.uid);
+
+  if (!isCustomEvent) {
+    const courseLabel = event.courseName.trim() || "Canvas";
+    return (
+      <section className="space-y-4">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label={`Eliminar ${event.title}`}
+            title="Eliminar"
+            onClick={() => {
+              requestDeleteEvent(event);
+              void navigate(backTo, { replace: true });
+            }}
+            className={DELETE_BUTTON_CLASS}
+          >
+            <Trash weight="bold" aria-hidden="true" className="h-4 w-4" />
+          </button>
+
+          {calendarAction.kind === "link" ? (
+            <a
+              href={calendarAction.href}
+              target={calendarAction.openInNewTab ? "_blank" : undefined}
+              rel={calendarAction.openInNewTab ? "noopener noreferrer" : undefined}
+              className={getButtonClassName("secondary", "flex-1")}
+            >
+              <span className="inline-flex items-center leading-none">Agregar al calendario</span>
+            </a>
+          ) : (
+            <Button
+              variant="secondary"
+              className="flex-1"
+              onClick={() => {
+                void calendarAction.execute();
+              }}
+            >
+              Agregar al calendario
+            </Button>
+          )}
+        </div>
+
+        <Card className="space-y-3">
+          <div className="rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+            <p className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+              {event.color ? (
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: event.color }}
+                />
+              ) : null}
+              <span>Este evento fue creado por {courseLabel}</span>
+            </p>
+          </div>
+
+          <div>
+            <p className="text-xs font-medium text-[var(--text-secondary)]">Nombre</p>
+            <p className="mt-1 text-sm font-medium text-[var(--text-primary)]">{event.title}</p>
+          </div>
+
+          <div>
+            <p className="text-xs font-medium text-[var(--text-secondary)]">Fecha y hora</p>
+            <p className="mt-1 text-sm text-[var(--text-primary)]">
+              {formatCalendarDueDate(event.dueAt)}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-xs font-medium text-[var(--text-secondary)]">Ponderación (%)</p>
+            <p className="mt-1 text-sm text-[var(--text-primary)]">
+              {typeof event.weightPercent === "number"
+                ? `${event.weightPercent}%`
+                : "Sin ponderación"}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-xs font-medium text-[var(--text-secondary)]">Descripción</p>
+            <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-primary)]">
+              {event.description?.trim() ? event.description : "Sin descripción"}
+            </p>
+          </div>
+        </Card>
+      </section>
+    );
+  }
 
   return (
     <section>

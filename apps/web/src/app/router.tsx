@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import {
+  createRoutesFromElements,
+  Navigate,
+  Outlet,
+  Route,
+  ScrollRestoration,
+  useLocation,
+  type RouteObject,
+} from "react-router";
 import { LandingPage } from "../features/marketing/LandingPage.tsx";
 import { ActivityFeedPage } from "../features/activity/ActivityFeedPage.tsx";
 import { OnboardingPage } from "../features/auth/OnboardingPage.tsx";
@@ -26,33 +34,49 @@ import { StorageUsagePage } from "../features/settings/StorageUsagePage.tsx";
 import { usePat } from "../lib/storage/preferences.ts";
 import { AppShell } from "./layout/AppShell.tsx";
 
-export function AppRoutes() {
-  const pat = usePat();
+function RootScrollLayout() {
+  return (
+    <>
+      <Outlet />
+      <ScrollRestoration />
+    </>
+  );
+}
+
+function UnauthenticatedEntry() {
   const [introAccepted, setIntroAccepted] = useState(false);
 
+  return introAccepted ? (
+    <OnboardingPage />
+  ) : (
+    <LandingPage onContinue={() => setIntroAccepted(true)} />
+  );
+}
+
+function AuthGate() {
+  const pat = usePat();
+  const { pathname } = useLocation();
+
   if (!pat) {
-    return (
-      <Routes>
-        <Route path="/privacy" element={<PrivacyPolicyPage standalone />} />
-        <Route path="/terms" element={<TermsOfServicePage standalone />} />
-        <Route path="/legal" element={<Navigate to="/privacy" replace />} />
-        <Route
-          path="*"
-          element={
-            introAccepted ? (
-              <OnboardingPage />
-            ) : (
-              <LandingPage onContinue={() => setIntroAccepted(true)} />
-            )
-          }
-        />
-      </Routes>
-    );
+    if (pathname === "/privacy") {
+      return <PrivacyPolicyPage standalone />;
+    }
+    if (pathname === "/terms") {
+      return <TermsOfServicePage standalone />;
+    }
+    if (pathname === "/legal") {
+      return <Navigate to="/privacy" replace />;
+    }
+    return <UnauthenticatedEntry />;
   }
 
-  return (
-    <Routes>
-      <Route element={<AppShell />}>
+  return <AppShell />;
+}
+
+export function createAppRoutes(): RouteObject[] {
+  return createRoutesFromElements(
+    <Route element={<RootScrollLayout />}>
+      <Route element={<AuthGate />}>
         <Route path="/" element={<CoursesDashboardPage />} />
         <Route path="/courses/all" element={<AllCoursesPage />} />
         <Route path="/courses/:courseId/:section?" element={<CourseDetailPage />} />
@@ -86,6 +110,6 @@ export function AppRoutes() {
         <Route path="/search" element={<SearchPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
-    </Routes>
+    </Route>,
   );
 }

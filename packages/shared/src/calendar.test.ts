@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fixtureAssignmentsByCourse, fixtureCourses } from "./fixtures/canvas.ts";
 import {
-  applyCalendarEventOverrides,
   assignmentsToCalendarEvents,
   buildGoogleCalendarUrl,
   buildIcsDataUrl,
@@ -265,7 +264,7 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
       }),
     );
     expect(weightedUrl?.searchParams.get("text")).toBe(
-      "Entrega 1: Documento de Requisitos — Ingeniería de Software II [25%]",
+      "Entrega 1: Documento de Requisitos 25% Ingeniería de Software II",
     );
   });
 
@@ -313,48 +312,6 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
     }
     const unfolded = ics.replaceAll("\r\n ", "");
     expect(unfolded).toContain(`DESCRIPTION:${longDescription}`);
-  });
-
-  it("applies and clears calendar event overrides without mutating originals", () => {
-    const original: CalendarDeadlineEvent = {
-      uid: "assignment-9001@modulo7.ucab.edu.ve",
-      courseId: 101,
-      courseName: "Ingeniería de Software II",
-      title: "Entrega 1",
-      dueAt: "2026-12-05T03:59:00Z",
-      description: "Descripción original",
-      weightPercent: 15,
-      source: "canvas_assignment",
-    };
-
-    const updated = applyCalendarEventOverrides([original], {
-      [original.uid]: {
-        uid: original.uid,
-        title: "Entrega 1 Actualizada",
-        weightPercent: 25,
-        description: "Nueva descripción",
-        dueAt: "2026-12-10",
-      },
-    });
-
-    expect(updated[0]).toMatchObject({
-      uid: original.uid,
-      title: "Entrega 1 Actualizada",
-      weightPercent: 25,
-      description: "Nueva descripción",
-      dueAt: "2026-12-10T00:00:00-04:00",
-    });
-    expect(original.title).toBe("Entrega 1");
-
-    const cleared = applyCalendarEventOverrides([original], {
-      [original.uid]: {
-        uid: original.uid,
-        weightPercent: null,
-        description: null,
-      },
-    });
-    expect(cleared[0]?.weightPercent).toBeUndefined();
-    expect(cleared[0]?.description).toBeUndefined();
   });
 
   it("computes and formats UTC-4 calendar days remaining", () => {

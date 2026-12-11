@@ -144,18 +144,6 @@ export function NotificationPermissionGuide({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {permissionState === "default" ? (
-            <button
-              type="button"
-              onClick={() => {
-                void onRequestPermission();
-              }}
-              className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[var(--brand-primary)] px-3 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
-            >
-              Activar permisos
-            </button>
-          ) : null}
-
           {permissionState !== "unsupported" ? (
             <button
               type="button"
@@ -165,6 +153,18 @@ export function NotificationPermissionGuide({
               className="inline-flex cursor-pointer items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-primary)]"
             >
               Probar notificación
+            </button>
+          ) : null}
+
+          {permissionState === "default" ? (
+            <button
+              type="button"
+              onClick={() => {
+                void onRequestPermission();
+              }}
+              className="inline-flex cursor-pointer items-center justify-center rounded-xl bg-[var(--brand-primary)] px-3 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+            >
+              Activar permisos
             </button>
           ) : null}
         </div>

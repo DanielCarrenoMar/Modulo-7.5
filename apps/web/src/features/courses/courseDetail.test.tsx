@@ -297,6 +297,33 @@ describe("course detail view, in-app sanitized content, and external redirects",
     expect(jsLinks).toHaveLength(0);
   });
 
+  it("hides Anuncios tab when the course has no announcements", async () => {
+    mswServer.use(
+      http.get("*/canvas/api/v1/announcements", () => HttpResponse.json([])),
+    );
+
+    const user = userEvent.setup();
+    await openCourseDetail(user);
+    await screen.findByRole("tab", { name: /^módulos$/i });
+    await screen.findByRole("tab", { name: /^conferencias$/i });
+
+    expect(screen.queryByRole("tab", { name: /^anuncios$/i })).not.toBeInTheDocument();
+  });
+
+  it("falls back to Inicio when navigating to /courses/:id/announcements with no announcements", async () => {
+    mswServer.use(
+      http.get("*/canvas/api/v1/announcements", () => HttpResponse.json([])),
+    );
+
+    setStoredPat("pat-ucab-valid-token");
+    window.history.replaceState({}, "", "/courses/101/announcements");
+    render(<App />);
+
+    expect(await screen.findByText(/arquitectura limpia, pruebas automatizadas/i)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^inicio$/i })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: /^anuncios$/i })).not.toBeInTheDocument();
+  });
+
   it("shows clear external redirect links to modulo7.ucab.edu.ve for quizzes, discussions, and assignment submissions", async () => {
     const user = userEvent.setup();
     await openCourseModules(user);
@@ -652,42 +679,6 @@ describe("course detail view, in-app sanitized content, and external redirects",
 
     expect(screen.getByText("Resumen.PDF")).toBeInTheDocument();
     expect(screen.queryByText("Resumen.PDF.pdf")).not.toBeInTheDocument();
-  });
-
-  it("links course section tabs to section URLs and loads sections directly from the URL", async () => {
-    const user = userEvent.setup();
-    await openCourseDetail(user);
-
-    await screen.findByRole("tab", { name: /^conferencias$/i });
-    await screen.findByRole("tab", { name: /^pendientes$/i });
-    expect(screen.getByRole("tab", { name: /^inicio$/i })).toHaveAttribute("href", "/courses/101");
-    expect(screen.getByRole("tab", { name: /^módulos$/i })).toHaveAttribute(
-      "href",
-      "/courses/101/modules",
-    );
-    expect(screen.getByRole("tab", { name: /^anuncios$/i })).toHaveAttribute(
-      "href",
-      "/courses/101/announcements",
-    );
-    expect(screen.getByRole("tab", { name: /^personas$/i })).toHaveAttribute(
-      "href",
-      "/courses/101/people",
-    );
-    expect(screen.getByRole("tab", { name: /^conferencias$/i })).toHaveAttribute(
-      "href",
-      "/courses/101/conferences",
-    );
-    expect(screen.getByRole("tab", { name: /^pendientes$/i })).toHaveAttribute(
-      "href",
-      "/courses/101/deliverables",
-    );
-
-    await user.click(screen.getByRole("tab", { name: /^módulos$/i }));
-    expect(await screen.findByText("Unidad 1: Arquitectura y Requisitos")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /^módulos$/i })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
   });
 
   it("opens directly on the requested course section when navigating to its URL", async () => {

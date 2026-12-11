@@ -17,9 +17,6 @@ export function CoursesViewSection() {
     <Card className="space-y-3">
       <div>
         <h3 className="text-sm font-semibold text-[var(--text-primary)]">Vista de materias</h3>
-        <p className="text-xs text-[var(--text-secondary)]">
-          Elige si prefieres ver tus cursos en bloques con portada o en lista compacta.
-        </p>
       </div>
 
       <div className="grid grid-cols-2 gap-2">

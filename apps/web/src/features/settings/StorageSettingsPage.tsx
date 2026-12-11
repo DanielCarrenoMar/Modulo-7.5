@@ -139,28 +139,28 @@ export function StorageSettingsPage() {
 
         {offlineSyncEnabled ? (
           <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-            <div className="min-w-0">
-              <label
-                htmlFor="auto-download-limit-input"
-                className="block text-sm font-semibold text-[var(--text-primary)]"
-              >
-                Límite de descarga automática (MB)
-              </label>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Archivos mayores se descargan solo bajo demanda.
-              </p>
+            <label
+              htmlFor="auto-download-limit-input"
+              className="min-w-0 text-sm font-semibold text-[var(--text-primary)]"
+            >
+              Límite de descarga automática
+            </label>
+            <div className="flex shrink-0 items-center gap-1 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5 focus-within:border-[var(--brand-primary)]">
+              <input
+                id="auto-download-limit-input"
+                type="number"
+                min={0}
+                step={1}
+                value={limitDraft}
+                onChange={(event) => {
+                  handleLimitChange(event.target.value);
+                }}
+                className="w-14 bg-transparent text-right text-sm font-semibold text-[var(--text-primary)] focus:outline-none"
+              />
+              <span className="select-none text-sm font-semibold text-[var(--text-secondary)]">
+                Mb
+              </span>
             </div>
-            <input
-              id="auto-download-limit-input"
-              type="number"
-              min={0}
-              step={1}
-              value={limitDraft}
-              onChange={(event) => {
-                handleLimitChange(event.target.value);
-              }}
-              className="w-20 shrink-0 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-right text-sm font-semibold text-[var(--text-primary)]"
-            />
           </div>
         ) : null}
 

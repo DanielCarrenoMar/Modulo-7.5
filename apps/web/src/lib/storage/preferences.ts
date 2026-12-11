@@ -32,7 +32,7 @@ const LAST_SEEN_ACTIVITY_AT_KEY = "modulo7:last-seen-activity-at";
 export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   gradeNotificationsEnabled: false,
   remindersEnabled: false,
-  reminderWindowsHours: [24, 6, 2],
+  reminderWindowsHours: [168, 72, 24],
   calendarFeedEnabled: false,
   messageNotificationsEnabled: false,
 };

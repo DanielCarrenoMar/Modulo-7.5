@@ -474,7 +474,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       preferences: {
         gradeNotificationsEnabled: false,
         remindersEnabled: false,
-        reminderWindowsHours: [24, 6, 2],
+        reminderWindowsHours: [168, 72, 24],
         calendarFeedEnabled: false,
         messageNotificationsEnabled: false,
       },
@@ -600,7 +600,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
           preferences: {
             gradeNotificationsEnabled: false,
             remindersEnabled: false,
-            reminderWindowsHours: [24, 6, 2],
+            reminderWindowsHours: [168, 72, 24],
             calendarFeedEnabled: false,
           },
           deletedEventUids: ["assignment-101@modulo7.ucab.edu.ve"],

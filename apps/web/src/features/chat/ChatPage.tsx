@@ -19,10 +19,10 @@ import { profileQueryOptions } from "../../lib/canvas/queries.ts";
 import {
   getStoredCustomEvents,
   getStoredPeopleForCourses,
-  mergeCustomEvents,
   saveCoursePeople,
 } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
+import { saveCustomEventsOptimistically } from "../../lib/sync/offlineSync.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import { Card } from "../../ui/Card.tsx";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
@@ -437,8 +437,11 @@ export function ChatPage() {
 
     const allAlreadyPresent = toImport.every((evt) => existingIds.has(evt.id));
     if (!allAlreadyPresent) {
-      const merged = await mergeCustomEvents(toImport);
-      queryClient.setQueryData(["calendar", "custom-events"], merged);
+      await saveCustomEventsOptimistically({
+        events: toImport,
+        token: token ?? "",
+        queryClient,
+      });
       toast.info(
         toImport.length === 1
           ? "Evento agregado al calendario."

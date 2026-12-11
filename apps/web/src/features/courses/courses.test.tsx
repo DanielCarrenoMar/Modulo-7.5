@@ -462,4 +462,88 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     expect(getRenderedCourseTexts()[0]).toContain(second.name);
     expect(getRenderedCourseTexts()[1]).toContain(first.name);
   });
+
+  it("prevents touchmove scrolling only after long-press drag activates on mobile", async () => {
+    const favorites = fixtureCourses.filter((course) => course.is_favorite);
+    const first = favorites[0]!;
+    const second = favorites[1]!;
+
+    mswServer.use(
+      http.put("*/canvas/api/v1/users/self/dashboard_positions", () =>
+        HttpResponse.json({
+          dashboard_positions: {
+            [`course_${first.id}`]: 0,
+            [`course_${second.id}`]: 1,
+          },
+        }),
+      ),
+    );
+
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+
+    const sourceItem = await screen.findByTestId(`course-item-${first.id}`);
+    const targetItem = await screen.findByTestId(`course-item-${second.id}`);
+
+    sourceItem.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        right: 100,
+        bottom: 100,
+        width: 100,
+        height: 100,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    targetItem.getBoundingClientRect = () =>
+      ({
+        left: 120,
+        top: 0,
+        right: 220,
+        bottom: 100,
+        width: 100,
+        height: 100,
+        x: 120,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    fireEvent.pointerDown(sourceItem, {
+      pointerId: 1,
+      pointerType: "touch",
+      button: 0,
+      clientX: 50,
+      clientY: 50,
+    });
+
+    const touchMoveBeforeDrag = new Event("touchmove", { bubbles: true, cancelable: true });
+    window.dispatchEvent(touchMoveBeforeDrag);
+    expect(touchMoveBeforeDrag.defaultPrevented).toBe(false);
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
+
+    expect(sourceItem).toHaveAttribute("data-dragging", "true");
+
+    const touchMoveDuringDrag = new Event("touchmove", { bubbles: true, cancelable: true });
+    window.dispatchEvent(touchMoveDuringDrag);
+    expect(touchMoveDuringDrag.defaultPrevented).toBe(true);
+
+    fireEvent.pointerMove(window, {
+      pointerId: 1,
+      pointerType: "touch",
+      clientX: 160,
+      clientY: 50,
+    });
+    fireEvent.pointerUp(window, {
+      pointerId: 1,
+      pointerType: "touch",
+      clientX: 160,
+      clientY: 50,
+    });
+  });
 });

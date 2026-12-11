@@ -147,9 +147,6 @@ export function AppearanceSettingsPage() {
           <h2 className="text-xs font-semibold tracking-tight text-[var(--brand-secondary)]">
             Paletas de colores locales
           </h2>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Personaliza los colores de la interfaz. Todo se guarda únicamente en tu dispositivo.
-          </p>
         </div>
 
         <div className="space-y-2">
@@ -256,13 +253,6 @@ export function AppearanceSettingsPage() {
         <div className="flex flex-wrap gap-2 pt-1">
           <button
             type="button"
-            onClick={handleOpenCreatePalette}
-            className="rounded-xl bg-[var(--brand-primary)] px-3 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
-          >
-            Crear paleta
-          </button>
-          <button
-            type="button"
             onClick={() => {
               applyActivePalettePreference(null);
             }}
@@ -270,13 +260,17 @@ export function AppearanceSettingsPage() {
           >
             Restablecer paleta por defecto
           </button>
+          <button
+            type="button"
+            onClick={handleOpenCreatePalette}
+            className="rounded-xl bg-[var(--brand-primary)] px-3 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+          >
+            Crear paleta
+          </button>
         </div>
       </Card>
 
-      <SettingsGroup
-        title="Diseño de materias"
-        footer="Elige si prefieres ver tus cursos en bloques con portada o en lista compacta."
-      >
+      <SettingsGroup title="Diseño de materias">
         <div className="grid grid-cols-2 gap-2.5 p-4">
           {COURSES_VIEW_OPTIONS.map((option) => {
             const isSelected = currentCoursesView === option.value;

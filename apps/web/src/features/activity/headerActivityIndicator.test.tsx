@@ -100,7 +100,7 @@ describe("S5: Activity bell relocated to header right of Search with unread indi
           preferences: {
             gradeNotificationsEnabled: false,
             remindersEnabled: false,
-            reminderWindowsHours: [24, 6, 2],
+            reminderWindowsHours: [168, 72, 24],
             calendarFeedEnabled: false,
           },
           stats: {

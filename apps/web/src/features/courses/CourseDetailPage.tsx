@@ -442,6 +442,7 @@ export function CourseDetailPage() {
   const [nowMs] = useState(() => Date.now());
   const activeDeliverables = getActiveDeliverables(assignmentsQuery.data, nowMs);
   const hasModulesTab = Boolean(findAvailableTab(tabsQuery.data, "modules"));
+  const hasAnnouncementsTab = Boolean(findAvailableTab(tabsQuery.data, "announcements"));
   const peopleTab = findAvailableTab(tabsQuery.data, "people");
   const shouldProbePeople = tabsQuery.isSuccess && !peopleTab;
 
@@ -450,17 +451,26 @@ export function CourseDetailPage() {
     enabled: Number.isFinite(courseId) && (requestedSection === "people" || shouldProbePeople),
     retry: false,
   });
+  const announcementsQuery = useQuery({
+    ...courseAnnouncementsQueryOptions(token, courseId),
+    enabled: Number.isFinite(courseId) && hasAnnouncementsTab,
+  });
 
   const hasPeopleAccess =
     Boolean(peopleTab) || (peopleQuery.isSuccess && (peopleQuery.data?.length ?? 0) > 0);
+  const hasAnnouncements = (announcementsQuery.data?.length ?? 0) > 0;
 
   const visibleSections: ReadonlyArray<{ id: CourseSection; label: string }> = [
     { id: "home", label: "Inicio" },
-    ...CONDITIONAL_COURSE_SECTIONS.filter((section) =>
-      section.id === "people"
-        ? hasPeopleAccess
-        : Boolean(findAvailableTab(tabsQuery.data, section.id)),
-    ),
+    ...CONDITIONAL_COURSE_SECTIONS.filter((section) => {
+      if (section.id === "people") {
+        return hasPeopleAccess;
+      }
+      if (section.id === "announcements") {
+        return hasAnnouncementsTab && hasAnnouncements;
+      }
+      return Boolean(findAvailableTab(tabsQuery.data, section.id));
+    }),
     ...(activeDeliverables.length > 0
       ? [{ id: "deliverables" as const, label: "Pendientes" }]
       : []),
@@ -486,7 +496,9 @@ export function CourseDetailPage() {
         ? assignmentsQuery.isPending
         : requestedSection === "people"
           ? tabsQuery.isPending || (!peopleTab && peopleQuery.isPending)
-          : tabsQuery.isPending;
+          : requestedSection === "announcements"
+            ? tabsQuery.isPending || (hasAnnouncementsTab && announcementsQuery.isPending)
+            : tabsQuery.isPending;
 
     if (!isSectionAvailabilityPending && !isRequestedSectionVisible) {
       void navigate(getCourseSectionPath(courseId, "home"), { replace: true });
@@ -497,8 +509,10 @@ export function CourseDetailPage() {
       void navigate(getCourseSectionPath(courseId, requestedSection), { replace: true });
     }
   }, [
+    announcementsQuery.isPending,
     assignmentsQuery.isPending,
     courseId,
+    hasAnnouncementsTab,
     isRequestedSectionVisible,
     navigate,
     peopleQuery.isPending,
@@ -521,10 +535,6 @@ export function CourseDetailPage() {
   const cachedFileIdsQuery = useQuery({
     ...courseCachedFileIdsQueryOptions(courseId),
     enabled: currentSection === "modules" && Number.isFinite(courseId),
-  });
-  const announcementsQuery = useQuery({
-    ...courseAnnouncementsQueryOptions(token, courseId),
-    enabled: currentSection === "announcements" && Number.isFinite(courseId),
   });
   const conferencesQuery = useQuery({
     ...courseConferencesQueryOptions(token, courseId),

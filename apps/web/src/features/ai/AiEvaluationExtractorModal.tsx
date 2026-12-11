@@ -8,11 +8,11 @@ import {
   type EvaluationCandidate,
   type StructuredExtractionResult,
 } from "@modulo7/shared";
-import { useState } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
+import { useContext, useState } from "react";
 import type { AiExtractionDocument, AiExtractionRequestOptions } from "../../lib/ai/providers.ts";
-import { syncCalendarEventsOnWorker } from "../../lib/push/pushApi.ts";
-import { mergeCustomEvents } from "../../lib/storage/db.ts";
 import { getStoredPat, getStoredPushPreferences } from "../../lib/storage/preferences.ts";
+import { saveCustomEventsOptimistically } from "../../lib/sync/offlineSync.ts";
 import { Card } from "../../ui/Card.tsx";
 import { FileItemRow } from "../../ui/FileItemRow.tsx";
 
@@ -129,6 +129,7 @@ export function AiEvaluationExtractorModal({
   const [step, setStep] = useState<"select" | "review">("select");
   const [isExtracting, setIsExtracting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const queryClient = useContext(QueryClientContext);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<EditableEvaluationDraft[]>([]);
 
@@ -294,22 +295,14 @@ export function AiEvaluationExtractorModal({
     setErrorMessage(null);
     setIsSaving(true);
     try {
-      const merged = await mergeCustomEvents(evaluations);
+      await saveCustomEventsOptimistically({
+        events: evaluations,
+        token: pat ?? "",
+        queryClient,
+        courseColors: resolvedColorById,
+        shouldSyncWithServer: preferences.calendarFeedEnabled,
+      });
       onSaved?.(evaluations);
-
-      if (preferences.calendarFeedEnabled && pat) {
-        try {
-          await syncCalendarEventsOnWorker(pat, {
-            customEvents: merged,
-            ...(Object.keys(resolvedColorById).length > 0
-              ? { courseColors: resolvedColorById }
-              : {}),
-          });
-        } catch {
-          // Local save already succeeded; keep offline-first behavior.
-        }
-      }
-
       onClose?.();
     } catch (error) {
       const message =

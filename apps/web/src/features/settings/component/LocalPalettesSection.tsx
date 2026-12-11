@@ -113,9 +113,6 @@ export function LocalPalettesSection() {
           <h3 className="text-sm font-semibold text-[var(--text-primary)]">
             Paletas de colores locales
           </h3>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Personaliza los colores de la interfaz. Todo se guarda únicamente en tu dispositivo.
-          </p>
         </div>
       </div>
 
@@ -258,19 +255,19 @@ export function LocalPalettesSection() {
       <div className="flex flex-wrap gap-2 pt-1">
         <button
           type="button"
-          onClick={handleOpenCreatePalette}
-          className="rounded-xl bg-[var(--brand-primary)] px-3 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
-        >
-          Crear paleta
-        </button>
-        <button
-          type="button"
           onClick={() => {
             applyActivePalettePreference(null);
           }}
           className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)]"
         >
           Restablecer paleta por defecto
+        </button>
+        <button
+          type="button"
+          onClick={handleOpenCreatePalette}
+          className="rounded-xl bg-[var(--brand-primary)] px-3 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+        >
+          Crear paleta
         </button>
       </div>
 
