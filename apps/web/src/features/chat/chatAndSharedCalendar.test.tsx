@@ -1,5 +1,5 @@
 import { fixtureProfile } from "@modulo7/shared/fixtures";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -654,6 +654,15 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
       await user.click(screen.getByRole("button", { name: /información del chat/i }));
       await user.click(screen.getByRole("button", { name: /enlaces \(1\)/i }));
       expect(screen.getByRole("link", { name: "https://ucab.edu.ve/" })).toBeInTheDocument();
+
+      // No "Seleccionar mensajes" button in header; long-pressing a message activates selection mode
+      expect(
+        screen.queryByRole("button", { name: /seleccionar mensajes/i }),
+      ).not.toBeInTheDocument();
+      const targetMsg = screen.getByText("¿Ya subieron el documento de arquitectura?");
+      fireEvent.pointerDown(targetMsg, { button: 0, clientX: 10, clientY: 10 });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(await screen.findByText("1 seleccionado")).toBeInTheDocument();
     } finally {
       window.matchMedia = originalMatchMedia;
     }

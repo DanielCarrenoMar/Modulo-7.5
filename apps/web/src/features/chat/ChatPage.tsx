@@ -658,10 +658,6 @@ export function ChatPage() {
         onToggleInfo={() => {
           setIsInfoOpen((prev) => !prev);
         }}
-        onToggleSelectionMode={() => {
-          setSelectionMode((prev) => !prev);
-          setSelectedMessageIds(new Set());
-        }}
         onCopySelected={() => {
           handleCopyMessages(selectedMessagesList);
         }}
@@ -748,6 +744,10 @@ export function ChatPage() {
         }}
         onForwardMessage={(msg) => {
           setForwardMessages([msg]);
+        }}
+        onStartSelectionWithMessage={(msgId) => {
+          setSelectionMode(true);
+          setSelectedMessageIds(new Set([msgId]));
         }}
         onToggleSelectMessage={(msgId) => {
           setSelectedMessageIds((prev) => {

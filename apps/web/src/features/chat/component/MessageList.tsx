@@ -12,7 +12,7 @@ import {
   FileArrowDown,
   ShareNetwork,
 } from "@phosphor-icons/react";
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import type {
   CanvasConversationAttachment,
   CanvasConversationMessage,
@@ -42,10 +42,14 @@ interface MessageListProps {
   onReplyMessage: (message: CanvasConversationMessage) => void;
   onCopyMessage: (message: CanvasConversationMessage) => void;
   onForwardMessage: (message: CanvasConversationMessage) => void;
+  onStartSelectionWithMessage: (messageId: number) => void;
   onToggleSelectMessage: (messageId: number) => void;
   onJumpToMessage: (messageId: number) => void;
   onDownloadAttachment: (attachment: CanvasConversationAttachment) => void;
 }
+
+const LONG_PRESS_DURATION_MS = 450;
+const LONG_PRESS_MOVE_THRESHOLD_PX = 8;
 
 export function MessageList({
   dateGroups,
@@ -67,13 +71,60 @@ export function MessageList({
   onReplyMessage,
   onCopyMessage,
   onForwardMessage,
+  onStartSelectionWithMessage,
   onToggleSelectMessage,
   onJumpToMessage,
   onDownloadAttachment,
 }: MessageListProps) {
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const longPressTimerRef = useRef<number | null>(null);
+  const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const participantNames = new Map<number, string>(participants.map((p) => [p.id, p.name]));
   const totalMessages = dateGroups.reduce((acc, g) => acc + g.items.length, 0);
+
+  function clearLongPressTimer() {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    pressOriginRef.current = null;
+  }
+
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
+    };
+  }, []);
+
+  function handleBubblePointerDown(event: PointerEvent<HTMLDivElement>, messageId: number) {
+    if (selectionMode || event.button > 0) {
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button, a, input, textarea, select")) {
+      return;
+    }
+    clearLongPressTimer();
+    pressOriginRef.current = { x: event.clientX, y: event.clientY };
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      pressOriginRef.current = null;
+      onStartSelectionWithMessage(messageId);
+    }, LONG_PRESS_DURATION_MS);
+  }
+
+  function handleBubblePointerMove(event: PointerEvent<HTMLDivElement>) {
+    if (!pressOriginRef.current || longPressTimerRef.current === null) {
+      return;
+    }
+    const dx = Math.abs(event.clientX - pressOriginRef.current.x);
+    const dy = Math.abs(event.clientY - pressOriginRef.current.y);
+    if (dx > LONG_PRESS_MOVE_THRESHOLD_PX || dy > LONG_PRESS_MOVE_THRESHOLD_PX) {
+      clearLongPressTimer();
+    }
+  }
 
   useEffect(() => {
     const el = scrollContainerRef.current;
@@ -171,7 +222,14 @@ export function MessageList({
                       ) : null}
 
                       <div
-                        className={`relative max-w-[85%] space-y-1.5 px-3.5 py-2 text-sm shadow-xs sm:max-w-[75%] ${bubbleCorners} ${
+                        onPointerDown={(e) => {
+                          handleBubblePointerDown(e, msg.id);
+                        }}
+                        onPointerMove={handleBubblePointerMove}
+                        onPointerUp={clearLongPressTimer}
+                        onPointerCancel={clearLongPressTimer}
+                        onPointerLeave={clearLongPressTimer}
+                        className={`relative max-w-[85%] space-y-1.5 px-3.5 py-2 text-sm shadow-xs select-text sm:max-w-[75%] ${bubbleCorners} ${
                           isMine
                             ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
                             : "border border-[var(--surface-border)]/80 bg-[var(--surface-card)] text-[var(--text-primary)]"

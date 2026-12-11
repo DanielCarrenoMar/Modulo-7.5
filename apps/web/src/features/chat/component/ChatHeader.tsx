@@ -1,12 +1,4 @@
-import {
-  CheckSquare,
-  Copy,
-  Info,
-  MagnifyingGlass,
-  ShareNetwork,
-  UsersThree,
-  X,
-} from "@phosphor-icons/react";
+import { Copy, Info, MagnifyingGlass, ShareNetwork, UsersThree, X } from "@phosphor-icons/react";
 import { RegisteredInAppBadge } from "./ChatListSidebar.tsx";
 
 interface ChatHeaderProps {
@@ -19,7 +11,6 @@ interface ChatHeaderProps {
   selectedCount: number;
   onToggleSearch: () => void;
   onToggleInfo: () => void;
-  onToggleSelectionMode: () => void;
   onCopySelected: () => void;
   onForwardSelected: () => void;
   onCancelSelection: () => void;
@@ -35,7 +26,6 @@ export function ChatHeader({
   selectedCount,
   onToggleSearch,
   onToggleInfo,
-  onToggleSelectionMode,
   onCopySelected,
   onForwardSelected,
   onCancelSelection,
@@ -115,16 +105,6 @@ export function ChatHeader({
           }`}
         >
           <MagnifyingGlass aria-hidden="true" className="h-4.5 w-4.5" weight="bold" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleSelectionMode}
-          aria-label="Seleccionar mensajes"
-          title="Seleccionar mensajes"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-elevated)] hover:text-[var(--text-primary)]"
-        >
-          <CheckSquare aria-hidden="true" className="h-4.5 w-4.5" weight="bold" />
         </button>
 
         <button
