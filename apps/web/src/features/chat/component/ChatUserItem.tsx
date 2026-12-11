@@ -11,7 +11,7 @@ export function RegisteredInAppBadge() {
   );
 }
 
-function ChatUserAvatar({
+export function ChatUserAvatar({
   name,
   avatarUrl,
 }: {
@@ -49,7 +49,6 @@ export interface ChatUserItemProps {
   isActive?: boolean;
   isUnread?: boolean;
   registeredInApp?: boolean;
-  avatarSize?: "md" | "lg";
   onClick: () => void;
 }
 
@@ -65,15 +64,11 @@ export function ChatUserItem({
   isActive = false,
   isUnread = false,
   registeredInApp = false,
-  avatarSize = "lg",
   onClick,
 }: ChatUserItemProps) {
-  const sizeClass = avatarSize === "md" ? "h-11 w-11" : "h-12 w-12";
   const avatarBgClass = isActive
     ? "bg-white/20 text-[var(--brand-primary-fg)]"
-    : avatarSize === "md"
-      ? "bg-[var(--surface-elevated)] text-[var(--text-secondary)]"
-      : "bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]";
+    : "bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]";
 
   return (
     <li className="min-w-0">
@@ -88,7 +83,7 @@ export function ChatUserItem({
         }`}
       >
         <div
-          className={`flex ${sizeClass} shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold ${avatarBgClass}`}
+          className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold ${avatarBgClass}`}
         >
           {isGroup ? (
             <UsersThree aria-hidden="true" className="h-5 w-5" weight="bold" />

@@ -138,7 +138,6 @@ export function ChatListSidebar({
                   isActive={isActive}
                   isUnread={isUnread}
                   registeredInApp={!isGroup && Boolean(other?.registered_in_app)}
-                  avatarSize="lg"
                   onClick={() => {
                     onSelectConversation(conv.id);
                   }}
@@ -161,7 +160,6 @@ export function ChatListSidebar({
                   avatarUrl={recipient.avatar_url}
                   subtitle="Iniciar conversación"
                   registeredInApp={Boolean(recipient.registered_in_app)}
-                  avatarSize="md"
                   onClick={() => {
                     onSelectRecipient(recipient);
                   }}
