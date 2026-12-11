@@ -51,7 +51,7 @@ import { ChatListSidebar, type ExtraChatRecipient } from "./component/ChatListSi
 import { ForwardMessageModal } from "./component/ForwardMessageModal.tsx";
 import { MessageList } from "./component/MessageList.tsx";
 import { MiddleSearchBar } from "./component/MiddleSearchBar.tsx";
-import { NewGroupModal } from "./component/NewGroupModal.tsx";
+// import { NewGroupModal } from "./component/NewGroupModal.tsx";
 import { useIsDesktopChat } from "./useIsDesktopChat.ts";
 
 function buildDeterministicSharedEventId(
@@ -645,7 +645,7 @@ export function ChatPage() {
   const availableDates = dateGroups.map((g) => ({ dayKey: g.dayKey, label: g.label }));
 
   const middleColumnNode = hasActiveConversation ? (
-    <div id="MiddleColumn" className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+    <div id="MiddleColumn" className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <ChatHeader
         subtitle={headerSubtitle}
         isGroup={activeIsGroup}
@@ -814,7 +814,7 @@ export function ChatPage() {
   );
 
   return (
-    <section className="flex h-full min-h-0 w-full overflow-hidden border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]">
+    <section className="flex h-full min-h-0 w-full min-w-0 overflow-hidden border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]">
       {isDesktop ? (
         <>
           <div className="w-72 shrink-0 border-r border-[var(--surface-border)]/70 xl:w-88 2xl:w-96">
@@ -1082,6 +1082,7 @@ export function ChatPage() {
         />
       ) : null}
 
+      {/* Modal de crear grupos (deshabilitado por ahora)
       {isNewGroupOpen ? (
         <NewGroupModal
           contacts={allContacts}
@@ -1094,6 +1095,7 @@ export function ChatPage() {
           }}
         />
       ) : null}
+      */}
     </section>
   );
 }

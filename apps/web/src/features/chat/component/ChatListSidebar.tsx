@@ -61,37 +61,28 @@ export function ChatListSidebar({
   const hasVisibleEntries = conversations.length > 0 || extraRecipients.length > 0;
 
   return (
-    <div id="LeftColumn" className="flex h-full min-h-0 flex-col bg-[var(--surface-card)]">
+    <div
+      id="LeftColumn"
+      className="relative flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-[var(--surface-card)]"
+    >
       {/* Telegram-style left header: search + quick actions */}
       <div className="shrink-0 space-y-2 border-b border-[var(--surface-border)]/70 p-3">
-        <div className="flex items-center gap-2">
-          <div className="relative min-w-0 flex-1">
-            <MagnifyingGlass
-              aria-hidden="true"
-              weight="bold"
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]"
-            />
-            <input
-              type="search"
-              aria-label="Buscar personas o chats"
-              value={searchQuery}
-              onChange={(e) => {
-                onSearchQueryChange(e.target.value);
-              }}
-              placeholder="Buscar personas o chats..."
-              className="w-full rounded-full border border-[var(--surface-border)] bg-[var(--surface-bg)] py-2 pr-3.5 pl-9 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--brand-primary)] focus:outline-none"
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenNewGroup}
-            aria-label="Nuevo mensaje"
-            title="Nuevo grupo o mensaje"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--surface-border)] bg-[var(--surface-bg)] text-[var(--text-primary)] transition hover:bg-[var(--surface-elevated)] active:scale-95"
-          >
-            <UsersThree aria-hidden="true" className="h-4.5 w-4.5" weight="bold" />
-          </button>
+        <div className="relative w-full">
+          <MagnifyingGlass
+            aria-hidden="true"
+            weight="bold"
+            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]"
+          />
+          <input
+            type="search"
+            aria-label="Buscar personas o chats"
+            value={searchQuery}
+            onChange={(e) => {
+              onSearchQueryChange(e.target.value);
+            }}
+            placeholder="Buscar personas o chats..."
+            className="w-full rounded-full border border-[var(--surface-border)] bg-[var(--surface-bg)] py-2 pr-3.5 pl-9 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--brand-primary)] focus:outline-none"
+          />
         </div>
 
         {unreadCount > 0 ? (
@@ -113,7 +104,7 @@ export function ChatListSidebar({
       </div>
 
       {/* Scrollable chat list */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-1.5 pb-20">
         {isLoading ? (
           <div className="p-3">
             <LoadingState label="Cargando conversaciones..." />
@@ -140,14 +131,14 @@ export function ChatListSidebar({
               const previewText = getConversationPreviewText(conv.last_message);
 
               return (
-                <li key={`conv-${conv.id}`}>
+                <li key={`conv-${conv.id}`} className="min-w-0">
                   <button
                     type="button"
                     onClick={() => {
                       onSelectConversation(conv.id);
                     }}
                     aria-current={isActive ? "page" : undefined}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                    className={`flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
                       isActive
                         ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)] shadow-xs"
                         : "hover:bg-[var(--surface-elevated)]"
@@ -226,13 +217,13 @@ export function ChatListSidebar({
             {extraRecipients.map((recipient) => {
               const displayName = recipient.full_name || recipient.name;
               return (
-                <li key={`user-${String(recipient.id)}`}>
+                <li key={`user-${String(recipient.id)}`} className="min-w-0">
                   <button
                     type="button"
                     onClick={() => {
                       onSelectRecipient(recipient);
                     }}
-                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-[var(--surface-elevated)]"
+                    className="flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-[var(--surface-elevated)]"
                   >
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--surface-elevated)] text-xs font-bold text-[var(--text-secondary)]">
                       {getParticipantInitials(displayName)}
@@ -255,6 +246,18 @@ export function ChatListSidebar({
           </ul>
         )}
       </div>
+
+      {/* Botón flotante para crear grupos (deshabilitado por ahora)
+      <button
+        type="button"
+        onClick={onOpenNewGroup}
+        aria-label="Crear grupo"
+        title="Crear grupo"
+        className="absolute right-4 bottom-4 z-10 inline-flex h-14 w-14 items-center justify-center rounded-full bg-[var(--brand-primary)] text-[var(--brand-primary-fg)] shadow-lg transition hover:bg-[var(--brand-primary-hover)] active:scale-95"
+      >
+        <UsersThree aria-hidden="true" className="h-6 w-6" weight="bold" />
+      </button>
+      */}
     </div>
   );
 }

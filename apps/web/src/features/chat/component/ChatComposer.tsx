@@ -128,10 +128,10 @@ export function ChatComposer({
   }
 
   return (
-    <div className="relative shrink-0 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)] p-2.5">
+    <div className="relative min-w-0 shrink-0 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)] p-2.5">
       {/* Reply banner (EmbeddedMessage draft) */}
       {replyDraft ? (
-        <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border-l-3 border-[var(--brand-primary)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs">
+        <div className="mb-2 flex min-w-0 items-center justify-between gap-2 rounded-xl border-l-3 border-[var(--brand-primary)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs">
           <div className="min-w-0">
             <p className="truncate font-bold text-[var(--brand-primary)]">
               Respondiendo a {replyDraft.authorName}
@@ -354,7 +354,7 @@ export function ChatComposer({
         onSubmit={(e) => {
           onSubmit(e);
         }}
-        className="flex items-end gap-1.5 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-2 py-1.5"
+        className="flex min-w-0 items-end gap-1.5 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-2 py-1.5"
       >
         <button
           type="button"

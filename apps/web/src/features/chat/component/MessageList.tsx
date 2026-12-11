@@ -133,10 +133,10 @@ export function MessageList({
   }
 
   return (
-    <div className="relative min-h-0 flex-1 bg-[var(--surface-bg)]">
+    <div className="relative min-h-0 min-w-0 flex-1 bg-[var(--surface-bg)]">
       <div
         ref={scrollContainerRef}
-        className="h-full overflow-y-auto px-3 py-3 sm:px-4"
+        className="h-full overflow-x-hidden overflow-y-auto px-3 py-3 sm:px-4"
         style={{
           backgroundImage:
             "radial-gradient(color-mix(in srgb, var(--brand-primary) 7%, transparent) 1px, transparent 1px)",
@@ -154,9 +154,9 @@ export function MessageList({
             </p>
           </div>
         ) : (
-          <div className="mx-auto flex max-w-3xl flex-col">
+          <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col">
             {dateGroups.map((group) => (
-              <div key={group.dayKey} id={`chat-date-${group.dayKey}`} className="flex flex-col">
+              <div key={group.dayKey} id={`chat-date-${group.dayKey}`} className="flex min-w-0 flex-col">
                 <div className="sticky top-2 z-10 my-2 flex justify-center">
                   <span className="rounded-full border border-[var(--surface-border)]/60 bg-[var(--surface-card)]/85 px-3 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)] shadow-xs backdrop-blur-md">
                     {group.label}
@@ -193,7 +193,7 @@ export function MessageList({
                       onPointerUp={clearLongPressTimer}
                       onPointerCancel={clearLongPressTimer}
                       onPointerLeave={clearLongPressTimer}
-                      className={`group relative flex items-end rounded-xl px-1.5 py-0.5 transition-all duration-200 ease-out ${isFirstInGroup ? "mt-2" : "mt-0.5"} ${
+                      className={`group relative flex min-w-0 items-end rounded-xl px-1.5 py-0.5 transition-all duration-200 ease-out ${isFirstInGroup ? "mt-2" : "mt-0.5"} ${
                         isMine ? "justify-end" : "justify-start"
                       } ${isSelected ? "bg-[var(--brand-primary-soft)]/55" : ""} ${
                         isHighlighted ? "ring-2 ring-[var(--brand-primary)]/60" : ""
@@ -236,7 +236,7 @@ export function MessageList({
                       </span>
 
                       <div
-                        className={`relative max-w-[85%] space-y-1.5 px-3.5 py-2 text-sm shadow-xs select-text sm:max-w-[75%] ${bubbleCorners} ${
+                        className={`relative min-w-0 max-w-[85%] space-y-1.5 overflow-hidden break-words px-3.5 py-2 text-sm shadow-xs select-text sm:max-w-[75%] ${bubbleCorners} ${
                           isMine
                             ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
                             : "border border-[var(--surface-border)]/80 bg-[var(--surface-card)] text-[var(--text-primary)]"
@@ -255,7 +255,7 @@ export function MessageList({
                               e.stopPropagation();
                               onJumpToMessage(reply.messageId);
                             }}
-                            className={`EmbeddedMessage flex w-full flex-col rounded-lg border-l-3 px-2.5 py-1.5 text-left text-xs transition ${
+                            className={`EmbeddedMessage flex w-full min-w-0 flex-col overflow-hidden rounded-lg border-l-3 px-2.5 py-1.5 text-left text-xs transition ${
                               isMine
                                 ? "border-white/80 bg-black/15 text-[var(--brand-primary-fg)] hover:bg-black/25"
                                 : "border-[var(--brand-primary)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
@@ -312,7 +312,7 @@ export function MessageList({
                                     e.stopPropagation();
                                     onDownloadAttachment(att);
                                   }}
-                                  className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${
+                                  className={`flex w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${
                                     isMine
                                       ? "bg-black/15 hover:bg-black/25"
                                       : "border border-[var(--surface-border)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)]"
