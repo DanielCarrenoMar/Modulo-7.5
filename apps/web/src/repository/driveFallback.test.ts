@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
-import { mswServer } from "../../test/msw.ts";
-import { exportCourseToNotebook } from "./driveClient.ts";
+import { mswServer } from "../test/msw.ts";
+import { exportCourseToNotebook } from "./driveRepository.ts";
 
 describe("exportCourseToNotebook Drive sync format and deduplication", () => {
   beforeEach(() => {

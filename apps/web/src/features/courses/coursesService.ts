@@ -1,7 +1,7 @@
 import type { CanvasCourse } from "@modulo7/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getQueryClient } from "../../app/queryClient.ts";
-import { createCanvasClient } from "../../lib/canvas/client.ts";
+import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import {
   allCoursesQueryOptions,
   assignmentDiffsByAssignmentQueryOptions,
@@ -39,7 +39,7 @@ export function useToggleFavoriteCourseMutation(token: string) {
 
   return useMutation({
     mutationFn: async ({ course, nextFavorite }: ToggleFavoriteCourseVariables) => {
-      const client = createCanvasClient(token);
+      const client = createCanvasRepository(token);
       const updated = nextFavorite
         ? await client.addFavoriteCourse(course.id)
         : await client.removeFavoriteCourse(course.id);
@@ -103,7 +103,7 @@ export function useReorderCoursesMutation(token: string) {
       if (!getNavigatorOnline()) {
         return { synced: false };
       }
-      await createCanvasClient(token).updateDashboardPositions(positions);
+      await createCanvasRepository(token).updateDashboardPositions(positions);
       await clearPendingDashboardPositions();
       return { synced: true };
     },

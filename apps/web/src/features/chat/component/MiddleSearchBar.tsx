@@ -1,5 +1,5 @@
 import { Calendar, CaretDown, CaretUp, MagnifyingGlass, X } from "@phosphor-icons/react";
-import type { CanvasConversationParticipant } from "../../../lib/canvas/client.ts";
+import type { CanvasConversationParticipant } from "../../../repository/canvasRepository.ts";
 
 interface MiddleSearchBarProps {
   query: string;

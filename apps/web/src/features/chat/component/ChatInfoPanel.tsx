@@ -5,7 +5,7 @@ import type {
   CanvasConversationAttachment,
   CanvasConversationMessage,
   CanvasConversationParticipant,
-} from "../../../lib/canvas/client.ts";
+} from "../../../repository/canvasRepository.ts";
 import { extractConversationAssets } from "../chatUtils.ts";
 import { ChatUserAvatar, RegisteredInAppBadge } from "./ChatUserItem.tsx";
 

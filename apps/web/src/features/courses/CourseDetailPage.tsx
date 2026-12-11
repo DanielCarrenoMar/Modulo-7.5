@@ -18,12 +18,12 @@ import {
   ensureValidGoogleDriveSession,
   exportCourseToNotebook,
   useGoogleDriveSession,
-} from "../../lib/googleDrive/driveClient.ts";
+} from "../../repository/driveRepository.ts";
 import {
   exportCourseToGeminiNotebook,
   WORKSPACE_NOTEBOOK_CREATING_URL,
   type CreateGeminiNotebookResult,
-} from "../../lib/notebook/notebookClient.ts";
+} from "./notebookRepository.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { getStoredFileBlob, getStoredFilesForCourses } from "../../lib/storage/db.ts";
 import { getErrorMessage, toast } from "../../lib/toast/toastStore.ts";

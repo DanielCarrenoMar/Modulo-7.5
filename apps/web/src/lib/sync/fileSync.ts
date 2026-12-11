@@ -1,8 +1,8 @@
 import type { CanvasFile, CanvasModule } from "@modulo7/shared";
-import { createCanvasClient } from "../canvas/client.ts";
+import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { isCanvasApiError } from "../canvas/errors.ts";
 import { runWithConcurrency, type CanvasRequestPriority } from "../canvas/requestScheduler.ts";
-import { canRunDriveAutoSync, syncFileToCourseDriveFolder } from "../googleDrive/driveClient.ts";
+import { canRunDriveAutoSync, syncFileToCourseDriveFolder } from "../../repository/driveRepository.ts";
 import {
   finishDownloadProgress,
   startDownloadProgress,
@@ -52,7 +52,7 @@ export async function resolveFreshFileMetadata(
   fileId: number,
   priority: CanvasRequestPriority = "background",
 ): Promise<CanvasFile | null> {
-  const client = createCanvasClient(token, { priority });
+  const client = createCanvasRepository(token, { priority });
   try {
     return await client.getCourseFile(courseId, fileId);
   } catch (error) {
@@ -77,7 +77,7 @@ export async function downloadAndCacheFile(
     return inFlight;
   }
 
-  const client = createCanvasClient(token);
+  const client = createCanvasRepository(token);
   const downloadLabel = file.display_name || file.filename || "Archivo";
   const downloadId = startDownloadProgress(downloadLabel, file.size > 0 ? file.size : null);
 

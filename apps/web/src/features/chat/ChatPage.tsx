@@ -9,10 +9,10 @@ import { ChatTeardropDots } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import {
-  createCanvasClient,
+  createCanvasRepository,
   type CanvasConversationAttachment,
   type CanvasConversationMessage,
-} from "../../lib/canvas/client.ts";
+} from "../../repository/canvasRepository.ts";
 import { getStoredCustomEvents } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { saveCustomCalendarEvents } from "../../service/calendarSyncService.ts";
@@ -158,7 +158,7 @@ export function ChatPage() {
       return;
     }
     if (conversationDetailQuery.data.workflow_state === "unread") {
-      void createCanvasClient(token)
+      void createCanvasRepository(token)
         .markConversationRead(selectedConversationId)
         .then(() => {
           void invalidateChatConversations(token);
@@ -316,7 +316,7 @@ export function ChatPage() {
     if (!token) {
       return;
     }
-    const client = createCanvasClient(token);
+    const client = createCanvasRepository(token);
     for (const file of Array.from(files)) {
       const localId = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       setPendingAttachments((prev) => [
@@ -366,7 +366,7 @@ export function ChatPage() {
     if (isNewDraftChat && newRecipientId) {
       setIsSending(true);
       try {
-        const created = await createCanvasClient(token).createConversation(
+        const created = await createCanvasRepository(token).createConversation(
           [newRecipientId],
           bodyToSend,
           undefined,
@@ -393,7 +393,7 @@ export function ChatPage() {
     }
     setIsSending(true);
     try {
-      const updated = await createCanvasClient(token).addConversationMessage(
+      const updated = await createCanvasRepository(token).addConversationMessage(
         selectedConversationId,
         bodyToSend,
         readyAttachmentIds.length > 0 ? readyAttachmentIds : undefined,
@@ -420,7 +420,7 @@ export function ChatPage() {
     }
     setIsMarkingAllRead(true);
     try {
-      const client = createCanvasClient(token);
+      const client = createCanvasRepository(token);
       await Promise.all(unread.map((c) => client.markConversationRead(c.id).catch(() => null)));
       await invalidateChatConversations(token);
       toast.info("Todos los chats marcados como leídos.");
@@ -496,7 +496,7 @@ export function ChatPage() {
     if (isNewDraftChat && newRecipientId) {
       setIsSending(true);
       try {
-        const created = await createCanvasClient(token).createConversation(
+        const created = await createCanvasRepository(token).createConversation(
           [newRecipientId],
           messageBody,
         );
@@ -517,7 +517,7 @@ export function ChatPage() {
 
     setIsSending(true);
     try {
-      const updated = await createCanvasClient(token).addConversationMessage(
+      const updated = await createCanvasRepository(token).addConversationMessage(
         selectedConversationId,
         messageBody,
       );
@@ -558,7 +558,7 @@ export function ChatPage() {
     }
     setIsSending(true);
     try {
-      const client = createCanvasClient(token);
+      const client = createCanvasRepository(token);
       if (target.conversationId) {
         await client.addConversationMessage(target.conversationId, payloadBody);
       } else if (target.recipientId) {
@@ -584,7 +584,7 @@ export function ChatPage() {
     }
     setIsSending(true);
     try {
-      const created = await createCanvasClient(token).createConversation(
+      const created = await createCanvasRepository(token).createConversation(
         input.recipientIds,
         input.body,
         input.subject,
@@ -605,7 +605,7 @@ export function ChatPage() {
       return;
     }
     try {
-      const { blob } = await createCanvasClient(token).downloadFile(attachment.url);
+      const { blob } = await createCanvasRepository(token).downloadFile(attachment.url);
       const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = objectUrl;

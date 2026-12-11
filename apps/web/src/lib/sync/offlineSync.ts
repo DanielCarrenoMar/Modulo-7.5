@@ -1,7 +1,7 @@
 import type { CanvasCourse } from "@modulo7/shared";
-import { createCanvasClient } from "../canvas/client.ts";
+import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { runWithConcurrency } from "../canvas/requestScheduler.ts";
-import { canRunDriveAutoSync, syncAllFavoriteCoursesToDrive } from "../googleDrive/driveClient.ts";
+import { canRunDriveAutoSync, syncAllFavoriteCoursesToDrive } from "../../repository/driveRepository.ts";
 import { setLastSyncedAt, setSyncInProgress } from "../pwa/connectivity.ts";
 import { saveFavoriteCourses, saveMetaValue } from "../storage/db.ts";
 import { syncCalendarEventsWithWorker } from "./calendarSync.ts";
@@ -36,7 +36,7 @@ function runFavoriteCoursesSync(
   setSyncInProgress(true);
 
   const promise = (async (): Promise<CanvasCourse[]> => {
-    const client = createCanvasClient(token, { priority: "background" });
+    const client = createCanvasRepository(token, { priority: "background" });
 
     const courses = await resolveCourses();
     if (!isCurrentSyncEpoch(currentEpoch)) {

@@ -9,7 +9,7 @@ import type {
   CanvasConversationAttachment,
   CanvasConversationMessage,
   CanvasConversationParticipant,
-} from "../../lib/canvas/client.ts";
+} from "../../repository/canvasRepository.ts";
 import { parseTelegramMarkdown, type BlockNode, type InlineNode } from "./telegramMarkdown.ts";
 
 const MESSAGE_GROUP_GAP_MS = 5 * 60 * 1000;

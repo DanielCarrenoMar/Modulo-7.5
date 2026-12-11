@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
-import { createCanvasClient } from "../../lib/canvas/client.ts";
+import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { setStoredPat } from "../../lib/storage/preferences.ts";
 import { mswServer } from "../../test/msw.ts";
 import { validateAssignmentUploadFiles } from "./assignmentUploadValidation.ts";
@@ -86,7 +86,7 @@ describe("multi-file assignment upload: allowed_extensions validation, client or
         ),
       );
 
-      const client = createCanvasClient("pat-ucab-valid-token-123");
+      const client = createCanvasRepository("pat-ucab-valid-token-123");
       const file1 = createTestFile("parte1.pdf", "%PDF-1", "application/pdf");
       const file2 = createTestFile("parte2.pdf", "%PDF-2", "application/pdf");
 

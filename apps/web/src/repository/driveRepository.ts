@@ -1,19 +1,19 @@
 import type { CanvasCourse, CanvasFile } from "@modulo7/shared";
 import { useSyncExternalStore } from "react";
-import { createCanvasClient } from "../canvas/client.ts";
+import { createCanvasRepository } from "./canvasRepository.ts";
 import {
   finishDownloadProgress,
   getNavigatorOnline,
   isCellularConnection,
   startDownloadProgress,
-} from "../pwa/connectivity.ts";
+} from "../lib/pwa/connectivity.ts";
 import {
   getStoredCourseFiles,
   getStoredFavoriteCourses,
   getStoredFileBlob,
   onDatabaseReset,
-} from "../storage/db.ts";
-import { getStoredOfflineSyncOnCellular } from "../storage/preferences.ts";
+} from "../lib/storage/db.ts";
+import { getStoredOfflineSyncOnCellular } from "../lib/storage/preferences.ts";
 
 export const GOOGLE_DRIVE_ROOT_FOLDER_NAME = "modulo 7.5";
 export const GOOGLE_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
@@ -532,10 +532,10 @@ export function syncAllFavoriteCoursesToDrive(canvasToken: string): Promise<numb
       return 0;
     }
 
-    const client = createCanvasClient(canvasToken);
+    const repository = createCanvasRepository(canvasToken);
     let favoriteCourses: CanvasCourse[] = await getStoredFavoriteCourses();
     if (favoriteCourses.length === 0) {
-      favoriteCourses = await client.getFavoriteCourses();
+      favoriteCourses = await repository.getFavoriteCourses();
     }
     if (
       favoriteCourses.length === 0 ||
@@ -560,7 +560,7 @@ export function syncAllFavoriteCoursesToDrive(canvasToken: string): Promise<numb
       let courseFiles: CanvasFile[] = await getStoredCourseFiles(course.id);
       if (courseFiles.length === 0) {
         try {
-          courseFiles = await client.getCourseFiles(course.id);
+          courseFiles = await repository.getCourseFiles(course.id);
         } catch {
           continue;
         }
@@ -611,7 +611,7 @@ export function syncAllFavoriteCoursesToDrive(canvasToken: string): Promise<numb
           mimeType = cachedBlob.mimeType || mimeType;
         } else {
           try {
-            const downloaded = await client.downloadFile(file.url, {
+            const downloaded = await repository.downloadFile(file.url, {
               expectedSizeBytes: file.size > 0 ? file.size : undefined,
             });
             content = downloaded.blob;

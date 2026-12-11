@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "
 import type {
   CanvasConversationAttachment,
   CanvasConversationParticipant,
-} from "../../../lib/canvas/client.ts";
+} from "../../../repository/canvasRepository.ts";
 import { LoadingState } from "../../../component/LoadingState.tsx";
 import { formatMessageTime, type MessageDateGroup } from "../chatUtils.ts";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";

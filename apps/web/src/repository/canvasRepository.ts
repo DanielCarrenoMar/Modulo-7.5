@@ -18,11 +18,14 @@ import {
   type CanvasUserColorsResponse,
   type CanvasUserProfile,
 } from "@modulo7/shared";
-import { getStoredPat, setPatExpired } from "../storage/preferences.ts";
-import { createCanvasApiError, isCanvasApiError } from "./errors.ts";
-import { scheduleCanvasRequest, type CanvasRequestPriority } from "./requestScheduler.ts";
+import { getStoredPat, setPatExpired } from "../lib/storage/preferences.ts";
+import { createCanvasApiError, isCanvasApiError } from "../lib/canvas/errors.ts";
+import {
+  scheduleCanvasRequest,
+  type CanvasRequestPriority,
+} from "../lib/canvas/requestScheduler.ts";
 
-export interface CanvasClientOptions {
+export interface CanvasRepositoryOptions {
   priority?: CanvasRequestPriority;
 }
 
@@ -78,9 +81,9 @@ function toNextProxyUrl(nextLinkUrl: string): string | null {
   return null;
 }
 
-export function createCanvasClient(token: string, clientOptions?: CanvasClientOptions) {
+export function createCanvasRepository(token: string, repositoryOptions?: CanvasRepositoryOptions) {
   const authHeader = `Bearer ${token}`;
-  const priority: CanvasRequestPriority = clientOptions?.priority ?? "high";
+  const priority: CanvasRequestPriority = repositoryOptions?.priority ?? "high";
 
   async function fetchRaw(
     url: string,

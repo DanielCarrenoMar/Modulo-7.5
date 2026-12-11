@@ -4,7 +4,7 @@ import {
   isWorkspaceGoogleAccount,
   WORKSPACE_NOTEBOOK_CREATING_URL,
   type WorkspaceNotebookFallbackResult,
-} from "./notebookClient.ts";
+} from "./notebookRepository.ts";
 
 describe("isWorkspaceGoogleAccount", () => {
   it("returns false for personal Gmail or missing email and true for institutional/enterprise domains", () => {

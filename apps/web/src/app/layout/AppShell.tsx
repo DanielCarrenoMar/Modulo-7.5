@@ -26,7 +26,7 @@ import {
   syncAllFavoriteCoursesToDrive,
   useGoogleDriveDuplicationEnabled,
   useGoogleDriveSession,
-} from "../../lib/googleDrive/driveClient.ts";
+} from "../../repository/driveRepository.ts";
 import { syncCalendarEventsWithWorker } from "../../lib/sync/calendarSync.ts";
 import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import {

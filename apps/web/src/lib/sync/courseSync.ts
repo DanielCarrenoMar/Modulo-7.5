@@ -1,5 +1,5 @@
 import { detectAssignmentDiffs, type CanvasCourse, type CanvasCourseTab } from "@modulo7/shared";
-import { createCanvasClient } from "../canvas/client.ts";
+import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { runWithConcurrency } from "../canvas/requestScheduler.ts";
 import {
   clearPendingDashboardPositions,
@@ -37,7 +37,7 @@ function isCourseTabHidden(tab: CanvasCourseTab | undefined): boolean {
 }
 
 export async function fetchOrderedFavoriteCourses(token: string): Promise<CanvasCourse[]> {
-  const client = createCanvasClient(token);
+  const client = createCanvasRepository(token);
   const pending = await getPendingDashboardPositions();
 
   if (pending) {
@@ -68,7 +68,7 @@ export async function syncSingleFavoriteCourse(
   if (!isCurrentSyncEpoch(expectedEpoch) || !canRunOfflineSync(trigger)) {
     return;
   }
-  const client = createCanvasClient(token, { priority: "background" });
+  const client = createCanvasRepository(token, { priority: "background" });
   const storedCourse = await getStoredCourse(courseId);
 
   const [

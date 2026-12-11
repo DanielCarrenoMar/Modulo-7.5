@@ -1,7 +1,7 @@
 import type { CanvasFile } from "@modulo7/shared";
 import { MagnifyingGlass, Notebook, X } from "@phosphor-icons/react";
 import { useState } from "react";
-import { MAX_NOTEBOOK_EXPORT_FILES } from "../../../lib/notebook/notebookClient.ts";
+import { MAX_NOTEBOOK_EXPORT_FILES } from "../notebookRepository.ts";
 import { Button } from "../../../component/Button.tsx";
 import { Card } from "../../../component/Card.tsx";
 import { FileItemRow } from "../../../component/FileItemRow.tsx";

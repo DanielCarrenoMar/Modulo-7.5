@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import {
   GOOGLE_DRIVE_ROOT_FOLDER_NAME,
   GOOGLE_DRIVE_SCOPE,
-} from "../../lib/googleDrive/driveClient.ts";
+} from "../../repository/driveRepository.ts";
 import { Card } from "../../component/Card.tsx";
 import { LegalPageShell } from "./LegalPageShell.tsx";
 

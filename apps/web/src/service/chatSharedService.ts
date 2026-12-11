@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getQueryClient } from "../app/queryClient.ts";
-import { createCanvasClient } from "../lib/canvas/client.ts";
+import { createCanvasRepository } from "../repository/canvasRepository.ts";
 
 export function useChatConversations(
   token: string,
@@ -12,7 +12,7 @@ export function useChatConversations(
 ) {
   return useQuery({
     queryKey: ["chat", "conversations", token],
-    queryFn: () => createCanvasClient(token).listConversations(),
+    queryFn: () => createCanvasRepository(token).listConversations(),
     enabled: options?.enabled ?? Boolean(token),
     ...(options?.refetchInterval !== undefined
       ? { refetchInterval: options.refetchInterval }

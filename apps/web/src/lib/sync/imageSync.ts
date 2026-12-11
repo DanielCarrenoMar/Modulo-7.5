@@ -1,5 +1,5 @@
 import type { CanvasCourse } from "@modulo7/shared";
-import { createCanvasClient } from "../canvas/client.ts";
+import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { runWithConcurrency } from "../canvas/requestScheduler.ts";
 import { getStoredImageBlob, saveImageBlob } from "../storage/db.ts";
 import { getStoredAutoDownloadLimitMb } from "../storage/preferences.ts";
@@ -70,7 +70,7 @@ export async function downloadAndCacheImage(
       return;
     }
 
-    const client = createCanvasClient(token, {
+    const client = createCanvasRepository(token, {
       priority: trigger === "manual" ? "high" : "background",
     });
     const { blob, contentType } = await client.downloadFile(imageUrl);

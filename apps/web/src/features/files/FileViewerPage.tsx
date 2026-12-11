@@ -3,7 +3,7 @@ import { CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { Component, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
-import { createCanvasClient } from "../../lib/canvas/client.ts";
+import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import {
   invalidateCourseCachedFileIds,
   useCourseDetail,
@@ -134,7 +134,7 @@ async function fetchFreshFileMetadata(
   courseId: number,
   fileId: number,
 ): Promise<CanvasFile | null> {
-  const client = createCanvasClient(token);
+  const client = createCanvasRepository(token);
   try {
     return await client.getCourseFile(courseId, fileId);
   } catch {

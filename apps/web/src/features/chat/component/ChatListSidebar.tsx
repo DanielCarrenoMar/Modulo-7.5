@@ -1,5 +1,5 @@
 import { Checks, MagnifyingGlass } from "@phosphor-icons/react";
-import type { CanvasConversation } from "../../../lib/canvas/client.ts";
+import type { CanvasConversation } from "../../../repository/canvasRepository.ts";
 import { EmptyState } from "../../../component/EmptyState.tsx";
 import { LoadingState } from "../../../component/LoadingState.tsx";
 import {

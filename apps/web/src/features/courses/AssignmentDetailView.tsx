@@ -1,7 +1,7 @@
 import { formatBase20, toBase20, type AssignmentFieldDiff } from "@modulo7/shared";
 import { useCallback, useId, useState, type ChangeEvent, type DragEvent } from "react";
 import { useParams } from "react-router";
-import { createCanvasClient } from "../../lib/canvas/client.ts";
+import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { getErrorMessage, toast } from "../../lib/toast/toastStore.ts";
@@ -189,7 +189,7 @@ export function AssignmentDetailView() {
 
     setIsSubmitting(true);
 
-    const client = createCanvasClient(token);
+    const client = createCanvasRepository(token);
     const confirmedFileIds: number[] = [];
 
     try {

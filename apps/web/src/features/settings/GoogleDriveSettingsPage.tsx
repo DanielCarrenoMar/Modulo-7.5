@@ -15,7 +15,7 @@ import {
   useGoogleDriveDuplicationEnabled,
   useGoogleDriveLimitMb,
   useGoogleDriveSession,
-} from "../../lib/googleDrive/driveClient.ts";
+} from "../../repository/driveRepository.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { Card } from "../../component/Card.tsx";
 

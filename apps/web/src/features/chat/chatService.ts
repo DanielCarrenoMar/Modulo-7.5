@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getQueryClient } from "../../app/queryClient.ts";
-import { createCanvasClient, type CanvasConversation } from "../../lib/canvas/client.ts";
+import { createCanvasRepository, type CanvasConversation } from "../../repository/canvasRepository.ts";
 import { profileQueryOptions } from "../../lib/canvas/queries.ts";
 import { getStoredPeopleForCourses, saveCoursePeople } from "../../lib/storage/db.ts";
 
@@ -11,7 +11,7 @@ export function useUserProfile(token: string) {
 export function useConversationDetail(token: string, conversationId: number | null) {
   return useQuery({
     queryKey: ["chat", "conversation", token, conversationId],
-    queryFn: () => createCanvasClient(token).getConversation(conversationId!),
+    queryFn: () => createCanvasRepository(token).getConversation(conversationId!),
     enabled: Boolean(token && conversationId),
   });
 }
@@ -19,7 +19,7 @@ export function useConversationDetail(token: string, conversationId: number | nu
 export function useChatRecipients(token: string, searchQuery: string, enabled: boolean) {
   return useQuery({
     queryKey: ["chat", "recipients", token, searchQuery],
-    queryFn: () => createCanvasClient(token).searchRecipients(searchQuery),
+    queryFn: () => createCanvasRepository(token).searchRecipients(searchQuery),
     enabled: Boolean(token && enabled),
   });
 }
@@ -34,7 +34,7 @@ export function useChatCoursePeople(
     queryKey: ["chat", "course-people", token, favoriteCourseIdsKey],
     enabled: Boolean(token && favoriteCourseIds.length > 0 && enabled),
     queryFn: async () => {
-      const client = createCanvasClient(token);
+      const client = createCanvasRepository(token);
       const cached = await getStoredPeopleForCourses(favoriteCourseIds);
       const fetched = await Promise.all(
         favoriteCourseIds.map(async (courseId) => {

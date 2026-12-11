@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createCanvasClient } from "../../lib/canvas/client.ts";
+import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import {
   getAllStoredAssignmentDiffs,
   getStoredAssignmentsForCourses,
@@ -21,7 +21,7 @@ export function useActivityUnreadCheck(token: string) {
           return { assignments: storedAssignments, diffs };
         }
       }
-      const client = createCanvasClient(token);
+      const client = createCanvasRepository(token);
       const courses = await client.getFavoriteCourses();
       const assignmentLists = await Promise.all(
         courses.map((course) => client.getCourseAssignments(course.id)),
