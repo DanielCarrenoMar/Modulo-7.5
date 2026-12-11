@@ -282,7 +282,9 @@ export function AppShell() {
 
   const pageTitle =
     override && override.pathname === pathname ? override.title : getDefaultPageTitle(pathname);
-  const isRootTab = ROOT_TAB_PATHS.has(pathname);
+  const isRootTab =
+    ROOT_TAB_PATHS.has(pathname) || Boolean(matchPath("/chat/:conversationId", pathname));
+  const isChatRoute = pathname === "/chat" || Boolean(matchPath("/chat/:conversationId", pathname));
   const isSearchPage = pathname === "/search";
   const activeCourseId = getActiveCourseId(pathname);
   const searchLinkTarget =
@@ -435,7 +437,13 @@ export function AppShell() {
   return (
     <HeaderTitleContext value={{ setTitleOverride }}>
       <CalendarUndoProvider>
-        <div className="min-h-dvh bg-[var(--surface-bg)] pb-20 text-[var(--text-primary)] lg:pb-0 lg:pl-64 xl:pl-72">
+        <div
+          className={`bg-[var(--surface-bg)] text-[var(--text-primary)] lg:pl-64 xl:pl-72 ${
+            isChatRoute
+              ? "flex h-dvh flex-col overflow-hidden pb-16 lg:pb-0"
+              : "min-h-dvh pb-20 lg:pb-0"
+          }`}
+        >
           <header className="sticky top-0 z-30 bg-[var(--surface-bg)]/90 backdrop-blur-md">
             <div
               className={`mx-auto flex ${contentWidth} items-center justify-between gap-3 px-4 py-3 lg:py-4 ${DESKTOP_CONTAINER_CLASS}`}
@@ -577,7 +585,13 @@ export function AppShell() {
             ) : null}
           </header>
 
-          <main className={`mx-auto ${contentWidth} px-4 py-4 lg:py-6 ${DESKTOP_CONTAINER_CLASS}`}>
+          <main
+            className={
+              isChatRoute
+                ? "min-h-0 w-full flex-1 overflow-hidden p-0"
+                : `mx-auto ${contentWidth} px-4 py-4 lg:py-6 ${DESKTOP_CONTAINER_CLASS}`
+            }
+          >
             <Outlet />
           </main>
 

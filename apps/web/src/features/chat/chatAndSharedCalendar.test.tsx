@@ -214,7 +214,7 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
 
     const composer = screen.getByPlaceholderText(/escribe un mensaje|mensaje/i);
     await user.type(composer, "Sí, ya lo subimos hoy.");
-    await user.click(screen.getByRole("button", { name: /enviar/i }));
+    await user.click(screen.getByRole("button", { name: /^enviar$/i }));
 
     await waitFor(() => {
       expect(sentMessages.some((msg) => msg.body.includes("Sí, ya lo subimos hoy."))).toBe(true);
@@ -277,8 +277,9 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
       await screen.findByRole("button", { name: /agregado al calendario/i }),
     ).toBeInTheDocument();
 
-    // Share calendar button inside the conversation
-    const shareCalendarBtn = screen.getByRole("button", { name: /compartir calendario/i });
+    // Share calendar button inside the unified AttachMenu
+    await user.click(screen.getByRole("button", { name: /^adjuntar$/i }));
+    const shareCalendarBtn = screen.getByRole("menuitem", { name: /compartir calendario/i });
     await user.click(shareCalendarBtn);
 
     const shareDialog = await screen.findByRole("dialog");
@@ -496,5 +497,165 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     expect(middle.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
+  });
+
+  it("supports mobile back badge, mark all as read, emoji picker, markdown toolbar, Shift+Enter newline, Enter send, and quoted replies", async () => {
+    const user = userEvent.setup();
+    const sentBodies: string[] = [];
+    let markedAllRead = false;
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () =>
+        HttpResponse.json([
+          {
+            ...MOCK_CONVERSATIONS[0],
+            workflow_state: "unread",
+          },
+          {
+            id: 702,
+            subject: "Lab",
+            workflow_state: "unread",
+            last_message: "Hola",
+            last_message_at: "2026-12-04T15:20:00Z",
+            participants: [
+              { id: fixtureProfile.id, name: fixtureProfile.name },
+              { id: 3005, name: "Pedro Ruiz", avatar_url: null },
+            ],
+          },
+        ]),
+      ),
+      http.get("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json(MOCK_CONVERSATION_DETAIL),
+      ),
+      http.put("*/canvas/api/v1/conversations/701", () => {
+        markedAllRead = true;
+        return HttpResponse.json({ id: 701, workflow_state: "read" });
+      }),
+      http.put("*/canvas/api/v1/conversations/702", () => {
+        markedAllRead = true;
+        return HttpResponse.json({ id: 702, workflow_state: "read" });
+      }),
+      http.post("*/canvas/api/v1/conversations/701/add_message", async ({ request }) => {
+        const payload = (await request.json()) as { body?: string };
+        sentBodies.push(payload.body ?? "");
+        return HttpResponse.json({
+          ...MOCK_CONVERSATION_DETAIL,
+          messages: [
+            {
+              id: 9099,
+              created_at: "2026-12-04T16:00:00Z",
+              body: payload.body ?? "",
+              author_id: fixtureProfile.id,
+            },
+          ],
+        });
+      }),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+
+    // Unread counter and "Marcar todos como leídos"
+    expect(await screen.findByText(/2 chats sin leer/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /marcar todos como leídos/i }));
+    await waitFor(() => {
+      expect(markedAllRead).toBe(true);
+    });
+
+    // Enter conversation in mobile mode -> general header shows recipient name without back button
+    await user.click(screen.getByText("María Gómez"));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "María Gómez" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^volver$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /volver a chats/i })).not.toBeInTheDocument();
+
+    // Reply to an existing message
+    const replyBtns = screen.getAllByRole("button", { name: /responder mensaje/i });
+    await user.click(replyBtns[0]!);
+    expect(screen.getByText(/respondiendo a/i)).toBeInTheDocument();
+
+    // Toggle markdown toolbar + insert emoji + Shift+Enter newline + Enter submit
+    await user.click(screen.getByRole("button", { name: /formato de texto/i }));
+    expect(screen.getByRole("toolbar", { name: /formato de mensaje/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^emojis$/i }));
+    await user.click(screen.getByRole("button", { name: "🔥" }));
+
+    const composer = screen.getByPlaceholderText(/escribe un mensaje/i);
+    await user.type(composer, " Primera línea{Shift>}{Enter}{/Shift}Segunda línea{Enter}");
+
+    await waitFor(() => {
+      expect(sentBodies).toHaveLength(1);
+    });
+    expect(sentBodies[0]).toContain("---M7-REPLY-START---");
+    expect(sentBodies[0]).toContain("🔥 Primera línea\nSegunda línea");
+  });
+
+  it("renders Telegram Master-Detail layout on desktop and supports MiddleSearch & ChatInfoPanel", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = (query: string) =>
+      ({
+        matches: query === "(min-width: 1024px)",
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList;
+
+    try {
+      const user = userEvent.setup();
+      mswServer.use(
+        http.get("*/canvas/api/v1/conversations", () => HttpResponse.json(MOCK_CONVERSATIONS)),
+        http.get("*/canvas/api/v1/conversations/701", () =>
+          HttpResponse.json({
+            ...MOCK_CONVERSATION_DETAIL,
+            messages: [
+              ...MOCK_CONVERSATION_DETAIL.messages,
+              {
+                id: 9005,
+                created_at: "2026-12-04T15:40:00Z",
+                body: "Mira https://ucab.edu.ve para más info",
+                author_id: 3001,
+              },
+            ],
+          }),
+        ),
+        http.put("*/canvas/api/v1/conversations/701", () =>
+          HttpResponse.json({ id: 701, workflow_state: "read" }),
+        ),
+      );
+
+      await authenticateWithPat(user);
+      await user.click(screen.getByRole("link", { name: /chat/i }));
+
+      // Desktop placeholder shown alongside sidebar
+      expect(await screen.findByText(/selecciona un chat/i)).toBeInTheDocument();
+      expect(await screen.findByText("María Gómez")).toBeInTheDocument();
+
+      await user.click(screen.getByText("María Gómez"));
+
+      // Sidebar remains visible alongside active conversation
+      expect(await screen.findByText(/para más info/i)).toBeInTheDocument();
+      expect(
+        screen.getByRole("searchbox", { name: /buscar personas o chats/i }),
+      ).toBeInTheDocument();
+
+      // Open MiddleSearch and filter
+      await user.click(screen.getByRole("button", { name: /buscar en este chat/i }));
+      const msgSearch = screen.getByRole("searchbox", { name: /buscar mensajes en el chat/i });
+      await user.type(msgSearch, "ucab");
+      expect(screen.getByText("1 / 1")).toBeInTheDocument();
+
+      // Open ChatInfoPanel and inspect extracted links
+      await user.click(screen.getByRole("button", { name: /información del chat/i }));
+      await user.click(screen.getByRole("button", { name: /enlaces \(1\)/i }));
+      expect(screen.getByRole("link", { name: "https://ucab.edu.ve/" })).toBeInTheDocument();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });

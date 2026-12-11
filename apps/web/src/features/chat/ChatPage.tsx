@@ -1,19 +1,19 @@
 import {
   formatUtcMinus4DateInput,
-  parseSharedCalendarMessage,
+  serializeReplyMessage,
   serializeSharedCalendarMessage,
   type CustomCalendarEvent,
   type SharedCalendarMessagePayload,
 } from "@modulo7/shared";
-import { CalendarPlus, MagnifyingGlass, PaperPlaneTilt } from "@phosphor-icons/react";
+import { ChatTeardropDots } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import {
   createCanvasClient,
   type CanvasConversation,
+  type CanvasConversationAttachment,
   type CanvasConversationMessage,
-  type CanvasConversationParticipant,
 } from "../../lib/canvas/client.ts";
 import { profileQueryOptions } from "../../lib/canvas/queries.ts";
 import {
@@ -25,68 +25,34 @@ import {
 import { usePat } from "../../lib/storage/preferences.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import { Card } from "../../ui/Card.tsx";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { LoadingState } from "../../ui/LoadingState.tsx";
+import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { useCalendarEvents } from "../calendar/useCalendarEvents.ts";
-import { ChatMessageContent } from "./component/ChatMessageContent.tsx";
-
-function getOtherParticipant(
-  conversation: CanvasConversation,
-  selfId: number | undefined,
-): CanvasConversationParticipant | null {
-  const participants = conversation.participants ?? [];
-  const other = participants.find((p) => p.id !== selfId);
-  return other ?? participants[0] ?? null;
-}
-
-function RegisteredInAppBadge() {
-  return (
-    <span className="shrink-0 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-      En la app
-    </span>
-  );
-}
-
-function getParticipantInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 0 || !parts[0]) {
-    return "?";
-  }
-  if (parts.length === 1) {
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-  return `${parts[0][0] ?? ""}${parts[1]?.[0] ?? ""}`.toUpperCase();
-}
-
-function formatMessageTime(isoDate: string | null | undefined): string {
-  if (!isoDate) {
-    return "";
-  }
-  const timestamp = Date.parse(isoDate);
-  if (Number.isNaN(timestamp)) {
-    return "";
-  }
-  return (Reflect.construct(Date, [timestamp]) as Date).toLocaleTimeString("es-VE", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatLastConnection(isoDate: string | null | undefined): string {
-  if (!isoDate) {
-    return "";
-  }
-  const timestamp = Date.parse(isoDate);
-  if (Number.isNaN(timestamp)) {
-    return "";
-  }
-  return (Reflect.construct(Date, [timestamp]) as Date).toLocaleString("es-VE", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+import {
+  deduplicateConversations,
+  filterChatMessages,
+  formatLastConnection,
+  getCleanMessageText,
+  getConversationDisplayTitle,
+  getConversationPreviewText,
+  getOtherParticipant,
+  groupMessagesForDisplay,
+  isGroupConversation,
+  mergeConversationUpdate,
+  sortMessagesChronologically,
+} from "./chatUtils.ts";
+import {
+  ChatComposer,
+  type PendingAttachmentItem,
+  type ReplyDraft,
+} from "./component/ChatComposer.tsx";
+import { ChatHeader } from "./component/ChatHeader.tsx";
+import { ChatInfoPanel } from "./component/ChatInfoPanel.tsx";
+import { ChatListSidebar, type ExtraChatRecipient } from "./component/ChatListSidebar.tsx";
+import { ForwardMessageModal } from "./component/ForwardMessageModal.tsx";
+import { MessageList } from "./component/MessageList.tsx";
+import { MiddleSearchBar } from "./component/MiddleSearchBar.tsx";
+import { NewGroupModal } from "./component/NewGroupModal.tsx";
+import { useIsDesktopChat } from "./useIsDesktopChat.ts";
 
 function buildDeterministicSharedEventId(
   title: string,
@@ -101,71 +67,13 @@ function buildDeterministicSharedEventId(
   return `shared-${(hash >>> 0).toString(36)}`;
 }
 
-function stripSharedCalendarBlock(body: string): string {
-  const markerIndex = body.indexOf("---M7-CALENDAR-START---");
-  if (markerIndex === -1) {
-    return body;
-  }
-  return body.slice(0, markerIndex).trim();
-}
-
-function getConversationPreviewText(body: string | null | undefined): string {
-  if (!body) {
-    return "";
-  }
-  const parsed = parseSharedCalendarMessage(body);
-  if (parsed) {
-    return parsed.calendarName ? `Calendario: ${parsed.calendarName}` : "Calendario compartido";
-  }
-  return stripSharedCalendarBlock(body);
-}
-
-function sortMessagesChronologically(
-  messages: readonly CanvasConversationMessage[],
-): CanvasConversationMessage[] {
-  return [...messages].sort((a, b) => {
-    const timeA = Date.parse(a.created_at);
-    const timeB = Date.parse(b.created_at);
-    const validA = Number.isFinite(timeA);
-    const validB = Number.isFinite(timeB);
-    if (validA && validB && timeA !== timeB) {
-      return timeA - timeB;
-    }
-    return a.id - b.id;
-  });
-}
-
-function mergeConversationUpdate(
-  prev: CanvasConversation | undefined,
-  updated: CanvasConversation,
-): CanvasConversation {
-  if (!prev) {
-    return updated;
-  }
-  const mergedById = new Map<number, CanvasConversationMessage>();
-  for (const msg of prev.messages ?? []) {
-    mergedById.set(msg.id, msg);
-  }
-  for (const msg of updated.messages ?? []) {
-    mergedById.set(msg.id, msg);
-  }
-  return {
-    ...prev,
-    ...updated,
-    participants:
-      updated.participants && updated.participants.length > 0
-        ? updated.participants
-        : prev.participants,
-    messages: Array.from(mergedById.values()),
-  };
-}
-
 type ShareScope = "all" | "course" | "selected";
 
 export function ChatPage() {
   const token = usePat() ?? "";
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const isDesktop = useIsDesktopChat();
   const { conversationId: rawConversationId } = useParams();
   const [searchParams] = useSearchParams();
   const isNewDraftChat = rawConversationId === "new";
@@ -173,11 +81,50 @@ export function ChatPage() {
   const newRecipientName = isNewDraftChat ? searchParams.get("name") : null;
   const selectedConversationId =
     rawConversationId && !isNewDraftChat ? Number(rawConversationId) : null;
+  const hasActiveConversation =
+    selectedConversationId !== null || (isNewDraftChat && Boolean(newRecipientId));
 
   const profileQuery = useQuery(profileQueryOptions(token));
   const selfId = profileQuery.data?.id;
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [composerText, setComposerText] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
+  const [replyDraft, setReplyDraft] = useState<ReplyDraft | null>(null);
+  const [pendingAttachments, setPendingAttachments] = useState<PendingAttachmentItem[]>([]);
+
+  // In-chat search, info panel, selection, modals
+  const [isChatSearchOpen, setIsChatSearchOpen] = useState(false);
+  const [chatSearchQuery, setChatSearchQuery] = useState("");
+  const [chatSearchAuthorId, setChatSearchAuthorId] = useState<number | null>(null);
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0);
+  const [highlightedMessageId, setHighlightedMessageId] = useState<number | null>(null);
+
+  const [isInfoOpen, setIsInfoOpen] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedMessageIds, setSelectedMessageIds] = useState<Set<number>>(() => new Set());
+  const [forwardMessages, setForwardMessages] = useState<CanvasConversationMessage[] | null>(null);
+  const [isNewGroupOpen, setIsNewGroupOpen] = useState(false);
+
+  const [importedCardKeys, setImportedCardKeys] = useState<Record<string, boolean>>({});
+  const [pendingImport, setPendingImport] = useState<{
+    cardKey: string;
+    payload: SharedCalendarMessagePayload;
+  } | null>(null);
+
+  // Share calendar modal state
+  const [isShareOpen, setIsShareOpen] = useState(false);
+  const [shareScope, setShareScope] = useState<ShareScope>("all");
+  const [shareCourseId, setShareCourseId] = useState<string>("");
+  const [selectedEventUids, setSelectedEventUids] = useState<Record<string, boolean>>({});
+
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const { events: calendarEvents, favoriteCourses } = useCalendarEvents();
+  const favoriteCourseIds = favoriteCourses.map((course) => course.id);
+  const favoriteCourseIdsKey = favoriteCourseIds.join(",");
 
   const conversationsQuery = useQuery({
     queryKey: ["chat", "conversations", token],
@@ -191,36 +138,17 @@ export function ChatPage() {
     enabled: Boolean(token && selectedConversationId),
   });
 
-  const [composerText, setComposerText] = useState("");
-  const [isSending, setIsSending] = useState(false);
-  const [importedCardKeys, setImportedCardKeys] = useState<Record<string, boolean>>({});
-  const [pendingImport, setPendingImport] = useState<{
-    cardKey: string;
-    payload: SharedCalendarMessagePayload;
-  } | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const shouldLoadDirectory = isDesktop || !hasActiveConversation || isNewGroupOpen;
 
   const recipientsQuery = useQuery({
     queryKey: ["chat", "recipients", token, searchQuery],
     queryFn: () => createCanvasClient(token).searchRecipients(searchQuery),
-    enabled: Boolean(token && selectedConversationId === null && !isNewDraftChat),
+    enabled: Boolean(token && shouldLoadDirectory),
   });
-
-  // Share calendar modal state
-  const [isShareOpen, setIsShareOpen] = useState(false);
-  const [shareScope, setShareScope] = useState<ShareScope>("all");
-  const [shareCourseId, setShareCourseId] = useState<string>("");
-  const [selectedEventUids, setSelectedEventUids] = useState<Record<string, boolean>>({});
-  const { events: calendarEvents, favoriteCourses } = useCalendarEvents();
-
-  const favoriteCourseIds = favoriteCourses.map((course) => course.id);
-  const favoriteCourseIdsKey = favoriteCourseIds.join(",");
 
   const coursePeopleQuery = useQuery({
     queryKey: ["chat", "course-people", token, favoriteCourseIdsKey],
-    enabled: Boolean(
-      token && favoriteCourseIds.length > 0 && selectedConversationId === null && !isNewDraftChat,
-    ),
+    enabled: Boolean(token && favoriteCourseIds.length > 0 && shouldLoadDirectory),
     queryFn: async () => {
       const client = createCanvasClient(token);
       const cached = await getStoredPeopleForCourses(favoriteCourseIds);
@@ -238,6 +166,20 @@ export function ChatPage() {
       return [...cached, ...fetched.flat()];
     },
   });
+
+  // Reset transient per-conversation UI when switching chats without effect cascades
+  const [trackedConversationKey, setTrackedConversationKey] = useState(rawConversationId);
+  if (trackedConversationKey !== rawConversationId) {
+    setTrackedConversationKey(rawConversationId);
+    setReplyDraft(null);
+    setPendingAttachments([]);
+    setIsChatSearchOpen(false);
+    setChatSearchQuery("");
+    setChatSearchAuthorId(null);
+    setActiveMatchIndex(0);
+    setSelectionMode(false);
+    setSelectedMessageIds(new Set());
+  }
 
   // Mark conversation read when opened
   useEffect(() => {
@@ -261,40 +203,24 @@ export function ChatPage() {
     }
   }, [selectedConversationId, activeMessageCount]);
 
-  // Deduplicate conversation list by other participant so each person appears once
-  const { uniqueConversations, existingParticipantIds } = (() => {
-    const list = conversationsQuery.data ?? [];
-    const seenParticipant = new Set<number>();
-    const result: CanvasConversation[] = [];
-    for (const conv of list) {
-      const other = getOtherParticipant(conv, selfId);
-      if (other) {
-        if (seenParticipant.has(other.id)) {
-          continue;
-        }
-        seenParticipant.add(other.id);
-      }
-      result.push(conv);
-    }
-    return { uniqueConversations: result, existingParticipantIds: seenParticipant };
-  })();
+  const { uniqueConversations, existingParticipantIds } = deduplicateConversations(
+    conversationsQuery.data ?? [],
+    selfId,
+  );
+  const unreadCount = uniqueConversations.filter((c) => c.workflow_state === "unread").length;
 
   const normalizedSearch = searchQuery.trim().toLowerCase();
   const filteredConversations = uniqueConversations.filter((conv) => {
     if (!normalizedSearch) {
       return true;
     }
-    const other = getOtherParticipant(conv, selfId);
-    const displayName = (other?.name ?? conv.subject ?? "").toLowerCase();
+    const displayName = getConversationDisplayTitle(conv, selfId).toLowerCase();
     const lastMsg = getConversationPreviewText(conv.last_message).toLowerCase();
     return displayName.includes(normalizedSearch) || lastMsg.includes(normalizedSearch);
   });
 
-  const extraRecipients = (() => {
-    const mergedById = new Map<
-      string,
-      { id: string | number; name: string; full_name?: string; registered_in_app?: boolean }
-    >();
+  const allContacts: ExtraChatRecipient[] = (() => {
+    const mergedById = new Map<string, ExtraChatRecipient>();
     for (const recipient of recipientsQuery.data ?? []) {
       mergedById.set(String(recipient.id), recipient);
     }
@@ -309,39 +235,135 @@ export function ChatPage() {
         });
       }
     }
-
     return Array.from(mergedById.values())
       .filter((recipient) => {
         const numericId = Number(recipient.id);
-        if (selfId !== undefined && numericId === selfId) {
-          return false;
-        }
-        if (Number.isFinite(numericId) && existingParticipantIds.has(numericId)) {
-          return false;
-        }
-        if (!normalizedSearch) {
-          return true;
-        }
-        const label = (recipient.full_name || recipient.name).toLowerCase();
-        return label.includes(normalizedSearch);
+        return selfId === undefined || numericId !== selfId;
       })
       .sort((a, b) => (a.full_name || a.name).localeCompare(b.full_name || b.name, "es"));
   })();
 
-  async function handleSendMessage(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    const trimmed = composerText.trim();
-    if (!trimmed || !token || isSending) {
+  const extraRecipients = allContacts.filter((recipient) => {
+    const numericId = Number(recipient.id);
+    if (Number.isFinite(numericId) && existingParticipantIds.has(numericId)) {
+      return false;
+    }
+    if (!normalizedSearch) {
+      return true;
+    }
+    const label = (recipient.full_name || recipient.name).toLowerCase();
+    return label.includes(normalizedSearch);
+  });
+
+  const activeConversation =
+    selectedConversationId !== null ? conversationDetailQuery.data : undefined;
+  const activeOther = activeConversation ? getOtherParticipant(activeConversation, selfId) : null;
+  const activeIsGroup = activeConversation ? isGroupConversation(activeConversation) : false;
+  const headerTitle = activeConversation
+    ? getConversationDisplayTitle(activeConversation, selfId)
+    : (newRecipientName ?? "Conversación");
+  const sortedMessages = sortMessagesChronologically(activeConversation?.messages ?? []);
+  const dateGroups = groupMessagesForDisplay(sortedMessages);
+  const lastOtherMessage = activeOther
+    ? [...sortedMessages].reverse().find((msg) => msg.author_id === activeOther.id)
+    : undefined;
+  const lastConnectionAt =
+    lastOtherMessage?.created_at ?? activeConversation?.last_message_at ?? null;
+  const lastConnectionLabel = formatLastConnection(lastConnectionAt);
+  const headerSubtitle = lastConnectionLabel ? `Última conexión: ${lastConnectionLabel}` : "";
+
+  useHeaderTitle(hasActiveConversation ? headerTitle : undefined);
+
+  const searchMatches = isChatSearchOpen
+    ? filterChatMessages(sortedMessages, {
+        query: chatSearchQuery,
+        authorId: chatSearchAuthorId,
+      })
+    : [];
+  const boundedMatchIndex =
+    searchMatches.length > 0 ? Math.min(activeMatchIndex, searchMatches.length - 1) : 0;
+  const activeSearchMatchId =
+    isChatSearchOpen && (chatSearchQuery.trim() !== "" || chatSearchAuthorId !== null)
+      ? (searchMatches[boundedMatchIndex]?.id ?? null)
+      : null;
+
+  function jumpToMessage(messageId: number) {
+    setHighlightedMessageId(messageId);
+    const el = document.getElementById(`message-${messageId}`);
+    el?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => {
+      setHighlightedMessageId((curr) => (curr === messageId ? null : curr));
+    }, 1800);
+  }
+
+  function jumpToDate(dayKey: string) {
+    const el = document.getElementById(`chat-date-${dayKey}`);
+    el?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }
+
+  async function handleSelectFiles(files: FileList): Promise<void> {
+    if (!token) {
       return;
     }
+    const client = createCanvasClient(token);
+    for (const file of Array.from(files)) {
+      const localId = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      setPendingAttachments((prev) => [
+        ...prev,
+        { localId, name: file.name, size: file.size, status: "uploading" },
+      ]);
+      try {
+        const pre = await client.preRegisterConversationFileUpload({
+          name: file.name,
+          size: file.size,
+          contentType: file.type || "application/octet-stream",
+        });
+        const uploaded = await client.uploadFileToStorage(
+          pre.upload_url,
+          pre.upload_params,
+          file,
+          pre.file_param || "file",
+        );
+        setPendingAttachments((prev) =>
+          prev.map((item) =>
+            item.localId === localId ? { ...item, status: "ready", fileId: uploaded.id } : item,
+          ),
+        );
+      } catch {
+        setPendingAttachments((prev) =>
+          prev.map((item) => (item.localId === localId ? { ...item, status: "error" } : item)),
+        );
+        toast.error(`No se pudo subir "${file.name}".`);
+      }
+    }
+  }
+
+  async function handleSendMessage(event?: FormEvent<HTMLFormElement>): Promise<void> {
+    event?.preventDefault();
+    const readyAttachmentIds = pendingAttachments
+      .filter((a) => a.status === "ready" && typeof a.fileId === "number")
+      .map((a) => a.fileId!);
+    const rawTrimmed = composerText.trim();
+    if ((!rawTrimmed && readyAttachmentIds.length === 0) || !token || isSending) {
+      return;
+    }
+
+    const bodyToSend = replyDraft
+      ? serializeReplyMessage(replyDraft, rawTrimmed || "Adjunto")
+      : rawTrimmed || "Adjunto";
+
     if (isNewDraftChat && newRecipientId) {
       setIsSending(true);
       try {
         const created = await createCanvasClient(token).createConversation(
           [newRecipientId],
-          trimmed,
+          bodyToSend,
+          undefined,
+          readyAttachmentIds.length > 0 ? readyAttachmentIds : undefined,
         );
         setComposerText("");
+        setReplyDraft(null);
+        setPendingAttachments([]);
         await queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
         const firstCreated = created[0];
         if (firstCreated?.id) {
@@ -354,6 +376,7 @@ export function ChatPage() {
       }
       return;
     }
+
     if (!selectedConversationId) {
       return;
     }
@@ -361,16 +384,38 @@ export function ChatPage() {
     try {
       const updated = await createCanvasClient(token).addConversationMessage(
         selectedConversationId,
-        trimmed,
+        bodyToSend,
+        readyAttachmentIds.length > 0 ? readyAttachmentIds : undefined,
       );
       queryClient.setQueryData<CanvasConversation>(
         ["chat", "conversation", token, selectedConversationId],
         (prev) => mergeConversationUpdate(prev, updated),
       );
       setComposerText("");
+      setReplyDraft(null);
+      setPendingAttachments([]);
       void queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
     } finally {
       setIsSending(false);
+    }
+  }
+
+  async function handleMarkAllRead(): Promise<void> {
+    if (!token || isMarkingAllRead) {
+      return;
+    }
+    const unread = uniqueConversations.filter((c) => c.workflow_state === "unread");
+    if (unread.length === 0) {
+      return;
+    }
+    setIsMarkingAllRead(true);
+    try {
+      const client = createCanvasClient(token);
+      await Promise.all(unread.map((c) => client.markConversationRead(c.id).catch(() => null)));
+      await queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
+      toast.info("Todos los chats marcados como leídos.");
+    } finally {
+      setIsMarkingAllRead(false);
     }
   }
 
@@ -475,464 +520,576 @@ export function ChatPage() {
     }
   }
 
-  // Conversation detail view (existing conversation or new draft with a recipient)
-  if (selectedConversationId !== null || (isNewDraftChat && newRecipientId)) {
-    const conv = selectedConversationId !== null ? conversationDetailQuery.data : undefined;
-    const other = conv ? getOtherParticipant(conv, selfId) : null;
-    const headerTitle = other?.name ?? conv?.subject ?? newRecipientName ?? "Conversación";
-    const messages = sortMessagesChronologically(conv?.messages ?? []);
-    const lastOtherMessage = other
-      ? [...messages].reverse().find((msg) => msg.author_id === other.id)
-      : undefined;
-    const lastConnectionAt = lastOtherMessage?.created_at ?? conv?.last_message_at ?? null;
-    const lastConnectionLabel = formatLastConnection(lastConnectionAt);
-
-    return (
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-4 py-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--brand-primary-soft)] text-xs font-bold text-[var(--brand-primary)]">
-              {getParticipantInitials(headerTitle)}
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <p className="truncate text-sm font-bold text-[var(--text-primary)]">
-                  {headerTitle}
-                </p>
-                {other?.registered_in_app ? <RegisteredInAppBadge /> : null}
-              </div>
-              {lastConnectionLabel ? (
-                <p className="truncate text-xs text-[var(--text-secondary)]">
-                  Última conexión: {lastConnectionLabel}
-                </p>
-              ) : null}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setShareScope("all");
-              setIsShareOpen(true);
-            }}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
-          >
-            <CalendarPlus aria-hidden="true" className="h-4 w-4 text-[var(--brand-primary)]" />
-            Compartir calendario
-          </button>
-        </div>
-
-        <div className="space-y-2.5 rounded-2xl border border-[var(--surface-border)]/70 bg-[var(--surface-bg)] p-3">
-          {selectedConversationId !== null && conversationDetailQuery.isPending ? (
-            <LoadingState compact label="Cargando mensajes..." />
-          ) : messages.length === 0 ? (
-            <p className="text-xs text-[var(--text-secondary)]">
-              {isNewDraftChat
-                ? `Envía un mensaje para iniciar la conversación con ${headerTitle}.`
-                : "No hay mensajes aún."}
-            </p>
-          ) : (
-            messages.map((msg) => {
-              const isMine = selfId !== undefined && msg.author_id === selfId;
-              const sharedCalendar = parseSharedCalendarMessage(msg.body);
-              const cardKey = `${selectedConversationId}:${msg.id}`;
-              const isImported = Boolean(importedCardKeys[cardKey]);
-
-              return (
-                <div key={msg.id} className={`flex ${isMine ? "justify-end" : "justify-start"}`}>
-                  <div
-                    className={`max-w-[85%] space-y-2 rounded-2xl px-3.5 py-2.5 text-sm shadow-xs ${
-                      isMine
-                        ? "rounded-br-sm bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                        : "rounded-bl-sm border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)]"
-                    }`}
-                  >
-                    {sharedCalendar ? (
-                      <div className="space-y-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] p-3 text-left text-[var(--text-primary)]">
-                        <p className="text-xs font-bold text-[var(--brand-secondary)]">
-                          {sharedCalendar.calendarName || "Calendario compartido"}
-                        </p>
-                        <ul className="space-y-1 text-xs">
-                          {sharedCalendar.events.map((evt, idx) => (
-                            <li key={`${evt.title}-${idx}`} className="flex flex-col">
-                              <span className="font-semibold">{evt.title}</span>
-                              <span className="text-[11px] text-[var(--text-secondary)]">
-                                {formatUtcMinus4DateInput(evt.dueAt) || evt.dueAt}
-                                {evt.courseName ? ` · ${evt.courseName}` : ""}
-                                {typeof evt.weightPercent === "number"
-                                  ? ` · ${evt.weightPercent}%`
-                                  : ""}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPendingImport({ cardKey, payload: sharedCalendar });
-                          }}
-                          className="w-full rounded-lg bg-[var(--brand-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
-                        >
-                          {isImported ? "Agregado al calendario" : "Agregar al calendario"}
-                        </button>
-                      </div>
-                    ) : msg.body ? (
-                      <ChatMessageContent text={msg.body} isMine={isMine} />
-                    ) : null}
-
-                    <p
-                      className={`text-right text-[10px] ${
-                        isMine ? "opacity-80" : "text-[var(--text-secondary)]"
-                      }`}
-                    >
-                      {formatMessageTime(msg.created_at)}
-                    </p>
-                  </div>
-                </div>
-              );
-            })
-          )}
-          <div ref={messagesEndRef} />
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            void handleSendMessage(e);
-          }}
-          className="flex items-center gap-2 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-2"
-        >
-          <input
-            type="text"
-            value={composerText}
-            onChange={(e) => {
-              setComposerText(e.target.value);
-            }}
-            placeholder="Escribe un mensaje..."
-            className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
-          />
-          <button
-            type="submit"
-            disabled={isSending || composerText.trim().length === 0}
-            aria-label="Enviar"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-50"
-          >
-            <PaperPlaneTilt aria-hidden="true" className="h-4 w-4" weight="bold" />
-            Enviar
-          </button>
-        </form>
-
-        {pendingImport ? (
-          <dialog
-            open
-            aria-modal="true"
-            aria-labelledby="confirm-import-calendar-title"
-            className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
-          >
-            <Card className="w-full max-w-md space-y-4">
-              <div className="space-y-1">
-                <h2
-                  id="confirm-import-calendar-title"
-                  className="text-lg font-bold text-[var(--text-primary)]"
-                >
-                  ¿Agregar eventos al calendario?
-                </h2>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Se agregarán {pendingImport.payload.events.length}{" "}
-                  {pendingImport.payload.events.length === 1 ? "evento" : "eventos"} de{" "}
-                  <span className="font-semibold text-[var(--text-primary)]">
-                    {pendingImport.payload.calendarName || "Calendario compartido"}
-                  </span>{" "}
-                  a tu calendario.
-                </p>
-              </div>
-
-              <ul className="max-h-48 space-y-1.5 overflow-y-auto rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] p-2.5 text-xs">
-                {pendingImport.payload.events.map((evt, idx) => (
-                  <li key={`${evt.title}-${idx}`} className="flex flex-col">
-                    <span className="font-semibold text-[var(--text-primary)]">{evt.title}</span>
-                    <span className="text-[11px] text-[var(--text-secondary)]">
-                      {formatUtcMinus4DateInput(evt.dueAt) || evt.dueAt}
-                      {evt.courseName ? ` · ${evt.courseName}` : ""}
-                      {typeof evt.weightPercent === "number" ? ` · ${evt.weightPercent}%` : ""}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="flex justify-end gap-2 border-t border-[var(--surface-border)]/70 pt-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPendingImport(null);
-                  }}
-                  className="rounded-xl border border-[var(--surface-border)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)]"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void handleImportSharedCalendar(pendingImport.cardKey, pendingImport.payload);
-                  }}
-                  className="rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
-                >
-                  Confirmar y agregar
-                </button>
-              </div>
-            </Card>
-          </dialog>
-        ) : null}
-
-        {isShareOpen ? (
-          <dialog
-            open
-            aria-modal="true"
-            aria-labelledby="share-calendar-dialog-title"
-            className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
-          >
-            <Card className="w-full max-w-md space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <h2
-                  id="share-calendar-dialog-title"
-                  className="text-lg font-bold text-[var(--text-primary)]"
-                >
-                  Compartir calendario
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsShareOpen(false);
-                  }}
-                  className="rounded-lg border border-[var(--surface-border)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]"
-                >
-                  Cerrar
-                </button>
-              </div>
-
-              <div className="space-y-2 text-xs">
-                <label className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
-                  <input
-                    type="radio"
-                    name="shareScope"
-                    checked={shareScope === "all"}
-                    onChange={() => {
-                      setShareScope("all");
-                    }}
-                  />
-                  Todo el calendario ({calendarEvents.length})
-                </label>
-
-                <label className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
-                  <input
-                    type="radio"
-                    name="shareScope"
-                    checked={shareScope === "course"}
-                    onChange={() => {
-                      setShareScope("course");
-                      if (!shareCourseId && favoriteCourses[0]) {
-                        setShareCourseId(String(favoriteCourses[0].id));
-                      }
-                    }}
-                  />
-                  Por curso
-                </label>
-
-                {shareScope === "course" ? (
-                  <select
-                    value={shareCourseId}
-                    onChange={(e) => {
-                      setShareCourseId(e.target.value);
-                    }}
-                    className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-input)] px-3 py-2 text-xs text-[var(--text-primary)]"
-                  >
-                    {favoriteCourses.map((course) => (
-                      <option key={course.id} value={String(course.id)}>
-                        {course.name}
-                      </option>
-                    ))}
-                  </select>
-                ) : null}
-
-                <label className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
-                  <input
-                    type="radio"
-                    name="shareScope"
-                    checked={shareScope === "selected"}
-                    onChange={() => {
-                      setShareScope("selected");
-                    }}
-                  />
-                  Selección puntual
-                </label>
-
-                {shareScope === "selected" ? (
-                  <ul className="max-h-40 space-y-1 overflow-y-auto rounded-xl border border-[var(--surface-border)] p-2">
-                    {calendarEvents.map((evt) => (
-                      <li key={evt.uid}>
-                        <label className="flex items-center gap-2 text-xs text-[var(--text-primary)]">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(selectedEventUids[evt.uid])}
-                            onChange={(e) => {
-                              setSelectedEventUids((prev) => ({
-                                ...prev,
-                                [evt.uid]: e.target.checked,
-                              }));
-                            }}
-                          />
-                          <span className="truncate">{evt.title}</span>
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-
-              <div className="flex justify-end gap-2 border-t border-[var(--surface-border)]/70 pt-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsShareOpen(false);
-                  }}
-                  className="rounded-xl border border-[var(--surface-border)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)]"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={isSending}
-                  onClick={() => {
-                    void handleConfirmShareCalendar();
-                  }}
-                  className="rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
-                >
-                  Enviar calendario
-                </button>
-              </div>
-            </Card>
-          </dialog>
-        ) : null}
-      </section>
-    );
+  function handleCopyMessages(messagesToCopy: readonly CanvasConversationMessage[]) {
+    const joined = messagesToCopy
+      .map((m) => getCleanMessageText(m.body))
+      .filter(Boolean)
+      .join("\n\n");
+    if (!joined) {
+      return;
+    }
+    void navigator.clipboard?.writeText(joined).catch(() => {});
+    toast.info(messagesToCopy.length === 1 ? "Mensaje copiado." : "Mensajes copiados.");
+    setSelectionMode(false);
+    setSelectedMessageIds(new Set());
   }
 
-  // Conversation + contacts list view
+  async function handleForwardToTarget(target: { conversationId?: number; recipientId?: string }) {
+    if (!token || !forwardMessages || forwardMessages.length === 0 || isSending) {
+      return;
+    }
+    const payloadBody = forwardMessages
+      .map((m) => m.body)
+      .filter(Boolean)
+      .join("\n\n");
+    if (!payloadBody) {
+      return;
+    }
+    setIsSending(true);
+    try {
+      const client = createCanvasClient(token);
+      if (target.conversationId) {
+        await client.addConversationMessage(target.conversationId, payloadBody);
+      } else if (target.recipientId) {
+        await client.createConversation([target.recipientId], payloadBody);
+      }
+      await queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
+      toast.info("Mensaje reenviado.");
+      setForwardMessages(null);
+      setSelectionMode(false);
+      setSelectedMessageIds(new Set());
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  async function handleCreateGroupConversation(input: {
+    recipientIds: string[];
+    subject?: string;
+    body: string;
+  }) {
+    if (!token || isSending) {
+      return;
+    }
+    setIsSending(true);
+    try {
+      const created = await createCanvasClient(token).createConversation(
+        input.recipientIds,
+        input.body,
+        input.subject,
+      );
+      setIsNewGroupOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
+      const first = created[0];
+      if (first?.id) {
+        void navigate(`/chat/${first.id}`);
+      }
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  async function handleDownloadAttachment(attachment: CanvasConversationAttachment) {
+    if (!token) {
+      return;
+    }
+    try {
+      const { blob } = await createCanvasClient(token).downloadFile(attachment.url);
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = attachment.display_name || attachment.filename || `archivo-${attachment.id}`;
+      a.click();
+      URL.revokeObjectURL(objectUrl);
+    } catch {
+      toast.error("No se pudo descargar el archivo.");
+    }
+  }
+
   const isLoadingList = conversationsQuery.isPending && recipientsQuery.isPending;
-  const hasVisibleEntries = filteredConversations.length > 0 || extraRecipients.length > 0;
+
+  const sidebarNode = (
+    <ChatListSidebar
+      searchQuery={searchQuery}
+      onSearchQueryChange={setSearchQuery}
+      conversations={filteredConversations}
+      extraRecipients={extraRecipients}
+      selectedConversationId={selectedConversationId}
+      selfId={selfId}
+      isLoading={isLoadingList}
+      unreadCount={unreadCount}
+      isMarkingAllRead={isMarkingAllRead}
+      onMarkAllRead={() => {
+        void handleMarkAllRead();
+      }}
+      onOpenNewGroup={() => {
+        setIsNewGroupOpen(true);
+      }}
+      onSelectConversation={(id) => {
+        void navigate(`/chat/${id}`);
+      }}
+      onSelectRecipient={(recipient) => {
+        const displayName = recipient.full_name || recipient.name;
+        void navigate(
+          `/chat/new?recipientId=${encodeURIComponent(String(recipient.id))}&name=${encodeURIComponent(displayName)}`,
+        );
+      }}
+    />
+  );
+
+  const selectedMessagesList = sortedMessages.filter((m) => selectedMessageIds.has(m.id));
+  const participants = activeConversation?.participants ?? [];
+  const availableDates = dateGroups.map((g) => ({ dayKey: g.dayKey, label: g.label }));
+
+  const middleColumnNode = hasActiveConversation ? (
+    <div id="MiddleColumn" className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+      <ChatHeader
+        subtitle={headerSubtitle}
+        isGroup={activeIsGroup}
+        participantCount={participants.length}
+        isRegisteredInApp={Boolean(activeOther?.registered_in_app)}
+        isSearchOpen={isChatSearchOpen}
+        isInfoOpen={isInfoOpen}
+        selectedCount={selectedMessageIds.size}
+        onToggleSearch={() => {
+          setIsChatSearchOpen((prev) => !prev);
+          setActiveMatchIndex(0);
+        }}
+        onToggleInfo={() => {
+          setIsInfoOpen((prev) => !prev);
+        }}
+        onToggleSelectionMode={() => {
+          setSelectionMode((prev) => !prev);
+          setSelectedMessageIds(new Set());
+        }}
+        onCopySelected={() => {
+          handleCopyMessages(selectedMessagesList);
+        }}
+        onForwardSelected={() => {
+          setForwardMessages(selectedMessagesList);
+        }}
+        onCancelSelection={() => {
+          setSelectionMode(false);
+          setSelectedMessageIds(new Set());
+        }}
+      />
+
+      {isChatSearchOpen ? (
+        <MiddleSearchBar
+          query={chatSearchQuery}
+          onQueryChange={(value) => {
+            setChatSearchQuery(value);
+            setActiveMatchIndex(0);
+          }}
+          authorId={chatSearchAuthorId}
+          onAuthorIdChange={(author) => {
+            setChatSearchAuthorId(author);
+            setActiveMatchIndex(0);
+          }}
+          participants={participants}
+          selfId={selfId}
+          availableDates={availableDates}
+          onJumpToDate={jumpToDate}
+          matchCount={searchMatches.length}
+          activeMatchIndex={boundedMatchIndex}
+          onPrevMatch={() => {
+            if (searchMatches.length === 0) return;
+            const nextIdx = (boundedMatchIndex - 1 + searchMatches.length) % searchMatches.length;
+            setActiveMatchIndex(nextIdx);
+            const target = searchMatches[nextIdx];
+            if (target) jumpToMessage(target.id);
+          }}
+          onNextMatch={() => {
+            if (searchMatches.length === 0) return;
+            const nextIdx = (boundedMatchIndex + 1) % searchMatches.length;
+            setActiveMatchIndex(nextIdx);
+            const target = searchMatches[nextIdx];
+            if (target) jumpToMessage(target.id);
+          }}
+          onClose={() => {
+            setIsChatSearchOpen(false);
+            setChatSearchQuery("");
+            setChatSearchAuthorId(null);
+          }}
+        />
+      ) : null}
+
+      <MessageList
+        dateGroups={dateGroups}
+        isPending={selectedConversationId !== null && conversationDetailQuery.isPending}
+        isNewDraftChat={isNewDraftChat}
+        isGroup={activeIsGroup}
+        headerTitle={headerTitle}
+        selfId={selfId}
+        participants={participants}
+        selectedConversationId={selectedConversationId}
+        importedCardKeys={importedCardKeys}
+        selectedMessageIds={selectedMessageIds}
+        selectionMode={selectionMode}
+        highlightedMessageId={highlightedMessageId}
+        activeSearchMatchId={activeSearchMatchId}
+        messagesEndRef={messagesEndRef}
+        scrollContainerRef={scrollContainerRef}
+        onRequestImportCalendar={(cardKey, payload) => {
+          setPendingImport({ cardKey, payload });
+        }}
+        onReplyMessage={(msg) => {
+          const authorName =
+            participants.find((p) => p.id === msg.author_id)?.name ??
+            (selfId !== undefined && msg.author_id === selfId ? "Tú" : headerTitle);
+          setReplyDraft({
+            messageId: msg.id,
+            authorName,
+            preview: getConversationPreviewText(msg.body) || "Mensaje",
+          });
+        }}
+        onCopyMessage={(msg) => {
+          handleCopyMessages([msg]);
+        }}
+        onForwardMessage={(msg) => {
+          setForwardMessages([msg]);
+        }}
+        onToggleSelectMessage={(msgId) => {
+          setSelectedMessageIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(msgId)) {
+              next.delete(msgId);
+            } else {
+              next.add(msgId);
+            }
+            return next;
+          });
+        }}
+        onJumpToMessage={jumpToMessage}
+        onDownloadAttachment={(att) => {
+          void handleDownloadAttachment(att);
+        }}
+      />
+
+      <ChatComposer
+        text={composerText}
+        onTextChange={setComposerText}
+        isSending={isSending}
+        replyDraft={replyDraft}
+        onClearReply={() => {
+          setReplyDraft(null);
+        }}
+        pendingAttachments={pendingAttachments}
+        onRemoveAttachment={(localId) => {
+          setPendingAttachments((prev) => prev.filter((item) => item.localId !== localId));
+        }}
+        onSelectFiles={(files) => {
+          void handleSelectFiles(files);
+        }}
+        onOpenShareCalendar={() => {
+          setShareScope("all");
+          setIsShareOpen(true);
+        }}
+        onSubmit={(e) => {
+          void handleSendMessage(e);
+        }}
+      />
+    </div>
+  ) : (
+    <div
+      id="MiddleColumn"
+      className="flex h-full min-h-0 flex-1 flex-col items-center justify-center bg-[var(--surface-bg)] p-6 text-center"
+    >
+      <div className="max-w-xs space-y-2 rounded-2xl border border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-6 py-5 shadow-xs">
+        <ChatTeardropDots
+          aria-hidden="true"
+          className="mx-auto h-10 w-10 text-[var(--brand-primary)]"
+          weight="duotone"
+        />
+        <p className="text-sm font-bold text-[var(--text-primary)]">Selecciona un chat</p>
+        <p className="text-xs text-[var(--text-secondary)]">
+          Elige una conversación de la izquierda o inicia un mensaje nuevo.
+        </p>
+      </div>
+    </div>
+  );
 
   return (
-    <section className="space-y-4">
-      <div className="relative">
-        <MagnifyingGlass
-          aria-hidden="true"
-          weight="bold"
-          className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]"
-        />
-        <input
-          type="search"
-          aria-label="Buscar personas o chats"
-          value={searchQuery}
-          onChange={(e) => {
-            setSearchQuery(e.target.value);
-          }}
-          placeholder="Buscar personas o chats..."
-          className="w-full rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] py-2.5 pr-3.5 pl-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[var(--brand-primary)] focus:outline-none"
-        />
-      </div>
-
-      {isLoadingList ? (
-        <LoadingState label="Cargando conversaciones..." />
-      ) : !hasVisibleEntries ? (
-        <EmptyState
-          title="Sin resultados"
-          description={
-            normalizedSearch
-              ? "No se encontraron personas ni conversaciones con ese nombre."
-              : "No hay conversaciones ni contactos disponibles."
-          }
-        />
+    <section className="flex h-full min-h-0 w-full overflow-hidden border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]">
+      {isDesktop ? (
+        <>
+          <div className="w-72 shrink-0 border-r border-[var(--surface-border)]/70 xl:w-88 2xl:w-96">
+            {sidebarNode}
+          </div>
+          {middleColumnNode}
+          {isInfoOpen && hasActiveConversation ? (
+            <ChatInfoPanel
+              title={headerTitle}
+              subtitle={headerSubtitle}
+              isGroup={activeIsGroup}
+              participants={participants}
+              selfId={selfId}
+              sharedCourses={favoriteCourses}
+              messages={sortedMessages}
+              selectedConversationId={selectedConversationId}
+              onImportCalendar={(cardKey, payload) => {
+                setPendingImport({ cardKey, payload });
+              }}
+              onDownloadAttachment={(att) => {
+                void handleDownloadAttachment(att);
+              }}
+              onClose={() => {
+                setIsInfoOpen(false);
+              }}
+            />
+          ) : null}
+        </>
+      ) : hasActiveConversation ? (
+        isInfoOpen ? (
+          <ChatInfoPanel
+            title={headerTitle}
+            subtitle={headerSubtitle}
+            isGroup={activeIsGroup}
+            participants={participants}
+            selfId={selfId}
+            sharedCourses={favoriteCourses}
+            messages={sortedMessages}
+            selectedConversationId={selectedConversationId}
+            onImportCalendar={(cardKey, payload) => {
+              setPendingImport({ cardKey, payload });
+            }}
+            onDownloadAttachment={(att) => {
+              void handleDownloadAttachment(att);
+            }}
+            onClose={() => {
+              setIsInfoOpen(false);
+            }}
+          />
+        ) : (
+          middleColumnNode
+        )
       ) : (
-        <ul className="divide-y divide-[var(--surface-border)]/70 overflow-hidden rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)]">
-          {filteredConversations.map((conv) => {
-            const other = getOtherParticipant(conv, selfId);
-            const displayName = other?.name ?? conv.subject ?? "Conversación";
-            const isUnread = conv.workflow_state === "unread";
-            const previewText = getConversationPreviewText(conv.last_message);
-
-            return (
-              <li key={`conv-${conv.id}`}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigate(`/chat/${conv.id}`);
-                  }}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-[var(--surface-elevated)]"
-                >
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--brand-primary-soft)] text-xs font-bold text-[var(--brand-primary)]">
-                    {getParticipantInitials(displayName)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                          {displayName}
-                        </p>
-                        {other?.registered_in_app ? <RegisteredInAppBadge /> : null}
-                      </div>
-                      <span className="shrink-0 text-[11px] text-[var(--text-secondary)]">
-                        {formatMessageTime(conv.last_message_at)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-xs text-[var(--text-secondary)]">
-                        {previewText || "Sin mensajes"}
-                      </p>
-                      {isUnread ? (
-                        <span
-                          aria-label="No leído"
-                          className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--brand-primary)]"
-                        />
-                      ) : null}
-                    </div>
-                  </div>
-                </button>
-              </li>
-            );
-          })}
-
-          {extraRecipients.map((recipient) => {
-            const displayName = recipient.full_name || recipient.name;
-            return (
-              <li key={`user-${String(recipient.id)}`}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigate(
-                      `/chat/new?recipientId=${encodeURIComponent(String(recipient.id))}&name=${encodeURIComponent(displayName)}`,
-                    );
-                  }}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-[var(--surface-elevated)]"
-                >
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--surface-elevated)] text-xs font-bold text-[var(--text-secondary)]">
-                    {getParticipantInitials(displayName)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                        {displayName}
-                      </p>
-                      {recipient.registered_in_app ? <RegisteredInAppBadge /> : null}
-                    </div>
-                    <p className="truncate text-xs text-[var(--text-secondary)]">
-                      Iniciar conversación
-                    </p>
-                  </div>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        sidebarNode
       )}
+
+      {pendingImport ? (
+        <dialog
+          open
+          aria-modal="true"
+          aria-labelledby="confirm-import-calendar-title"
+          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
+        >
+          <Card className="w-full max-w-md space-y-4">
+            <div className="space-y-1">
+              <h2
+                id="confirm-import-calendar-title"
+                className="text-lg font-bold text-[var(--text-primary)]"
+              >
+                ¿Agregar eventos al calendario?
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Se agregarán {pendingImport.payload.events.length}{" "}
+                {pendingImport.payload.events.length === 1 ? "evento" : "eventos"} de{" "}
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {pendingImport.payload.calendarName || "Calendario compartido"}
+                </span>{" "}
+                a tu calendario.
+              </p>
+            </div>
+
+            <ul className="max-h-48 space-y-1.5 overflow-y-auto rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] p-2.5 text-xs">
+              {pendingImport.payload.events.map((evt, idx) => (
+                <li key={`${evt.title}-${idx}`} className="flex flex-col">
+                  <span className="font-semibold text-[var(--text-primary)]">{evt.title}</span>
+                  <span className="text-[11px] text-[var(--text-secondary)]">
+                    {formatUtcMinus4DateInput(evt.dueAt) || evt.dueAt}
+                    {evt.courseName ? ` · ${evt.courseName}` : ""}
+                    {typeof evt.weightPercent === "number" ? ` · ${evt.weightPercent}%` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex justify-end gap-2 border-t border-[var(--surface-border)]/70 pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingImport(null);
+                }}
+                className="rounded-xl border border-[var(--surface-border)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void handleImportSharedCalendar(pendingImport.cardKey, pendingImport.payload);
+                }}
+                className="rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+              >
+                Confirmar y agregar
+              </button>
+            </div>
+          </Card>
+        </dialog>
+      ) : null}
+
+      {isShareOpen ? (
+        <dialog
+          open
+          aria-modal="true"
+          aria-labelledby="share-calendar-dialog-title"
+          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
+        >
+          <Card className="w-full max-w-md space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <h2
+                id="share-calendar-dialog-title"
+                className="text-lg font-bold text-[var(--text-primary)]"
+              >
+                Compartir calendario
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsShareOpen(false);
+                }}
+                className="rounded-lg border border-[var(--surface-border)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Cerrar
+              </button>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <label className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
+                <input
+                  type="radio"
+                  name="shareScope"
+                  checked={shareScope === "all"}
+                  onChange={() => {
+                    setShareScope("all");
+                  }}
+                />
+                Todo el calendario ({calendarEvents.length})
+              </label>
+
+              <label className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
+                <input
+                  type="radio"
+                  name="shareScope"
+                  checked={shareScope === "course"}
+                  onChange={() => {
+                    setShareScope("course");
+                    if (!shareCourseId && favoriteCourses[0]) {
+                      setShareCourseId(String(favoriteCourses[0].id));
+                    }
+                  }}
+                />
+                Por curso
+              </label>
+
+              {shareScope === "course" ? (
+                <select
+                  value={shareCourseId}
+                  onChange={(e) => {
+                    setShareCourseId(e.target.value);
+                  }}
+                  className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-input)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                >
+                  {favoriteCourses.map((course) => (
+                    <option key={course.id} value={String(course.id)}>
+                      {course.name}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+
+              <label className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
+                <input
+                  type="radio"
+                  name="shareScope"
+                  checked={shareScope === "selected"}
+                  onChange={() => {
+                    setShareScope("selected");
+                  }}
+                />
+                Selección puntual
+              </label>
+
+              {shareScope === "selected" ? (
+                <ul className="max-h-40 space-y-1 overflow-y-auto rounded-xl border border-[var(--surface-border)] p-2">
+                  {calendarEvents.map((evt) => (
+                    <li key={evt.uid}>
+                      <label className="flex items-center gap-2 text-xs text-[var(--text-primary)]">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selectedEventUids[evt.uid])}
+                          onChange={(e) => {
+                            setSelectedEventUids((prev) => ({
+                              ...prev,
+                              [evt.uid]: e.target.checked,
+                            }));
+                          }}
+                        />
+                        <span className="truncate">{evt.title}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-[var(--surface-border)]/70 pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsShareOpen(false);
+                }}
+                className="rounded-xl border border-[var(--surface-border)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isSending}
+                onClick={() => {
+                  void handleConfirmShareCalendar();
+                }}
+                className="rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
+              >
+                Enviar calendario
+              </button>
+            </div>
+          </Card>
+        </dialog>
+      ) : null}
+
+      {forwardMessages ? (
+        <ForwardMessageModal
+          messageCount={forwardMessages.length}
+          conversations={uniqueConversations}
+          extraRecipients={extraRecipients}
+          selfId={selfId}
+          isSending={isSending}
+          onForwardToConversation={(convId) => {
+            void handleForwardToTarget({ conversationId: convId });
+          }}
+          onForwardToRecipient={(recipientId) => {
+            void handleForwardToTarget({ recipientId });
+          }}
+          onClose={() => {
+            setForwardMessages(null);
+          }}
+        />
+      ) : null}
+
+      {isNewGroupOpen ? (
+        <NewGroupModal
+          contacts={allContacts}
+          isSending={isSending}
+          onCreateConversation={(input) => {
+            void handleCreateGroupConversation(input);
+          }}
+          onClose={() => {
+            setIsNewGroupOpen(false);
+          }}
+        />
+      ) : null}
     </section>
   );
 }
