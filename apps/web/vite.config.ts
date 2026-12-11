@@ -10,8 +10,10 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
     VitePWA({
+      strategies: "injectManifest",
+      srcDir: "src",
+      filename: "sw.ts",
       registerType: "autoUpdate",
-      includeAssets: ["logo.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png"],
       manifest: {
         name: "Módulo 7.5",
         short_name: "Módulo 7.5",
@@ -45,48 +47,10 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
-        importScripts: ["/push-sw.js"],
+      injectManifest: {
         globPatterns: ["**/*.{js,mjs,css,html,ico,png,svg,ttf,woff2}"],
         globIgnores: ["**/DocumentFileViewer-*", "**/pdf.worker*"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/assets\//],
-        runtimeCaching: [
-          {
-            urlPattern:
-              /\/assets\/(?:DocumentFileViewer-|pdf\.worker)[^?#]*\.(?:js|mjs|css)(?:\?.*)?$/,
-            handler: "CacheFirst",
-            options: {
-              cacheName: "document-viewer-assets-v2",
-              expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 30,
-              },
-              cacheableResponse: {
-                statuses: [200],
-              },
-              plugins: [
-                {
-                  cacheWillUpdate: async ({ response }) => {
-                    if (!response || response.status !== 200) {
-                      return null;
-                    }
-                    const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
-                    if (
-                      contentType.includes("javascript") ||
-                      contentType.includes("ecmascript") ||
-                      contentType.includes("text/css")
-                    ) {
-                      return response;
-                    }
-                    return null;
-                  },
-                },
-              ],
-            },
-          },
-        ],
       },
     }),
   ],
