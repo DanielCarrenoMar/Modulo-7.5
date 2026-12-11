@@ -352,7 +352,7 @@ describe("worker Canvas API proxy and write-method allowlist", () => {
         preferences: {
           gradeNotificationsEnabled: false,
           remindersEnabled: false,
-          reminderWindowsHours: [24, 6, 2],
+          reminderWindowsHours: [168, 72, 24],
           calendarFeedEnabled: false,
         },
         feedToken: null,

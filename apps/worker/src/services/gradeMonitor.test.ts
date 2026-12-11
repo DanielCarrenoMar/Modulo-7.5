@@ -210,4 +210,60 @@ describe("grade monitor: idempotent base-20 grade detection and opt-in due remin
     });
     expect(only24h.every((item) => item.windowHours === 24)).toBe(true);
   });
+
+  it("triggers 7-day, 3-day, and 1-day due reminders with day labels and skips events beyond 7 days", () => {
+    const now = Date.parse("2026-12-01T12:00:00Z");
+    const events: CalendarDeadlineEvent[] = [
+      {
+        uid: "assignment-1d@modulo7.ucab.edu.ve",
+        courseId: 101,
+        courseName: "Ingeniería de Software II",
+        title: "Entrega en 12 horas",
+        dueAt: "2026-12-02T00:00:00Z",
+        source: "canvas_assignment",
+      },
+      {
+        uid: "assignment-3d@modulo7.ucab.edu.ve",
+        courseId: 102,
+        courseName: "Sistemas Distribuidos",
+        title: "Entrega en 2 días",
+        dueAt: "2026-12-03T12:00:00Z",
+        source: "canvas_assignment",
+      },
+      {
+        uid: "assignment-7d@modulo7.ucab.edu.ve",
+        courseId: 101,
+        courseName: "Ingeniería de Software II",
+        title: "Entrega en 6 días",
+        dueAt: "2026-12-07T12:00:00Z",
+        source: "canvas_assignment",
+      },
+      {
+        uid: "assignment-8d@modulo7.ucab.edu.ve",
+        courseId: 101,
+        courseName: "Ingeniería de Software II",
+        title: "Entrega en 8 días",
+        dueAt: "2026-12-09T12:00:00Z",
+        source: "canvas_assignment",
+      },
+    ];
+
+    const reminders = detectDueReminders(events, [], {
+      now,
+      remindersEnabled: true,
+      reminderWindowsHours: [168, 72, 24],
+    });
+
+    expect(reminders.map((item) => [item.eventUid, item.windowHours])).toEqual([
+      ["assignment-1d@modulo7.ucab.edu.ve", 24],
+      ["assignment-3d@modulo7.ucab.edu.ve", 72],
+      ["assignment-7d@modulo7.ucab.edu.ve", 168],
+    ]);
+    expect(reminders[0]?.title).toContain("1 día");
+    expect(reminders[0]?.body).toContain("1 día");
+    expect(reminders[1]?.title).toContain("3 días");
+    expect(reminders[1]?.body).toContain("3 días");
+    expect(reminders[2]?.title).toContain("7 días");
+    expect(reminders[2]?.body).toContain("7 días");
+  });
 });

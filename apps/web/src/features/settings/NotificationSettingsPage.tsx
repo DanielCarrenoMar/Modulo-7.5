@@ -41,9 +41,9 @@ import { NotificationPermissionGuide } from "./component/NotificationPermissionG
 import { SettingsGroup } from "./component/SettingsShared.tsx";
 
 const REMINDER_WINDOWS = [
-  { hours: 24, label: "24h antes" },
-  { hours: 6, label: "6h antes" },
-  { hours: 2, label: "2h antes" },
+  { hours: 168, label: "7 días antes" },
+  { hours: 72, label: "3 días antes" },
+  { hours: 24, label: "1 día antes" },
 ] as const;
 
 interface SwitchRowProps {
