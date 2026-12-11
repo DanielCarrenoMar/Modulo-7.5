@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { stripReplyBlock } from "@modulo7/shared";
 import type { StatusCode } from "hono/utils/http-status";
 import type { WorkerHonoEnv } from "../appEnv.ts";
 import type { WorkerStore } from "../db/repositories.ts";
@@ -167,10 +168,11 @@ function formatChatPushPreview(rawBody: unknown): string {
   if (typeof rawBody !== "string") {
     return "Tienes un nuevo mensaje.";
   }
-  if (rawBody.includes("---M7-CALENDAR-START---")) {
+  const cleanBody = stripReplyBlock(rawBody);
+  if (cleanBody.includes("---M7-CALENDAR-START---")) {
     return "Te compartió eventos del calendario";
   }
-  const compact = rawBody.replace(/\s+/g, " ").trim();
+  const compact = cleanBody.replace(/\s+/g, " ").trim();
   if (!compact) {
     return "Tienes un nuevo mensaje.";
   }

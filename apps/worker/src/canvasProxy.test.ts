@@ -463,7 +463,9 @@ describe("worker Canvas API proxy and write-method allowlist", () => {
       updatedAt: "2026-12-06T00:00:00Z",
     });
 
-    const sendWebPush = vi.fn<() => Promise<void>>(async () => {});
+    const sendWebPush = vi.fn<
+      (msg: { subscription: unknown; payload: { body: string } }) => Promise<void>
+    >(async () => {});
     const fetchImpl = vi.fn<typeof fetch>(async () =>
       createResponse(
         JSON.stringify({
@@ -548,5 +550,94 @@ describe("worker Canvas API proxy and write-method allowlist", () => {
     expect(response.headers.get("Retry-After")).toBe("2");
     expect(response.headers.get("X-Rate-Limit-Remaining")).toBe("0");
     expect(response.headers.get("X-Request-Cost")).toBe("1.5");
+  });
+
+  it("allows POST /canvas/api/v1/users/self/files for conversation attachment preflight and strips reply blocks from push preview", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/users/self/files")) {
+        return createResponse(
+          JSON.stringify({
+            upload_url: "https://instructure-uploads.s3.amazonaws.com/upload",
+            upload_params: { key: "conv/file" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return createResponse(
+        JSON.stringify({
+          id: 889,
+          participants: [
+            { id: 1001, name: "Remitente" },
+            { id: 2002, name: "Receptor" },
+          ],
+          messages: [
+            {
+              id: 1,
+              created_at: "2026-12-10T10:00:00Z",
+              author_id: 1001,
+              body: '---M7-REPLY-START---\n{"version":1,"messageId":9,"authorName":"Receptor","preview":"Prev"}\n---M7-REPLY-END---\nRespuesta limpia',
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    const sendWebPush = vi.fn<
+      (msg: { subscription: unknown; payload: { body: string } }) => Promise<void>
+    >(async () => {});
+    const store = createInMemoryWorkerStore();
+    await store.upsertUser({
+      userId: "2002",
+      subscription: {
+        endpoint: "https://push.example/sub",
+        keys: { p256dh: "k", auth: "a" },
+      },
+      preferences: {
+        messageNotificationsEnabled: true,
+        gradeNotificationsEnabled: false,
+        remindersEnabled: false,
+        reminderWindowsHours: [24],
+        calendarFeedEnabled: false,
+      },
+      feedToken: null,
+      courseColors: {},
+      customEvents: [],
+      deletedEventUids: [],
+      lastSeenAt: null,
+      lastSeenActivityAt: null,
+      updatedAt: "2026-12-10T00:00:00Z",
+    });
+
+    const worker = createWorkerHandler({ fetchImpl, store, sendWebPush });
+    const preflightRes = await worker.fetch(
+      createRequest("https://worker.test/canvas/api/v1/users/self/files", {
+        method: "POST",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: "Bearer pat-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name: "doc.pdf", size: 1234, content_type: "application/pdf" }),
+      }),
+      env,
+    );
+    expect(preflightRes.status).toBe(200);
+
+    const msgRes = await worker.fetch(
+      createRequest("https://worker.test/canvas/api/v1/conversations/889/add_message", {
+        method: "POST",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: "Bearer pat-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ body: "ignored" }),
+      }),
+      env,
+    );
+    expect(msgRes.status).toBe(200);
+    expect(sendWebPush).toHaveBeenCalledTimes(1);
+    expect(sendWebPush.mock.calls[0]?.[0]?.payload.body).toBe("Respuesta limpia");
   });
 });
