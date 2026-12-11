@@ -52,14 +52,13 @@ import {
   setCourseFilesForbidden,
   type OfflineStorageUsage,
 } from "../storage/db.ts";
+import { fetchOrderedFavoriteCourses } from "../sync/courseSync.ts";
+import { collectLinkedFileIds, resolveFreshFileMetadata } from "../sync/fileSync.ts";
 import {
-  canRunOfflineSync,
-  collectLinkedFileIds,
-  fetchOrderedFavoriteCourses,
-  resolveFreshFileMetadata,
   syncFavoriteCourseDetailsInBackground,
   syncFavoriteCoursesOffline,
 } from "../sync/offlineSync.ts";
+import { canRunOfflineSync } from "../sync/syncState.ts";
 import { createCanvasClient } from "./client.ts";
 import { isCanvasApiError } from "./errors.ts";
 import { runWithConcurrency } from "./requestScheduler.ts";

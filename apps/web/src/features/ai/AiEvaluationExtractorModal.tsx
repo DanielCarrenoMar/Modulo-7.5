@@ -12,7 +12,7 @@ import { QueryClientContext } from "@tanstack/react-query";
 import { useContext, useState } from "react";
 import type { AiExtractionDocument, AiExtractionRequestOptions } from "../../lib/ai/providers.ts";
 import { getStoredPat, getStoredPushPreferences } from "../../lib/storage/preferences.ts";
-import { saveCustomEventsOptimistically } from "../../lib/sync/offlineSync.ts";
+import { saveCustomEventsOptimistically } from "../../lib/sync/calendarSync.ts";
 import { Card } from "../../ui/Card.tsx";
 import { FileItemRow } from "../../ui/FileItemRow.tsx";
 

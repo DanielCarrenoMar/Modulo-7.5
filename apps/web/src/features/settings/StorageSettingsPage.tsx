@@ -15,10 +15,8 @@ import {
   useOfflineSyncEnabled,
   usePat,
 } from "../../lib/storage/preferences.ts";
-import {
-  cancelInFlightOfflineSync,
-  syncFavoriteCoursesOffline,
-} from "../../lib/sync/offlineSync.ts";
+import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
+import { cancelInFlightOfflineSync } from "../../lib/sync/syncState.ts";
 import { formatStorageBytes, SettingsGroup, SettingsNavRow } from "./component/SettingsShared.tsx";
 
 export function StorageSettingsPage() {

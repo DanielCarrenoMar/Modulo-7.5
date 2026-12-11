@@ -22,7 +22,7 @@ import {
   saveCoursePeople,
 } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
-import { saveCustomEventsOptimistically } from "../../lib/sync/offlineSync.ts";
+import { saveCustomEventsOptimistically } from "../../lib/sync/calendarSync.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import { Card } from "../../ui/Card.tsx";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";

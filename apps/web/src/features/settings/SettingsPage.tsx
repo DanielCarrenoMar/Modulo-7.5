@@ -43,7 +43,7 @@ import {
   usePat,
   useServerSyncEnabled,
 } from "../../lib/storage/preferences.ts";
-import { cancelInFlightAutoOfflineSync } from "../../lib/sync/offlineSync.ts";
+import { cancelInFlightAutoOfflineSync } from "../../lib/sync/syncState.ts";
 import { Card } from "../../ui/Card.tsx";
 import {
   formatStorageBytes,

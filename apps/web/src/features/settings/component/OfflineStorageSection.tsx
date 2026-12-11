@@ -23,10 +23,8 @@ import {
   useOfflineSyncEnabled,
   usePat,
 } from "../../../lib/storage/preferences.ts";
-import {
-  cancelInFlightOfflineSync,
-  syncFavoriteCoursesOffline,
-} from "../../../lib/sync/offlineSync.ts";
+import { syncFavoriteCoursesOffline } from "../../../lib/sync/offlineSync.ts";
+import { cancelInFlightOfflineSync } from "../../../lib/sync/syncState.ts";
 import { Card } from "../../../ui/Card.tsx";
 
 function formatStorageBytes(bytes: number): string {

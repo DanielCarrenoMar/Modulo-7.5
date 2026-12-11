@@ -36,12 +36,12 @@ import {
   useGoogleDriveDuplicationEnabled,
   useGoogleDriveSession,
 } from "../../lib/googleDrive/driveClient.ts";
+import { syncCalendarEventsWithWorker } from "../../lib/sync/calendarSync.ts";
+import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import {
   cancelInFlightAutoOfflineSync,
   cancelInFlightOfflineSync,
-  syncCalendarEventsWithWorker,
-  syncFavoriteCoursesOffline,
-} from "../../lib/sync/offlineSync.ts";
+} from "../../lib/sync/syncState.ts";
 import { BottomNav } from "./BottomNav.tsx";
 
 interface HeaderTitleContextValue {

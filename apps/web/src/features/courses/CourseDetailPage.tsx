@@ -49,7 +49,7 @@ import {
   useExpandedModules,
 } from "../../lib/state/globalState.ts";
 import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
-import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
+import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Card } from "../../ui/Card.tsx";
 import { EmptyState } from "../../ui/EmptyState.tsx";

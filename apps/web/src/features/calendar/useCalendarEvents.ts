@@ -16,16 +16,13 @@ import {
 } from "../../lib/canvas/queries.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
-import {
-  getDeletedCalendarEventUids,
-  getStoredCustomEvents,
-} from "../../lib/storage/db.ts";
+import { getDeletedCalendarEventUids, getStoredCustomEvents } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import {
   deleteCalendarEventOptimistically,
   saveCustomEventsOptimistically,
   syncCalendarEventsWithWorker,
-} from "../../lib/sync/offlineSync.ts";
+} from "../../lib/sync/calendarSync.ts";
 import {
   appleCalendarStrategy,
   detectCalendarPlatform,
