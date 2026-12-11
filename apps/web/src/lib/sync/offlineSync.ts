@@ -3,6 +3,7 @@ import {
   formatCustomEventUid,
   isActiveCustomEvent,
   mergeCustomCalendarEvents,
+  parseCustomEventIdFromUid,
   resolveNewerCustomEvent,
   type CanvasCourse,
   type CanvasCourseTab,
@@ -10,6 +11,7 @@ import {
   type CanvasModule,
   type CustomCalendarEvent,
 } from "@modulo7/shared";
+import type { QueryClient } from "@tanstack/react-query";
 import { createCanvasClient } from "../canvas/client.ts";
 import { isCanvasApiError } from "../canvas/errors.ts";
 import { runWithConcurrency, type CanvasRequestPriority } from "../canvas/requestScheduler.ts";
@@ -34,7 +36,11 @@ import {
   syncCalendarEventsOnWorker,
 } from "../push/pushApi.ts";
 import {
+  addDeletedCalendarEventUid,
+  addPendingDeletedCustomEventId,
+  addPendingUpdatedCustomEventId,
   clearPendingDashboardPositions,
+  deleteCustomEvent,
   getAllStoredCustomEvents,
   getDeletedCalendarEventUids,
   getPendingDashboardPositions,
@@ -58,6 +64,7 @@ import {
   saveCourseFrontPage,
   saveCourseModules,
   saveCoursePage,
+  updateCustomEvent,
   saveCoursePeople,
   saveCourseTabs,
   saveFavoriteCourses,
@@ -623,7 +630,126 @@ export interface CalendarEventsSyncResult {
   customEvents: CustomCalendarEvent[];
 }
 
+const inFlightCalendarSyncByToken = new Map<string, Promise<CalendarEventsSyncResult>>();
+
+export interface SaveCustomEventsOptimisticallyOptions {
+  events: readonly CustomCalendarEvent[];
+  token: string;
+  queryClient?: QueryClient;
+  courseColors?: Readonly<Record<number, string>>;
+  shouldSyncWithServer?: boolean;
+}
+
+/**
+ * Persists custom events locally first, marks them pending for retry, updates React Query
+ * immediately, and syncs to the worker in the background without blocking the caller.
+ */
+export async function saveCustomEventsOptimistically({
+  events,
+  token,
+  queryClient,
+  courseColors,
+  shouldSyncWithServer = true,
+}: SaveCustomEventsOptimisticallyOptions): Promise<CustomCalendarEvent[]> {
+  if (events.length === 0) {
+    return [];
+  }
+
+  const nowIso = Reflect.construct(Date, []).toISOString();
+  const normalizedEvents: CustomCalendarEvent[] = events.map((event) => ({
+    ...event,
+    updatedAt: event.updatedAt ?? nowIso,
+    deletedAt: event.deletedAt ?? null,
+  }));
+
+  const nextActiveEvents =
+    normalizedEvents.length === 1 && normalizedEvents[0]
+      ? await updateCustomEvent(normalizedEvents[0])
+      : await mergeCustomEvents(normalizedEvents);
+
+  for (const event of normalizedEvents) {
+    await addPendingUpdatedCustomEventId(event.id);
+  }
+
+  queryClient?.setQueryData<CustomCalendarEvent[]>(["calendar", "custom-events"], nextActiveEvents);
+
+  if (shouldSyncWithServer && token && getNavigatorOnline()) {
+    void syncCalendarEventsOnWorker(token, {
+      customEvents: normalizedEvents,
+      ...(courseColors && Object.keys(courseColors).length > 0 ? { courseColors } : {}),
+    })
+      .then(async () => {
+        for (const event of normalizedEvents) {
+          await removePendingUpdatedCustomEventId(event.id);
+        }
+      })
+      .catch(() => {
+        // Keep pending IDs so the next sync retries.
+      });
+  }
+
+  return nextActiveEvents;
+}
+
+export interface DeleteCalendarEventOptimisticallyOptions {
+  uid: string;
+  token: string;
+  queryClient: QueryClient;
+}
+
+/**
+ * Deletes a calendar event locally first, registers pending sync state, updates React Query
+ * immediately, and deletes on the worker in the background without blocking the caller.
+ */
+export async function deleteCalendarEventOptimistically({
+  uid,
+  token,
+  queryClient,
+}: DeleteCalendarEventOptimisticallyOptions): Promise<void> {
+  const customEventId = parseCustomEventIdFromUid(uid);
+  if (customEventId !== null) {
+    const remaining = await deleteCustomEvent(customEventId);
+    await removePendingUpdatedCustomEventId(customEventId);
+    await addPendingDeletedCustomEventId(customEventId);
+    queryClient.setQueryData<CustomCalendarEvent[]>(["calendar", "custom-events"], remaining);
+
+    if (token && getNavigatorOnline()) {
+      void deleteCalendarEventOnWorker(token, uid)
+        .then(() => removePendingDeletedCustomEventId(customEventId))
+        .catch(() => {
+          // Keep pending deletion ID so the next sync retries.
+        });
+    }
+    return;
+  }
+
+  await addDeletedCalendarEventUid(uid);
+  queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], (previous = []) =>
+    previous.includes(uid) ? previous : [...previous, uid],
+  );
+  if (token && getNavigatorOnline()) {
+    void deleteCalendarEventOnWorker(token, uid).catch(() => {
+      // Keep local deletion even if network sync fails; it reconciles on reconnect.
+    });
+  }
+}
+
 export async function syncCalendarEventsWithWorker(
+  token: string,
+): Promise<CalendarEventsSyncResult> {
+  const existingInFlight = inFlightCalendarSyncByToken.get(token);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const syncPromise = runSyncCalendarEventsWithWorker(token).finally(() => {
+    inFlightCalendarSyncByToken.delete(token);
+  });
+  inFlightCalendarSyncByToken.set(token, syncPromise);
+  return syncPromise;
+}
+
+async function runSyncCalendarEventsWithWorker(
   token: string,
 ): Promise<CalendarEventsSyncResult> {
   const [localDeleted, localAllCustomEvents, pendingDeletedCustomIds, pendingUpdatedCustomIds] =
@@ -679,13 +805,27 @@ export async function syncCalendarEventsWithWorker(
       };
     }
 
+    // Re-read pending sets and local events in case an optimistic mutation happened while GET was in flight.
+    const [latestPendingDeletedIds, latestPendingUpdatedIds, latestLocalAllCustomEvents] =
+      await Promise.all([
+        getPendingDeletedCustomEventIds(),
+        getPendingUpdatedCustomEventIds(),
+        getAllStoredCustomEvents(),
+      ]);
+    for (const id of latestPendingDeletedIds) {
+      remainingPendingDeletedCustomIds.add(id);
+    }
+    for (const id of latestPendingUpdatedIds) {
+      remainingPendingUpdatedCustomIds.add(id);
+    }
+
     setStoredServerSyncEnabled(true);
     const remoteDeleted = Array.isArray(remote.deletedEventUids) ? remote.deletedEventUids : [];
     const remoteCustomEvents = Array.isArray(remote.customEvents)
       ? remote.customEvents.filter(
           (event) =>
             !remainingPendingDeletedCustomIds.has(event.id) &&
-            !remainingPendingUpdatedCustomIds.has(event.id),
+            !remainingPendingUpdatedCustomEventIds.has(event.id),
         )
       : [];
 
@@ -698,7 +838,7 @@ export async function syncCalendarEventsWithWorker(
     const hasPendingLocalDeletions = localDeleted.some((uid) => !remoteDeletedSet.has(uid));
 
     const remoteCustomById = new Map(remoteCustomEvents.map((event) => [event.id, event]));
-    const customEventsToPush = localAllCustomEvents.filter((localEvent) => {
+    const customEventsToPush = latestLocalAllCustomEvents.filter((localEvent) => {
       if (remainingPendingDeletedCustomIds.has(localEvent.id)) {
         return false;
       }
@@ -713,7 +853,10 @@ export async function syncCalendarEventsWithWorker(
     });
 
     if (hasPendingLocalDeletions || customEventsToPush.length > 0) {
-      const mergedAllForPush = mergeCustomCalendarEvents(localAllCustomEvents, remoteCustomEvents).filter(
+      const mergedAllForPush = mergeCustomCalendarEvents(
+        latestLocalAllCustomEvents,
+        remoteCustomEvents,
+      ).filter(
         (event) =>
           !remainingPendingDeletedCustomIds.has(event.id) &&
           (isActiveCustomEvent(event) || remoteCustomById.has(event.id)),

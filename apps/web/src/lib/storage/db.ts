@@ -3,7 +3,6 @@ import {
   isCustomEventUid,
   mergeCustomCalendarEvents,
   type AssignmentDiffRecord,
-  type CalendarEventOverride,
   type CanvasAnnouncement,
   type CanvasAssignment,
   type CanvasConference,
@@ -1077,7 +1076,6 @@ const PENDING_DELETED_CUSTOM_EVENT_IDS_META_KEY = "pendingDeletedCustomEventIds"
 const PENDING_UPDATED_CUSTOM_EVENT_IDS_META_KEY = "pendingUpdatedCustomEventIds";
 const PENDING_DASHBOARD_POSITIONS_META_KEY = "pendingDashboardPositions";
 const DELETED_CALENDAR_EVENT_UIDS_META_KEY = "deletedCalendarEventUids";
-const CALENDAR_EVENT_OVERRIDES_META_KEY = "calendarEventOverrides";
 
 export async function saveCustomEvents(events: readonly CustomCalendarEvent[]): Promise<void> {
   await saveMetaValue(CUSTOM_EVENTS_META_KEY, [...events]);
@@ -1246,41 +1244,6 @@ export async function removePendingUpdatedCustomEventId(eventId: string): Promis
   if (next.length !== existing.length) {
     await saveMetaValue(PENDING_UPDATED_CUSTOM_EVENT_IDS_META_KEY, next);
   }
-  return next;
-}
-
-export async function getCalendarEventOverrides(): Promise<Record<string, CalendarEventOverride>> {
-  const stored = await getMetaValue<Record<string, CalendarEventOverride>>(
-    CALENDAR_EVENT_OVERRIDES_META_KEY,
-  );
-  if (!stored || typeof stored !== "object" || Array.isArray(stored)) {
-    return {};
-  }
-  return stored;
-}
-
-export async function saveCalendarEventOverride(
-  override: CalendarEventOverride,
-): Promise<Record<string, CalendarEventOverride>> {
-  const existing = await getCalendarEventOverrides();
-  const next: Record<string, CalendarEventOverride> = {
-    ...existing,
-    [override.uid]: override,
-  };
-  await saveMetaValue(CALENDAR_EVENT_OVERRIDES_META_KEY, next);
-  return next;
-}
-
-export async function removeCalendarEventOverride(
-  uid: string,
-): Promise<Record<string, CalendarEventOverride>> {
-  const existing = await getCalendarEventOverrides();
-  if (!(uid in existing)) {
-    return existing;
-  }
-  const next = { ...existing };
-  delete next[uid];
-  await saveMetaValue(CALENDAR_EVENT_OVERRIDES_META_KEY, next);
   return next;
 }
 
