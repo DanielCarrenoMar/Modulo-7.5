@@ -1,7 +1,6 @@
 import { ArrowsClockwise, ChartPieSlice } from "@phosphor-icons/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { storageUsageQueryOptions } from "../../lib/canvas/queries.ts";
+import { invalidateOfflineQueries, useStorageUsage } from "./settingsService.ts";
 import {
   formatLastSyncedLabel,
   useIsInstalledWebApp,
@@ -20,7 +19,6 @@ import { cancelInFlightOfflineSync } from "../../lib/sync/syncState.ts";
 import { formatStorageBytes, SettingsGroup, SettingsNavRow } from "./component/SettingsShared.tsx";
 
 export function StorageSettingsPage() {
-  const queryClient = useQueryClient();
   const token = usePat() ?? "";
   const [limitDraft, setLimitDraft] = useState<string>(() =>
     String(getStoredAutoDownloadLimitMb()),
@@ -33,7 +31,7 @@ export function StorageSettingsPage() {
   const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
   const syncing = isSyncing || isGlobalSyncing;
 
-  const storageUsageQuery = useQuery(storageUsageQueryOptions());
+  const storageUsageQuery = useStorageUsage();
   const storageUsage = storageUsageQuery.data?.courses ?? [];
   const cachedRequestsBytes = storageUsageQuery.data?.cachedRequests.totalBytes ?? 0;
   const totalStorageBytes =
@@ -67,7 +65,7 @@ export function StorageSettingsPage() {
     setIsSyncing(true);
     try {
       await syncFavoriteCoursesOffline(token, { trigger: "manual" });
-      await queryClient.invalidateQueries({ queryKey: ["offline"] });
+      await invalidateOfflineQueries();
     } finally {
       setIsSyncing(false);
     }

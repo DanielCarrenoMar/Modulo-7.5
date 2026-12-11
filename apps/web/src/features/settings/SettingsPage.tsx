@@ -8,13 +8,12 @@ import {
   ShieldCheck,
   Sparkle,
 } from "@phosphor-icons/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useAiProviderConfig } from "../../lib/ai/config.ts";
 import { AI_PROVIDER_CATALOG } from "../../lib/ai/models.ts";
-import { storageUsageQueryOptions } from "../../lib/canvas/queries.ts";
 import { useGoogleDriveSession } from "../../lib/googleDrive/driveClient.ts";
+import { setDeletedCalendarEventUidsCache, useStorageUsage } from "./settingsService.ts";
 import {
   deleteServerSyncOnWorker,
   getServerSyncStatusFromWorker,
@@ -74,7 +73,6 @@ function formatSettingsDateTime(isoTimestamp: string | null): string | undefined
 
 export function SettingsPage() {
   const token = usePat() ?? "";
-  const queryClient = useQueryClient();
   const offlineSyncEnabled = useOfflineSyncEnabled();
   const offlineSyncOnCellular = useOfflineSyncOnCellular();
   const isCellular = useIsCellularConnection();
@@ -145,7 +143,7 @@ export function SettingsPage() {
 
       if (Array.isArray(response.deletedEventUids)) {
         const merged = await mergeDeletedCalendarEventUids(response.deletedEventUids);
-        queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], merged);
+        setDeletedCalendarEventUidsCache(merged);
       }
 
       setStoredServerSyncEnabled(true);
@@ -205,7 +203,7 @@ export function SettingsPage() {
     setShowDisableModal(true);
   }
 
-  const storageUsageQuery = useQuery(storageUsageQueryOptions());
+  const storageUsageQuery = useStorageUsage();
   const courseStorageUsage = storageUsageQuery.data?.courses ?? [];
   const cachedRequestsBytes = storageUsageQuery.data?.cachedRequests.totalBytes ?? 0;
   const totalStorageBytes =

@@ -1,14 +1,12 @@
 import { SignOut } from "@phosphor-icons/react";
-import { useQueryClient } from "@tanstack/react-query";
 import { setStoredPat } from "../../lib/storage/preferences.ts";
+import { clearQueryCache } from "./settingsService.ts";
 import { SettingsGroup } from "./component/SettingsShared.tsx";
 
 export function PrivacySettingsPage() {
-  const queryClient = useQueryClient();
-
   function handleLogout() {
     setStoredPat(null);
-    queryClient.clear();
+    clearQueryCache();
   }
 
   return (

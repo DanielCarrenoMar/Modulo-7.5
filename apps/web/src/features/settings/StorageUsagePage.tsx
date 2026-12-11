@@ -1,7 +1,6 @@
 import { CaretDown, CaretUp, File, FilePdf, FileText, Image, Trash } from "@phosphor-icons/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { storageUsageQueryOptions } from "../../lib/canvas/queries.ts";
+import { invalidateOfflineQueries, useStorageUsage } from "./settingsService.ts";
 import {
   clearAllFileDownloads,
   clearCourseFileDownloads,
@@ -173,8 +172,7 @@ function StorageDonutChart({
 }
 
 export function StorageUsagePage() {
-  const queryClient = useQueryClient();
-  const storageUsageQuery = useQuery(storageUsageQueryOptions());
+  const storageUsageQuery = useStorageUsage();
   const storageUsage = storageUsageQuery.data?.courses ?? [];
   const [activeTab, setActiveTab] = useState<StorageViewTab>("courses");
   const [expandedCourseIds, setExpandedCourseIds] = useState<Record<number, boolean>>({});
@@ -208,7 +206,7 @@ export function StorageUsagePage() {
 
   async function handleClearCourseDownloads(courseId: number) {
     await clearCourseFileDownloads(courseId);
-    await queryClient.invalidateQueries({ queryKey: ["offline"] });
+    await invalidateOfflineQueries();
   }
 
   async function handleClearSingleFile(item: StoredFileStorageUsage) {
@@ -217,12 +215,12 @@ export function StorageUsagePage() {
       fileId: item.fileId,
       imageUrl: item.imageUrl,
     });
-    await queryClient.invalidateQueries({ queryKey: ["offline"] });
+    await invalidateOfflineQueries();
   }
 
   async function handleClearAllDownloads() {
     await clearAllFileDownloads();
-    await queryClient.invalidateQueries({ queryKey: ["offline"] });
+    await invalidateOfflineQueries();
   }
 
   return (
