@@ -713,7 +713,10 @@ export async function syncCalendarEventsWithWorker(
     });
 
     if (hasPendingLocalDeletions || customEventsToPush.length > 0) {
-      const mergedAllForPush = mergeCustomCalendarEvents(localAllCustomEvents, remoteCustomEvents).filter(
+      const mergedAllForPush = mergeCustomCalendarEvents(
+        localAllCustomEvents,
+        remoteCustomEvents,
+      ).filter(
         (event) =>
           !remainingPendingDeletedCustomIds.has(event.id) &&
           (isActiveCustomEvent(event) || remoteCustomById.has(event.id)),

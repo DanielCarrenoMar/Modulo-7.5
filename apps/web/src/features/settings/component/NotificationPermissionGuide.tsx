@@ -178,8 +178,8 @@ export function NotificationPermissionGuide({
         />
       ) : permissionState === "unsupported" ? (
         <p className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)]/70 p-3 text-xs text-[var(--text-secondary)]">
-          Este navegador no expone la API de notificaciones push. Prueba abrir Módulo 7.5 en Chrome o
-          Edge (Android/escritorio), o instálala desde Safari en iOS 16.4+.
+          Este navegador no expone la API de notificaciones push. Prueba abrir Módulo 7.5 en Chrome
+          o Edge (Android/escritorio), o instálala desde Safari en iOS 16.4+.
         </p>
       ) : permissionState === "denied" ? (
         <StepList

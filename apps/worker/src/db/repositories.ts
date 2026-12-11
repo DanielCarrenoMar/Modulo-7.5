@@ -244,7 +244,9 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
     },
     async getCalendarEvents(userId) {
       const result = await db
-        .prepare("SELECT * FROM calendar_events WHERE user_id = ? ORDER BY event_date ASC, event_id ASC")
+        .prepare(
+          "SELECT * FROM calendar_events WHERE user_id = ? ORDER BY event_date ASC, event_id ASC",
+        )
         .bind(userId)
         .all<D1CalendarEventRow>();
       return result.results.map(mapCalendarEventRow);

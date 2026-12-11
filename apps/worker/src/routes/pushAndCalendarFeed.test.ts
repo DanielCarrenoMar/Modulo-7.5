@@ -852,9 +852,9 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       customEvents: CustomCalendarEvent[];
     };
 
-    expect(eventsPayload.customEvents.filter((item) => !item.deletedAt).map((item) => item.id)).toEqual([
-      "custom-keep-1",
-    ]);
+    expect(
+      eventsPayload.customEvents.filter((item) => !item.deletedAt).map((item) => item.id),
+    ).toEqual(["custom-keep-1"]);
     const tombstone = eventsPayload.customEvents.find((item) => item.id === "custom-delete-2");
     expect(tombstone?.deletedAt).toBe("2026-11-26T12:00:00.000Z");
     expect(eventsPayload.deletedEventUids).toEqual(["assignment-9002@modulo7.ucab.edu.ve"]);
