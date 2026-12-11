@@ -562,17 +562,18 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
       expect(markedAllRead).toBe(true);
     });
 
-    // Enter conversation in mobile mode -> general header shows recipient name without back button
+    // Enter conversation in mobile mode -> general header shows recipient name and back button to /chat
     await user.click(screen.getByText("María Gómez"));
     expect(
       await screen.findByRole("heading", { level: 1, name: "María Gómez" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^volver$/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /volver a chats/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^volver$/i })).toBeInTheDocument();
 
-    // Reply to an existing message
-    const replyBtns = screen.getAllByRole("button", { name: /responder mensaje/i });
-    await user.click(replyBtns[0]!);
+    // Long-press an existing message to enter selection mode, then click Responder
+    const targetReplyMsg = await screen.findByText("¿Ya subieron el documento de arquitectura?");
+    fireEvent.pointerDown(targetReplyMsg, { button: 0, clientX: 10, clientY: 10 });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await user.click(await screen.findByRole("button", { name: /^responder$/i }));
     expect(screen.getByText(/respondiendo a/i)).toBeInTheDocument();
 
     // Toggle markdown toolbar + insert emoji + Shift+Enter newline + Enter submit
@@ -659,10 +660,24 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
       expect(
         screen.queryByRole("button", { name: /seleccionar mensajes/i }),
       ).not.toBeInTheDocument();
-      const targetMsg = screen.getByText(/para más info/i);
+      const targetMsg = screen.getByText(/para más info/i).closest('[id^="message-"]')!;
       fireEvent.pointerDown(targetMsg, { button: 0, clientX: 10, clientY: 10 });
       await new Promise((resolve) => setTimeout(resolve, 500));
-      expect(await screen.findByText("1 seleccionado")).toBeInTheDocument();
+      expect(await screen.findByText("1 mensaje")).toBeInTheDocument();
+
+      // Clicking anywhere on another message bubble selects it; deselecting all exits selection mode
+      const selectOverlays = screen.getAllByRole("button", {
+        name: /seleccionar mensaje completo/i,
+      });
+      await user.click(selectOverlays[1]!);
+      expect(screen.getByText("2 mensajes")).toBeInTheDocument();
+
+      const deselectOverlays = screen.getAllByRole("button", {
+        name: /deseleccionar mensaje completo/i,
+      });
+      await user.click(deselectOverlays[0]!);
+      await user.click(deselectOverlays[1]!);
+      expect(screen.queryByText(/^\d+ mensajes?$/i)).not.toBeInTheDocument();
     } finally {
       window.matchMedia = originalMatchMedia;
     }

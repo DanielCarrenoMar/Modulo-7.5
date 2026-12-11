@@ -4,18 +4,10 @@ import {
   parseSharedCalendarMessage,
   type SharedCalendarMessagePayload,
 } from "@modulo7/shared";
-import {
-  ArrowBendUpLeft,
-  ArrowDown,
-  Check,
-  Copy,
-  FileArrowDown,
-  ShareNetwork,
-} from "@phosphor-icons/react";
+import { ArrowDown, Check, FileArrowDown } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import type {
   CanvasConversationAttachment,
-  CanvasConversationMessage,
   CanvasConversationParticipant,
 } from "../../../lib/canvas/client.ts";
 import { LoadingState } from "../../../ui/LoadingState.tsx";
@@ -39,9 +31,6 @@ interface MessageListProps {
   messagesEndRef: RefObject<HTMLDivElement | null>;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   onRequestImportCalendar: (cardKey: string, payload: SharedCalendarMessagePayload) => void;
-  onReplyMessage: (message: CanvasConversationMessage) => void;
-  onCopyMessage: (message: CanvasConversationMessage) => void;
-  onForwardMessage: (message: CanvasConversationMessage) => void;
   onStartSelectionWithMessage: (messageId: number) => void;
   onToggleSelectMessage: (messageId: number) => void;
   onJumpToMessage: (messageId: number) => void;
@@ -68,9 +57,6 @@ export function MessageList({
   messagesEndRef,
   scrollContainerRef,
   onRequestImportCalendar,
-  onReplyMessage,
-  onCopyMessage,
-  onForwardMessage,
   onStartSelectionWithMessage,
   onToggleSelectMessage,
   onJumpToMessage,
@@ -200,9 +186,18 @@ export function MessageList({
                     <div
                       key={msg.id}
                       id={`message-${msg.id}`}
-                      className={`group flex items-end gap-2 ${isFirstInGroup ? "mt-2.5" : "mt-0.5"} ${
+                      onPointerDown={(e) => {
+                        handleBubblePointerDown(e, msg.id);
+                      }}
+                      onPointerMove={handleBubblePointerMove}
+                      onPointerUp={clearLongPressTimer}
+                      onPointerCancel={clearLongPressTimer}
+                      onPointerLeave={clearLongPressTimer}
+                      className={`group relative flex items-end rounded-xl px-1.5 py-0.5 transition-all duration-200 ease-out ${isFirstInGroup ? "mt-2" : "mt-0.5"} ${
                         isMine ? "justify-end" : "justify-start"
-                      } ${isHighlighted ? "rounded-xl ring-2 ring-[var(--brand-primary)]/60" : ""}`}
+                      } ${isSelected ? "bg-[var(--brand-primary-soft)]/55" : ""} ${
+                        isHighlighted ? "ring-2 ring-[var(--brand-primary)]/60" : ""
+                      } ${selectionMode ? "cursor-pointer select-none" : ""}`}
                     >
                       {selectionMode ? (
                         <button
@@ -210,30 +205,42 @@ export function MessageList({
                           onClick={() => {
                             onToggleSelectMessage(msg.id);
                           }}
-                          aria-label={isSelected ? "Deseleccionar mensaje" : "Seleccionar mensaje"}
-                          className={`mb-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition ${
+                          aria-label={
                             isSelected
-                              ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                              : "border-[var(--surface-border)] bg-[var(--surface-card)]"
-                          }`}
-                        >
-                          {isSelected ? <Check aria-hidden="true" className="h-3 w-3" /> : null}
-                        </button>
+                              ? "Deseleccionar mensaje completo"
+                              : "Seleccionar mensaje completo"
+                          }
+                          aria-pressed={isSelected}
+                          className="absolute inset-0 z-10 cursor-pointer rounded-xl bg-transparent"
+                        />
                       ) : null}
 
+                      <span
+                        aria-hidden="true"
+                        className={`mb-1 inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border transition-all duration-200 ease-out ${
+                          selectionMode
+                            ? "mr-2 h-5 w-5 scale-100 opacity-100"
+                            : "mr-0 h-5 w-0 scale-50 border-transparent opacity-0"
+                        } ${
+                          isSelected
+                            ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                            : "border-[var(--surface-border)] bg-[var(--surface-card)]"
+                        }`}
+                      >
+                        <Check
+                          aria-hidden="true"
+                          className={`h-3 w-3 transition-transform duration-150 ${
+                            isSelected ? "scale-100" : "scale-0"
+                          }`}
+                        />
+                      </span>
+
                       <div
-                        onPointerDown={(e) => {
-                          handleBubblePointerDown(e, msg.id);
-                        }}
-                        onPointerMove={handleBubblePointerMove}
-                        onPointerUp={clearLongPressTimer}
-                        onPointerCancel={clearLongPressTimer}
-                        onPointerLeave={clearLongPressTimer}
                         className={`relative max-w-[85%] space-y-1.5 px-3.5 py-2 text-sm shadow-xs select-text sm:max-w-[75%] ${bubbleCorners} ${
                           isMine
                             ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
                             : "border border-[var(--surface-border)]/80 bg-[var(--surface-card)] text-[var(--text-primary)]"
-                        }`}
+                        } ${selectionMode ? "select-none" : ""}`}
                       >
                         {isGroup && !isMine && isFirstInGroup ? (
                           <p className="text-[11px] font-bold text-[var(--brand-secondary)]">
@@ -321,53 +328,13 @@ export function MessageList({
                           </ul>
                         ) : null}
 
-                        <div className="flex items-center justify-end gap-2">
-                          {!selectionMode ? (
-                            <div className="flex items-center gap-1 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onReplyMessage(msg);
-                                }}
-                                aria-label="Responder mensaje"
-                                title="Responder"
-                                className="rounded p-0.5 opacity-80 hover:opacity-100"
-                              >
-                                <ArrowBendUpLeft aria-hidden="true" className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onCopyMessage(msg);
-                                }}
-                                aria-label="Copiar mensaje"
-                                title="Copiar"
-                                className="rounded p-0.5 opacity-80 hover:opacity-100"
-                              >
-                                <Copy aria-hidden="true" className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onForwardMessage(msg);
-                                }}
-                                aria-label="Reenviar mensaje"
-                                title="Reenviar"
-                                className="rounded p-0.5 opacity-80 hover:opacity-100"
-                              >
-                                <ShareNetwork aria-hidden="true" className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          ) : null}
-
-                          <p
-                            className={`text-[10px] ${
-                              isMine ? "opacity-80" : "text-[var(--text-secondary)]"
-                            }`}
-                          >
-                            {formatMessageTime(msg.created_at)}
-                          </p>
-                        </div>
+                        <p
+                          className={`text-right text-[10px] ${
+                            isMine ? "opacity-80" : "text-[var(--text-secondary)]"
+                          }`}
+                        >
+                          {formatMessageTime(msg.created_at)}
+                        </p>
                       </div>
                     </div>
                   );

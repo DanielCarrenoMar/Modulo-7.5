@@ -658,6 +658,20 @@ export function ChatPage() {
         onToggleInfo={() => {
           setIsInfoOpen((prev) => !prev);
         }}
+        onReplySelected={() => {
+          const msg = selectedMessagesList[0];
+          if (!msg) return;
+          const authorName =
+            participants.find((p) => p.id === msg.author_id)?.name ??
+            (selfId !== undefined && msg.author_id === selfId ? "Tú" : headerTitle);
+          setReplyDraft({
+            messageId: msg.id,
+            authorName,
+            preview: getConversationPreviewText(msg.body) || "Mensaje",
+          });
+          setSelectionMode(false);
+          setSelectedMessageIds(new Set());
+        }}
         onCopySelected={() => {
           handleCopyMessages(selectedMessagesList);
         }}
@@ -729,22 +743,6 @@ export function ChatPage() {
         onRequestImportCalendar={(cardKey, payload) => {
           setPendingImport({ cardKey, payload });
         }}
-        onReplyMessage={(msg) => {
-          const authorName =
-            participants.find((p) => p.id === msg.author_id)?.name ??
-            (selfId !== undefined && msg.author_id === selfId ? "Tú" : headerTitle);
-          setReplyDraft({
-            messageId: msg.id,
-            authorName,
-            preview: getConversationPreviewText(msg.body) || "Mensaje",
-          });
-        }}
-        onCopyMessage={(msg) => {
-          handleCopyMessages([msg]);
-        }}
-        onForwardMessage={(msg) => {
-          setForwardMessages([msg]);
-        }}
         onStartSelectionWithMessage={(msgId) => {
           setSelectionMode(true);
           setSelectedMessageIds(new Set([msgId]));
@@ -756,6 +754,9 @@ export function ChatPage() {
               next.delete(msgId);
             } else {
               next.add(msgId);
+            }
+            if (next.size === 0) {
+              setSelectionMode(false);
             }
             return next;
           });

@@ -1,4 +1,12 @@
-import { Copy, Info, MagnifyingGlass, ShareNetwork, UsersThree, X } from "@phosphor-icons/react";
+import {
+  ArrowBendUpLeft,
+  Copy,
+  Info,
+  MagnifyingGlass,
+  ShareNetwork,
+  UsersThree,
+  X,
+} from "@phosphor-icons/react";
 import { RegisteredInAppBadge } from "./ChatListSidebar.tsx";
 
 interface ChatHeaderProps {
@@ -11,6 +19,7 @@ interface ChatHeaderProps {
   selectedCount: number;
   onToggleSearch: () => void;
   onToggleInfo: () => void;
+  onReplySelected: () => void;
   onCopySelected: () => void;
   onForwardSelected: () => void;
   onCancelSelection: () => void;
@@ -26,6 +35,7 @@ export function ChatHeader({
   selectedCount,
   onToggleSearch,
   onToggleInfo,
+  onReplySelected,
   onCopySelected,
   onForwardSelected,
   onCancelSelection,
@@ -43,26 +53,39 @@ export function ChatHeader({
             <X aria-hidden="true" className="h-4.5 w-4.5" weight="bold" />
           </button>
           <span className="text-sm font-bold text-[var(--text-primary)]">
-            {selectedCount} {selectedCount === 1 ? "seleccionado" : "seleccionados"}
+            {selectedCount} {selectedCount === 1 ? "mensaje" : "mensajes"}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
+          {selectedCount === 1 ? (
+            <button
+              type="button"
+              onClick={onReplySelected}
+              aria-label="Responder"
+              title="Responder"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-elevated)] hover:text-[var(--text-primary)]"
+            >
+              <ArrowBendUpLeft aria-hidden="true" className="h-4.5 w-4.5" weight="bold" />
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onCopySelected}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+            aria-label="Copiar"
+            title="Copiar"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-elevated)] hover:text-[var(--text-primary)]"
           >
-            <Copy aria-hidden="true" className="h-4 w-4" />
-            Copiar
+            <Copy aria-hidden="true" className="h-4.5 w-4.5" weight="bold" />
           </button>
           <button
             type="button"
             onClick={onForwardSelected}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+            aria-label="Reenviar"
+            title="Reenviar"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--brand-primary)] text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
           >
-            <ShareNetwork aria-hidden="true" className="h-4 w-4" weight="bold" />
-            Reenviar
+            <ShareNetwork aria-hidden="true" className="h-4.5 w-4.5" weight="bold" />
           </button>
         </div>
       </div>

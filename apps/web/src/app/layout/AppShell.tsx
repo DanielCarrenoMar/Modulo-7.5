@@ -282,8 +282,7 @@ export function AppShell() {
 
   const pageTitle =
     override && override.pathname === pathname ? override.title : getDefaultPageTitle(pathname);
-  const isRootTab =
-    ROOT_TAB_PATHS.has(pathname) || Boolean(matchPath("/chat/:conversationId", pathname));
+  const isRootTab = ROOT_TAB_PATHS.has(pathname);
   const isChatRoute = pathname === "/chat" || Boolean(matchPath("/chat/:conversationId", pathname));
   const isSearchPage = pathname === "/search";
   const activeCourseId = getActiveCourseId(pathname);
