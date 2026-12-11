@@ -345,7 +345,7 @@ export function SettingsPage() {
       </SettingsGroup>
 
       <div className="space-y-1.5 pt-2 text-center text-xs text-[var(--text-secondary)]">
-        <p>v1.0.0-Beta-2. Desarrollada por Daniel Carreño y Juan Acevedo</p>
+        <p>v1.0.0-Beta-3. Desarrollada por Daniel Carreño y Juan Acevedo</p>
         <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
           <Link
             to="/settings/privacy-policy"
