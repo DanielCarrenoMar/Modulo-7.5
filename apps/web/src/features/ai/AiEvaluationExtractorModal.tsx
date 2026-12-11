@@ -8,11 +8,10 @@ import {
   type EvaluationCandidate,
   type StructuredExtractionResult,
 } from "@modulo7/shared";
-import { QueryClientContext } from "@tanstack/react-query";
-import { useContext, useState } from "react";
+import { useState } from "react";
 import type { AiExtractionDocument, AiExtractionRequestOptions } from "../../lib/ai/providers.ts";
 import { getStoredPat, getStoredPushPreferences } from "../../lib/storage/preferences.ts";
-import { saveCustomEventsOptimistically } from "../../lib/sync/calendarSync.ts";
+import { saveCustomCalendarEvents } from "../../service/calendarSyncService.ts";
 import { Card } from "../../component/Card.tsx";
 import { FileItemRow } from "../../component/FileItemRow.tsx";
 
@@ -129,7 +128,6 @@ export function AiEvaluationExtractorModal({
   const [step, setStep] = useState<"select" | "review">("select");
   const [isExtracting, setIsExtracting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const queryClient = useContext(QueryClientContext);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<EditableEvaluationDraft[]>([]);
 
@@ -295,10 +293,9 @@ export function AiEvaluationExtractorModal({
     setErrorMessage(null);
     setIsSaving(true);
     try {
-      await saveCustomEventsOptimistically({
+      await saveCustomCalendarEvents({
         events: evaluations,
         token: pat ?? "",
-        queryClient,
         courseColors: resolvedColorById,
         shouldSyncWithServer: preferences.calendarFeedEnabled,
       });
