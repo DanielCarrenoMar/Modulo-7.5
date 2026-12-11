@@ -226,12 +226,19 @@ export function ChatPage() {
     }
     for (const person of coursePeopleQuery.data ?? []) {
       const key = String(person.id);
-      if (!mergedById.has(key)) {
+      const existing = mergedById.get(key);
+      if (!existing) {
         mergedById.set(key, {
           id: person.id,
           name: person.name,
           full_name: person.name,
+          avatar_url: person.avatar_url,
           registered_in_app: person.registered_in_app,
+        });
+      } else if (!existing.avatar_url && person.avatar_url) {
+        mergedById.set(key, {
+          ...existing,
+          avatar_url: person.avatar_url,
         });
       }
     }

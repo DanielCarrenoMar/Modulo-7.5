@@ -682,4 +682,67 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
       window.matchMedia = originalMatchMedia;
     }
   });
+
+  it("renders real user avatar photos in chat selector conversation and contact items with initials fallback", async () => {
+    const user = userEvent.setup();
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () =>
+        HttpResponse.json([
+          {
+            id: 701,
+            subject: "Proyecto Final",
+            workflow_state: "unread",
+            last_message: "Hola",
+            last_message_at: "2026-12-04T15:30:00Z",
+            message_count: 1,
+            participants: [
+              { id: fixtureProfile.id, name: fixtureProfile.name },
+              {
+                id: 3001,
+                name: "María Gómez",
+                avatar_url: "https://ucab.instructure.com/images/users/maria.png",
+              },
+            ],
+          },
+        ]),
+      ),
+      http.get("*/canvas/api/v1/search/recipients", () =>
+        HttpResponse.json([
+          {
+            id: "3002",
+            name: "Prof. Carlos Ruiz",
+            full_name: "Prof. Carlos Ruiz",
+            avatar_url: "https://ucab.instructure.com/images/users/carlos.png",
+            type: "user",
+          },
+          {
+            id: "3003",
+            name: "Ana Pérez",
+            full_name: "Ana Pérez",
+            avatar_url: null,
+            type: "user",
+          },
+        ]),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+
+    const mariaAvatar = await screen.findByRole("img", { name: "María Gómez" });
+    expect(mariaAvatar).toHaveAttribute(
+      "src",
+      "https://ucab.instructure.com/images/users/maria.png",
+    );
+
+    const carlosAvatar = await screen.findByRole("img", { name: "Prof. Carlos Ruiz" });
+    expect(carlosAvatar).toHaveAttribute(
+      "src",
+      "https://ucab.instructure.com/images/users/carlos.png",
+    );
+
+    expect(screen.queryByRole("img", { name: "Ana Pérez" })).not.toBeInTheDocument();
+    expect(screen.getByText("AP")).toBeInTheDocument();
+  });
 });

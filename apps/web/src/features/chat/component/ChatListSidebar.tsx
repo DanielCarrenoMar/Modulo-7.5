@@ -1,4 +1,4 @@
-import { Checks, MagnifyingGlass, UsersThree } from "@phosphor-icons/react";
+import { Checks, MagnifyingGlass } from "@phosphor-icons/react";
 import type { CanvasConversation } from "../../../lib/canvas/client.ts";
 import { EmptyState } from "../../../ui/EmptyState.tsx";
 import { LoadingState } from "../../../ui/LoadingState.tsx";
@@ -7,14 +7,17 @@ import {
   getConversationDisplayTitle,
   getConversationPreviewText,
   getOtherParticipant,
-  getParticipantInitials,
   isGroupConversation,
 } from "../chatUtils.ts";
+import { ChatUserItem, RegisteredInAppBadge } from "./ChatUserItem.tsx";
+
+export { RegisteredInAppBadge };
 
 export interface ExtraChatRecipient {
   id: string | number;
   name: string;
   full_name?: string;
+  avatar_url?: string | null;
   registered_in_app?: boolean;
 }
 
@@ -34,13 +37,7 @@ interface ChatListSidebarProps {
   onSelectRecipient: (recipient: ExtraChatRecipient) => void;
 }
 
-export function RegisteredInAppBadge() {
-  return (
-    <span className="shrink-0 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-      En la app
-    </span>
-  );
-}
+
 
 export function ChatListSidebar({
   searchQuery,
@@ -131,80 +128,21 @@ export function ChatListSidebar({
               const previewText = getConversationPreviewText(conv.last_message);
 
               return (
-                <li key={`conv-${conv.id}`} className="min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectConversation(conv.id);
-                    }}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
-                      isActive
-                        ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)] shadow-xs"
-                        : "hover:bg-[var(--surface-elevated)]"
-                    }`}
-                  >
-                    <div
-                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                        isActive
-                          ? "bg-white/20 text-[var(--brand-primary-fg)]"
-                          : "bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]"
-                      }`}
-                    >
-                      {isGroup ? (
-                        <UsersThree aria-hidden="true" className="h-5 w-5" weight="bold" />
-                      ) : (
-                        getParticipantInitials(displayName)
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <p
-                            className={`truncate text-sm font-semibold ${
-                              isActive
-                                ? "text-[var(--brand-primary-fg)]"
-                                : "text-[var(--text-primary)]"
-                            }`}
-                          >
-                            {displayName}
-                          </p>
-                          {!isGroup && other?.registered_in_app && !isActive ? (
-                            <RegisteredInAppBadge />
-                          ) : null}
-                        </div>
-                        <span
-                          className={`shrink-0 text-[11px] ${
-                            isActive
-                              ? "text-[var(--brand-primary-fg)]/80"
-                              : "text-[var(--text-secondary)]"
-                          }`}
-                        >
-                          {formatMessageTime(conv.last_message_at)}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 flex items-center justify-between gap-2">
-                        <p
-                          className={`truncate text-xs ${
-                            isActive
-                              ? "text-[var(--brand-primary-fg)]/85"
-                              : "text-[var(--text-secondary)]"
-                          }`}
-                        >
-                          {previewText || "Sin mensajes"}
-                        </p>
-                        {isUnread ? (
-                          <span
-                            aria-label="No leído"
-                            className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                              isActive ? "bg-white" : "bg-[var(--brand-primary)]"
-                            }`}
-                          />
-                        ) : null}
-                      </div>
-                    </div>
-                  </button>
-                </li>
+                <ChatUserItem
+                  key={`conv-${conv.id}`}
+                  name={displayName}
+                  avatarUrl={other?.avatar_url}
+                  subtitle={previewText || "Sin mensajes"}
+                  timestamp={formatMessageTime(conv.last_message_at)}
+                  isGroup={isGroup}
+                  isActive={isActive}
+                  isUnread={isUnread}
+                  registeredInApp={!isGroup && Boolean(other?.registered_in_app)}
+                  avatarSize="lg"
+                  onClick={() => {
+                    onSelectConversation(conv.id);
+                  }}
+                />
               );
             })}
 
@@ -217,30 +155,17 @@ export function ChatListSidebar({
             {extraRecipients.map((recipient) => {
               const displayName = recipient.full_name || recipient.name;
               return (
-                <li key={`user-${String(recipient.id)}`} className="min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectRecipient(recipient);
-                    }}
-                    className="flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-[var(--surface-elevated)]"
-                  >
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--surface-elevated)] text-xs font-bold text-[var(--text-secondary)]">
-                      {getParticipantInitials(displayName)}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                          {displayName}
-                        </p>
-                        {recipient.registered_in_app ? <RegisteredInAppBadge /> : null}
-                      </div>
-                      <p className="truncate text-xs text-[var(--text-secondary)]">
-                        Iniciar conversación
-                      </p>
-                    </div>
-                  </button>
-                </li>
+                <ChatUserItem
+                  key={`user-${String(recipient.id)}`}
+                  name={displayName}
+                  avatarUrl={recipient.avatar_url}
+                  subtitle="Iniciar conversación"
+                  registeredInApp={Boolean(recipient.registered_in_app)}
+                  avatarSize="md"
+                  onClick={() => {
+                    onSelectRecipient(recipient);
+                  }}
+                />
               );
             })}
           </ul>
