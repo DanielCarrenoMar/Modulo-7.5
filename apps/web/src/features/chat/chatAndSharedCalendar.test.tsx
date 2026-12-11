@@ -745,4 +745,78 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     expect(screen.queryByRole("img", { name: "Ana Pérez" })).not.toBeInTheDocument();
     expect(screen.getByText("AP")).toBeInTheDocument();
   });
+
+  it("enriches already-started conversations with directory avatar_url and renders real photo in ChatInfoPanel", async () => {
+    window.history.replaceState(null, "", "/");
+    const user = userEvent.setup();
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () =>
+        HttpResponse.json([
+          {
+            id: 777,
+            subject: "Proyecto Final",
+            workflow_state: "read",
+            last_message: "Hola",
+            last_message_at: "2026-12-04T15:30:00Z",
+            message_count: 1,
+            participants: [
+              { id: fixtureProfile.id, name: fixtureProfile.name },
+              { id: 3001, name: "María Gómez", avatar_url: null },
+            ],
+          },
+        ]),
+      ),
+      http.get("*/canvas/api/v1/conversations/777", () =>
+        HttpResponse.json({
+          id: 777,
+          subject: "Proyecto Final",
+          workflow_state: "read",
+          participants: [
+            { id: fixtureProfile.id, name: fixtureProfile.name },
+            { id: 3001, name: "María Gómez", avatar_url: null },
+          ],
+          messages: [
+            {
+              id: 9001,
+              created_at: "2026-12-04T15:25:00Z",
+              body: "Mensaje de prueba en detalle",
+              author_id: 3001,
+            },
+          ],
+        }),
+      ),
+      http.get("*/canvas/api/v1/search/recipients", () =>
+        HttpResponse.json([
+          {
+            id: "3001",
+            name: "María Gómez",
+            full_name: "María Gómez",
+            avatar_url: "https://ucab.instructure.com/images/users/maria-dir.png",
+            type: "user",
+          },
+        ]),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+
+    const sidebarAvatar = await screen.findByRole("img", { name: "María Gómez" });
+    expect(sidebarAvatar).toHaveAttribute(
+      "src",
+      "https://ucab.instructure.com/images/users/maria-dir.png",
+    );
+
+    await user.click(screen.getByText("María Gómez"));
+    expect(await screen.findByText("Mensaje de prueba en detalle")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /información del chat/i }));
+
+    const infoPanel = screen.getByRole("complementary", { name: /información del chat/i });
+    const infoAvatar = within(infoPanel).getByRole("img", { name: "María Gómez" });
+    expect(infoAvatar).toHaveAttribute(
+      "src",
+      "https://ucab.instructure.com/images/users/maria-dir.png",
+    );
+  });
 });

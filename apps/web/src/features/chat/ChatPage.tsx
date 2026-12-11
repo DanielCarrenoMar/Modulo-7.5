@@ -138,7 +138,7 @@ export function ChatPage() {
     enabled: Boolean(token && selectedConversationId),
   });
 
-  const shouldLoadDirectory = isDesktop || !hasActiveConversation || isNewGroupOpen;
+  const shouldLoadDirectory = isDesktop || !hasActiveConversation || isNewGroupOpen || isInfoOpen;
 
   const recipientsQuery = useQuery({
     queryKey: ["chat", "recipients", token, searchQuery],
@@ -249,6 +249,39 @@ export function ChatPage() {
       })
       .sort((a, b) => (a.full_name || a.name).localeCompare(b.full_name || b.name, "es"));
   })();
+
+  const avatarUrlById = new Map<number, string>();
+  for (const contact of allContacts) {
+    const numericId = Number(contact.id);
+    if (Number.isFinite(numericId) && contact.avatar_url) {
+      avatarUrlById.set(numericId, contact.avatar_url);
+    }
+  }
+  for (const conv of conversationsQuery.data ?? []) {
+    for (const participant of conv.participants ?? []) {
+      if (participant.avatar_url && !avatarUrlById.has(participant.id)) {
+        avatarUrlById.set(participant.id, participant.avatar_url);
+      }
+    }
+  }
+
+  function enrichParticipantsWithAvatar<
+    T extends { id: number; avatar_url?: string | null },
+  >(list: readonly T[]): T[] {
+    return list.map((participant) => {
+      if (participant.avatar_url) {
+        return participant;
+      }
+      const fallbackUrl = avatarUrlById.get(participant.id);
+      return fallbackUrl ? { ...participant, avatar_url: fallbackUrl } : participant;
+    });
+  }
+
+  const enrichedFilteredConversations = filteredConversations.map((conv) =>
+    conv.participants
+      ? { ...conv, participants: enrichParticipantsWithAvatar(conv.participants) }
+      : conv,
+  );
 
   const extraRecipients = allContacts.filter((recipient) => {
     const numericId = Number(recipient.id);
@@ -622,7 +655,7 @@ export function ChatPage() {
     <ChatListSidebar
       searchQuery={searchQuery}
       onSearchQueryChange={setSearchQuery}
-      conversations={filteredConversations}
+      conversations={enrichedFilteredConversations}
       extraRecipients={extraRecipients}
       selectedConversationId={selectedConversationId}
       selfId={selfId}
@@ -648,7 +681,19 @@ export function ChatPage() {
   );
 
   const selectedMessagesList = sortedMessages.filter((m) => selectedMessageIds.has(m.id));
-  const participants = activeConversation?.participants ?? [];
+  const rawParticipants = activeConversation?.participants ?? [];
+  const participants =
+    rawParticipants.length > 0
+      ? enrichParticipantsWithAvatar(rawParticipants)
+      : isNewDraftChat && newRecipientId
+        ? [
+            {
+              id: Number(newRecipientId),
+              name: headerTitle,
+              avatar_url: avatarUrlById.get(Number(newRecipientId)) ?? null,
+            },
+          ]
+        : [];
   const availableDates = dateGroups.map((g) => ({ dayKey: g.dayKey, label: g.label }));
 
   const middleColumnNode = hasActiveConversation ? (

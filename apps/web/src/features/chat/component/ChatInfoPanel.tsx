@@ -6,8 +6,8 @@ import type {
   CanvasConversationMessage,
   CanvasConversationParticipant,
 } from "../../../lib/canvas/client.ts";
-import { extractConversationAssets, getParticipantInitials } from "../chatUtils.ts";
-import { RegisteredInAppBadge } from "./ChatListSidebar.tsx";
+import { extractConversationAssets } from "../chatUtils.ts";
+import { ChatUserAvatar, RegisteredInAppBadge } from "./ChatUserItem.tsx";
 
 interface ChatInfoPanelProps {
   title: string;
@@ -63,11 +63,11 @@ export function ChatInfoPanel({
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {/* Profile summary */}
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--brand-primary-soft)] text-lg font-bold text-[var(--brand-primary)]">
+          <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-[var(--brand-primary-soft)] text-lg font-bold text-[var(--brand-primary)]">
             {isGroup ? (
               <UsersThree aria-hidden="true" className="h-7 w-7" weight="bold" />
             ) : (
-              getParticipantInitials(title)
+              <ChatUserAvatar name={title} avatarUrl={other?.avatar_url} />
             )}
           </div>
           <div>
@@ -88,9 +88,14 @@ export function ChatInfoPanel({
             <ul className="space-y-1 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] p-2">
               {participants.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-2 text-xs">
-                  <span className="truncate font-medium text-[var(--text-primary)]">
-                    {selfId !== undefined && p.id === selfId ? `${p.name} (Tú)` : p.name}
-                  </span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--brand-primary-soft)] text-[10px] font-bold text-[var(--brand-primary)]">
+                      <ChatUserAvatar name={p.name} avatarUrl={p.avatar_url} />
+                    </div>
+                    <span className="truncate font-medium text-[var(--text-primary)]">
+                      {selfId !== undefined && p.id === selfId ? `${p.name} (Tú)` : p.name}
+                    </span>
+                  </div>
                   {p.registered_in_app ? <RegisteredInAppBadge /> : null}
                 </li>
               ))}
