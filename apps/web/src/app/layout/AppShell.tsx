@@ -173,7 +173,7 @@ export function getSafeBackToPath(state: unknown): string | null {
 const DESKTOP_CONTAINER_CLASS = "lg:mx-0 lg:max-w-none lg:px-10 xl:max-w-none xl:px-12";
 
 export function AppShell() {
-  const { pathname, search, state } = useLocation();
+  const { pathname, search, state, key: locationKey } = useLocation();
   const navigate = useNavigate();
   const lastNonActivityPathRef = useRef<string>("/");
 
@@ -446,6 +446,10 @@ export function AppShell() {
   })();
 
   function handleBack() {
+    if (locationKey !== "default") {
+      void navigate(-1);
+      return;
+    }
     const backTo = getSafeBackToPath(state);
     if (backTo) {
       void navigate(backTo);
@@ -454,10 +458,6 @@ export function AppShell() {
     const parentPath = getParentBackPath(pathname);
     if (parentPath) {
       void navigate(parentPath);
-      return;
-    }
-    if (window.history.length > 1) {
-      void navigate(-1);
       return;
     }
     void navigate("/");

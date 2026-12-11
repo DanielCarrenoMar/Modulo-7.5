@@ -1,32 +1,28 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
-import { BrowserRouter, MemoryRouter } from "react-router";
+import { useState } from "react";
+import { createBrowserRouter, createMemoryRouter, RouterProvider } from "react-router";
 import { createQueryClient } from "./app/queryClient.ts";
-import { AppRoutes } from "./app/router.tsx";
+import { createAppRoutes } from "./app/router.tsx";
 import { ThemeProvider } from "./lib/theme/ThemeProvider.tsx";
 import { ToastViewport } from "./ui/toast/ToastViewport.tsx";
 
-interface RouterShellProps {
-  children: ReactNode;
-}
-
-function RouterShell({ children }: RouterShellProps) {
+function createAppRouter() {
+  const routes = createAppRoutes();
   if (import.meta.env.MODE === "test") {
     const initialPath = `${window.location.pathname}${window.location.search}`;
-    return <MemoryRouter initialEntries={[initialPath]}>{children}</MemoryRouter>;
+    return createMemoryRouter(routes, { initialEntries: [initialPath] });
   }
-  return <BrowserRouter>{children}</BrowserRouter>;
+  return createBrowserRouter(routes);
 }
 
 export function App() {
   const [queryClient] = useState(() => createQueryClient());
+  const [router] = useState(() => createAppRouter());
 
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <RouterShell>
-          <AppRoutes />
-        </RouterShell>
+        <RouterProvider router={router} />
         <ToastViewport />
       </ThemeProvider>
     </QueryClientProvider>
