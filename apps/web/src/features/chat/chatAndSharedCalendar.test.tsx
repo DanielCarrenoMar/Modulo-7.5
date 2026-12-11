@@ -659,7 +659,7 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
       expect(
         screen.queryByRole("button", { name: /seleccionar mensajes/i }),
       ).not.toBeInTheDocument();
-      const targetMsg = screen.getByText("¿Ya subieron el documento de arquitectura?");
+      const targetMsg = screen.getByText(/para más info/i);
       fireEvent.pointerDown(targetMsg, { button: 0, clientX: 10, clientY: 10 });
       await new Promise((resolve) => setTimeout(resolve, 500));
       expect(await screen.findByText("1 seleccionado")).toBeInTheDocument();
