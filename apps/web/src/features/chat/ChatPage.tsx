@@ -24,7 +24,7 @@ import {
 import { usePat } from "../../lib/storage/preferences.ts";
 import { saveCustomEventsOptimistically } from "../../lib/sync/calendarSync.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
-import { Card } from "../../ui/Card.tsx";
+import { Card } from "../../component/Card.tsx";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { useCalendarEvents } from "../calendar/useCalendarEvents.ts";
 import {

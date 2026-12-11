@@ -36,7 +36,7 @@ import {
   useServerSyncEnabled,
 } from "../../lib/storage/preferences.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
-import { Card } from "../../ui/Card.tsx";
+import { Card } from "../../component/Card.tsx";
 import { NotificationPermissionGuide } from "./component/NotificationPermissionGuide.tsx";
 import { SettingsGroup } from "./component/SettingsShared.tsx";
 

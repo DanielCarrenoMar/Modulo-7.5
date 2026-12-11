@@ -10,7 +10,7 @@ import type {
   CanvasConversationAttachment,
   CanvasConversationParticipant,
 } from "../../../lib/canvas/client.ts";
-import { LoadingState } from "../../../ui/LoadingState.tsx";
+import { LoadingState } from "../../../component/LoadingState.tsx";
 import { formatMessageTime, type MessageDateGroup } from "../chatUtils.ts";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
 

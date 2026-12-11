@@ -25,7 +25,7 @@ import {
 } from "../../../lib/storage/preferences.ts";
 import { syncFavoriteCoursesOffline } from "../../../lib/sync/offlineSync.ts";
 import { cancelInFlightOfflineSync } from "../../../lib/sync/syncState.ts";
-import { Card } from "../../../ui/Card.tsx";
+import { Card } from "../../../component/Card.tsx";
 
 function formatStorageBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {

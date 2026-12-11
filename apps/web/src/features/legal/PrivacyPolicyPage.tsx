@@ -3,7 +3,7 @@ import {
   GOOGLE_DRIVE_ROOT_FOLDER_NAME,
   GOOGLE_DRIVE_SCOPE,
 } from "../../lib/googleDrive/driveClient.ts";
-import { Card } from "../../ui/Card.tsx";
+import { Card } from "../../component/Card.tsx";
 import { LegalPageShell } from "./LegalPageShell.tsx";
 
 interface PrivacyPolicyPageProps {

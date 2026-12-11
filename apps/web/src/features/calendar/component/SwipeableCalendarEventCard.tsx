@@ -2,7 +2,7 @@ import type { CalendarDeadlineEvent } from "@modulo7/shared";
 import { Clock, Percent, Trash } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { Link, useLocation } from "react-router";
-import { Card } from "../../../ui/Card.tsx";
+import { Card } from "../../../component/Card.tsx";
 
 interface SwipeableCalendarEventCardProps {
   event: CalendarDeadlineEvent;

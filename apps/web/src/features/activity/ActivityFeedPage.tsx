@@ -18,10 +18,10 @@ import {
   setStoredLastSeenActivityAt,
   usePat,
 } from "../../lib/storage/preferences.ts";
-import { Card } from "../../ui/Card.tsx";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { LoadingState } from "../../ui/LoadingState.tsx";
-import { MarkdownContent } from "../../ui/MarkdownContent.tsx";
+import { Card } from "../../component/Card.tsx";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { LoadingState } from "../../component/LoadingState.tsx";
+import { MarkdownContent } from "../../component/MarkdownContent.tsx";
 
 const SPANISH_MONTHS = [
   "enero",

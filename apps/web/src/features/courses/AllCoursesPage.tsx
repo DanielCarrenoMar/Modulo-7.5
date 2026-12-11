@@ -16,10 +16,10 @@ import { pruneExpandedModulesForCourses } from "../../lib/state/globalState.ts";
 import { setCourseFavoriteStatus } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
-import { BackLink } from "../../ui/BackLink.tsx";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { LoadingState } from "../../ui/LoadingState.tsx";
-import { PullToRefresh } from "../../ui/PullToRefresh.tsx";
+import { BackLink } from "../../component/BackLink.tsx";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { LoadingState } from "../../component/LoadingState.tsx";
+import { PullToRefresh } from "../../component/PullToRefresh.tsx";
 import { resolveCourseColor } from "./courseVisuals.ts";
 
 interface ToggleFavoriteVariables {

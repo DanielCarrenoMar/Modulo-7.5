@@ -50,19 +50,19 @@ import {
 } from "../../lib/state/globalState.ts";
 import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
 import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
-import { Button } from "../../ui/Button.tsx";
-import { Card } from "../../ui/Card.tsx";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { LoadingState } from "../../ui/LoadingState.tsx";
-import { PullToRefresh } from "../../ui/PullToRefresh.tsx";
+import { Button } from "../../component/Button.tsx";
+import { Card } from "../../component/Card.tsx";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { LoadingState } from "../../component/LoadingState.tsx";
+import { PullToRefresh } from "../../component/PullToRefresh.tsx";
 import {
   NotebookExportModal,
   type NotebookModalFileItem,
   type NotebookModalModuleGroup,
 } from "./component/NotebookExportModal.tsx";
-import { FileItemRow } from "../../ui/FileItemRow.tsx";
-import { ModuleItemIcon } from "../../ui/ModuleItemIcon.tsx";
-import { PersonCard } from "../../ui/PersonCard.tsx";
+import { FileItemRow } from "../../component/FileItemRow.tsx";
+import { ModuleItemIcon } from "../../component/ModuleItemIcon.tsx";
+import { PersonCard } from "../../component/PersonCard.tsx";
 import { formatFileTitleWithExtension } from "../files/fileHelpers.ts";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { ModuleGroupCard } from "./component/ModuleGroupCard.tsx";

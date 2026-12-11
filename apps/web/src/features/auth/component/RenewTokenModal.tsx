@@ -1,6 +1,6 @@
-﻿import { MODULO7_SETTINGS_URL } from "@modulo7/shared";
+import { MODULO7_SETTINGS_URL } from "@modulo7/shared";
 import { useState, type FormEvent } from "react";
-import { Card } from "../../../ui/Card.tsx";
+import { Card } from "../../../component/Card.tsx";
 import { getPatValidationErrorMessage, validateAndStorePat } from "../patValidation.ts";
 import { PatField } from "./PatField.tsx";
 import { PatSteps } from "./PatSteps.tsx";

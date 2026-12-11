@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ToastViewport } from "../../ui/toast/ToastViewport.tsx";
+import { ToastViewport } from "../../component/toast/ToastViewport.tsx";
 import { clearToasts, getErrorMessage, toast } from "./toastStore.ts";
 
 describe("unified toast system", () => {

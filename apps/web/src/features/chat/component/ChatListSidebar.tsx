@@ -1,7 +1,7 @@
 import { Checks, MagnifyingGlass } from "@phosphor-icons/react";
 import type { CanvasConversation } from "../../../lib/canvas/client.ts";
-import { EmptyState } from "../../../ui/EmptyState.tsx";
-import { LoadingState } from "../../../ui/LoadingState.tsx";
+import { EmptyState } from "../../../component/EmptyState.tsx";
+import { LoadingState } from "../../../component/LoadingState.tsx";
 import {
   formatMessageTime,
   getConversationDisplayTitle,

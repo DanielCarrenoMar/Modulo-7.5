@@ -13,8 +13,8 @@ import { useContext, useState } from "react";
 import type { AiExtractionDocument, AiExtractionRequestOptions } from "../../lib/ai/providers.ts";
 import { getStoredPat, getStoredPushPreferences } from "../../lib/storage/preferences.ts";
 import { saveCustomEventsOptimistically } from "../../lib/sync/calendarSync.ts";
-import { Card } from "../../ui/Card.tsx";
-import { FileItemRow } from "../../ui/FileItemRow.tsx";
+import { Card } from "../../component/Card.tsx";
+import { FileItemRow } from "../../component/FileItemRow.tsx";
 
 export interface AiEvaluationExtractorModalProps {
   courseId?: number;

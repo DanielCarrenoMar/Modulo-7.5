@@ -1,6 +1,6 @@
 import { Link } from "react-router";
-import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
-import { Card } from "../../ui/Card.tsx";
+import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
+import { Card } from "../../component/Card.tsx";
 
 interface LandingPageProps {
   onContinue: () => void;

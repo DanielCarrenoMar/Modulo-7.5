@@ -4,7 +4,7 @@ import { createBrowserRouter, createMemoryRouter, RouterProvider } from "react-r
 import { createQueryClient } from "./app/queryClient.ts";
 import { createAppRoutes } from "./app/router.tsx";
 import { ThemeProvider } from "./lib/theme/ThemeProvider.tsx";
-import { ToastViewport } from "./ui/toast/ToastViewport.tsx";
+import { ToastViewport } from "./component/toast/ToastViewport.tsx";
 
 function createAppRouter() {
   const routes = createAppRoutes();

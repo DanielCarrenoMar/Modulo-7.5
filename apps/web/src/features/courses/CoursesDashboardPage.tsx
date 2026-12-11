@@ -21,9 +21,9 @@ import {
 } from "../../lib/storage/db.ts";
 import { useCoursesViewPreference, usePat } from "../../lib/storage/preferences.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { LoadingState } from "../../ui/LoadingState.tsx";
-import { PullToRefresh } from "../../ui/PullToRefresh.tsx";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { LoadingState } from "../../component/LoadingState.tsx";
+import { PullToRefresh } from "../../component/PullToRefresh.tsx";
 import { CourseBlockCard } from "./component/CourseBlockCard.tsx";
 import { CourseListRow } from "./component/CourseListRow.tsx";
 import { DraggableCourseItem } from "./component/DraggableCourseItem.tsx";

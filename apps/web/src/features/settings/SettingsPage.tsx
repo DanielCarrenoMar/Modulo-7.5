@@ -44,7 +44,7 @@ import {
   useServerSyncEnabled,
 } from "../../lib/storage/preferences.ts";
 import { cancelInFlightAutoOfflineSync } from "../../lib/sync/syncState.ts";
-import { Card } from "../../ui/Card.tsx";
+import { Card } from "../../component/Card.tsx";
 import {
   formatStorageBytes,
   SettingsGroup,

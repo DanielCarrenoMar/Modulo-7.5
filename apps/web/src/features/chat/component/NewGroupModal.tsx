@@ -1,6 +1,6 @@
 import { MagnifyingGlass, X } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
-import { Card } from "../../../ui/Card.tsx";
+import { Card } from "../../../component/Card.tsx";
 import type { ExtraChatRecipient } from "./ChatListSidebar.tsx";
 
 interface NewGroupModalProps {

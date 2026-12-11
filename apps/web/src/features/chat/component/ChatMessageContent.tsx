@@ -1,4 +1,4 @@
-import { MarkdownContent } from "../../../ui/MarkdownContent.tsx";
+import { MarkdownContent } from "../../../component/MarkdownContent.tsx";
 
 interface ChatMessageContentProps {
   text: string;

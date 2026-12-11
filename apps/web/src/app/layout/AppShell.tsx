@@ -3,7 +3,7 @@ import { ArrowLeft, Bell, MagnifyingGlass } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
+import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
 import { appUpdatesQueryOptions } from "../../lib/appUpdates/appUpdatesApi.ts";
 import {
   formatLastSyncedLabel,

@@ -12,8 +12,8 @@ import {
   getStoredFilesForCourses,
   getStoredPagesForCourses,
 } from "../../lib/storage/db.ts";
-import { Button } from "../../ui/Button.tsx";
-import { Card } from "../../ui/Card.tsx";
+import { Button } from "../../component/Button.tsx";
+import { Card } from "../../component/Card.tsx";
 import { Spinner } from "../auth/component/Spinner.tsx";
 import { AiEvaluationExtractorModal } from "./AiEvaluationExtractorModal.tsx";
 

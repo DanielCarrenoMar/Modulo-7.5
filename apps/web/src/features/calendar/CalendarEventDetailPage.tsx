@@ -11,10 +11,10 @@ import { Trash } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { getSafeBackToPath, useHeaderTitle } from "../../app/layout/AppShell.tsx";
-import { Button, getButtonClassName } from "../../ui/Button.tsx";
-import { Card } from "../../ui/Card.tsx";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { LoadingState } from "../../ui/LoadingState.tsx";
+import { Button, getButtonClassName } from "../../component/Button.tsx";
+import { Card } from "../../component/Card.tsx";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { LoadingState } from "../../component/LoadingState.tsx";
 import { useCalendarUndo } from "./CalendarUndoContext.tsx";
 import {
   resolveCalendarAction,

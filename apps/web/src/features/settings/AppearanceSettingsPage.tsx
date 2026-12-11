@@ -18,7 +18,7 @@ import {
   type PaletteCoreTokens,
 } from "../../lib/theme/palettes.ts";
 import { applyActivePalettePreference } from "../../lib/theme/ThemeProvider.tsx";
-import { Card } from "../../ui/Card.tsx";
+import { Card } from "../../component/Card.tsx";
 import { PaletteColorPickerModal } from "./component/PaletteColorPickerModal.tsx";
 import { SettingsGroup } from "./component/SettingsShared.tsx";
 

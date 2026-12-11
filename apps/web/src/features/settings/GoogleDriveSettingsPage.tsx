@@ -17,7 +17,7 @@ import {
   useGoogleDriveSession,
 } from "../../lib/googleDrive/driveClient.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
-import { Card } from "../../ui/Card.tsx";
+import { Card } from "../../component/Card.tsx";
 
 const DRIVE_PENDING_DUPLICATION_KEY = "modulo7:google-drive-pending-duplication";
 

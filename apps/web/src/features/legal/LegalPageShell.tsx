@@ -1,7 +1,7 @@
 import { ArrowLeft } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
+import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
 
 interface LegalPageShellProps {
   standalone?: boolean;

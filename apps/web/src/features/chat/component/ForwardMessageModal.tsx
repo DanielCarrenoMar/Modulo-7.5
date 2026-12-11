@@ -1,7 +1,7 @@
 import { MagnifyingGlass, X } from "@phosphor-icons/react";
 import { useState } from "react";
 import type { CanvasConversation } from "../../../lib/canvas/client.ts";
-import { Card } from "../../../ui/Card.tsx";
+import { Card } from "../../../component/Card.tsx";
 import { getConversationDisplayTitle } from "../chatUtils.ts";
 import type { ExtraChatRecipient } from "./ChatListSidebar.tsx";
 

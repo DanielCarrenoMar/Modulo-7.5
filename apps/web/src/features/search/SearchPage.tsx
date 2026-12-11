@@ -10,11 +10,11 @@ import {
   type OfflineSearchKind,
 } from "../../lib/search/offlineSearch.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
-import { Card } from "../../ui/Card.tsx";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { EvaluationItemRow } from "../../ui/EvaluationItemRow.tsx";
-import { FileItemRow } from "../../ui/FileItemRow.tsx";
-import { PersonCard } from "../../ui/PersonCard.tsx";
+import { Card } from "../../component/Card.tsx";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { EvaluationItemRow } from "../../component/EvaluationItemRow.tsx";
+import { FileItemRow } from "../../component/FileItemRow.tsx";
+import { PersonCard } from "../../component/PersonCard.tsx";
 
 const SECTION_ORDER: ReadonlyArray<{ kind: OfflineSearchKind; label: string }> = [
   { kind: "file", label: "Archivos" },

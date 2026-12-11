@@ -12,10 +12,10 @@ import {
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { getErrorMessage, toast } from "../../lib/toast/toastStore.ts";
-import { Card } from "../../ui/Card.tsx";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { LoadingState } from "../../ui/LoadingState.tsx";
-import { PullToRefresh } from "../../ui/PullToRefresh.tsx";
+import { Card } from "../../component/Card.tsx";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { LoadingState } from "../../component/LoadingState.tsx";
+import { PullToRefresh } from "../../component/PullToRefresh.tsx";
 import { validateAssignmentUploadFiles } from "./assignmentUploadValidation.ts";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { SanitizedHtml } from "./component/SanitizedHtml.tsx";

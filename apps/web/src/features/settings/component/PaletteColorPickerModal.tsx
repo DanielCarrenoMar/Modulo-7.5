@@ -10,7 +10,7 @@ import {
   type HsvaColor,
   type PointerProps,
 } from "@uiw/react-color";
-import { BottomSheetDialog } from "../../../ui/BottomSheetDialog.tsx";
+import { BottomSheetDialog } from "../../../component/BottomSheetDialog.tsx";
 
 export interface PaletteColorPickerModalProps {
   isOpen: boolean;

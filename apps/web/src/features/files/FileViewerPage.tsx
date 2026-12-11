@@ -17,9 +17,9 @@ import { getStoredFileBlob, getStoredFileById, type StoredFileBlob } from "../..
 import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
 import { downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
-import { Card } from "../../ui/Card.tsx";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { LoadingState } from "../../ui/LoadingState.tsx";
+import { Card } from "../../component/Card.tsx";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { LoadingState } from "../../component/LoadingState.tsx";
 
 const LazyDocumentFileViewer = lazyWithChunkRecovery(async () => {
   const module = await import("./component/DocumentFileViewer.tsx");

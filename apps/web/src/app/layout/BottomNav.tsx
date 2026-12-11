@@ -1,6 +1,6 @@
 import { BookOpen, CalendarBlank, ChatCircleDots, GearSix, type Icon } from "@phosphor-icons/react";
 import { NavLink } from "react-router";
-import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
+import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
 
 interface NavItem {
   to: string;
