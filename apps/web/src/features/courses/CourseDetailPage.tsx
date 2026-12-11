@@ -10,7 +10,6 @@ import {
   type CanvasModule,
 } from "@modulo7/shared";
 import { ArrowUpRight, Notebook } from "@phosphor-icons/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
@@ -29,19 +28,25 @@ import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { getStoredFileBlob, getStoredFilesForCourses } from "../../lib/storage/db.ts";
 import { getErrorMessage, toast } from "../../lib/toast/toastStore.ts";
 import {
-  canvasQueryKeys,
-  courseAnnouncementsQueryOptions,
-  courseAssignmentsQueryOptions,
-  courseCachedFileIdsQueryOptions,
-  courseConferencesQueryOptions,
-  courseDetailQueryOptions,
-  courseFilesQueryOptions,
-  courseFrontPageQueryOptions,
-  courseModulesQueryOptions,
-  coursePeopleQueryOptions,
-  courseTabsQueryOptions,
-  revalidateQueriesAndWait,
-} from "../../lib/canvas/queries.ts";
+  fetchCourseCachedFileIds,
+  fetchCourseFiles,
+  fetchCourseModules,
+  invalidateCourseCachedFileIds,
+  useCourseDetail,
+  useCourseFiles,
+  useCourseModules,
+  useCoursePeople,
+} from "../../service/canvasService.ts";
+import { invalidateStorageUsage } from "../../service/storageService.ts";
+import {
+  revalidateCourseDetail,
+  useCourseAnnouncements,
+  useCourseAssignments,
+  useCourseCachedFileIds,
+  useCourseConferences,
+  useCourseFrontPage,
+  useCourseTabs,
+} from "./coursesService.ts";
 import {
   clearExpandedModulesForCourse,
   reconcileExpandedModules,
@@ -212,7 +217,6 @@ function formatDeliverableDueDate(dueAt: string | null): string {
 
 export function CourseDetailPage() {
   const token = usePat() ?? "";
-  const queryClient = useQueryClient();
   const autoDownloadLimitMb = useAutoDownloadLimitMb();
   const autoDownloadLimitBytes = autoDownloadLimitMb * BYTES_PER_MEGABYTE;
   const params = useParams();
@@ -250,17 +254,14 @@ export function CourseDetailPage() {
       const [storedFiles, remoteFilesResult, cachedIds, modules] = await Promise.all([
         getStoredFilesForCourses([courseId]),
         token
-          ? queryClient
-              .fetchQuery(courseFilesQueryOptions(token, courseId))
-              .catch(() => ({ files: [] as CanvasFile[], forbidden: false }))
+          ? fetchCourseFiles(token, courseId).catch(() => ({
+              files: [] as CanvasFile[],
+              forbidden: false,
+            }))
           : Promise.resolve({ files: [] as CanvasFile[], forbidden: false }),
-        queryClient
-          .fetchQuery(courseCachedFileIdsQueryOptions(courseId))
-          .catch(() => [] as number[]),
+        fetchCourseCachedFileIds(courseId).catch(() => [] as number[]),
         token
-          ? queryClient
-              .fetchQuery(courseModulesQueryOptions(token, courseId))
-              .catch(() => [] as CanvasModule[])
+          ? fetchCourseModules(token, courseId).catch(() => [] as CanvasModule[])
           : Promise.resolve([] as CanvasModule[]),
       ]);
 
@@ -428,14 +429,12 @@ export function CourseDetailPage() {
     toggleExpandedModule(courseId, moduleId);
   }
 
-  const courseQuery = useQuery(courseDetailQueryOptions(token, courseId));
-  const frontPageQuery = useQuery(courseFrontPageQueryOptions(token, courseId));
-  const tabsQuery = useQuery({
-    ...courseTabsQueryOptions(token, courseId),
+  const courseQuery = useCourseDetail(token, courseId);
+  const frontPageQuery = useCourseFrontPage(token, courseId);
+  const tabsQuery = useCourseTabs(token, courseId, {
     enabled: Number.isFinite(courseId),
   });
-  const assignmentsQuery = useQuery({
-    ...courseAssignmentsQueryOptions(token, courseId),
+  const assignmentsQuery = useCourseAssignments(token, courseId, {
     enabled: Number.isFinite(courseId),
   });
 
@@ -446,13 +445,10 @@ export function CourseDetailPage() {
   const peopleTab = findAvailableTab(tabsQuery.data, "people");
   const shouldProbePeople = tabsQuery.isSuccess && !peopleTab;
 
-  const peopleQuery = useQuery({
-    ...coursePeopleQueryOptions(token, courseId),
+  const peopleQuery = useCoursePeople(token, courseId, {
     enabled: Number.isFinite(courseId) && (requestedSection === "people" || shouldProbePeople),
-    retry: false,
   });
-  const announcementsQuery = useQuery({
-    ...courseAnnouncementsQueryOptions(token, courseId),
+  const announcementsQuery = useCourseAnnouncements(token, courseId, {
     enabled: Number.isFinite(courseId) && hasAnnouncementsTab,
   });
 
@@ -524,20 +520,16 @@ export function CourseDetailPage() {
 
   const conferencesTab = findAvailableTab(tabsQuery.data, "conferences");
 
-  const modulesQuery = useQuery({
-    ...courseModulesQueryOptions(token, courseId),
+  const modulesQuery = useCourseModules(token, courseId, {
     enabled: currentSection === "modules" && Number.isFinite(courseId),
   });
-  const filesQuery = useQuery({
-    ...courseFilesQueryOptions(token, courseId),
+  const filesQuery = useCourseFiles(token, courseId, {
     enabled: currentSection === "modules" && Number.isFinite(courseId),
   });
-  const cachedFileIdsQuery = useQuery({
-    ...courseCachedFileIdsQueryOptions(courseId),
+  const cachedFileIdsQuery = useCourseCachedFileIds(courseId, {
     enabled: currentSection === "modules" && Number.isFinite(courseId),
   });
-  const conferencesQuery = useQuery({
-    ...courseConferencesQueryOptions(token, courseId),
+  const conferencesQuery = useCourseConferences(token, courseId, {
     enabled: currentSection === "conferences" && Number.isFinite(courseId),
   });
 
@@ -593,10 +585,8 @@ export function CourseDetailPage() {
     }
 
     await Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: canvasQueryKeys.courseCachedFileIds(courseId),
-      }),
-      queryClient.invalidateQueries({ queryKey: canvasQueryKeys.storageUsage() }),
+      invalidateCourseCachedFileIds(courseId),
+      invalidateStorageUsage(),
     ]);
   }
 
@@ -629,21 +619,8 @@ export function CourseDetailPage() {
       toast.info("Sin conexión. Mostrando datos guardados.");
       return;
     }
-    await Promise.all([
-      revalidateQueriesAndWait(queryClient, [
-        canvasQueryKeys.course(token, courseId),
-        canvasQueryKeys.courseFrontPage(token, courseId),
-        canvasQueryKeys.courseTabs(token, courseId),
-        canvasQueryKeys.courseAssignments(token, courseId),
-        canvasQueryKeys.coursePeople(token, courseId),
-        canvasQueryKeys.courseModules(token, courseId),
-        canvasQueryKeys.courseFiles(token, courseId),
-        canvasQueryKeys.courseAnnouncements(token, courseId),
-        canvasQueryKeys.courseConferences(token, courseId),
-      ]),
-      queryClient.invalidateQueries({ queryKey: canvasQueryKeys.courseCachedFileIds(courseId) }),
-    ]);
-  }, [courseId, queryClient, token]);
+    await revalidateCourseDetail(token, courseId);
+  }, [courseId, token]);
 
   return (
     <PullToRefresh onRefresh={handleRefresh}>

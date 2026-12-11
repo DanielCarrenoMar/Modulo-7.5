@@ -1,39 +1,29 @@
 import { Star } from "@phosphor-icons/react";
 import type { CanvasCourse } from "@modulo7/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { Link } from "react-router";
-import { createCanvasClient } from "../../lib/canvas/client.ts";
-import {
-  allCoursesQueryOptions,
-  canvasQueryKeys,
-  favoriteCoursesQueryOptions,
-  revalidateQueriesAndWait,
-  userColorsQueryOptions,
-} from "../../lib/canvas/queries.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { pruneExpandedModulesForCourses } from "../../lib/state/globalState.ts";
-import { setCourseFavoriteStatus } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
+import { useFavoriteCourses, useUserColors } from "../../service/canvasService.ts";
+import {
+  revalidateAllCourses,
+  useAllCourses,
+  useToggleFavoriteCourseMutation,
+} from "./coursesService.ts";
 import { BackLink } from "../../component/BackLink.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
 import { PullToRefresh } from "../../component/PullToRefresh.tsx";
 import { resolveCourseColor } from "./courseVisuals.ts";
 
-interface ToggleFavoriteVariables {
-  course: CanvasCourse;
-  nextFavorite: boolean;
-}
-
 export function AllCoursesPage() {
   const token = usePat() ?? "";
-  const queryClient = useQueryClient();
 
-  const allCoursesQuery = useQuery(allCoursesQueryOptions(token));
-  const favoriteCoursesQuery = useQuery(favoriteCoursesQueryOptions(token));
-  const colorsQuery = useQuery(userColorsQueryOptions(token));
+  const allCoursesQuery = useAllCourses(token);
+  const favoriteCoursesQuery = useFavoriteCourses(token);
+  const colorsQuery = useUserColors(token);
   const customColors = colorsQuery.data?.custom_colors;
 
   useEffect(() => {
@@ -47,61 +37,7 @@ export function AllCoursesPage() {
     ? favoriteCoursesQuery.data.map((course) => course.id)
     : null;
 
-  const toggleFavoriteMutation = useMutation({
-    mutationFn: async ({ course, nextFavorite }: ToggleFavoriteVariables) => {
-      const client = createCanvasClient(token);
-      const updated = nextFavorite
-        ? await client.addFavoriteCourse(course.id)
-        : await client.removeFavoriteCourse(course.id);
-      await setCourseFavoriteStatus(course, nextFavorite);
-      return updated;
-    },
-    onMutate: async ({ course, nextFavorite }) => {
-      await queryClient.cancelQueries({ queryKey: canvasQueryKeys.favoriteCourses(token) });
-      await queryClient.cancelQueries({ queryKey: canvasQueryKeys.allCourses(token) });
-
-      const previousFavorites = queryClient.getQueryData<CanvasCourse[]>(
-        canvasQueryKeys.favoriteCourses(token),
-      );
-      const previousAllCourses = queryClient.getQueryData<CanvasCourse[]>(
-        canvasQueryKeys.allCourses(token),
-      );
-
-      queryClient.setQueryData<CanvasCourse[]>(
-        canvasQueryKeys.favoriteCourses(token),
-        (current = []) => {
-          if (nextFavorite) {
-            if (current.some((item) => item.id === course.id)) {
-              return current;
-            }
-            return [...current, { ...course, is_favorite: true }];
-          }
-          return current.filter((item) => item.id !== course.id);
-        },
-      );
-
-      queryClient.setQueryData<CanvasCourse[]>(canvasQueryKeys.allCourses(token), (current = []) =>
-        current.map((item) =>
-          item.id === course.id ? { ...item, is_favorite: nextFavorite } : item,
-        ),
-      );
-
-      return { previousFavorites, previousAllCourses };
-    },
-    onError: (_error, _variables, context) => {
-      if (context?.previousFavorites !== undefined) {
-        queryClient.setQueryData(canvasQueryKeys.favoriteCourses(token), context.previousFavorites);
-      }
-      if (context?.previousAllCourses !== undefined) {
-        queryClient.setQueryData(canvasQueryKeys.allCourses(token), context.previousAllCourses);
-      }
-      toast.error("No se pudo actualizar favoritos en Módulo 7. Intenta de nuevo.");
-    },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: canvasQueryKeys.favoriteCourses(token) });
-      void queryClient.invalidateQueries({ queryKey: canvasQueryKeys.favoriteAssignments(token) });
-    },
-  });
+  const toggleFavoriteMutation = useToggleFavoriteCourseMutation(token);
 
   function isCourseFavorite(course: CanvasCourse): boolean {
     if (favoriteIds !== null) {
@@ -118,12 +54,8 @@ export function AllCoursesPage() {
       toast.info("Sin conexión. Mostrando materias guardadas.");
       return;
     }
-    await revalidateQueriesAndWait(queryClient, [
-      canvasQueryKeys.allCourses(token),
-      canvasQueryKeys.favoriteCourses(token),
-      canvasQueryKeys.userColors(token),
-    ]);
-  }, [queryClient, token]);
+    await revalidateAllCourses(token);
+  }, [token]);
 
   return (
     <PullToRefresh onRefresh={handleRefresh}>
