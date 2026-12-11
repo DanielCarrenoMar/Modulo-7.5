@@ -1,10 +1,8 @@
-import type { CustomCalendarEvent } from "@modulo7/shared";
 import { ArrowLeft, Bell, MagnifyingGlass } from "@phosphor-icons/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
-import { appUpdatesQueryOptions } from "../../lib/appUpdates/appUpdatesApi.ts";
+import { useActivityUnreadCheck } from "../../features/activity/activityService.ts";
 import {
   formatLastSyncedLabel,
   useActiveDownload,
@@ -24,13 +22,6 @@ import {
   usePatExpired,
   usePushPreferences,
 } from "../../lib/storage/preferences.ts";
-import { createCanvasClient } from "../../lib/canvas/client.ts";
-import { cancelInFlightRevalidations } from "../../lib/canvas/queries.ts";
-import {
-  getAllStoredAssignmentDiffs,
-  getStoredAssignmentsForCourses,
-  getStoredFavoriteCourses,
-} from "../../lib/storage/db.ts";
 import {
   syncAllFavoriteCoursesToDrive,
   useGoogleDriveDuplicationEnabled,
@@ -42,6 +33,20 @@ import {
   cancelInFlightAutoOfflineSync,
   cancelInFlightOfflineSync,
 } from "../../lib/sync/syncState.ts";
+import { useAppUpdates } from "../../service/appUpdatesService.ts";
+import {
+  cancelAllRevalidations,
+  clearQueryCache,
+  invalidateActiveQueriesOnReconnect,
+  invalidateAllQueries,
+  invalidateOfflineQueries,
+} from "../../service/cacheService.ts";
+import {
+  invalidateCalendarSyncQueries,
+  setCustomCalendarEventsCache,
+  setDeletedCalendarEventUidsCache,
+} from "../../service/calendarSyncService.ts";
+import { useChatConversations } from "../../service/chatSharedService.ts";
 import { BottomNav } from "./BottomNav.tsx";
 
 interface HeaderTitleContextValue {
@@ -182,7 +187,6 @@ export function AppShell() {
       lastNonActivityPathRef.current = `${pathname}${search}`;
     }
   }, [pathname, search]);
-  const queryClient = useQueryClient();
   const token = usePat();
   const patExpired = usePatExpired();
   const [dismissedForToken, setDismissedForToken] = useState<string | null>(null);
@@ -208,19 +212,12 @@ export function AppShell() {
     const wasOnline = wasOnlineRef.current;
     wasOnlineRef.current = isOnline;
     if (!isOnline) {
-      cancelInFlightRevalidations();
+      cancelAllRevalidations();
       cancelInFlightOfflineSync();
       return;
     }
     if (!wasOnline) {
-      void queryClient.invalidateQueries({
-        refetchType: "active",
-        predicate: (query) =>
-          !(
-            query.queryKey[0] === "file-viewer" &&
-            Boolean((query.state.data as { blob?: Blob | null } | null)?.blob)
-          ),
-      });
+      void invalidateActiveQueriesOnReconnect();
     }
     if (!token) {
       return;
@@ -231,17 +228,14 @@ export function AppShell() {
     let cancelled = false;
     void syncCalendarEventsWithWorker(token).then(({ deletedEventUids, customEvents }) => {
       if (!cancelled) {
-        queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], deletedEventUids);
-        queryClient.setQueryData<CustomCalendarEvent[]>(
-          ["calendar", "custom-events"],
-          customEvents,
-        );
+        setDeletedCalendarEventUidsCache(deletedEventUids);
+        setCustomCalendarEventsCache(customEvents);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [token, isOnline, queryClient]);
+  }, [token, isOnline]);
 
   useEffect(() => {
     if (!canAutoSync) {
@@ -256,15 +250,14 @@ export function AppShell() {
     let cancelled = false;
     void syncFavoriteCoursesOffline(token, { trigger: "auto" }).then(() => {
       if (!cancelled) {
-        void queryClient.invalidateQueries({ queryKey: ["offline"] });
-        void queryClient.invalidateQueries({ queryKey: ["calendar", "deleted-uids"] });
-        void queryClient.invalidateQueries({ queryKey: ["calendar", "custom-events"] });
+        void invalidateOfflineQueries();
+        void invalidateCalendarSyncQueries();
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [token, canAutoSync, isCellular, offlineSyncOnCellular, queryClient]);
+  }, [token, canAutoSync, isCellular, offlineSyncOnCellular]);
 
   useEffect(() => {
     if (
@@ -323,10 +316,8 @@ export function AppShell() {
 
   const lastSeenActivityAt = useLastSeenActivityAt();
   const pushPreferences = usePushPreferences();
-  const chatConversationsQuery = useQuery({
-    queryKey: ["chat", "conversations", token ?? ""],
+  const chatConversationsQuery = useChatConversations(token ?? "", {
     enabled: Boolean(token && isOnline && import.meta.env.MODE !== "test"),
-    queryFn: () => createCanvasClient(token ?? "").listConversations(),
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
   });
@@ -381,32 +372,10 @@ export function AppShell() {
       });
     }
   }, [chatConversationsQuery.data, pathname, pushPreferences.messageNotificationsEnabled]);
-  const appUpdatesQuery = useQuery({
-    ...appUpdatesQueryOptions(),
+  const appUpdatesQuery = useAppUpdates({
     enabled: Boolean(token),
   });
-  const activityUnreadQuery = useQuery({
-    queryKey: ["activity", "unread-check", token ?? ""],
-    enabled: Boolean(token),
-    queryFn: async () => {
-      const storedCourses = await getStoredFavoriteCourses();
-      const diffs = await getAllStoredAssignmentDiffs();
-      if (storedCourses.length > 0) {
-        const storedAssignments = await getStoredAssignmentsForCourses(
-          storedCourses.map((course) => course.id),
-        );
-        if (storedAssignments.length > 0) {
-          return { assignments: storedAssignments, diffs };
-        }
-      }
-      const client = createCanvasClient(token ?? "");
-      const courses = await client.getFavoriteCourses();
-      const assignmentLists = await Promise.all(
-        courses.map((course) => client.getCourseAssignments(course.id)),
-      );
-      return { assignments: assignmentLists.flat(), diffs };
-    },
-  });
+  const activityUnreadQuery = useActivityUnreadCheck(token ?? "");
   const lastSeenActivityMs = lastSeenActivityAt ? Date.parse(lastSeenActivityAt) : Number.NaN;
   const hasUnreadActivity = (() => {
     const assignments = activityUnreadQuery.data?.assignments ?? [];
@@ -632,11 +601,11 @@ export function AppShell() {
             onDismiss={() => setDismissedForToken(token)}
             onRenewed={() => {
               setDismissedForToken(null);
-              void queryClient.invalidateQueries();
+              void invalidateAllQueries();
             }}
             onLogout={() => {
               setStoredPat(null);
-              queryClient.clear();
+              clearQueryCache();
             }}
           />
         </div>

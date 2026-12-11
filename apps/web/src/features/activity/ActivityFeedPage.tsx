@@ -8,10 +8,9 @@ import {
   type AssignmentFieldDiff,
   type CanvasAssignment,
 } from "@modulo7/shared";
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { appUpdatesQueryOptions } from "../../lib/appUpdates/appUpdatesApi.ts";
-import { favoriteAssignmentsQueryOptions } from "../../lib/canvas/queries.ts";
+import { useAppUpdates } from "../../service/appUpdatesService.ts";
+import { useFavoriteAssignments } from "../../service/canvasService.ts";
 import { updateActivityLastSeenOnWorker } from "../../lib/push/pushApi.ts";
 import {
   getStoredServerSyncEnabled,
@@ -132,8 +131,8 @@ function formatDiffChangeLine(change: AssignmentFieldDiff): string {
 export function ActivityFeedPage() {
   const token = usePat() ?? "";
   const [nowMs] = useState(() => Date.now());
-  const assignmentsQuery = useQuery(favoriteAssignmentsQueryOptions(token));
-  const appUpdatesQuery = useQuery(appUpdatesQueryOptions());
+  const assignmentsQuery = useFavoriteAssignments(token);
+  const appUpdatesQuery = useAppUpdates();
 
   const gradedItems = (assignmentsQuery.data?.assignments ?? []).filter(
     (assignment) =>

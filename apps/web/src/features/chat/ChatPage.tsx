@@ -6,23 +6,27 @@ import {
   type SharedCalendarMessagePayload,
 } from "@modulo7/shared";
 import { ChatTeardropDots } from "@phosphor-icons/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import {
   createCanvasClient,
-  type CanvasConversation,
   type CanvasConversationAttachment,
   type CanvasConversationMessage,
 } from "../../lib/canvas/client.ts";
-import { profileQueryOptions } from "../../lib/canvas/queries.ts";
-import {
-  getStoredCustomEvents,
-  getStoredPeopleForCourses,
-  saveCoursePeople,
-} from "../../lib/storage/db.ts";
+import { getStoredCustomEvents } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
-import { saveCustomEventsOptimistically } from "../../lib/sync/calendarSync.ts";
+import { saveCustomCalendarEvents } from "../../service/calendarSyncService.ts";
+import {
+  invalidateChatConversations,
+  useChatConversations,
+} from "../../service/chatSharedService.ts";
+import {
+  updateConversationDetailCache,
+  useChatCoursePeople,
+  useChatRecipients,
+  useConversationDetail,
+  useUserProfile,
+} from "./chatService.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import { Card } from "../../component/Card.tsx";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
@@ -72,7 +76,6 @@ type ShareScope = "all" | "course" | "selected";
 export function ChatPage() {
   const token = usePat() ?? "";
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const isDesktop = useIsDesktopChat();
   const { conversationId: rawConversationId } = useParams();
   const [searchParams] = useSearchParams();
@@ -84,7 +87,7 @@ export function ChatPage() {
   const hasActiveConversation =
     selectedConversationId !== null || (isNewDraftChat && Boolean(newRecipientId));
 
-  const profileQuery = useQuery(profileQueryOptions(token));
+  const profileQuery = useUserProfile(token);
   const selfId = profileQuery.data?.id;
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -124,48 +127,16 @@ export function ChatPage() {
 
   const { events: calendarEvents, favoriteCourses } = useCalendarEvents();
   const favoriteCourseIds = favoriteCourses.map((course) => course.id);
-  const favoriteCourseIdsKey = favoriteCourseIds.join(",");
 
-  const conversationsQuery = useQuery({
-    queryKey: ["chat", "conversations", token],
-    queryFn: () => createCanvasClient(token).listConversations(),
-    enabled: Boolean(token),
-  });
+  const conversationsQuery = useChatConversations(token);
 
-  const conversationDetailQuery = useQuery({
-    queryKey: ["chat", "conversation", token, selectedConversationId],
-    queryFn: () => createCanvasClient(token).getConversation(selectedConversationId!),
-    enabled: Boolean(token && selectedConversationId),
-  });
+  const conversationDetailQuery = useConversationDetail(token, selectedConversationId);
 
   const shouldLoadDirectory = isDesktop || !hasActiveConversation || isNewGroupOpen || isInfoOpen;
 
-  const recipientsQuery = useQuery({
-    queryKey: ["chat", "recipients", token, searchQuery],
-    queryFn: () => createCanvasClient(token).searchRecipients(searchQuery),
-    enabled: Boolean(token && shouldLoadDirectory),
-  });
+  const recipientsQuery = useChatRecipients(token, searchQuery, shouldLoadDirectory);
 
-  const coursePeopleQuery = useQuery({
-    queryKey: ["chat", "course-people", token, favoriteCourseIdsKey],
-    enabled: Boolean(token && favoriteCourseIds.length > 0 && shouldLoadDirectory),
-    queryFn: async () => {
-      const client = createCanvasClient(token);
-      const cached = await getStoredPeopleForCourses(favoriteCourseIds);
-      const fetched = await Promise.all(
-        favoriteCourseIds.map(async (courseId) => {
-          try {
-            const people = await client.getCoursePeople(courseId);
-            await saveCoursePeople(courseId, people);
-            return people;
-          } catch {
-            return [];
-          }
-        }),
-      );
-      return [...cached, ...fetched.flat()];
-    },
-  });
+  const coursePeopleQuery = useChatCoursePeople(token, favoriteCourseIds, shouldLoadDirectory);
 
   // Reset transient per-conversation UI when switching chats without effect cascades
   const [trackedConversationKey, setTrackedConversationKey] = useState(rawConversationId);
@@ -190,11 +161,11 @@ export function ChatPage() {
       void createCanvasClient(token)
         .markConversationRead(selectedConversationId)
         .then(() => {
-          void queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
+          void invalidateChatConversations(token);
         })
         .catch(() => {});
     }
-  }, [token, selectedConversationId, conversationDetailQuery.data, queryClient]);
+  }, [token, selectedConversationId, conversationDetailQuery.data]);
 
   const activeMessageCount = conversationDetailQuery.data?.messages?.length ?? 0;
   useEffect(() => {
@@ -404,7 +375,7 @@ export function ChatPage() {
         setComposerText("");
         setReplyDraft(null);
         setPendingAttachments([]);
-        await queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
+        await invalidateChatConversations(token);
         const firstCreated = created[0];
         if (firstCreated?.id) {
           void navigate(`/chat/${firstCreated.id}`, { replace: true });
@@ -427,14 +398,13 @@ export function ChatPage() {
         bodyToSend,
         readyAttachmentIds.length > 0 ? readyAttachmentIds : undefined,
       );
-      queryClient.setQueryData<CanvasConversation>(
-        ["chat", "conversation", token, selectedConversationId],
-        (prev) => mergeConversationUpdate(prev, updated),
+      updateConversationDetailCache(token, selectedConversationId, (prev) =>
+        mergeConversationUpdate(prev, updated),
       );
       setComposerText("");
       setReplyDraft(null);
       setPendingAttachments([]);
-      void queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
+      void invalidateChatConversations(token);
     } finally {
       setIsSending(false);
     }
@@ -452,7 +422,7 @@ export function ChatPage() {
     try {
       const client = createCanvasClient(token);
       await Promise.all(unread.map((c) => client.markConversationRead(c.id).catch(() => null)));
-      await queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
+      await invalidateChatConversations(token);
       toast.info("Todos los chats marcados como leídos.");
     } finally {
       setIsMarkingAllRead(false);
@@ -477,10 +447,9 @@ export function ChatPage() {
 
     const allAlreadyPresent = toImport.every((evt) => existingIds.has(evt.id));
     if (!allAlreadyPresent) {
-      await saveCustomEventsOptimistically({
+      await saveCustomCalendarEvents({
         events: toImport,
         token: token ?? "",
-        queryClient,
       });
       toast.info(
         toImport.length === 1
@@ -532,7 +501,7 @@ export function ChatPage() {
           messageBody,
         );
         setIsShareOpen(false);
-        await queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
+        await invalidateChatConversations(token);
         const firstCreated = created[0];
         if (firstCreated?.id) {
           void navigate(`/chat/${firstCreated.id}`, { replace: true });
@@ -552,12 +521,11 @@ export function ChatPage() {
         selectedConversationId,
         messageBody,
       );
-      queryClient.setQueryData<CanvasConversation>(
-        ["chat", "conversation", token, selectedConversationId],
-        (prev) => mergeConversationUpdate(prev, updated),
+      updateConversationDetailCache(token, selectedConversationId, (prev) =>
+        mergeConversationUpdate(prev, updated),
       );
       setIsShareOpen(false);
-      void queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
+      void invalidateChatConversations(token);
     } finally {
       setIsSending(false);
     }
@@ -596,7 +564,7 @@ export function ChatPage() {
       } else if (target.recipientId) {
         await client.createConversation([target.recipientId], payloadBody);
       }
-      await queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
+      await invalidateChatConversations(token);
       toast.info("Mensaje reenviado.");
       setForwardMessages(null);
       setSelectionMode(false);
@@ -622,7 +590,7 @@ export function ChatPage() {
         input.subject,
       );
       setIsNewGroupOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ["chat", "conversations", token] });
+      await invalidateChatConversations(token);
       const first = created[0];
       if (first?.id) {
         void navigate(`/chat/${first.id}`);

@@ -1,14 +1,13 @@
 import { X } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { courseDetailQueryOptions } from "../../lib/canvas/queries.ts";
 import {
   createOfflineSearchIndex,
-  loadOfflineSearchDocuments,
   type OfflineSearchDocument,
   type OfflineSearchKind,
 } from "../../lib/search/offlineSearch.ts";
+import { useCourseDetail } from "../../service/canvasService.ts";
+import { useOfflineSearchDocuments } from "./searchService.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
@@ -63,13 +62,9 @@ export function SearchPage() {
     };
   }, [query]);
 
-  const documentsQuery = useQuery({
-    queryKey: ["offline", "search-index", token],
-    queryFn: () => loadOfflineSearchDocuments(token),
-  });
+  const documentsQuery = useOfflineSearchDocuments(token);
 
-  const courseQuery = useQuery({
-    ...courseDetailQueryOptions(token, selectedCourseId ?? 0),
+  const courseQuery = useCourseDetail(token, selectedCourseId ?? 0, {
     enabled: selectedCourseId !== null,
   });
 
