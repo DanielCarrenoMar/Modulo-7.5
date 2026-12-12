@@ -603,7 +603,8 @@ export function courseAnnouncementsQueryOptions(token: string, courseId: number)
           return cached.length > 0 ? { hit: true, data: cached } : { hit: false, fallback: [] };
         },
         fetchAndPersist: async () => {
-          const announcements = await createCanvasRepository(token).getCourseAnnouncements(courseId);
+          const announcements =
+            await createCanvasRepository(token).getCourseAnnouncements(courseId);
           await saveCourseAnnouncements(courseId, announcements);
           return announcements;
         },

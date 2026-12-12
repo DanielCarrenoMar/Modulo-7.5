@@ -37,8 +37,6 @@ interface ChatListSidebarProps {
   onSelectRecipient: (recipient: ExtraChatRecipient) => void;
 }
 
-
-
 export function ChatListSidebar({
   searchQuery,
   onSearchQueryChange,

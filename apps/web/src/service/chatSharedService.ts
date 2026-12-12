@@ -14,9 +14,7 @@ export function useChatConversations(
     queryKey: ["chat", "conversations", token],
     queryFn: () => createCanvasRepository(token).listConversations(),
     enabled: options?.enabled ?? Boolean(token),
-    ...(options?.refetchInterval !== undefined
-      ? { refetchInterval: options.refetchInterval }
-      : {}),
+    ...(options?.refetchInterval !== undefined ? { refetchInterval: options.refetchInterval } : {}),
     ...(options?.refetchOnWindowFocus !== undefined
       ? { refetchOnWindowFocus: options.refetchOnWindowFocus }
       : {}),

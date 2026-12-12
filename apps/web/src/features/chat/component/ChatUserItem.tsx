@@ -11,13 +11,7 @@ export function RegisteredInAppBadge() {
   );
 }
 
-export function ChatUserAvatar({
-  name,
-  avatarUrl,
-}: {
-  name: string;
-  avatarUrl?: string | null;
-}) {
+export function ChatUserAvatar({ name, avatarUrl }: { name: string; avatarUrl?: string | null }) {
   const resolvedAvatarUrl = useCachedImageUrl(avatarUrl);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const imageFailed = Boolean(resolvedAvatarUrl && failedUrl === resolvedAvatarUrl);

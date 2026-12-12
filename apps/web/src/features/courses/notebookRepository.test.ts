@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  notebookRepository,
-  type WorkspaceNotebookFallbackResult,
-} from "./notebookRepository.ts";
+import { notebookRepository, type WorkspaceNotebookFallbackResult } from "./notebookRepository.ts";
 
 describe("isWorkspaceGoogleAccount", () => {
   it("returns false for personal Gmail or missing email and true for institutional/enterprise domains", () => {

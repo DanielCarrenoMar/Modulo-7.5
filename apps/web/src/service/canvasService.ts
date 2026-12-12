@@ -24,44 +24,28 @@ export function useFavoriteAssignments(token: string) {
   return useQuery(favoriteAssignmentsQueryOptions(token));
 }
 
-export function useCourseDetail(
-  token: string,
-  courseId: number,
-  options?: { enabled?: boolean },
-) {
+export function useCourseDetail(token: string, courseId: number, options?: { enabled?: boolean }) {
   return useQuery({
     ...courseDetailQueryOptions(token, courseId),
     ...(options?.enabled !== undefined ? { enabled: options.enabled } : {}),
   });
 }
 
-export function useCourseModules(
-  token: string,
-  courseId: number,
-  options?: { enabled?: boolean },
-) {
+export function useCourseModules(token: string, courseId: number, options?: { enabled?: boolean }) {
   return useQuery({
     ...courseModulesQueryOptions(token, courseId),
     ...(options?.enabled !== undefined ? { enabled: options.enabled } : {}),
   });
 }
 
-export function useCourseFiles(
-  token: string,
-  courseId: number,
-  options?: { enabled?: boolean },
-) {
+export function useCourseFiles(token: string, courseId: number, options?: { enabled?: boolean }) {
   return useQuery({
     ...courseFilesQueryOptions(token, courseId),
     ...(options?.enabled !== undefined ? { enabled: options.enabled } : {}),
   });
 }
 
-export function useCoursePeople(
-  token: string,
-  courseId: number,
-  options?: { enabled?: boolean },
-) {
+export function useCoursePeople(token: string, courseId: number, options?: { enabled?: boolean }) {
   return useQuery({
     ...coursePeopleQueryOptions(token, courseId),
     ...(options?.enabled !== undefined ? { enabled: options.enabled } : {}),

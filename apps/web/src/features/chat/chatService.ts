@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { getQueryClient } from "../../app/queryClient.ts";
-import { createCanvasRepository, type CanvasConversation } from "../../repository/canvasRepository.ts";
+import {
+  createCanvasRepository,
+  type CanvasConversation,
+} from "../../repository/canvasRepository.ts";
 import { profileQueryOptions } from "../../lib/canvas/queries.ts";
 import { getStoredPeopleForCourses, saveCoursePeople } from "../../lib/storage/db.ts";
 
@@ -24,11 +27,7 @@ export function useChatRecipients(token: string, searchQuery: string, enabled: b
   });
 }
 
-export function useChatCoursePeople(
-  token: string,
-  favoriteCourseIds: number[],
-  enabled: boolean,
-) {
+export function useChatCoursePeople(token: string, favoriteCourseIds: number[], enabled: boolean) {
   const favoriteCourseIdsKey = favoriteCourseIds.join(",");
   return useQuery({
     queryKey: ["chat", "course-people", token, favoriteCourseIdsKey],

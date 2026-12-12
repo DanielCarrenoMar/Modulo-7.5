@@ -53,8 +53,8 @@ export function PrivacyPolicyPage({ standalone = false }: PrivacyPolicyPageProps
           </h3>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
             Si decides conectar tu cuenta de Google de forma opcional, la aplicación solicita
-            únicamente el alcance mínimo <code>{driveRepository.scope}</code>, el cual limita el acceso
-            de <strong>Módulo 7.5</strong> exclusivamente a los archivos y carpetas creados o
+            únicamente el alcance mínimo <code>{driveRepository.scope}</code>, el cual limita el
+            acceso de <strong>Módulo 7.5</strong> exclusivamente a los archivos y carpetas creados o
             abiertos por la propia aplicación dentro de la carpeta raíz{" "}
             <strong>{driveRepository.rootFolderName}</strong> en tu Google Drive.
           </p>

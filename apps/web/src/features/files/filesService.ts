@@ -1,7 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  invalidateCourseCachedFileIds,
-} from "../../service/canvasService.ts";
+import { invalidateCourseCachedFileIds } from "../../service/canvasService.ts";
 import { invalidateStorageUsage } from "../../service/storageService.ts";
 
 export interface UseFileViewerResourceOptions<T extends { blob?: Blob | null }> {

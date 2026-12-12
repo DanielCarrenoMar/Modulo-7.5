@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { CanvasConversation, CanvasConversationMessage } from "../../repository/canvasRepository.ts";
+import type {
+  CanvasConversation,
+  CanvasConversationMessage,
+} from "../../repository/canvasRepository.ts";
 import {
   applyMarkdownFormat,
   deduplicateConversations,

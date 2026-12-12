@@ -75,7 +75,8 @@ export function GoogleDriveSettingsPage() {
     }
 
     handledCodeRef.current = code;
-    void googleSession.exchangeAuthCode(code, googleSession.getRedirectUri())
+    void googleSession
+      .exchangeAuthCode(code, googleSession.getRedirectUri())
       .then((newSession) => {
         googleSession.clearOAuthState();
         googleSession.setStored(newSession);
