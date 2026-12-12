@@ -67,7 +67,7 @@ export function useHeaderTitle(title: string | undefined, desktopPrefix?: string
   }, [context, title, desktopPrefix]);
 }
 
-const ROOT_TAB_PATHS = new Set(["/", "/calendar", "/chat", "/activity", "/settings"]);
+const ROOT_TAB_PATHS = new Set(["/", "/calendar", "/chat", "/settings"]);
 
 function getDefaultPageTitle(pathname: string): string {
   if (pathname === "/") return "Mis materias";
@@ -84,6 +84,7 @@ function getDefaultPageTitle(pathname: string): string {
   if (pathname === "/settings/notifications") return "Notificaciones y calendario";
   if (pathname === "/settings/ai") return "IA";
   if (pathname === "/settings/privacy") return "Sesión y privacidad";
+  if (pathname === "/settings/about") return "Acerca de la app";
   if (pathname === "/settings/privacy-policy" || pathname === "/privacy") {
     return "Política de Privacidad";
   }
@@ -91,6 +92,7 @@ function getDefaultPageTitle(pathname: string): string {
     return "Condiciones de Servicio";
   }
   if (pathname === "/search") return "Buscar";
+  if (matchPath("/people/:personId", pathname)) return "Persona";
   if (matchPath("/courses/:courseId/pages/:pageUrl", pathname)) return "Página";
   if (matchPath("/courses/:courseId/assignments/:assignmentId", pathname)) return "Tarea";
   if (matchPath("/courses/:courseId/files/:fileId", pathname)) return "Archivo";
@@ -117,6 +119,7 @@ function getActiveCourseId(pathname: string): number | null {
 }
 
 function getParentBackPath(pathname: string): string | null {
+  if (pathname === "/activity") return "/";
   if (pathname === "/settings/storage/usage") return "/settings/storage";
   if (pathname.startsWith("/settings/")) return "/settings";
   if (pathname === "/privacy" || pathname === "/terms") {
@@ -134,6 +137,7 @@ function getParentBackPath(pathname: string): string | null {
   if (assignmentMatch?.params.courseId) return `/courses/${assignmentMatch.params.courseId}`;
 
   if (matchPath("/courses/:courseId/:section?", pathname)) return "/";
+  if (matchPath("/people/:personId", pathname)) return "/";
   if (matchPath("/calendar/events/:eventUid", pathname)) return "/calendar";
   if (matchPath("/chat/:conversationId", pathname)) return "/chat";
   return null;
@@ -152,6 +156,7 @@ function getContentWidthClass(pathname: string): string {
     matchPath("/courses/:courseId/pages/:pageUrl", pathname) ||
     matchPath("/courses/:courseId/assignments/:assignmentId", pathname) ||
     matchPath("/calendar/events/:eventUid", pathname) ||
+    matchPath("/people/:personId", pathname) ||
     (pathname !== "/courses/all" && matchPath("/courses/:courseId/:section?", pathname))
   ) {
     return "max-w-md md:max-w-2xl lg:max-w-4xl";

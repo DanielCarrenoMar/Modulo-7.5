@@ -157,6 +157,28 @@ describe("S5: Activity bell relocated to header right of Search with unread indi
     ).toBeInTheDocument();
   });
 
+  it("shows a back button in the header on /activity and returns to the previous page", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /calendario de entregas/i }),
+    ).toBeInTheDocument();
+
+    const header = screen.getByRole("banner");
+    await user.click(within(header).getByRole("link", { name: /novedades/i }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /novedades/i }),
+    ).toBeInTheDocument();
+
+    const backButton = within(header).getByRole("button", { name: /volver/i });
+    await user.click(backButton);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /calendario de entregas/i }),
+    ).toBeInTheDocument();
+  });
+
   it("shows unread indicator when there is a newer app update and clears it after visiting Novedades", async () => {
     const user = userEvent.setup();
     localStorage.setItem("modulo7:last-seen-activity-at", "2026-12-01T00:00:00.000Z");

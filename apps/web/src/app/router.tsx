@@ -22,7 +22,9 @@ import { CoursesDashboardPage } from "../features/courses/CoursesDashboardPage.t
 import { FileViewerPage } from "../features/files/FileViewerPage.tsx";
 import { PrivacyPolicyPage } from "../features/legal/PrivacyPolicyPage.tsx";
 import { TermsOfServicePage } from "../features/legal/TermsOfServicePage.tsx";
+import { PersonDetailPage } from "../features/people/PersonDetailPage.tsx";
 import { SearchPage } from "../features/search/SearchPage.tsx";
+import { AboutSettingsPage } from "../features/settings/AboutSettingsPage.tsx";
 import { AiSettingsPage } from "../features/settings/AiSettingsPage.tsx";
 import { AppearanceSettingsPage } from "../features/settings/AppearanceSettingsPage.tsx";
 import { GoogleDriveSettingsPage } from "../features/settings/GoogleDriveSettingsPage.tsx";
@@ -102,12 +104,14 @@ export function createAppRoutes(): RouteObject[] {
         <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
         <Route path="/settings/ai" element={<AiSettingsPage />} />
         <Route path="/settings/privacy" element={<PrivacySettingsPage />} />
+        <Route path="/settings/about" element={<AboutSettingsPage />} />
         <Route path="/settings/privacy-policy" element={<PrivacyPolicyPage />} />
         <Route path="/settings/terms" element={<TermsOfServicePage />} />
         <Route path="/privacy" element={<PrivacyPolicyPage />} />
         <Route path="/terms" element={<TermsOfServicePage />} />
         <Route path="/legal" element={<Navigate to="/settings/privacy-policy" replace />} />
         <Route path="/search" element={<SearchPage />} />
+        <Route path="/people/:personId" element={<PersonDetailPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Route>,
