@@ -1,6 +1,6 @@
 import type { CanvasCourse, EvaluationCandidate } from "@modulo7/shared";
 import { Sparkle } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useInRouterContext } from "react-router";
 import { rankEvaluationCandidates } from "../../lib/ai/candidates.ts";
 import { useAiProviderConfig } from "../../lib/ai/config.ts";
@@ -12,6 +12,8 @@ import {
   getStoredFilesForCourses,
   getStoredPagesForCourses,
 } from "../../lib/storage/db.ts";
+import { useOfflineSyncEnabled } from "../../lib/storage/preferences.ts";
+import { toast } from "../../lib/toast/toastStore.ts";
 import { Button } from "../../component/Button.tsx";
 import { Card } from "../../component/Card.tsx";
 import { Spinner } from "../auth/component/Spinner.tsx";
@@ -40,7 +42,7 @@ function isPdfFile(filename: string, contentType?: string): boolean {
   return filename.toLowerCase().endsWith(".pdf");
 }
 
-type ModalMode = "closed" | "missing-provider" | "extractor";
+type ModalMode = "closed" | "missing-provider" | "select-courses" | "extractor";
 
 export function CalendarAiExtractorControl({
   courses,
@@ -48,7 +50,9 @@ export function CalendarAiExtractorControl({
   onEvaluationsSaved,
 }: CalendarAiExtractorControlProps) {
   const providerConfig = useAiProviderConfig();
+  const offlineSyncEnabled = useOfflineSyncEnabled();
   const [mode, setMode] = useState<ModalMode>("closed");
+  const [selectedCourseIds, setSelectedCourseIds] = useState<number[]>([]);
   const [candidatesByCourseId, setCandidatesByCourseId] = useState<
     Record<number, EvaluationCandidate[]>
   >({});
@@ -57,10 +61,14 @@ export function CalendarAiExtractorControl({
     documentTitle?: string;
   } | null>(null);
 
-  const hasMissingCourseCandidates = courses.some(
+  const selectedCourses = useMemo(
+    () => courses.filter((course) => selectedCourseIds.includes(course.id)),
+    [courses, selectedCourseIds],
+  );
+  const hasMissingCourseCandidates = selectedCourses.some(
     (course) => candidatesByCourseId[course.id] === undefined,
   );
-  const allCandidates = courses.flatMap((course) => candidatesByCourseId[course.id] ?? []);
+  const allCandidates = selectedCourses.flatMap((course) => candidatesByCourseId[course.id] ?? []);
 
   function handleOpenExtractor(): void {
     if (!providerConfig) {
@@ -68,15 +76,41 @@ export function CalendarAiExtractorControl({
       return;
     }
 
-    setMode("extractor");
-  }
+    if (!offlineSyncEnabled) {
+      toast.info(
+        "Solo se tienen en cuenta documentos guardados localmente. Te recomendamos activar la sincronización local.",
+      );
+    }
 
-  useEffect(() => {
-    if (mode !== "extractor" || courses.length === 0) {
+    if (courses.length === 0) {
+      setMode("extractor");
       return;
     }
 
-    const missingCourses = courses.filter(
+    setSelectedCourseIds(courses.map((course) => course.id));
+    setMode("select-courses");
+  }
+
+  function toggleCourseSelection(courseId: number): void {
+    setSelectedCourseIds((previous) =>
+      previous.includes(courseId)
+        ? previous.filter((id) => id !== courseId)
+        : [...previous, courseId],
+    );
+  }
+
+  const allCoursesSelected = courses.length > 0 && selectedCourseIds.length === courses.length;
+
+  function handleToggleAllCourses(): void {
+    setSelectedCourseIds(allCoursesSelected ? [] : courses.map((course) => course.id));
+  }
+
+  useEffect(() => {
+    if (mode !== "extractor" || selectedCourses.length === 0) {
+      return;
+    }
+
+    const missingCourses = selectedCourses.filter(
       (course) => candidatesByCourseId[course.id] === undefined,
     );
     if (missingCourses.length === 0) {
@@ -180,7 +214,7 @@ export function CalendarAiExtractorControl({
     return () => {
       cancelled = true;
     };
-  }, [mode, candidatesByCourseId, courses]);
+  }, [mode, candidatesByCourseId, selectedCourses]);
 
   const inRouter = useInRouterContext();
 
@@ -237,6 +271,106 @@ export function CalendarAiExtractorControl({
                 </Link>
               </div>
             ) : null}
+          </Card>
+        </dialog>
+      ) : null}
+
+      {mode === "select-courses" && providerConfig ? (
+        <dialog
+          open
+          aria-modal="true"
+          aria-labelledby="ai-select-courses-title"
+          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
+        >
+          <Card className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="ai-select-courses-title"
+                  className="text-lg font-bold text-[var(--text-primary)]"
+                >
+                  Seleccionar materias
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Elige de cuáles materias quieres extraer fechas de evaluaciones.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("closed");
+                }}
+                className="rounded-lg border border-[var(--surface-border)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                Cerrar
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-[var(--text-secondary)]">
+                {selectedCourseIds.length} de {courses.length} seleccionada(s)
+              </span>
+              <button
+                type="button"
+                onClick={handleToggleAllCourses}
+                className="text-xs font-semibold text-[var(--brand-primary)] hover:underline"
+              >
+                {allCoursesSelected ? "Deseleccionar todas" : "Seleccionar todas"}
+              </button>
+            </div>
+
+            <ul className="space-y-2">
+              {courses.map((course) => {
+                const checked = selectedCourseIds.includes(course.id);
+                const color = courseColorById[course.id];
+                return (
+                  <li key={course.id}>
+                    <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-2.5 transition hover:border-[var(--brand-secondary-border)]">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          toggleCourseSelection(course.id);
+                        }}
+                        className="shrink-0"
+                      />
+                      {color ? (
+                        <span
+                          aria-hidden="true"
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: color }}
+                        />
+                      ) : null}
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--text-primary)]">
+                        {course.name}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="flex items-center justify-end gap-2 border-t border-[var(--surface-border)]/70 pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("closed");
+                }}
+                className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={selectedCourseIds.length === 0}
+                onClick={() => {
+                  setMode("extractor");
+                }}
+                className="rounded-xl bg-[var(--brand-primary)] px-4 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
+              >
+                Continuar
+              </button>
+            </div>
           </Card>
         </dialog>
       ) : null}
@@ -326,7 +460,7 @@ export function CalendarAiExtractorControl({
           </dialog>
         ) : (
           <AiEvaluationExtractorModal
-            courses={courses}
+            courses={selectedCourses}
             courseColorById={courseColorById}
             candidates={allCandidates}
             providerConfig={providerConfig}
