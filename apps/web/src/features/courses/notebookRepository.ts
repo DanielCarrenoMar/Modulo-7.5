@@ -1,7 +1,7 @@
-﻿import { getWorkerBaseUrl } from "../../service/driveService.ts";
+﻿import { getWorkerBaseUrl, googleSession } from "../../lib/auth/googleSession.ts";
 
-export const MAX_NOTEBOOK_EXPORT_FILES = 20;
-export const WORKSPACE_NOTEBOOK_CREATING_URL = "https://notebook.google.com/notebook";
+const MAX_NOTEBOOK_EXPORT_FILES = 20;
+const WORKSPACE_NOTEBOOK_CREATING_URL = "https://notebook.google.com/notebook";
 
 export interface NotebookSourceInput {
   id?: number;
@@ -30,6 +30,38 @@ export interface WorkspaceNotebookFallbackResult {
   notebookUrl: string;
 }
 
+export interface NotebookRepository {
+  readonly maxExportFiles: number;
+  readonly workspaceCreatingUrl: string;
+  isWorkspaceGoogleAccount: (email?: string) => boolean;
+  extractNotebookId: (resourceName: string) => string;
+  buildNotebookUrl: (notebookId: string) => string;
+  createNotebook: (
+    accessToken: string,
+    displayName: string,
+  ) => Promise<{ notebookId: string; notebookName: string }>;
+  uploadBinarySource: (
+    accessToken: string,
+    notebookId: string,
+    file: { name: string; mimeType: string; content: Blob },
+  ) => Promise<void>;
+  createTextSource: (
+    accessToken: string,
+    notebookId: string,
+    displayName: string,
+    content: string,
+  ) => Promise<void>;
+  exportCourseToGeminiNotebook: (options: {
+    accessToken?: string;
+    email?: string;
+    courseId: number;
+    courseName: string;
+    notebookName?: string;
+    files: readonly NotebookSourceInput[];
+    onWorkspaceFallback?: () => Promise<WorkspaceNotebookFallbackResult>;
+  }) => Promise<CreateGeminiNotebookResult>;
+}
+
 interface NotebookApiResponse {
   name?: string;
   displayName?: string;
@@ -40,7 +72,7 @@ interface WorkerErrorPayload {
   code?: string;
 }
 
-export class NotebookApiError extends Error {
+class NotebookApiError extends Error {
   readonly status: number;
   readonly code?: string;
 
@@ -52,7 +84,7 @@ export class NotebookApiError extends Error {
   }
 }
 
-export function isWorkspaceGoogleAccount(email?: string): boolean {
+function isWorkspaceGoogleAccount(email?: string): boolean {
   const normalized = email?.trim().toLowerCase();
   if (!normalized || !normalized.includes("@")) {
     return false;
@@ -84,18 +116,15 @@ async function readWorkerError(response: Response, fallback: string): Promise<No
   return new NotebookApiError(`${fallback} (${response.status})`, response.status);
 }
 
-export function extractNotebookId(resourceName: string): string {
+function extractNotebookId(resourceName: string): string {
   return resourceName.replace(/^notebooks\//, "").trim();
 }
 
-export function buildNotebookUrl(notebookId: string): string {
+function buildNotebookUrl(notebookId: string): string {
   return `https://notebooklm.google.com/notebook/${encodeURIComponent(notebookId)}`;
 }
 
-/**
- * Crea un cuaderno en la API de Gemini Notebook a través del proxy del Worker.
- */
-export async function createGeminiNotebook(
+async function createNotebook(
   accessToken: string,
   displayName: string,
 ): Promise<{ notebookId: string; notebookName: string }> {
@@ -125,10 +154,7 @@ export async function createGeminiNotebook(
   };
 }
 
-/**
- * Sube un archivo binario como fuente a un cuaderno de Gemini Notebook.
- */
-export async function uploadNotebookBinarySource(
+async function uploadBinarySource(
   accessToken: string,
   notebookId: string,
   file: { name: string; mimeType: string; content: Blob },
@@ -153,10 +179,7 @@ export async function uploadNotebookBinarySource(
   }
 }
 
-/**
- * Crea una fuente de texto plano en un cuaderno de Gemini Notebook.
- */
-export async function createNotebookTextSource(
+async function createTextSource(
   accessToken: string,
   notebookId: string,
   displayName: string,
@@ -183,13 +206,8 @@ export async function createNotebookTextSource(
   }
 }
 
-/**
- * Crea un cuaderno en Gemini Notebook para un curso y sube las fuentes seleccionadas.
- * Si la cuenta es de Google Workspace / empresarial, ejecuta el callback de respaldo
- * para subir los documentos a Google Drive y abrir NotebookLM web.
- */
-export async function exportCourseToGeminiNotebook(options: {
-  accessToken: string;
+async function exportCourseToGeminiNotebook(options: {
+  accessToken?: string;
   email?: string;
   courseId: number;
   courseName: string;
@@ -197,6 +215,20 @@ export async function exportCourseToGeminiNotebook(options: {
   files: readonly NotebookSourceInput[];
   onWorkspaceFallback?: () => Promise<WorkspaceNotebookFallbackResult>;
 }): Promise<CreateGeminiNotebookResult> {
+  let accessToken = options.accessToken;
+  let email = options.email;
+
+  if (!accessToken) {
+    const validSession = await googleSession.ensureValid();
+    if (!validSession) {
+      throw Error(
+        "Tu sesión de Google expiró. Vuelve a iniciar sesión en Ajustes → Servicios de Google.",
+      );
+    }
+    accessToken = validSession.accessToken;
+    email = email ?? validSession.email;
+  }
+
   const runWorkspaceFallback = async (): Promise<CreateGeminiNotebookResult> => {
     const fallback = await options.onWorkspaceFallback!();
     return {
@@ -213,7 +245,7 @@ export async function exportCourseToGeminiNotebook(options: {
     };
   };
 
-  if (options.onWorkspaceFallback && isWorkspaceGoogleAccount(options.email)) {
+  if (options.onWorkspaceFallback && isWorkspaceGoogleAccount(email)) {
     return runWorkspaceFallback();
   }
 
@@ -223,7 +255,7 @@ export async function exportCourseToGeminiNotebook(options: {
   let notebookId: string;
   let notebookName: string;
   try {
-    const created = await createGeminiNotebook(options.accessToken, targetTitle);
+    const created = await createNotebook(accessToken, targetTitle);
     notebookId = created.notebookId;
     notebookName = created.notebookName;
   } catch (error) {
@@ -250,14 +282,9 @@ export async function exportCourseToGeminiNotebook(options: {
   for (const source of sourcesToUpload) {
     try {
       if (typeof source.content === "string") {
-        await createNotebookTextSource(
-          options.accessToken,
-          notebookId,
-          source.name,
-          source.content,
-        );
+        await createTextSource(accessToken, notebookId, source.name, source.content);
       } else {
-        await uploadNotebookBinarySource(options.accessToken, notebookId, {
+        await uploadBinarySource(accessToken, notebookId, {
           name: source.name,
           mimeType: source.mimeType,
           content: source.content,
@@ -278,3 +305,15 @@ export async function exportCourseToGeminiNotebook(options: {
     failedCount,
   };
 }
+
+export const notebookRepository: NotebookRepository = {
+  maxExportFiles: MAX_NOTEBOOK_EXPORT_FILES,
+  workspaceCreatingUrl: WORKSPACE_NOTEBOOK_CREATING_URL,
+  isWorkspaceGoogleAccount,
+  extractNotebookId,
+  buildNotebookUrl,
+  createNotebook,
+  uploadBinarySource,
+  createTextSource,
+  exportCourseToGeminiNotebook,
+};

@@ -1,19 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  exportCourseToGeminiNotebook,
-  isWorkspaceGoogleAccount,
-  WORKSPACE_NOTEBOOK_CREATING_URL,
+  notebookRepository,
   type WorkspaceNotebookFallbackResult,
 } from "./notebookRepository.ts";
 
 describe("isWorkspaceGoogleAccount", () => {
   it("returns false for personal Gmail or missing email and true for institutional/enterprise domains", () => {
-    expect(isWorkspaceGoogleAccount(undefined)).toBe(false);
-    expect(isWorkspaceGoogleAccount("")).toBe(false);
-    expect(isWorkspaceGoogleAccount("persona@gmail.com")).toBe(false);
-    expect(isWorkspaceGoogleAccount("persona@googlemail.com")).toBe(false);
-    expect(isWorkspaceGoogleAccount("estudiante@est.ucab.edu.ve")).toBe(true);
-    expect(isWorkspaceGoogleAccount("profesor@ucab.edu.ve")).toBe(true);
+    expect(notebookRepository.isWorkspaceGoogleAccount(undefined)).toBe(false);
+    expect(notebookRepository.isWorkspaceGoogleAccount("")).toBe(false);
+    expect(notebookRepository.isWorkspaceGoogleAccount("persona@gmail.com")).toBe(false);
+    expect(notebookRepository.isWorkspaceGoogleAccount("persona@googlemail.com")).toBe(false);
+    expect(notebookRepository.isWorkspaceGoogleAccount("estudiante@est.ucab.edu.ve")).toBe(true);
+    expect(notebookRepository.isWorkspaceGoogleAccount("profesor@ucab.edu.ve")).toBe(true);
   });
 });
 
@@ -28,10 +26,10 @@ describe("exportCourseToGeminiNotebook workspace callback", () => {
       folderId: "drive-folder-1",
       folderName: "Cuaderno - Algoritmo",
       fileCount: 2,
-      notebookUrl: WORKSPACE_NOTEBOOK_CREATING_URL,
+      notebookUrl: notebookRepository.workspaceCreatingUrl,
     }));
 
-    const result = await exportCourseToGeminiNotebook({
+    const result = await notebookRepository.exportCourseToGeminiNotebook({
       accessToken: "token-123",
       email: "alumno@est.ucab.edu.ve",
       courseId: 101,
@@ -66,10 +64,10 @@ describe("exportCourseToGeminiNotebook workspace callback", () => {
       folderId: "drive-folder-2",
       folderName: "Cuaderno - Bases",
       fileCount: 1,
-      notebookUrl: WORKSPACE_NOTEBOOK_CREATING_URL,
+      notebookUrl: notebookRepository.workspaceCreatingUrl,
     }));
 
-    const result = await exportCourseToGeminiNotebook({
+    const result = await notebookRepository.exportCourseToGeminiNotebook({
       accessToken: "token-123",
       courseId: 202,
       courseName: "Bases",

@@ -14,14 +14,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { isCanvasApiError } from "../../lib/canvas/errors.ts";
+import { googleSession, useGoogleSession } from "../../lib/auth/googleSession.ts";
+import { driveRepository } from "../../repository/driveRepository.ts";
 import {
-  ensureValidGoogleDriveSession,
-  exportCourseToNotebook,
-} from "../../repository/driveRepository.ts";
-import { useGoogleDriveSession } from "../../service/driveService.ts";
-import {
-  exportCourseToGeminiNotebook,
-  WORKSPACE_NOTEBOOK_CREATING_URL,
+  notebookRepository,
   type CreateGeminiNotebookResult,
 } from "./notebookRepository.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
@@ -226,7 +222,7 @@ export function CourseDetailPage() {
   const requestedSection = parseCourseSection(rawSection);
   const expandedModuleIds = useExpandedModules(courseId);
   const [downloadingFileId, setDownloadingFileId] = useState<number | null>(null);
-  const driveSession = useGoogleDriveSession();
+  const driveSession = useGoogleSession();
   const [isPreparingNotebookModal, setIsPreparingNotebookModal] = useState(false);
   const [isNotebookModalOpen, setIsNotebookModalOpen] = useState(false);
   const [notebookModalGroups, setNotebookModalGroups] = useState<NotebookModalModuleGroup[]>([]);
@@ -243,7 +239,7 @@ export function CourseDetailPage() {
 
     setIsPreparingNotebookModal(true);
     try {
-      const validSession = await ensureValidGoogleDriveSession();
+      const validSession = await googleSession.ensureValid();
       if (!validSession) {
         toast.error(
           "Tu sesión de Google expiró. Vuelve a iniciar sesión en Ajustes → Servicios de Google.",
@@ -339,7 +335,7 @@ export function CourseDetailPage() {
     selectedFiles: CanvasFile[],
     notebookName: string,
   ): Promise<void> {
-    const validSession = await ensureValidGoogleDriveSession();
+    const validSession = await googleSession.ensureValid();
     if (!validSession) {
       toast.error(
         "Tu sesión de Google expiró. Vuelve a iniciar sesión en Ajustes → Servicios de Google.",
@@ -372,9 +368,7 @@ export function CourseDetailPage() {
         }),
       );
 
-      const result = await exportCourseToGeminiNotebook({
-        accessToken: validSession.accessToken,
-        email: validSession.email,
+      const result = await notebookRepository.exportCourseToGeminiNotebook({
         courseId,
         courseName,
         notebookName,
@@ -384,11 +378,10 @@ export function CourseDetailPage() {
           toast.error(
             "Sin permisos de la institución no se puede crear directamente el cuaderno, subiendo a Drive y pasando link en su lugar.",
           );
-          return exportCourseToNotebook({
-            accessToken: validSession.accessToken,
+          return driveRepository.exportCourseToNotebook({
             courseId,
             courseName,
-            notebookUrl: WORKSPACE_NOTEBOOK_CREATING_URL,
+            notebookUrl: notebookRepository.workspaceCreatingUrl,
             files: sourceFiles,
           });
         },

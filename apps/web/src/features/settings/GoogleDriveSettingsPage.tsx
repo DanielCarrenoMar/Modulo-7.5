@@ -1,22 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "../../lib/toast/toastStore.ts";
+import { googleSession, useGoogleSession } from "../../lib/auth/googleSession.ts";
+import { driveRepository } from "../../repository/driveRepository.ts";
 import {
-  canRunDriveAutoSync,
-  exchangeGoogleDriveAuthCode,
-  fetchGoogleDriveAuthUrl,
-  syncAllFavoriteCoursesToDrive,
-} from "../../repository/driveRepository.ts";
-import {
-  clearStoredGoogleDriveOAuthState,
-  getGoogleDriveRedirectUri,
-  getStoredGoogleDriveOAuthState,
   setStoredGoogleDriveDuplicationEnabled,
   setStoredGoogleDriveLimitMb,
-  setStoredGoogleDriveSession,
   useGoogleDriveDuplicationEnabled,
   useGoogleDriveLimitMb,
-  useGoogleDriveSession,
 } from "../../service/driveService.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { Card } from "../../component/Card.tsx";
@@ -47,7 +38,7 @@ function consumePendingDriveDuplication(): boolean {
 
 export function GoogleDriveSettingsPage() {
   const token = usePat() ?? "";
-  const session = useGoogleDriveSession();
+  const session = useGoogleSession();
   const duplicationEnabled = useGoogleDriveDuplicationEnabled();
   const driveLimitMb = useGoogleDriveLimitMb();
 
@@ -62,7 +53,7 @@ export function GoogleDriveSettingsPage() {
     const oauthError = searchParams.get("error");
     const code = searchParams.get("code");
     if (oauthError) {
-      clearStoredGoogleDriveOAuthState();
+      googleSession.clearOAuthState();
       setPendingDriveDuplication(false);
       setSearchParams({}, { replace: true });
       toast.error("No se completó el inicio de sesión con Google.");
@@ -73,10 +64,10 @@ export function GoogleDriveSettingsPage() {
       return;
     }
 
-    const expectedState = getStoredGoogleDriveOAuthState();
+    const expectedState = googleSession.getOAuthState();
     const returnedState = searchParams.get("state");
     if (expectedState && returnedState !== expectedState) {
-      clearStoredGoogleDriveOAuthState();
+      googleSession.clearOAuthState();
       setPendingDriveDuplication(false);
       setSearchParams({}, { replace: true });
       toast.error("La respuesta de Google no coincide con la sesión iniciada.");
@@ -84,17 +75,17 @@ export function GoogleDriveSettingsPage() {
     }
 
     handledCodeRef.current = code;
-    void exchangeGoogleDriveAuthCode(code, getGoogleDriveRedirectUri())
+    void googleSession.exchangeAuthCode(code, googleSession.getRedirectUri())
       .then((newSession) => {
-        clearStoredGoogleDriveOAuthState();
-        setStoredGoogleDriveSession(newSession);
+        googleSession.clearOAuthState();
+        googleSession.setStored(newSession);
         setSearchParams({}, { replace: true });
         toast.info("Sesión de Google iniciada correctamente.");
         if (consumePendingDriveDuplication()) {
           setStoredGoogleDriveDuplicationEnabled(true);
           if (token) {
-            if (canRunDriveAutoSync()) {
-              void syncAllFavoriteCoursesToDrive(token);
+            if (driveRepository.canRunAutoSync()) {
+              void driveRepository.syncAllFavoriteCourses(token);
             } else {
               toast.info(
                 "Duplicación activada. La sincronización a Drive esperará a que tengas Wi-Fi.",
@@ -104,7 +95,7 @@ export function GoogleDriveSettingsPage() {
         }
       })
       .catch(() => {
-        clearStoredGoogleDriveOAuthState();
+        googleSession.clearOAuthState();
         setPendingDriveDuplication(false);
         setSearchParams({}, { replace: true });
         toast.error("No se pudo iniciar sesión con Google.");
@@ -114,7 +105,7 @@ export function GoogleDriveSettingsPage() {
   async function handleStartLogin(): Promise<void> {
     setIsStartingAuth(true);
     try {
-      const url = await fetchGoogleDriveAuthUrl();
+      const url = await googleSession.fetchAuthUrl();
       window.location.assign(url);
     } catch {
       toast.error("No se pudo iniciar la conexión con Google.");
@@ -125,7 +116,7 @@ export function GoogleDriveSettingsPage() {
 
   function handleLogout(): void {
     setPendingDriveDuplication(false);
-    setStoredGoogleDriveSession(null);
+    googleSession.setStored(null);
     setStoredGoogleDriveDuplicationEnabled(false);
   }
 
@@ -142,8 +133,8 @@ export function GoogleDriveSettingsPage() {
     }
     setStoredGoogleDriveDuplicationEnabled(true);
     if (token) {
-      if (canRunDriveAutoSync()) {
-        void syncAllFavoriteCoursesToDrive(token);
+      if (driveRepository.canRunAutoSync()) {
+        void driveRepository.syncAllFavoriteCourses(token);
       } else {
         toast.info("Duplicación activada. La sincronización a Drive esperará a que tengas Wi-Fi.");
       }

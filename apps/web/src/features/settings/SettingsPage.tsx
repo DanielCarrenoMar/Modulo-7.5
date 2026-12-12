@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useAiProviderConfig } from "../../lib/ai/config.ts";
 import { AI_PROVIDER_CATALOG } from "../../lib/ai/models.ts";
-import { useGoogleDriveSession } from "../../service/driveService.ts";
+import { useGoogleSession } from "../../lib/auth/googleSession.ts";
 import { setDeletedCalendarEventUidsCache, useStorageUsage } from "./settingsService.ts";
 import {
   deleteServerSyncOnWorker,
@@ -80,7 +80,7 @@ export function SettingsPage() {
   const serverSyncEnabled = useServerSyncEnabled();
   const lastSyncedAt = useLastSyncedAt();
   const aiProviderConfig = useAiProviderConfig();
-  const googleDriveSession = useGoogleDriveSession();
+  const googleDriveSession = useGoogleSession();
 
   const [serverUpdatedAt, setServerUpdatedAt] = useState<string | null>(null);
   const [isSubmittingServerSync, setIsSubmittingServerSync] = useState(false);

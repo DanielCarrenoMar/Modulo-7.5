@@ -22,11 +22,9 @@ import {
   usePatExpired,
   usePushPreferences,
 } from "../../lib/storage/preferences.ts";
-import { syncAllFavoriteCoursesToDrive } from "../../repository/driveRepository.ts";
-import {
-  useGoogleDriveDuplicationEnabled,
-  useGoogleDriveSession,
-} from "../../service/driveService.ts";
+import { useGoogleSession } from "../../lib/auth/googleSession.ts";
+import { driveRepository } from "../../repository/driveRepository.ts";
+import { useGoogleDriveDuplicationEnabled } from "../../service/driveService.ts";
 import { syncCalendarEventsWithWorker } from "../../lib/sync/calendarSync.ts";
 import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import {
@@ -196,7 +194,7 @@ export function AppShell() {
   const offlineSyncEnabled = useOfflineSyncEnabled();
   const offlineSyncOnCellular = useOfflineSyncOnCellular();
   const driveDuplicationEnabled = useGoogleDriveDuplicationEnabled();
-  const driveSession = useGoogleDriveSession();
+  const driveSession = useGoogleSession();
   const canAutoSync = isOnline && offlineSyncEnabled && (!isCellular || offlineSyncOnCellular);
   const activeDownload = useActiveDownload();
   const lastSyncedAt = useLastSyncedAt();
@@ -270,7 +268,7 @@ export function AppShell() {
     ) {
       return;
     }
-    void syncAllFavoriteCoursesToDrive(token);
+    void driveRepository.syncAllFavoriteCourses(token);
   }, [token, isOnline, isCellular, offlineSyncOnCellular, driveDuplicationEnabled, driveSession]);
 
   const setTitleOverride = useCallback(

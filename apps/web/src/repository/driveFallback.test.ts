@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { mswServer } from "../test/msw.ts";
-import { exportCourseToNotebook } from "./driveRepository.ts";
+import { driveRepository } from "./driveRepository.ts";
 
 describe("exportCourseToNotebook Drive sync format and deduplication", () => {
   beforeEach(() => {
@@ -45,7 +45,7 @@ describe("exportCourseToNotebook Drive sync format and deduplication", () => {
       }),
     );
 
-    const result = await exportCourseToNotebook({
+    const result = await driveRepository.exportCourseToNotebook({
       accessToken: "drive-token",
       courseId: 101,
       courseName: "Ingeniería de Software II",
@@ -104,7 +104,7 @@ describe("exportCourseToNotebook Drive sync format and deduplication", () => {
       }),
     );
 
-    const result = await exportCourseToNotebook({
+    const result = await driveRepository.exportCourseToNotebook({
       accessToken: "drive-token",
       courseId: 202,
       courseName: "Bases de Datos",
@@ -155,7 +155,7 @@ describe("exportCourseToNotebook Drive sync format and deduplication", () => {
       }),
     );
 
-    const result = await exportCourseToNotebook({
+    const result = await driveRepository.exportCourseToNotebook({
       accessToken: "drive-token",
       courseId: 303,
       courseName: "Investigación de Operaciones",

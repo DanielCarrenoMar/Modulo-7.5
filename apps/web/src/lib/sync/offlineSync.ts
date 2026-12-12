@@ -1,7 +1,7 @@
 import type { CanvasCourse } from "@modulo7/shared";
 import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { runWithConcurrency } from "../canvas/requestScheduler.ts";
-import { canRunDriveAutoSync, syncAllFavoriteCoursesToDrive } from "../../repository/driveRepository.ts";
+import { driveRepository } from "../../repository/driveRepository.ts";
 import { setLastSyncedAt, setSyncInProgress } from "../pwa/connectivity.ts";
 import { saveFavoriteCourses, saveMetaValue } from "../storage/db.ts";
 import { syncCalendarEventsWithWorker } from "./calendarSync.ts";
@@ -75,8 +75,8 @@ function runFavoriteCoursesSync(
     if (isCurrentSyncEpoch(currentEpoch)) {
       setLastSyncedAt();
       void syncCalendarEventsWithWorker(token);
-      if (canRunDriveAutoSync()) {
-        void syncAllFavoriteCoursesToDrive(token);
+      if (driveRepository.canRunAutoSync()) {
+        void driveRepository.syncAllFavoriteCourses(token);
       }
     }
 

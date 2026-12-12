@@ -2,7 +2,7 @@ import type { CanvasFile, CanvasModule } from "@modulo7/shared";
 import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { isCanvasApiError } from "../canvas/errors.ts";
 import { runWithConcurrency, type CanvasRequestPriority } from "../canvas/requestScheduler.ts";
-import { canRunDriveAutoSync, syncFileToCourseDriveFolder } from "../../repository/driveRepository.ts";
+import { driveRepository } from "../../repository/driveRepository.ts";
 import {
   finishDownloadProgress,
   startDownloadProgress,
@@ -109,10 +109,10 @@ export async function downloadAndCacheFile(
             : ("network_error" as const),
       };
     }
-    if (canRunDriveAutoSync()) {
+    if (driveRepository.canRunAutoSync()) {
       void getStoredCourse(courseId)
         .then((course) =>
-          syncFileToCourseDriveFolder({
+          driveRepository.syncFileToCourseFolder({
             courseName: course?.name ?? `Curso ${courseId}`,
             file: {
               name: targetFile.display_name || targetFile.filename,

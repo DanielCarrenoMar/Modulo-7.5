@@ -1,5 +1,6 @@
 import type { CanvasCourse, CanvasFile } from "@modulo7/shared";
 import { createCanvasRepository } from "./canvasRepository.ts";
+import { googleSession } from "../lib/auth/googleSession.ts";
 import {
   finishDownloadProgress,
   getNavigatorOnline,
@@ -14,22 +15,12 @@ import {
 } from "../lib/storage/db.ts";
 import { getStoredOfflineSyncOnCellular } from "../lib/storage/preferences.ts";
 import {
-  getGoogleDriveRedirectUri,
   getStoredGoogleDriveDuplicationEnabled,
   getStoredGoogleDriveLimitMb,
-  getStoredGoogleDriveSession,
-  getWorkerBaseUrl,
-  SESSION_REFRESH_BUFFER_MS,
-  setStoredGoogleDriveOAuthState,
-  setStoredGoogleDriveSession,
-  type GoogleDriveSession,
 } from "../service/driveService.ts";
 
-export type { GoogleDriveSession };
-
-export const GOOGLE_DRIVE_ROOT_FOLDER_NAME = "modulo 7.5";
-export const GOOGLE_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
-
+const GOOGLE_DRIVE_ROOT_FOLDER_NAME = "modulo 7.5";
+const GOOGLE_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 const DRIVE_SYNCED_FILES_KEY = "modulo7:google-drive-synced-files";
 
@@ -37,6 +28,59 @@ export interface DriveFileEntry {
   id: string;
   name: string;
   mimeType?: string;
+}
+
+export interface NotebookExportSourceFile {
+  id?: number;
+  name: string;
+  mimeType: string;
+  content: Blob | string;
+}
+
+export interface ExportCourseToNotebookResult {
+  mode: "reused" | "created";
+  folderId: string;
+  folderName: string;
+  fileCount: number;
+  uploadedCount?: number;
+  reusedCount?: number;
+  notebookUrl: string;
+}
+
+export interface DriveRepository {
+  readonly rootFolderName: string;
+  readonly scope: string;
+  findOrCreateFolder: (
+    accessToken: string,
+    name: string,
+    parentId?: string,
+  ) => Promise<{ id: string; created: boolean }>;
+  listFilesInFolder: (accessToken: string, folderId: string) => Promise<DriveFileEntry[]>;
+  uploadFile: (
+    accessToken: string,
+    folderId: string,
+    file: { name: string; mimeType: string; content: Blob | string },
+  ) => Promise<string>;
+  canRunAutoSync: () => boolean;
+  syncFileToCourseFolder: (options: {
+    courseName: string;
+    file: {
+      name: string;
+      mimeType: string;
+      sizeBytes: number;
+      content: Blob | string;
+    };
+  }) => Promise<boolean>;
+  cancelInFlightSync: () => void;
+  syncAllFavoriteCourses: (canvasToken: string) => Promise<number>;
+  exportCourseToNotebook: (options: {
+    accessToken?: string;
+    courseId: number;
+    courseName: string;
+    notebookName?: string;
+    notebookUrl?: string;
+    files: readonly NotebookExportSourceFile[];
+  }) => Promise<ExportCourseToNotebookResult>;
 }
 
 function getSyncedFilesCache(): Record<string, string> {
@@ -60,129 +104,7 @@ function markFileSyncedInCache(cacheKey: string, driveFileId: string): void {
   localStorage.setItem(DRIVE_SYNCED_FILES_KEY, JSON.stringify(current));
 }
 
-export async function fetchGoogleDriveAuthUrl(redirectUri?: string): Promise<string> {
-  const endpoint = new URL(`${getWorkerBaseUrl()}/google-drive/auth/url`, window.location.origin);
-  const resolvedRedirectUri = redirectUri ?? getGoogleDriveRedirectUri();
-  endpoint.searchParams.set("redirect_uri", resolvedRedirectUri);
-
-  const response = await fetch(endpoint.toString(), {
-    method: "GET",
-    headers: { Accept: "application/json" },
-  });
-  if (!response.ok) {
-    throw Error(`Unable to start Google Drive OAuth (${response.status})`);
-  }
-  const data = (await response.json()) as { url?: string; state?: string };
-  if (!data.url) {
-    throw Error("Google Drive OAuth URL missing in response");
-  }
-  if (typeof data.state === "string" && data.state.length > 0) {
-    setStoredGoogleDriveOAuthState(data.state);
-  }
-  return data.url;
-}
-
-export async function exchangeGoogleDriveAuthCode(
-  code: string,
-  redirectUri?: string,
-): Promise<GoogleDriveSession> {
-  const response = await fetch(`${getWorkerBaseUrl()}/google-drive/auth/exchange`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({
-      code,
-      redirectUri: redirectUri ?? getGoogleDriveRedirectUri(),
-    }),
-  });
-  if (!response.ok) {
-    throw Error(`Unable to complete Google Drive OAuth (${response.status})`);
-  }
-  const data = (await response.json()) as Partial<GoogleDriveSession>;
-  if (typeof data.accessToken !== "string" || typeof data.expiresAt !== "number") {
-    throw Error("Invalid Google Drive OAuth session response");
-  }
-  return {
-    accessToken: data.accessToken,
-    expiresAt: data.expiresAt,
-    ...(typeof data.refreshToken === "string" && data.refreshToken.length > 0
-      ? { refreshToken: data.refreshToken }
-      : {}),
-    ...(typeof data.email === "string" ? { email: data.email } : {}),
-  };
-}
-
-export async function refreshGoogleDriveAuthToken(refreshToken: string): Promise<{
-  accessToken: string;
-  expiresAt: number;
-  refreshToken?: string;
-}> {
-  const response = await fetch(`${getWorkerBaseUrl()}/google-drive/auth/refresh`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({ refreshToken }),
-  });
-  if (!response.ok) {
-    throw Error(`Unable to refresh Google Drive OAuth (${response.status})`);
-  }
-  const data = (await response.json()) as Partial<GoogleDriveSession>;
-  if (typeof data.accessToken !== "string" || typeof data.expiresAt !== "number") {
-    throw Error("Invalid Google Drive OAuth refresh response");
-  }
-  return {
-    accessToken: data.accessToken,
-    expiresAt: data.expiresAt,
-    ...(typeof data.refreshToken === "string" && data.refreshToken.length > 0
-      ? { refreshToken: data.refreshToken }
-      : {}),
-  };
-}
-
-let inFlightSessionRefresh: Promise<GoogleDriveSession | null> | null = null;
-
-export async function ensureValidGoogleDriveSession(): Promise<GoogleDriveSession | null> {
-  const current = getStoredGoogleDriveSession();
-  if (!current) {
-    return null;
-  }
-  if (current.expiresAt - SESSION_REFRESH_BUFFER_MS > Date.now()) {
-    return current;
-  }
-  if (!current.refreshToken) {
-    setStoredGoogleDriveSession(null);
-    return null;
-  }
-  if (inFlightSessionRefresh) {
-    return inFlightSessionRefresh;
-  }
-  const refreshToken = current.refreshToken;
-  inFlightSessionRefresh = (async () => {
-    try {
-      const refreshed = await refreshGoogleDriveAuthToken(refreshToken);
-      const updatedSession: GoogleDriveSession = {
-        accessToken: refreshed.accessToken,
-        expiresAt: refreshed.expiresAt,
-        refreshToken: refreshed.refreshToken ?? refreshToken,
-        ...(current.email ? { email: current.email } : {}),
-      };
-      setStoredGoogleDriveSession(updatedSession);
-      return updatedSession;
-    } catch {
-      setStoredGoogleDriveSession(null);
-      return null;
-    } finally {
-      inFlightSessionRefresh = null;
-    }
-  })();
-  return inFlightSessionRefresh;
-}
-
-export async function findOrCreateDriveFolder(
+async function findOrCreateFolder(
   accessToken: string,
   name: string,
   parentId?: string,
@@ -225,7 +147,7 @@ export async function findOrCreateDriveFolder(
   return { id: created.id, created: true };
 }
 
-export async function listDriveFilesInFolder(
+async function listFilesInFolder(
   accessToken: string,
   folderId: string,
 ): Promise<DriveFileEntry[]> {
@@ -244,7 +166,7 @@ export async function listDriveFilesInFolder(
   return data.files ?? [];
 }
 
-export async function uploadFileToDrive(
+async function uploadFile(
   accessToken: string,
   folderId: string,
   file: { name: string; mimeType: string; content: Blob | string },
@@ -298,7 +220,7 @@ export async function uploadFileToDrive(
   }
 }
 
-export function canRunDriveAutoSync(): boolean {
+function canRunAutoSync(): boolean {
   if (!getNavigatorOnline() || !getStoredGoogleDriveDuplicationEnabled()) {
     return false;
   }
@@ -308,7 +230,7 @@ export function canRunDriveAutoSync(): boolean {
   return true;
 }
 
-export async function syncFileToCourseDriveFolder(options: {
+async function syncFileToCourseFolder(options: {
   courseName: string;
   file: {
     name: string;
@@ -317,22 +239,22 @@ export async function syncFileToCourseDriveFolder(options: {
     content: Blob | string;
   };
 }): Promise<boolean> {
-  if (!canRunDriveAutoSync()) {
+  if (!canRunAutoSync()) {
     return false;
   }
   const limitBytes = getStoredGoogleDriveLimitMb() * BYTES_PER_MEGABYTE;
   if (options.file.sizeBytes > limitBytes) {
     return false;
   }
-  const session = await ensureValidGoogleDriveSession();
+  const session = await googleSession.ensureValid();
   if (!session) {
     return false;
   }
-  const { id: rootFolderId } = await findOrCreateDriveFolder(
+  const { id: rootFolderId } = await findOrCreateFolder(
     session.accessToken,
     GOOGLE_DRIVE_ROOT_FOLDER_NAME,
   );
-  const { id: courseFolderId, created } = await findOrCreateDriveFolder(
+  const { id: courseFolderId, created } = await findOrCreateFolder(
     session.accessToken,
     options.courseName,
     rootFolderId,
@@ -343,13 +265,13 @@ export async function syncFileToCourseDriveFolder(options: {
   }
   const existingFiles = created
     ? []
-    : await listDriveFilesInFolder(session.accessToken, courseFolderId);
+    : await listFilesInFolder(session.accessToken, courseFolderId);
   const existing = existingFiles.find((entry) => entry.name === options.file.name);
   if (existing?.id) {
     markFileSyncedInCache(cacheKey, existing.id);
     return false;
   }
-  const uploadedId = await uploadFileToDrive(session.accessToken, courseFolderId, options.file);
+  const uploadedId = await uploadFile(session.accessToken, courseFolderId, options.file);
   markFileSyncedInCache(cacheKey, uploadedId);
   return true;
 }
@@ -357,17 +279,17 @@ export async function syncFileToCourseDriveFolder(options: {
 let inFlightDriveSync: Promise<number> | null = null;
 let driveSyncEpoch = 0;
 
-export function cancelInFlightDriveSync(): void {
+function cancelInFlightSync(): void {
   inFlightDriveSync = null;
   driveSyncEpoch += 1;
 }
 
 onDatabaseReset(() => {
-  cancelInFlightDriveSync();
+  cancelInFlightSync();
 });
 
-export function syncAllFavoriteCoursesToDrive(canvasToken: string): Promise<number> {
-  if (!canvasToken || !canRunDriveAutoSync()) {
+function syncAllFavoriteCourses(canvasToken: string): Promise<number> {
+  if (!canvasToken || !canRunAutoSync()) {
     return Promise.resolve(0);
   }
   if (inFlightDriveSync) {
@@ -376,8 +298,8 @@ export function syncAllFavoriteCoursesToDrive(canvasToken: string): Promise<numb
 
   const expectedEpoch = driveSyncEpoch;
   const promise = (async (): Promise<number> => {
-    const initialSession = await ensureValidGoogleDriveSession();
-    if (!initialSession || !canRunDriveAutoSync() || expectedEpoch !== driveSyncEpoch) {
+    const initialSession = await googleSession.ensureValid();
+    if (!initialSession || !canRunAutoSync() || expectedEpoch !== driveSyncEpoch) {
       return 0;
     }
 
@@ -388,13 +310,13 @@ export function syncAllFavoriteCoursesToDrive(canvasToken: string): Promise<numb
     }
     if (
       favoriteCourses.length === 0 ||
-      !canRunDriveAutoSync() ||
+      !canRunAutoSync() ||
       expectedEpoch !== driveSyncEpoch
     ) {
       return 0;
     }
 
-    const { id: rootFolderId } = await findOrCreateDriveFolder(
+    const { id: rootFolderId } = await findOrCreateFolder(
       initialSession.accessToken,
       GOOGLE_DRIVE_ROOT_FOLDER_NAME,
     );
@@ -402,7 +324,7 @@ export function syncAllFavoriteCoursesToDrive(canvasToken: string): Promise<numb
     let uploadedCount = 0;
 
     for (const course of favoriteCourses) {
-      if (!canRunDriveAutoSync() || expectedEpoch !== driveSyncEpoch) {
+      if (!canRunAutoSync() || expectedEpoch !== driveSyncEpoch) {
         break;
       }
       const limitBytes = getStoredGoogleDriveLimitMb() * BYTES_PER_MEGABYTE;
@@ -420,24 +342,24 @@ export function syncAllFavoriteCoursesToDrive(canvasToken: string): Promise<numb
         continue;
       }
 
-      const courseSession = await ensureValidGoogleDriveSession();
-      if (!courseSession || !canRunDriveAutoSync() || expectedEpoch !== driveSyncEpoch) {
+      const courseSession = await googleSession.ensureValid();
+      if (!courseSession || !canRunAutoSync() || expectedEpoch !== driveSyncEpoch) {
         break;
       }
 
-      const { id: courseFolderId, created } = await findOrCreateDriveFolder(
+      const { id: courseFolderId, created } = await findOrCreateFolder(
         courseSession.accessToken,
         course.name,
         rootFolderId,
       );
       const existingFiles = created
         ? []
-        : await listDriveFilesInFolder(courseSession.accessToken, courseFolderId);
+        : await listFilesInFolder(courseSession.accessToken, courseFolderId);
       const existingNames = new Set(existingFiles.map((entry) => entry.name));
       const syncedCache = getSyncedFilesCache();
 
       for (const file of candidates) {
-        if (!canRunDriveAutoSync() || expectedEpoch !== driveSyncEpoch) {
+        if (!canRunAutoSync() || expectedEpoch !== driveSyncEpoch) {
           break;
         }
         const fileName = file.display_name || file.filename;
@@ -446,8 +368,8 @@ export function syncAllFavoriteCoursesToDrive(canvasToken: string): Promise<numb
           continue;
         }
 
-        const uploadSession = await ensureValidGoogleDriveSession();
-        if (!uploadSession || !canRunDriveAutoSync() || expectedEpoch !== driveSyncEpoch) {
+        const uploadSession = await googleSession.ensureValid();
+        if (!uploadSession || !canRunAutoSync() || expectedEpoch !== driveSyncEpoch) {
           break;
         }
 
@@ -471,7 +393,7 @@ export function syncAllFavoriteCoursesToDrive(canvasToken: string): Promise<numb
         }
 
         try {
-          const uploadedId = await uploadFileToDrive(uploadSession.accessToken, courseFolderId, {
+          const uploadedId = await uploadFile(uploadSession.accessToken, courseFolderId, {
             name: fileName,
             mimeType,
             content,
@@ -496,44 +418,32 @@ export function syncAllFavoriteCoursesToDrive(canvasToken: string): Promise<numb
   return promise;
 }
 
-export interface NotebookExportSourceFile {
-  id?: number;
-  name: string;
-  mimeType: string;
-  content: Blob | string;
-}
-
-export interface ExportCourseToNotebookResult {
-  mode: "reused" | "created";
-  folderId: string;
-  folderName: string;
-  fileCount: number;
-  uploadedCount?: number;
-  reusedCount?: number;
-  notebookUrl: string;
-}
-
-export async function exportCourseToNotebook(options: {
-  accessToken: string;
+async function exportCourseToNotebook(options: {
+  accessToken?: string;
   courseId: number;
   courseName: string;
   notebookName?: string;
   notebookUrl?: string;
   files: readonly NotebookExportSourceFile[];
 }): Promise<ExportCourseToNotebookResult> {
+  const accessToken = options.accessToken ?? (await googleSession.ensureValid())?.accessToken;
+  if (!accessToken) {
+    throw Error("Tu sesión de Google expiró. Vuelve a iniciar sesión en Ajustes → Servicios de Google.");
+  }
+
   const targetNotebookUrl = options.notebookUrl?.trim() || "https://notebooklm.google.com/";
-  const { id: rootFolderId } = await findOrCreateDriveFolder(
-    options.accessToken,
+  const { id: rootFolderId } = await findOrCreateFolder(
+    accessToken,
     GOOGLE_DRIVE_ROOT_FOLDER_NAME,
   );
-  const { id: courseFolderId, created } = await findOrCreateDriveFolder(
-    options.accessToken,
+  const { id: courseFolderId, created } = await findOrCreateFolder(
+    accessToken,
     options.courseName,
     rootFolderId,
   );
   const existingFiles = created
     ? []
-    : await listDriveFilesInFolder(options.accessToken, courseFolderId);
+    : await listFilesInFolder(accessToken, courseFolderId);
   const existingByName = new Map(existingFiles.map((file) => [file.name, file.id]));
   const syncedCache = getSyncedFilesCache();
 
@@ -566,7 +476,7 @@ export async function exportCourseToNotebook(options: {
       continue;
     }
 
-    const uploadedId = await uploadFileToDrive(options.accessToken, courseFolderId, source);
+    const uploadedId = await uploadFile(accessToken, courseFolderId, source);
     markFileSyncedInCache(cacheKey, uploadedId);
     existingByName.set(source.name, uploadedId);
     uploadedCount += 1;
@@ -582,3 +492,16 @@ export async function exportCourseToNotebook(options: {
     notebookUrl: targetNotebookUrl,
   };
 }
+
+export const driveRepository: DriveRepository = {
+  rootFolderName: GOOGLE_DRIVE_ROOT_FOLDER_NAME,
+  scope: GOOGLE_DRIVE_SCOPE,
+  findOrCreateFolder,
+  listFilesInFolder,
+  uploadFile,
+  canRunAutoSync,
+  syncFileToCourseFolder,
+  cancelInFlightSync,
+  syncAllFavoriteCourses,
+  exportCourseToNotebook,
+};
