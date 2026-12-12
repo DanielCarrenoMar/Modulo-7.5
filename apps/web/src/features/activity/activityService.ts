@@ -5,6 +5,19 @@ import {
   getStoredAssignmentsForCourses,
   getStoredFavoriteCourses,
 } from "../../lib/storage/db.ts";
+import { localActivityRepository } from "./repository/localActivityRepository.ts";
+import { remoteActivityRepository } from "./repository/remoteActivityRepository.ts";
+
+export async function markActivityAsSeen(
+  isoTimestamp: string,
+  token: string,
+  options?: { syncRemote?: boolean },
+): Promise<void> {
+  await localActivityRepository.saveLastSeenActivityAt(isoTimestamp);
+  if (options?.syncRemote && token) {
+    await remoteActivityRepository.saveLastSeenActivityAt(isoTimestamp).catch(() => {});
+  }
+}
 
 export function useActivityUnreadCheck(token: string) {
   return useQuery({

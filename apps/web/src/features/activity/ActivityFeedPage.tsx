@@ -11,12 +11,8 @@ import {
 import { useEffect, useState } from "react";
 import { useAppUpdates } from "../../service/appUpdatesService.ts";
 import { useFavoriteAssignments } from "../../service/canvasService.ts";
-import { updateActivityLastSeenOnWorker } from "../../lib/push/pushApi.ts";
-import {
-  getStoredServerSyncEnabled,
-  setStoredLastSeenActivityAt,
-  usePat,
-} from "../../lib/storage/preferences.ts";
+import { getStoredServerSyncEnabled, usePat } from "../../lib/storage/preferences.ts";
+import { markActivityAsSeen } from "./activityService.ts";
 import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
@@ -178,10 +174,9 @@ export function ActivityFeedPage() {
   useEffect(() => {
     const seenMs = Math.max(Date.now(), maxEntryTimestampMs + 1000);
     const seenIso = (Reflect.construct(Date, [seenMs]) as Date).toISOString();
-    setStoredLastSeenActivityAt(seenIso);
-    if (token && getStoredServerSyncEnabled()) {
-      void updateActivityLastSeenOnWorker(token, seenIso).catch(() => {});
-    }
+    void markActivityAsSeen(seenIso, token, {
+      syncRemote: getStoredServerSyncEnabled(),
+    });
   }, [token, maxEntryTimestampMs]);
 
   return (
