@@ -24,11 +24,11 @@ Activate when the user asks to draft, format, query, or publish Módulo 7.5 upda
 
 ## Decision Gates
 
-| Request | Action |
-|---------|--------|
-| Draft only ("borrador", "redacta") | Return `title`, `content_markdown`, and suggested `published_at` without touching D1. |
-| Publish to preview/prod D1 | Confirm target (`modulo75-db-preview` and/or `modulo75-db`), then execute `INSERT INTO app_updates (title, content_markdown, published_at)` via Wrangler. |
-| Inspect previous updates | Query `SELECT id, title, content_markdown, published_at FROM app_updates ORDER BY published_at DESC, id DESC LIMIT 5;` via Wrangler. |
+| Request                            | Action                                                                                                                                                    |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Draft only ("borrador", "redacta") | Return `title`, `content_markdown`, and suggested `published_at` without touching D1.                                                                     |
+| Publish to preview/prod D1         | Confirm target (`modulo75-db-preview` and/or `modulo75-db`), then execute `INSERT INTO app_updates (title, content_markdown, published_at)` via Wrangler. |
+| Inspect previous updates           | Query `SELECT id, title, content_markdown, published_at FROM app_updates ORDER BY published_at DESC, id DESC LIMIT 5;` via Wrangler.                      |
 
 ## Execution Steps
 
@@ -40,6 +40,7 @@ Activate when the user asks to draft, format, query, or publish Módulo 7.5 upda
 ## Output Contract
 
 Return:
+
 - `title`: formatted update title.
 - `content_markdown`: formatted Markdown body inside a fenced block ready to copy or insert.
 - If published to D1: target database name(s) and inserted row result.
