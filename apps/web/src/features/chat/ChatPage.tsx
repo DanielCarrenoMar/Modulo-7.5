@@ -1,5 +1,6 @@
 import {
   formatUtcMinus4DateInput,
+  isActiveCustomEvent,
   serializeReplyMessage,
   serializeSharedCalendarMessage,
   type CustomCalendarEvent,
@@ -13,7 +14,7 @@ import {
   type CanvasConversationAttachment,
   type CanvasConversationMessage,
 } from "../../repository/canvasRepository.ts";
-import { getStoredCustomEvents } from "../../lib/storage/db.ts";
+import { localCalendarRepository } from "../../repository/calendar/localCalendarRepository.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { saveCustomCalendarEvents } from "../../service/calendarSyncService.ts";
 import {
@@ -236,9 +237,9 @@ export function ChatPage() {
     }
   }
 
-  function enrichParticipantsWithAvatar<
-    T extends { id: number; avatar_url?: string | null },
-  >(list: readonly T[]): T[] {
+  function enrichParticipantsWithAvatar<T extends { id: number; avatar_url?: string | null }>(
+    list: readonly T[],
+  ): T[] {
     return list.map((participant) => {
       if (participant.avatar_url) {
         return participant;
@@ -433,7 +434,8 @@ export function ChatPage() {
     cardKey: string,
     payload: SharedCalendarMessagePayload,
   ): Promise<void> {
-    const existing = await getStoredCustomEvents();
+    const snapshot = await localCalendarRepository.getSnapshot();
+    const existing = snapshot.customEvents.filter(isActiveCustomEvent);
     const existingIds = new Set(existing.map((e) => e.id));
     const toImport: CustomCalendarEvent[] = payload.events.map((evt) => ({
       id: buildDeterministicSharedEventId(evt.title, evt.dueAt, evt.courseId),
