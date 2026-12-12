@@ -77,6 +77,7 @@ vi.mock("@phosphor-icons/react", () => {
     "FileXls",
     "FileZip",
     "GearSix",
+    "GithubLogo",
     "HardDrives",
     "Image",
     "Info",

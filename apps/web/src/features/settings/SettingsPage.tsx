@@ -5,12 +5,12 @@ import {
   CloudArrowUp,
   CloudCheck,
   HardDrives,
+  Info,
   Palette,
   ShieldCheck,
   Sparkle,
 } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
 import { useAiProviderConfig } from "../../lib/ai/config.ts";
 import { AI_PROVIDER_CATALOG } from "../../lib/ai/models.ts";
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
@@ -342,24 +342,15 @@ export function SettingsPage() {
         />
       </SettingsGroup>
 
-      <div className="space-y-1.5 pt-2 text-center text-xs text-[var(--text-secondary)]">
-        <p>v1.0.0-Beta-3. Desarrollada por Daniel Carreño y Juan Acevedo</p>
-        <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-          <Link
-            to="/settings/privacy-policy"
-            className="font-medium text-[var(--brand-primary)] underline-offset-2 hover:underline"
-          >
-            Política de Privacidad
-          </Link>
-          <span aria-hidden="true">·</span>
-          <Link
-            to="/settings/terms"
-            className="font-medium text-[var(--brand-primary)] underline-offset-2 hover:underline"
-          >
-            Condiciones de Servicio
-          </Link>
-        </p>
-      </div>
+      <SettingsGroup title="Información">
+        <SettingsNavRow
+          to="/settings/about"
+          icon={Info}
+          iconColorClassName="bg-sky-500"
+          title="Acerca de la app"
+          subtitle="v1.0.0-Beta-3"
+        />
+      </SettingsGroup>
 
       {showConsentModal ? (
         <dialog

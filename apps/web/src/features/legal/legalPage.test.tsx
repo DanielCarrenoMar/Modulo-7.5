@@ -40,11 +40,34 @@ describe("Privacy Policy and Terms of Service pages", () => {
     expect(screen.getByRole("link", { name: /volver al inicio/i })).toHaveAttribute("href", "/");
   });
 
-  it("links to both pages from the end of Settings and supports back navigation", async () => {
+  it("links to About, developer socials, repository, and legal pages from Settings with back navigation", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(screen.getByRole("link", { name: /acerca de la app/i }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Acerca de la app" }),
+    ).toBeInTheDocument();
+
+    expect(screen.getByRole("link", { name: /linkedin/i })).toHaveAttribute(
+      "href",
+      "https://www.linkedin.com/in/daniel-carre%C3%B1o-6209b1362",
+    );
+    expect(screen.getByRole("link", { name: /^x$/i })).toHaveAttribute(
+      "href",
+      "https://x.com/danielcarrenoma",
+    );
+    const githubLinks = screen.getAllByRole("link", { name: /github/i });
+    expect(githubLinks.map((link) => link.getAttribute("href"))).toEqual(
+      expect.arrayContaining([
+        "https://github.com/DanielCarrenoMar",
+        "https://github.com/davijuan69",
+        "https://github.com/DanielCarrenoMar/Modulo-7.5",
+      ]),
+    );
+
     const privacyLink = screen.getByRole("link", { name: /^política de privacidad$/i });
     const termsLink = screen.getByRole("link", { name: /^condiciones de servicio$/i });
     expect(privacyLink).toHaveAttribute("href", "/settings/privacy-policy");
@@ -60,7 +83,9 @@ describe("Privacy Policy and Terms of Service pages", () => {
 
     const header = screen.getByRole("banner");
     await user.click(within(header).getByRole("button", { name: /volver/i }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Acerca de la app" }),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("link", { name: /^condiciones de servicio$/i }));
     expect(
