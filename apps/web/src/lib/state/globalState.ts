@@ -1,4 +1,4 @@
-import { getStoredPat, subscribePat } from "../auth/session.ts";
+import { getStoredPat, subscribePat } from "../auth/canvasSession.ts";
 import { createLocalStorageStore } from "../storage/localStorageStore.ts";
 
 export const EXPANDED_MODULES_STORAGE_KEY = "modulo7:expanded-modules-by-course";
