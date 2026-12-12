@@ -52,15 +52,14 @@ import {
   setCourseFilesForbidden,
   type OfflineStorageUsage,
 } from "../storage/db.ts";
+import { fetchOrderedFavoriteCourses } from "../sync/courseSync.ts";
+import { collectLinkedFileIds, resolveFreshFileMetadata } from "../sync/fileSync.ts";
 import {
-  canRunOfflineSync,
-  collectLinkedFileIds,
-  fetchOrderedFavoriteCourses,
-  resolveFreshFileMetadata,
   syncFavoriteCourseDetailsInBackground,
   syncFavoriteCoursesOffline,
 } from "../sync/offlineSync.ts";
-import { createCanvasClient } from "./client.ts";
+import { canRunOfflineSync } from "../sync/syncState.ts";
+import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { isCanvasApiError } from "./errors.ts";
 import { runWithConcurrency } from "./requestScheduler.ts";
 
@@ -116,7 +115,6 @@ const LOCAL_ONLY_COMPARISON_KEYS = new Set([
   "cachedOffline",
   "key",
   "courseId",
-  "favoriteOrder",
   "allCoursesOrder",
 ]);
 
@@ -303,7 +301,7 @@ export function profileQueryOptions(token: string) {
           return cached ? { hit: true, data: cached } : { hit: false };
         },
         fetchAndPersist: async () => {
-          const profile = await createCanvasClient(token).getProfile();
+          const profile = await createCanvasRepository(token).getProfile();
           await saveMetaValue("profile", profile);
           return profile;
         },
@@ -325,7 +323,7 @@ export function userColorsQueryOptions(token: string) {
             : { hit: false, fallback: { custom_colors: {} } };
         },
         fetchAndPersist: async () => {
-          const colors = await createCanvasClient(token).getUserColors();
+          const colors = await createCanvasRepository(token).getUserColors();
           await saveMetaValue("userColors", colors);
           return colors;
         },
@@ -382,7 +380,7 @@ export function allCoursesQueryOptions(token: string) {
           return cached.length > 0 ? { hit: true, data: cached } : { hit: false, fallback: [] };
         },
         fetchAndPersist: async ({ isStale }) => {
-          const courses = await createCanvasClient(token).getAllCourses();
+          const courses = await createCanvasRepository(token).getAllCourses();
           if (!isStale()) {
             await saveAllCourses(courses);
           }
@@ -404,7 +402,7 @@ export function courseDetailQueryOptions(token: string, courseId: number) {
           return cached ? { hit: true, data: cached } : { hit: false };
         },
         fetchAndPersist: async ({ isStale }) => {
-          const course = await createCanvasClient(token).getCourse(courseId);
+          const course = await createCanvasRepository(token).getCourse(courseId);
           if (!isStale()) {
             await saveCourseDetail(course);
           }
@@ -426,7 +424,7 @@ export function courseFrontPageQueryOptions(token: string, courseId: number) {
           return cached.found ? { hit: true, data: cached.page } : { hit: false, fallback: null };
         },
         fetchAndPersist: async () => {
-          const page = await createCanvasClient(token).getCourseFrontPage(courseId);
+          const page = await createCanvasRepository(token).getCourseFrontPage(courseId);
           await saveCourseFrontPage(courseId, page);
           return page;
         },
@@ -446,7 +444,7 @@ export function courseModulesQueryOptions(token: string, courseId: number) {
           return cached.length > 0 ? { hit: true, data: cached } : { hit: false, fallback: [] };
         },
         fetchAndPersist: async () => {
-          const modules = await createCanvasClient(token).getCourseModules(courseId);
+          const modules = await createCanvasRepository(token).getCourseModules(courseId);
           await saveCourseModules(courseId, modules);
           return modules;
         },
@@ -466,7 +464,7 @@ async function resolveLinkedCourseFilesOnForbidden(
   let modules: readonly CanvasModule[] = storedModules;
   if (modules.length === 0) {
     try {
-      modules = await createCanvasClient(token).getCourseModules(courseId);
+      modules = await createCanvasRepository(token).getCourseModules(courseId);
     } catch {
       modules = [];
     }
@@ -520,7 +518,7 @@ export function courseFilesQueryOptions(token: string, courseId: number) {
           return { hit: false, fallback: { files: [], forbidden: false } };
         },
         fetchAndPersist: async () => {
-          const files = await createCanvasClient(token).getCourseFiles(courseId);
+          const files = await createCanvasRepository(token).getCourseFiles(courseId);
           const modules = await getStoredCourseModules(courseId);
           const linkedIds = collectLinkedFileIds(modules);
           await setCourseFilesForbidden(courseId, false);
@@ -558,7 +556,7 @@ export function coursePageQueryOptions(token: string, courseId: number, pageUrl:
           return cached ? { hit: true, data: cached } : { hit: false };
         },
         fetchAndPersist: async () => {
-          const page = await createCanvasClient(token).getCoursePage(courseId, pageUrl);
+          const page = await createCanvasRepository(token).getCoursePage(courseId, pageUrl);
           await saveCoursePage(courseId, page);
           return page;
         },
@@ -579,7 +577,7 @@ export function courseAssignmentsQueryOptions(token: string, courseId: number) {
           return cached.length > 0 ? { hit: true, data: cached } : { hit: false, fallback: [] };
         },
         fetchAndPersist: async () => {
-          const assignments = await createCanvasClient(token).getCourseAssignments(courseId);
+          const assignments = await createCanvasRepository(token).getCourseAssignments(courseId);
           detectedDiffs = await persistAssignmentsWithDiffs(courseId, assignments);
           return assignments;
         },
@@ -605,7 +603,8 @@ export function courseAnnouncementsQueryOptions(token: string, courseId: number)
           return cached.length > 0 ? { hit: true, data: cached } : { hit: false, fallback: [] };
         },
         fetchAndPersist: async () => {
-          const announcements = await createCanvasClient(token).getCourseAnnouncements(courseId);
+          const announcements =
+            await createCanvasRepository(token).getCourseAnnouncements(courseId);
           await saveCourseAnnouncements(courseId, announcements);
           return announcements;
         },
@@ -625,7 +624,7 @@ export function courseTabsQueryOptions(token: string, courseId: number) {
           return cached !== null ? { hit: true, data: cached } : { hit: false, fallback: [] };
         },
         fetchAndPersist: async () => {
-          const tabs = await createCanvasClient(token).getCourseTabs(courseId);
+          const tabs = await createCanvasRepository(token).getCourseTabs(courseId);
           await saveCourseTabs(courseId, tabs);
           return tabs;
         },
@@ -645,7 +644,7 @@ export function coursePeopleQueryOptions(token: string, courseId: number) {
           return cached.length > 0 ? { hit: true, data: cached } : { hit: false, fallback: [] };
         },
         fetchAndPersist: async () => {
-          const people = await createCanvasClient(token).getCoursePeople(courseId);
+          const people = await createCanvasRepository(token).getCoursePeople(courseId);
           await saveCoursePeople(courseId, people);
           return people;
         },
@@ -671,7 +670,7 @@ export function courseConferencesQueryOptions(token: string, courseId: number) {
           return cached.length > 0 ? { hit: true, data: cached } : { hit: false, fallback: [] };
         },
         fetchAndPersist: async () => {
-          const conferences = await createCanvasClient(token).getCourseConferences(courseId);
+          const conferences = await createCanvasRepository(token).getCourseConferences(courseId);
           await saveCourseConferences(courseId, conferences);
           return conferences;
         },
@@ -707,7 +706,7 @@ export function favoriteAssignmentsQueryOptions(token: string) {
           };
         },
         fetchAndPersist: async ({ isStale }) => {
-          const canvasClient = createCanvasClient(token);
+          const canvasClient = createCanvasRepository(token);
           const courses = await canvasClient.getFavoriteCourses();
           if (isStale()) {
             return { courses, assignments: [], courseNameById: {}, diffs: [] };

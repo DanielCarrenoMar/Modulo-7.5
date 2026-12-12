@@ -1,4 +1,4 @@
-import type { PushPreferences } from "@modulo7/shared";
+import { isActiveCustomEvent, type PushPreferences } from "@modulo7/shared";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -9,21 +9,13 @@ import {
 import {
   buildWebcalFeedUrl,
   getNotificationPermissionState,
-  getPushPreferencesFromWorker,
   hasActivePushSubscription,
   isStandalonePwa,
   obtainWebPushSubscription,
   showLocalNotification,
   subscribePushOnWorker,
-  syncCalendarEventsOnWorker,
-  updatePushPreferencesOnWorker,
   type NotificationPermissionState,
 } from "../../lib/push/pushApi.ts";
-import {
-  getDeletedCalendarEventUids,
-  getStoredCustomEvents,
-  mergeDeletedCalendarEventUids,
-} from "../../lib/storage/db.ts";
 import {
   getStoredFeedToken,
   getStoredPushPreferences,
@@ -35,15 +27,19 @@ import {
   usePushPreferences,
   useServerSyncEnabled,
 } from "../../lib/storage/preferences.ts";
+import { localCalendarRepository } from "../../repository/calendar/localCalendarRepository.ts";
+import { remoteCalendarRepository } from "../../repository/calendar/remoteCalendarRepository.ts";
+import { localPushPreferencesRepository } from "./repository/localPushPreferencesRepository.ts";
+import { remotePushPreferencesRepository } from "./repository/remotePushPreferencesRepository.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
-import { Card } from "../../ui/Card.tsx";
+import { Card } from "../../component/Card.tsx";
 import { NotificationPermissionGuide } from "./component/NotificationPermissionGuide.tsx";
 import { SettingsGroup } from "./component/SettingsShared.tsx";
 
 const REMINDER_WINDOWS = [
-  { hours: 24, label: "24h antes" },
-  { hours: 6, label: "6h antes" },
-  { hours: 2, label: "2h antes" },
+  { hours: 168, label: "7 días antes" },
+  { hours: 72, label: "3 días antes" },
+  { hours: 24, label: "1 día antes" },
 ] as const;
 
 interface SwitchRowProps {
@@ -125,20 +121,17 @@ export function NotificationSettingsPage() {
     let cancelled = false;
     hasLocalEditRef.current = false;
 
-    void getPushPreferencesFromWorker(token)
+    void remotePushPreferencesRepository
+      .getPreferences()
       .then((response) => {
         if (cancelled || hasLocalEditRef.current) {
           return;
         }
-        if (typeof response.enabled === "boolean") {
-          setStoredServerSyncEnabled(response.enabled);
-        }
-        if (response.preferences) {
-          setStoredPushPreferences(response.preferences);
-        }
-        if (response.preferences?.calendarFeedEnabled && response.feedToken) {
+        setStoredServerSyncEnabled(response.enabled);
+        void localPushPreferencesRepository.savePreferences(response.preferences);
+        if (response.preferences.calendarFeedEnabled && response.feedToken) {
           setStoredFeedToken(response.feedToken);
-        } else if (response.preferences && !response.preferences.calendarFeedEnabled) {
+        } else if (!response.preferences.calendarFeedEnabled) {
           setStoredFeedToken(null);
         }
         if (typeof response.subscribed === "boolean") {
@@ -189,10 +182,9 @@ export function NotificationSettingsPage() {
             }
           }
         }
-        const [customEvents, deletedEventUids] = await Promise.all([
-          getStoredCustomEvents(),
-          getDeletedCalendarEventUids(),
-        ]);
+        const localCalendar = await localCalendarRepository.getSnapshot();
+        const customEvents = localCalendar.customEvents.filter(isActiveCustomEvent);
+        const deletedEventUids = localCalendar.deletedEventUids;
         response = await subscribePushOnWorker(token, {
           subscription,
           preferences: next,
@@ -200,30 +192,33 @@ export function NotificationSettingsPage() {
           deletedEventUids,
         });
         if (Array.isArray(response.deletedEventUids)) {
-          await mergeDeletedCalendarEventUids(response.deletedEventUids);
+          await localCalendarRepository.saveChanges({
+            deletedEventUids: response.deletedEventUids,
+          });
         }
         if (options?.needsPushSubscription && subscription) {
           setHasSubscribedPush(true);
         }
         if (next.calendarFeedEnabled && (customEvents.length > 0 || deletedEventUids.length > 0)) {
-          await syncCalendarEventsOnWorker(token, {
+          await remoteCalendarRepository.saveChanges({
             customEvents,
             deletedEventUids,
           });
         }
       } else {
-        response = await updatePushPreferencesOnWorker(token, next);
+        response = await remotePushPreferencesRepository.savePreferences(next);
         if (options?.syncCalendarEvents && next.calendarFeedEnabled) {
-          const [customEvents, deletedEventUids] = await Promise.all([
-            getStoredCustomEvents(),
-            getDeletedCalendarEventUids(),
-          ]);
-          const syncResponse = await syncCalendarEventsOnWorker(token, {
+          const localCalendar = await localCalendarRepository.getSnapshot();
+          const customEvents = localCalendar.customEvents.filter(isActiveCustomEvent);
+          const deletedEventUids = localCalendar.deletedEventUids;
+          const syncResponse = await remoteCalendarRepository.saveChanges({
             customEvents,
             deletedEventUids,
           });
-          if (Array.isArray(syncResponse.deletedEventUids)) {
-            await mergeDeletedCalendarEventUids(syncResponse.deletedEventUids);
+          if (syncResponse.deletedEventUids.length > 0) {
+            await localCalendarRepository.saveChanges({
+              deletedEventUids: syncResponse.deletedEventUids,
+            });
           }
         }
       }
@@ -235,7 +230,7 @@ export function NotificationSettingsPage() {
       }
     } catch {
       if (options?.rollback) {
-        setStoredPushPreferences(options.rollback.preferences);
+        void localPushPreferencesRepository.savePreferences(options.rollback.preferences);
         setStoredFeedToken(options.rollback.feedToken);
       }
       toast.error("No se pudo sincronizar la configuración con el servidor.");

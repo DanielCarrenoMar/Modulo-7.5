@@ -143,7 +143,7 @@ function mapUserRow(row: D1UserRow): StoredUserRecord {
     preferences: parseJsonField<PushPreferences>(row.preferences_json, {
       gradeNotificationsEnabled: false,
       remindersEnabled: false,
-      reminderWindowsHours: [24, 6, 2],
+      reminderWindowsHours: [168, 72, 24],
       calendarFeedEnabled: false,
       messageNotificationsEnabled: false,
     }),
@@ -244,7 +244,9 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
     },
     async getCalendarEvents(userId) {
       const result = await db
-        .prepare("SELECT * FROM calendar_events WHERE user_id = ? ORDER BY event_date ASC, event_id ASC")
+        .prepare(
+          "SELECT * FROM calendar_events WHERE user_id = ? ORDER BY event_date ASC, event_id ASC",
+        )
         .bind(userId)
         .all<D1CalendarEventRow>();
       return result.results.map(mapCalendarEventRow);

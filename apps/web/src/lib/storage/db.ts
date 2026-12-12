@@ -3,7 +3,6 @@ import {
   isCustomEventUid,
   mergeCustomCalendarEvents,
   type AssignmentDiffRecord,
-  type CalendarEventOverride,
   type CanvasAnnouncement,
   type CanvasAssignment,
   type CanvasConference,
@@ -21,7 +20,6 @@ export interface StoredCourse extends CanvasCourse {
   isFavorite: boolean;
   filesAccessForbidden?: boolean;
   lastSyncedAt?: string;
-  favoriteOrder?: number;
   allCoursesOrder?: number;
 }
 
@@ -289,13 +287,16 @@ export async function saveFavoriteCourses(courses: readonly CanvasCourse[]): Pro
   }
 
   await withDbRecovery(async (db) => {
-    const existing = await db.courses.toArray();
+    const [existing, effectivePositions] = await Promise.all([
+      db.courses.toArray(),
+      getEffectiveDashboardPositionsFromDb(db),
+    ]);
     const existingById: Record<number, StoredCourse> = {};
     for (const item of existing) {
       existingById[item.id] = item;
     }
 
-    const updates: StoredCourse[] = courses.map((course, index) => {
+    const updates: StoredCourse[] = courses.map((course) => {
       const prev = existingById[course.id];
       return {
         ...prev,
@@ -304,7 +305,6 @@ export async function saveFavoriteCourses(courses: readonly CanvasCourse[]): Pro
         is_favorite: true,
         isFavorite: true,
         lastSyncedAt: now,
-        favoriteOrder: index,
       };
     });
 
@@ -314,13 +314,19 @@ export async function saveFavoriteCourses(courses: readonly CanvasCourse[]): Pro
           ...prev,
           is_favorite: false,
           isFavorite: false,
-          favoriteOrder: undefined,
         });
       }
     }
 
     if (updates.length > 0) {
       await db.courses.bulkPut(updates);
+    }
+
+    if (!effectivePositions && courses.length > 0) {
+      await db.meta.put({
+        key: DASHBOARD_POSITIONS_META_KEY,
+        value: buildDashboardPositionsMap(courses),
+      });
     }
   });
 }
@@ -390,7 +396,6 @@ export async function setCourseFavoriteStatus(
       image_download_url: course.image_download_url ?? existing?.image_download_url ?? null,
       is_favorite: isFavorite,
       isFavorite,
-      favoriteOrder: isFavorite ? existing?.favoriteOrder : undefined,
     });
   });
 }
@@ -407,10 +412,14 @@ function compareCourseOrder(
 
 export async function getStoredFavoriteCourses(): Promise<StoredCourse[]> {
   return withDbRecovery(async (db) => {
-    const all = await db.courses.toArray();
-    return all
-      .filter((course) => course.isFavorite)
-      .sort((a, b) => compareCourseOrder(a.favoriteOrder, b.favoriteOrder, a.id, b.id));
+    const [all, effectivePositions] = await Promise.all([
+      db.courses.toArray(),
+      getEffectiveDashboardPositionsFromDb(db),
+    ]);
+    const favorites = all.filter((course) => course.isFavorite).sort((a, b) => a.id - b.id);
+    return effectivePositions
+      ? sortCoursesByDashboardPositions(favorites, effectivePositions)
+      : favorites;
   });
 }
 
@@ -1056,6 +1065,10 @@ export async function getStoredPeopleForCourses(
   );
 }
 
+export async function getStoredPersonEntriesById(personId: number): Promise<StoredPerson[]> {
+  return withDbRecovery((db) => db.people.where("id").equals(personId).toArray());
+}
+
 export async function saveCourseConferences(
   courseId: number,
   conferences: readonly CanvasConference[],
@@ -1075,9 +1088,9 @@ export async function getStoredCourseConferences(courseId: number): Promise<Stor
 const CUSTOM_EVENTS_META_KEY = "customEvents";
 const PENDING_DELETED_CUSTOM_EVENT_IDS_META_KEY = "pendingDeletedCustomEventIds";
 const PENDING_UPDATED_CUSTOM_EVENT_IDS_META_KEY = "pendingUpdatedCustomEventIds";
+const DASHBOARD_POSITIONS_META_KEY = "dashboardPositions";
 const PENDING_DASHBOARD_POSITIONS_META_KEY = "pendingDashboardPositions";
 const DELETED_CALENDAR_EVENT_UIDS_META_KEY = "deletedCalendarEventUids";
-const CALENDAR_EVENT_OVERRIDES_META_KEY = "calendarEventOverrides";
 
 export async function saveCustomEvents(events: readonly CustomCalendarEvent[]): Promise<void> {
   await saveMetaValue(CUSTOM_EVENTS_META_KEY, [...events]);
@@ -1249,41 +1262,6 @@ export async function removePendingUpdatedCustomEventId(eventId: string): Promis
   return next;
 }
 
-export async function getCalendarEventOverrides(): Promise<Record<string, CalendarEventOverride>> {
-  const stored = await getMetaValue<Record<string, CalendarEventOverride>>(
-    CALENDAR_EVENT_OVERRIDES_META_KEY,
-  );
-  if (!stored || typeof stored !== "object" || Array.isArray(stored)) {
-    return {};
-  }
-  return stored;
-}
-
-export async function saveCalendarEventOverride(
-  override: CalendarEventOverride,
-): Promise<Record<string, CalendarEventOverride>> {
-  const existing = await getCalendarEventOverrides();
-  const next: Record<string, CalendarEventOverride> = {
-    ...existing,
-    [override.uid]: override,
-  };
-  await saveMetaValue(CALENDAR_EVENT_OVERRIDES_META_KEY, next);
-  return next;
-}
-
-export async function removeCalendarEventOverride(
-  uid: string,
-): Promise<Record<string, CalendarEventOverride>> {
-  const existing = await getCalendarEventOverrides();
-  if (!(uid in existing)) {
-    return existing;
-  }
-  const next = { ...existing };
-  delete next[uid];
-  await saveMetaValue(CALENDAR_EVENT_OVERRIDES_META_KEY, next);
-  return next;
-}
-
 export interface PendingDashboardPositions {
   positions: Record<string, number>;
   updatedAt: string;
@@ -1318,6 +1296,41 @@ export function sortCoursesByDashboardPositions<T extends Pick<CanvasCourse, "id
       return aPos !== bPos ? aPos - bPos : a.index - b.index;
     })
     .map((entry) => entry.course);
+}
+
+function isValidPositionsRecord(value: unknown): value is Record<string, number> {
+  return (
+    Boolean(value) &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.keys(value as Record<string, unknown>).length > 0
+  );
+}
+
+async function getEffectiveDashboardPositionsFromDb(
+  db: Modulo7Database,
+): Promise<Record<string, number> | null> {
+  const [pendingEntry, storedEntry] = await Promise.all([
+    db.meta.get(PENDING_DASHBOARD_POSITIONS_META_KEY),
+    db.meta.get(DASHBOARD_POSITIONS_META_KEY),
+  ]);
+  const pending = pendingEntry?.value as PendingDashboardPositions | undefined;
+  if (pending && isValidPositionsRecord(pending.positions)) {
+    return pending.positions;
+  }
+  if (isValidPositionsRecord(storedEntry?.value)) {
+    return storedEntry.value;
+  }
+  return null;
+}
+
+export async function getStoredDashboardPositions(): Promise<Record<string, number> | null> {
+  const stored = await getMetaValue<Record<string, number> | null>(DASHBOARD_POSITIONS_META_KEY);
+  return isValidPositionsRecord(stored) ? stored : null;
+}
+
+export async function saveDashboardPositions(positions: Record<string, number>): Promise<void> {
+  await saveMetaValue(DASHBOARD_POSITIONS_META_KEY, { ...positions });
 }
 
 export async function getPendingDashboardPositions(): Promise<PendingDashboardPositions | null> {

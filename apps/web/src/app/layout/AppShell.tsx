@@ -1,10 +1,16 @@
-import type { CustomCalendarEvent } from "@modulo7/shared";
 import { ArrowLeft, Bell, MagnifyingGlass } from "@phosphor-icons/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
-import { appUpdatesQueryOptions } from "../../lib/appUpdates/appUpdatesApi.ts";
+import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
+import { useActivityUnreadCheck } from "../../features/activity/activityService.ts";
 import {
   formatLastSyncedLabel,
   useActiveDownload,
@@ -24,47 +30,56 @@ import {
   usePatExpired,
   usePushPreferences,
 } from "../../lib/storage/preferences.ts";
-import { createCanvasClient } from "../../lib/canvas/client.ts";
-import { cancelInFlightRevalidations } from "../../lib/canvas/queries.ts";
-import {
-  getAllStoredAssignmentDiffs,
-  getStoredAssignmentsForCourses,
-  getStoredFavoriteCourses,
-} from "../../lib/storage/db.ts";
-import {
-  syncAllFavoriteCoursesToDrive,
-  useGoogleDriveDuplicationEnabled,
-  useGoogleDriveSession,
-} from "../../lib/googleDrive/driveClient.ts";
+import { useGoogleSession } from "../../lib/auth/googleSession.ts";
+import { driveRepository } from "../../repository/driveRepository.ts";
+import { useGoogleDriveDuplicationEnabled } from "../../service/driveService.ts";
+import { syncCalendarEventsWithWorker } from "../../lib/sync/calendarSync.ts";
+import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import {
   cancelInFlightAutoOfflineSync,
   cancelInFlightOfflineSync,
-  syncCalendarEventsWithWorker,
-  syncFavoriteCoursesOffline,
-} from "../../lib/sync/offlineSync.ts";
+} from "../../lib/sync/syncState.ts";
+import { useAppUpdates } from "../../service/appUpdatesService.ts";
+import {
+  cancelAllRevalidations,
+  clearQueryCache,
+  invalidateActiveQueriesOnReconnect,
+  invalidateAllQueries,
+  invalidateOfflineQueries,
+} from "../../service/cacheService.ts";
+import {
+  invalidateCalendarSyncQueries,
+  setCustomCalendarEventsCache,
+  setDeletedCalendarEventUidsCache,
+} from "../../service/calendarSyncService.ts";
+import { useChatConversations } from "../../service/chatSharedService.ts";
 import { BottomNav } from "./BottomNav.tsx";
 
 interface HeaderTitleContextValue {
-  setTitleOverride: (title: string | null, desktopPrefix?: string) => void;
+  setTitleOverride: (targetPathname: string, title: string | null, desktopPrefix?: string) => void;
 }
 
 const HeaderTitleContext = createContext<HeaderTitleContextValue | null>(null);
 
 export function useHeaderTitle(title: string | undefined, desktopPrefix?: string) {
   const context = useContext(HeaderTitleContext);
+  const { pathname } = useLocation();
 
   useEffect(() => {
     if (!context) {
       return;
     }
-    context.setTitleOverride(title ?? null, desktopPrefix);
+    context.setTitleOverride(pathname, title ?? null, desktopPrefix);
+  }, [context, pathname, title, desktopPrefix]);
+
+  useEffect(() => {
     return () => {
-      context.setTitleOverride(null);
+      context?.setTitleOverride(pathname, null);
     };
-  }, [context, title, desktopPrefix]);
+  }, [context, pathname]);
 }
 
-const ROOT_TAB_PATHS = new Set(["/", "/calendar", "/chat", "/activity", "/settings"]);
+const ROOT_TAB_PATHS = new Set(["/", "/calendar", "/chat", "/settings"]);
 
 function getDefaultPageTitle(pathname: string): string {
   if (pathname === "/") return "Mis materias";
@@ -81,6 +96,7 @@ function getDefaultPageTitle(pathname: string): string {
   if (pathname === "/settings/notifications") return "Notificaciones y calendario";
   if (pathname === "/settings/ai") return "IA";
   if (pathname === "/settings/privacy") return "Sesión y privacidad";
+  if (pathname === "/settings/about") return "Acerca de la app";
   if (pathname === "/settings/privacy-policy" || pathname === "/privacy") {
     return "Política de Privacidad";
   }
@@ -88,6 +104,7 @@ function getDefaultPageTitle(pathname: string): string {
     return "Condiciones de Servicio";
   }
   if (pathname === "/search") return "Buscar";
+  if (matchPath("/people/:personId", pathname)) return "Persona";
   if (matchPath("/courses/:courseId/pages/:pageUrl", pathname)) return "Página";
   if (matchPath("/courses/:courseId/assignments/:assignmentId", pathname)) return "Tarea";
   if (matchPath("/courses/:courseId/files/:fileId", pathname)) return "Archivo";
@@ -114,6 +131,7 @@ function getActiveCourseId(pathname: string): number | null {
 }
 
 function getParentBackPath(pathname: string): string | null {
+  if (pathname === "/activity") return "/";
   if (pathname === "/settings/storage/usage") return "/settings/storage";
   if (pathname.startsWith("/settings/")) return "/settings";
   if (pathname === "/privacy" || pathname === "/terms") {
@@ -131,6 +149,7 @@ function getParentBackPath(pathname: string): string | null {
   if (assignmentMatch?.params.courseId) return `/courses/${assignmentMatch.params.courseId}`;
 
   if (matchPath("/courses/:courseId/:section?", pathname)) return "/";
+  if (matchPath("/people/:personId", pathname)) return "/";
   if (matchPath("/calendar/events/:eventUid", pathname)) return "/calendar";
   if (matchPath("/chat/:conversationId", pathname)) return "/chat";
   return null;
@@ -149,6 +168,7 @@ function getContentWidthClass(pathname: string): string {
     matchPath("/courses/:courseId/pages/:pageUrl", pathname) ||
     matchPath("/courses/:courseId/assignments/:assignmentId", pathname) ||
     matchPath("/calendar/events/:eventUid", pathname) ||
+    matchPath("/people/:personId", pathname) ||
     (pathname !== "/courses/all" && matchPath("/courses/:courseId/:section?", pathname))
   ) {
     return "max-w-md md:max-w-2xl lg:max-w-4xl";
@@ -173,7 +193,7 @@ export function getSafeBackToPath(state: unknown): string | null {
 const DESKTOP_CONTAINER_CLASS = "lg:mx-0 lg:max-w-none lg:px-10 xl:max-w-none xl:px-12";
 
 export function AppShell() {
-  const { pathname, search, state } = useLocation();
+  const { pathname, search, state, key: locationKey } = useLocation();
   const navigate = useNavigate();
   const lastNonActivityPathRef = useRef<string>("/");
 
@@ -182,7 +202,6 @@ export function AppShell() {
       lastNonActivityPathRef.current = `${pathname}${search}`;
     }
   }, [pathname, search]);
-  const queryClient = useQueryClient();
   const token = usePat();
   const patExpired = usePatExpired();
   const [dismissedForToken, setDismissedForToken] = useState<string | null>(null);
@@ -192,7 +211,7 @@ export function AppShell() {
   const offlineSyncEnabled = useOfflineSyncEnabled();
   const offlineSyncOnCellular = useOfflineSyncOnCellular();
   const driveDuplicationEnabled = useGoogleDriveDuplicationEnabled();
-  const driveSession = useGoogleDriveSession();
+  const driveSession = useGoogleSession();
   const canAutoSync = isOnline && offlineSyncEnabled && (!isCellular || offlineSyncOnCellular);
   const activeDownload = useActiveDownload();
   const lastSyncedAt = useLastSyncedAt();
@@ -208,19 +227,12 @@ export function AppShell() {
     const wasOnline = wasOnlineRef.current;
     wasOnlineRef.current = isOnline;
     if (!isOnline) {
-      cancelInFlightRevalidations();
+      cancelAllRevalidations();
       cancelInFlightOfflineSync();
       return;
     }
     if (!wasOnline) {
-      void queryClient.invalidateQueries({
-        refetchType: "active",
-        predicate: (query) =>
-          !(
-            query.queryKey[0] === "file-viewer" &&
-            Boolean((query.state.data as { blob?: Blob | null } | null)?.blob)
-          ),
-      });
+      void invalidateActiveQueriesOnReconnect();
     }
     if (!token) {
       return;
@@ -231,17 +243,14 @@ export function AppShell() {
     let cancelled = false;
     void syncCalendarEventsWithWorker(token).then(({ deletedEventUids, customEvents }) => {
       if (!cancelled) {
-        queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], deletedEventUids);
-        queryClient.setQueryData<CustomCalendarEvent[]>(
-          ["calendar", "custom-events"],
-          customEvents,
-        );
+        setDeletedCalendarEventUidsCache(deletedEventUids);
+        setCustomCalendarEventsCache(customEvents);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [token, isOnline, queryClient]);
+  }, [token, isOnline]);
 
   useEffect(() => {
     if (!canAutoSync) {
@@ -256,15 +265,14 @@ export function AppShell() {
     let cancelled = false;
     void syncFavoriteCoursesOffline(token, { trigger: "auto" }).then(() => {
       if (!cancelled) {
-        void queryClient.invalidateQueries({ queryKey: ["offline"] });
-        void queryClient.invalidateQueries({ queryKey: ["calendar", "deleted-uids"] });
-        void queryClient.invalidateQueries({ queryKey: ["calendar", "custom-events"] });
+        void invalidateOfflineQueries();
+        void invalidateCalendarSyncQueries();
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [token, canAutoSync, isCellular, offlineSyncOnCellular, queryClient]);
+  }, [token, canAutoSync, isCellular, offlineSyncOnCellular]);
 
   useEffect(() => {
     if (
@@ -277,28 +285,30 @@ export function AppShell() {
     ) {
       return;
     }
-    void syncAllFavoriteCoursesToDrive(token);
+    void driveRepository.syncAllFavoriteCourses(token);
   }, [token, isOnline, isCellular, offlineSyncOnCellular, driveDuplicationEnabled, driveSession]);
 
   const setTitleOverride = useCallback(
-    (title: string | null, desktopPrefix?: string) => {
+    (targetPathname: string, title: string | null, desktopPrefix?: string) => {
       setOverride((prev) => {
         if (!title) {
-          return prev?.pathname === pathname ? null : prev;
+          return prev?.pathname === targetPathname ? null : prev;
         }
         if (
           prev &&
-          prev.pathname === pathname &&
+          prev.pathname === targetPathname &&
           prev.title === title &&
           prev.desktopPrefix === desktopPrefix
         ) {
           return prev;
         }
-        return { pathname, title, desktopPrefix };
+        return { pathname: targetPathname, title, desktopPrefix };
       });
     },
-    [pathname],
+    [],
   );
+
+  const headerTitleContextValue = useMemo(() => ({ setTitleOverride }), [setTitleOverride]);
 
   const activeOverride = override && override.pathname === pathname ? override : null;
   const pageTitle = activeOverride ? (
@@ -314,6 +324,7 @@ export function AppShell() {
     getDefaultPageTitle(pathname)
   );
   const isRootTab = ROOT_TAB_PATHS.has(pathname);
+  const isChatRoute = pathname === "/chat" || Boolean(matchPath("/chat/:conversationId", pathname));
   const isSearchPage = pathname === "/search";
   const activeCourseId = getActiveCourseId(pathname);
   const searchLinkTarget =
@@ -322,10 +333,8 @@ export function AppShell() {
 
   const lastSeenActivityAt = useLastSeenActivityAt();
   const pushPreferences = usePushPreferences();
-  const chatConversationsQuery = useQuery({
-    queryKey: ["chat", "conversations", token ?? ""],
+  const chatConversationsQuery = useChatConversations(token ?? "", {
     enabled: Boolean(token && isOnline && import.meta.env.MODE !== "test"),
-    queryFn: () => createCanvasClient(token ?? "").listConversations(),
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
   });
@@ -380,32 +389,10 @@ export function AppShell() {
       });
     }
   }, [chatConversationsQuery.data, pathname, pushPreferences.messageNotificationsEnabled]);
-  const appUpdatesQuery = useQuery({
-    ...appUpdatesQueryOptions(),
+  const appUpdatesQuery = useAppUpdates({
     enabled: Boolean(token),
   });
-  const activityUnreadQuery = useQuery({
-    queryKey: ["activity", "unread-check", token ?? ""],
-    enabled: Boolean(token),
-    queryFn: async () => {
-      const storedCourses = await getStoredFavoriteCourses();
-      const diffs = await getAllStoredAssignmentDiffs();
-      if (storedCourses.length > 0) {
-        const storedAssignments = await getStoredAssignmentsForCourses(
-          storedCourses.map((course) => course.id),
-        );
-        if (storedAssignments.length > 0) {
-          return { assignments: storedAssignments, diffs };
-        }
-      }
-      const client = createCanvasClient(token ?? "");
-      const courses = await client.getFavoriteCourses();
-      const assignmentLists = await Promise.all(
-        courses.map((course) => client.getCourseAssignments(course.id)),
-      );
-      return { assignments: assignmentLists.flat(), diffs };
-    },
-  });
+  const activityUnreadQuery = useActivityUnreadCheck(token ?? "");
   const lastSeenActivityMs = lastSeenActivityAt ? Date.parse(lastSeenActivityAt) : Number.NaN;
   const hasUnreadActivity = (() => {
     const assignments = activityUnreadQuery.data?.assignments ?? [];
@@ -446,6 +433,10 @@ export function AppShell() {
   })();
 
   function handleBack() {
+    if (locationKey !== "default") {
+      void navigate(-1);
+      return;
+    }
     const backTo = getSafeBackToPath(state);
     if (backTo) {
       void navigate(backTo);
@@ -456,17 +447,19 @@ export function AppShell() {
       void navigate(parentPath);
       return;
     }
-    if (window.history.length > 1) {
-      void navigate(-1);
-      return;
-    }
     void navigate("/");
   }
 
   return (
-    <HeaderTitleContext value={{ setTitleOverride }}>
+    <HeaderTitleContext value={headerTitleContextValue}>
       <CalendarUndoProvider>
-        <div className="min-h-dvh bg-[var(--surface-bg)] pb-20 text-[var(--text-primary)] lg:pb-0 lg:pl-64 xl:pl-72">
+        <div
+          className={`bg-[var(--surface-bg)] text-[var(--text-primary)] lg:pl-64 xl:pl-72 ${
+            isChatRoute
+              ? "flex h-dvh flex-col overflow-hidden pb-16 lg:pb-0"
+              : "min-h-dvh pb-20 lg:pb-0"
+          }`}
+        >
           <header className="sticky top-0 z-30 bg-[var(--surface-bg)]/90 backdrop-blur-md">
             <div
               className={`mx-auto flex ${contentWidth} items-center justify-between gap-3 px-4 py-3 lg:py-4 ${DESKTOP_CONTAINER_CLASS}`}
@@ -608,7 +601,13 @@ export function AppShell() {
             ) : null}
           </header>
 
-          <main className={`mx-auto ${contentWidth} px-4 py-4 lg:py-6 ${DESKTOP_CONTAINER_CLASS}`}>
+          <main
+            className={
+              isChatRoute
+                ? "min-h-0 w-full flex-1 overflow-hidden p-0"
+                : `mx-auto ${contentWidth} px-4 py-4 lg:py-6 ${DESKTOP_CONTAINER_CLASS}`
+            }
+          >
             <Outlet />
           </main>
 
@@ -619,11 +618,11 @@ export function AppShell() {
             onDismiss={() => setDismissedForToken(token)}
             onRenewed={() => {
               setDismissedForToken(null);
-              void queryClient.invalidateQueries();
+              void invalidateAllQueries();
             }}
             onLogout={() => {
               setStoredPat(null);
-              queryClient.clear();
+              clearQueryCache();
             }}
           />
         </div>

@@ -1,25 +1,26 @@
 import type { CanvasFile } from "@modulo7/shared";
 import { CaretLeft, CaretRight } from "@phosphor-icons/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Component, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
-import { createCanvasClient } from "../../lib/canvas/client.ts";
+import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import {
-  canvasQueryKeys,
-  courseDetailQueryOptions,
-  courseFilesQueryOptions,
-  courseModulesQueryOptions,
-} from "../../lib/canvas/queries.ts";
+  invalidateCourseCachedFileIds,
+  useCourseDetail,
+  useCourseFiles,
+  useCourseModules,
+} from "../../service/canvasService.ts";
+import { invalidateStorageUsage } from "../../service/storageService.ts";
+import { useFileViewerResource } from "./filesService.ts";
 import { isChunkLoadError, lazyWithChunkRecovery } from "../../lib/pwa/chunkRecovery.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { getStoredFileBlob, getStoredFileById, type StoredFileBlob } from "../../lib/storage/db.ts";
 import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
-import { downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
+import { downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
-import { Card } from "../../ui/Card.tsx";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { LoadingState } from "../../ui/LoadingState.tsx";
+import { Card } from "../../component/Card.tsx";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { LoadingState } from "../../component/LoadingState.tsx";
 
 const LazyDocumentFileViewer = lazyWithChunkRecovery(async () => {
   const module = await import("./component/DocumentFileViewer.tsx");
@@ -133,7 +134,7 @@ async function fetchFreshFileMetadata(
   courseId: number,
   fileId: number,
 ): Promise<CanvasFile | null> {
-  const client = createCanvasClient(token);
+  const client = createCanvasRepository(token);
   try {
     return await client.getCourseFile(courseId, fileId);
   } catch {
@@ -343,7 +344,6 @@ export function FileViewerPage() {
   const token = usePat() ?? "";
   const autoDownloadLimitMb = useAutoDownloadLimitMb();
   const autoDownloadLimitBytes = autoDownloadLimitMb * BYTES_PER_MEGABYTE;
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const params = useParams();
   const courseId = Number(params.courseId);
@@ -359,51 +359,29 @@ export function FileViewerPage() {
   const activeManualDownloadResult =
     manualDownloadResult?.resourceKey === currentResourceKey ? manualDownloadResult : null;
 
-  const fileQueryKey = ["file-viewer", courseId, fileId, token, autoDownloadLimitBytes] as const;
-
-  const fileQuery = useQuery({
-    queryKey: fileQueryKey,
-    queryFn: async () => {
-      const previousResource = queryClient.getQueryData<LoadedFileResource | null>(fileQueryKey);
-      const resource = await loadFileResource(
+  const fileQuery = useFileViewerResource<LoadedFileResource>({
+    token,
+    courseId,
+    fileId,
+    autoDownloadLimitBytes,
+    loadResource: (onProgress, previousResource) =>
+      loadFileResource(
         token,
         courseId,
         fileId,
         autoDownloadLimitBytes,
-        (updatedResource) => {
-          queryClient.setQueryData(fileQueryKey, updatedResource);
-          void queryClient.invalidateQueries({
-            queryKey: canvasQueryKeys.courseCachedFileIds(courseId),
-          });
-          void queryClient.invalidateQueries({ queryKey: canvasQueryKeys.storageUsage() });
-        },
+        onProgress,
         previousResource,
-      );
-      if (resource?.blob && resource !== previousResource) {
-        void queryClient.invalidateQueries({
-          queryKey: canvasQueryKeys.courseCachedFileIds(courseId),
-        });
-        void queryClient.invalidateQueries({ queryKey: canvasQueryKeys.storageUsage() });
-      }
-      return resource;
-    },
-    gcTime: 0,
-    staleTime: 0,
-    // Prevent recreating objectUrl on window focus/restore or reconnect, which resets react-doc-viewer's PDF numPages to 0.
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: (query) => !query.state.data?.blob,
+      ),
   });
 
-  const courseQuery = useQuery({
-    ...courseDetailQueryOptions(token, courseId),
+  const courseQuery = useCourseDetail(token, courseId, {
     enabled: Number.isFinite(courseId),
   });
-  const modulesQuery = useQuery({
-    ...courseModulesQueryOptions(token, courseId),
+  const modulesQuery = useCourseModules(token, courseId, {
     enabled: Number.isFinite(courseId),
   });
-  const filesQuery = useQuery({
-    ...courseFilesQueryOptions(token, courseId),
+  const filesQuery = useCourseFiles(token, courseId, {
     enabled: Number.isFinite(courseId),
   });
 
@@ -451,10 +429,8 @@ export function FileViewerPage() {
         return;
       }
       await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: canvasQueryKeys.courseCachedFileIds(courseId),
-        }),
-        queryClient.invalidateQueries({ queryKey: canvasQueryKeys.storageUsage() }),
+        invalidateCourseCachedFileIds(courseId),
+        invalidateStorageUsage(),
         fileQuery.refetch(),
       ]);
     } finally {

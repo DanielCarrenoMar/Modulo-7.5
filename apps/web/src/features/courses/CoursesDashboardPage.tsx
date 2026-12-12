@@ -1,29 +1,20 @@
 import { reorder } from "@atlaskit/pragmatic-drag-and-drop/reorder";
-import type { CanvasCourse } from "@modulo7/shared";
 import { Star } from "@phosphor-icons/react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { useNavigate } from "react-router";
-import { createCanvasClient } from "../../lib/canvas/client.ts";
-import {
-  canvasQueryKeys,
-  favoriteCoursesQueryOptions,
-  revalidateQueriesAndWait,
-  userColorsQueryOptions,
-} from "../../lib/canvas/queries.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
-import {
-  buildDashboardPositionsMap,
-  clearPendingDashboardPositions,
-  getPendingDashboardPositions,
-  saveFavoriteCourses,
-  savePendingDashboardPositions,
-} from "../../lib/storage/db.ts";
+import { getPendingDashboardPositions } from "../../lib/storage/db.ts";
 import { useCoursesViewPreference, usePat } from "../../lib/storage/preferences.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { LoadingState } from "../../ui/LoadingState.tsx";
-import { PullToRefresh } from "../../ui/PullToRefresh.tsx";
+import { useFavoriteCourses, useUserColors } from "../../service/canvasService.ts";
+import {
+  invalidateFavoriteCourses,
+  revalidateFavoriteCoursesAndColors,
+  useReorderCoursesMutation,
+} from "./coursesService.ts";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { LoadingState } from "../../component/LoadingState.tsx";
+import { PullToRefresh } from "../../component/PullToRefresh.tsx";
 import { CourseBlockCard } from "./component/CourseBlockCard.tsx";
 import { CourseListRow } from "./component/CourseListRow.tsx";
 import { DraggableCourseItem } from "./component/DraggableCourseItem.tsx";
@@ -33,35 +24,12 @@ import { useLongPressDragReorder } from "./useLongPressDragReorder.ts";
 export function CoursesDashboardPage() {
   const token = usePat() ?? "";
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const viewMode = useCoursesViewPreference();
-  const favoritesQuery = useQuery(favoriteCoursesQueryOptions(token));
-  const colorsQuery = useQuery(userColorsQueryOptions(token));
+  const favoritesQuery = useFavoriteCourses(token);
+  const colorsQuery = useUserColors(token);
   const customColors = colorsQuery.data?.custom_colors;
 
-  const reorderMutation = useMutation({
-    mutationFn: async (reorderedCourses: CanvasCourse[]) => {
-      const positions = buildDashboardPositionsMap(reorderedCourses);
-      if (!getNavigatorOnline()) {
-        return { synced: false };
-      }
-      await createCanvasClient(token).updateDashboardPositions(positions);
-      await clearPendingDashboardPositions();
-      return { synced: true };
-    },
-    onMutate: async (reorderedCourses) => {
-      await queryClient.cancelQueries({ queryKey: canvasQueryKeys.favoriteCourses(token) });
-      queryClient.setQueryData<CanvasCourse[]>(
-        canvasQueryKeys.favoriteCourses(token),
-        reorderedCourses,
-      );
-      const positions = buildDashboardPositionsMap(reorderedCourses);
-      await Promise.all([
-        saveFavoriteCourses(reorderedCourses),
-        savePendingDashboardPositions(positions),
-      ]);
-    },
-  });
+  const reorderMutation = useReorderCoursesMutation(token);
 
   const handleReorder = useCallback(
     (startIndex: number, finishIndex: number) => {
@@ -107,7 +75,7 @@ export function CoursesDashboardPage() {
     const handleOnline = () => {
       void getPendingDashboardPositions().then((pending) => {
         if (pending) {
-          void queryClient.invalidateQueries({ queryKey: canvasQueryKeys.favoriteCourses(token) });
+          void invalidateFavoriteCourses(token);
         }
       });
     };
@@ -115,7 +83,7 @@ export function CoursesDashboardPage() {
     return () => {
       window.removeEventListener("online", handleOnline);
     };
-  }, [queryClient, token]);
+  }, [token]);
 
   const courses = favoritesQuery.data ?? [];
   const canReorder = courses.length > 1;
@@ -140,11 +108,8 @@ export function CoursesDashboardPage() {
       toast.info("Sin conexión. Mostrando materias guardadas.");
       return;
     }
-    await revalidateQueriesAndWait(queryClient, [
-      canvasQueryKeys.favoriteCourses(token),
-      canvasQueryKeys.userColors(token),
-    ]);
-  }, [queryClient, token]);
+    await revalidateFavoriteCoursesAndColors(token);
+  }, [token]);
 
   return (
     <PullToRefresh onRefresh={handleRefresh} disabled={activeDragId !== null}>

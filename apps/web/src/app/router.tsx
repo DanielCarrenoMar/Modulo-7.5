@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import {
+  createRoutesFromElements,
+  Navigate,
+  Outlet,
+  Route,
+  ScrollRestoration,
+  useLocation,
+  type RouteObject,
+} from "react-router";
 import { LandingPage } from "../features/marketing/LandingPage.tsx";
 import { ActivityFeedPage } from "../features/activity/ActivityFeedPage.tsx";
 import { OnboardingPage } from "../features/auth/OnboardingPage.tsx";
@@ -14,7 +22,9 @@ import { CoursesDashboardPage } from "../features/courses/CoursesDashboardPage.t
 import { FileViewerPage } from "../features/files/FileViewerPage.tsx";
 import { PrivacyPolicyPage } from "../features/legal/PrivacyPolicyPage.tsx";
 import { TermsOfServicePage } from "../features/legal/TermsOfServicePage.tsx";
+import { PersonDetailPage } from "../features/people/PersonDetailPage.tsx";
 import { SearchPage } from "../features/search/SearchPage.tsx";
+import { AboutSettingsPage } from "../features/settings/AboutSettingsPage.tsx";
 import { AiSettingsPage } from "../features/settings/AiSettingsPage.tsx";
 import { AppearanceSettingsPage } from "../features/settings/AppearanceSettingsPage.tsx";
 import { GoogleDriveSettingsPage } from "../features/settings/GoogleDriveSettingsPage.tsx";
@@ -26,33 +36,49 @@ import { StorageUsagePage } from "../features/settings/StorageUsagePage.tsx";
 import { usePat } from "../lib/storage/preferences.ts";
 import { AppShell } from "./layout/AppShell.tsx";
 
-export function AppRoutes() {
-  const pat = usePat();
+function RootScrollLayout() {
+  return (
+    <>
+      <Outlet />
+      <ScrollRestoration />
+    </>
+  );
+}
+
+function UnauthenticatedEntry() {
   const [introAccepted, setIntroAccepted] = useState(false);
 
+  return introAccepted ? (
+    <OnboardingPage />
+  ) : (
+    <LandingPage onContinue={() => setIntroAccepted(true)} />
+  );
+}
+
+function AuthGate() {
+  const pat = usePat();
+  const { pathname } = useLocation();
+
   if (!pat) {
-    return (
-      <Routes>
-        <Route path="/privacy" element={<PrivacyPolicyPage standalone />} />
-        <Route path="/terms" element={<TermsOfServicePage standalone />} />
-        <Route path="/legal" element={<Navigate to="/privacy" replace />} />
-        <Route
-          path="*"
-          element={
-            introAccepted ? (
-              <OnboardingPage />
-            ) : (
-              <LandingPage onContinue={() => setIntroAccepted(true)} />
-            )
-          }
-        />
-      </Routes>
-    );
+    if (pathname === "/privacy") {
+      return <PrivacyPolicyPage standalone />;
+    }
+    if (pathname === "/terms") {
+      return <TermsOfServicePage standalone />;
+    }
+    if (pathname === "/legal") {
+      return <Navigate to="/privacy" replace />;
+    }
+    return <UnauthenticatedEntry />;
   }
 
-  return (
-    <Routes>
-      <Route element={<AppShell />}>
+  return <AppShell />;
+}
+
+export function createAppRoutes(): RouteObject[] {
+  return createRoutesFromElements(
+    <Route element={<RootScrollLayout />}>
+      <Route element={<AuthGate />}>
         <Route path="/" element={<CoursesDashboardPage />} />
         <Route path="/courses/all" element={<AllCoursesPage />} />
         <Route path="/courses/:courseId/:section?" element={<CourseDetailPage />} />
@@ -78,14 +104,16 @@ export function AppRoutes() {
         <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
         <Route path="/settings/ai" element={<AiSettingsPage />} />
         <Route path="/settings/privacy" element={<PrivacySettingsPage />} />
+        <Route path="/settings/about" element={<AboutSettingsPage />} />
         <Route path="/settings/privacy-policy" element={<PrivacyPolicyPage />} />
         <Route path="/settings/terms" element={<TermsOfServicePage />} />
         <Route path="/privacy" element={<PrivacyPolicyPage />} />
         <Route path="/terms" element={<TermsOfServicePage />} />
         <Route path="/legal" element={<Navigate to="/settings/privacy-policy" replace />} />
         <Route path="/search" element={<SearchPage />} />
+        <Route path="/people/:personId" element={<PersonDetailPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
-    </Routes>
+    </Route>,
   );
 }

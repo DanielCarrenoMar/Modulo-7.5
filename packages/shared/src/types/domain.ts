@@ -100,14 +100,6 @@ export interface SerializeSharedCalendarMessageInput {
   events: readonly SharedCalendarEventPayload[];
 }
 
-export interface CalendarEventOverride {
-  uid: string;
-  title?: string;
-  weightPercent?: number | null;
-  description?: string | null;
-  dueAt?: string;
-}
-
 export interface PushPreferences {
   gradeNotificationsEnabled: boolean;
   remindersEnabled: boolean;

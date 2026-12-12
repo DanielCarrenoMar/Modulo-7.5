@@ -5,3 +5,4 @@ export * from "./pagination.ts";
 export * from "./calendar.ts";
 export * from "./moduleClassifier.ts";
 export * from "./assignmentDiff.ts";
+export * from "./chatReply.ts";

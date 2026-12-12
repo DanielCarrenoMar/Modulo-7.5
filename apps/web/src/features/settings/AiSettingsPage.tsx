@@ -7,10 +7,7 @@ export function AiSettingsPage() {
 
   return (
     <div className="space-y-4">
-      <SettingsGroup
-        title="Proveedor y modelo (BYOK)"
-        footer="Tu API key se guarda únicamente de forma local en este navegador y nunca se almacena en el servidor."
-      >
+      <SettingsGroup title="Conectar IA">
         <div className="p-4">
           <AiProviderConfigForm
             onSaved={() => {

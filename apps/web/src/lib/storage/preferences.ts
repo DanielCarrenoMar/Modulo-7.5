@@ -5,7 +5,7 @@ import type { LocalPalette } from "../theme/palettes.ts";
 import { createLocalStorageStore } from "./localStorageStore.ts";
 
 // Re-export session helpers so existing imports from preferences.ts remain valid
-// while keeping session state decoupled in lib/auth/session.ts.
+// while keeping session state decoupled in lib/auth/canvasSession.ts.
 export {
   getPatExpired,
   getStoredFeedToken,
@@ -16,7 +16,7 @@ export {
   useFeedToken,
   usePat,
   usePatExpired,
-} from "../auth/session.ts";
+} from "../auth/canvasSession.ts";
 
 const THEME_STORAGE_KEY = "modulo7:theme";
 const COURSES_VIEW_STORAGE_KEY = "modulo7:courses-view";
@@ -32,7 +32,7 @@ const LAST_SEEN_ACTIVITY_AT_KEY = "modulo7:last-seen-activity-at";
 export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   gradeNotificationsEnabled: false,
   remindersEnabled: false,
-  reminderWindowsHours: [24, 6, 2],
+  reminderWindowsHours: [168, 72, 24],
   calendarFeedEnabled: false,
   messageNotificationsEnabled: false,
 };

@@ -10,11 +10,10 @@ import {
 } from "@modulo7/shared";
 import { useState } from "react";
 import type { AiExtractionDocument, AiExtractionRequestOptions } from "../../lib/ai/providers.ts";
-import { syncCalendarEventsOnWorker } from "../../lib/push/pushApi.ts";
-import { mergeCustomEvents } from "../../lib/storage/db.ts";
 import { getStoredPat, getStoredPushPreferences } from "../../lib/storage/preferences.ts";
-import { Card } from "../../ui/Card.tsx";
-import { FileItemRow } from "../../ui/FileItemRow.tsx";
+import { saveCustomCalendarEvents } from "../../service/calendarSyncService.ts";
+import { Card } from "../../component/Card.tsx";
+import { FileItemRow } from "../../component/FileItemRow.tsx";
 
 export interface AiEvaluationExtractorModalProps {
   courseId?: number;
@@ -294,22 +293,13 @@ export function AiEvaluationExtractorModal({
     setErrorMessage(null);
     setIsSaving(true);
     try {
-      const merged = await mergeCustomEvents(evaluations);
+      await saveCustomCalendarEvents({
+        events: evaluations,
+        token: pat ?? "",
+        courseColors: resolvedColorById,
+        shouldSyncWithServer: preferences.calendarFeedEnabled,
+      });
       onSaved?.(evaluations);
-
-      if (preferences.calendarFeedEnabled && pat) {
-        try {
-          await syncCalendarEventsOnWorker(pat, {
-            customEvents: merged,
-            ...(Object.keys(resolvedColorById).length > 0
-              ? { courseColors: resolvedColorById }
-              : {}),
-          });
-        } catch {
-          // Local save already succeeded; keep offline-first behavior.
-        }
-      }
-
       onClose?.();
     } catch (error) {
       const message =

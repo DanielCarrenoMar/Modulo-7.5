@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { Card } from "../../ui/Card.tsx";
+import { Card } from "../../component/Card.tsx";
 import { LegalPageShell } from "./LegalPageShell.tsx";
 
 interface TermsOfServicePageProps {

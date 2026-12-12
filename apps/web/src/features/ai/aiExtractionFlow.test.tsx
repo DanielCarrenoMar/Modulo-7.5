@@ -11,7 +11,13 @@ import { describe, expect, it, vi } from "vitest";
 import * as candidatesLib from "../../lib/ai/candidates.ts";
 import { clearAiProviderConfig, saveAiProviderConfig } from "../../lib/ai/config.ts";
 import { getStoredCustomEvents } from "../../lib/storage/db.ts";
-import { setStoredPat, setStoredPushPreferences } from "../../lib/storage/preferences.ts";
+import {
+  setStoredOfflineSyncEnabled,
+  setStoredPat,
+  setStoredPushPreferences,
+} from "../../lib/storage/preferences.ts";
+import { clearToasts } from "../../lib/toast/toastStore.ts";
+import { ToastViewport } from "../../component/toast/ToastViewport.tsx";
 import { setupIcsDownloadCapture } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 import { AiEvaluationExtractorModal } from "./AiEvaluationExtractorModal.tsx";
@@ -303,13 +309,16 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       );
 
       await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
+      await user.click(await screen.findByRole("button", { name: /continuar/i }));
       await screen.findByRole("checkbox", { name: /Plan de Evaluación 2026/i });
 
       await user.click(screen.getByRole("button", { name: /cerrar/i }));
       expect(screen.queryByRole("checkbox", { name: /Plan de Evaluación 2026/i })).toBeNull();
 
       await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
+      await user.click(await screen.findByRole("button", { name: /continuar/i }));
       await screen.findByRole("checkbox", { name: /Plan de Evaluación 2026/i });
+      expect(rankSpy).toHaveBeenCalledTimes(1);
     } finally {
       rankSpy.mockRestore();
       clearAiProviderConfig();
@@ -398,7 +407,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
     expect(screen.getByText("2 fecha(s)")).toBeTruthy();
   });
 
-  it("reads documents from all courses directly without a course selector step", async () => {
+  it("lets the user select which courses to extract dates from (all selected by default, with select/deselect all) before scanning", async () => {
     const user = userEvent.setup();
     saveAiProviderConfig(sampleProviderConfig);
     const rankSpy = vi
@@ -432,9 +441,34 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
 
       await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
 
+      const swCheckbox = (await screen.findByRole("checkbox", {
+        name: /Ingeniería de Software II/i,
+      })) as HTMLInputElement;
+      const redesCheckbox = screen.getByRole("checkbox", {
+        name: /Redes de Computadores/i,
+      }) as HTMLInputElement;
+      expect(swCheckbox.checked).toBe(true);
+      expect(redesCheckbox.checked).toBe(true);
+
+      // Deselect all -> disables Continuar; Select all -> re-enables
+      await user.click(screen.getByRole("button", { name: /deseleccionar todas/i }));
+      expect(swCheckbox.checked).toBe(false);
+      expect(redesCheckbox.checked).toBe(false);
+      expect(screen.getByRole("button", { name: /continuar/i })).toBeDisabled();
+
+      await user.click(screen.getByRole("button", { name: /seleccionar todas/i }));
+      expect(swCheckbox.checked).toBe(true);
+      expect(redesCheckbox.checked).toBe(true);
+      expect(screen.getByRole("button", { name: /continuar/i })).toBeEnabled();
+
+      // Uncheck Redes so only Software II is scanned
+      await user.click(redesCheckbox);
+      await user.click(screen.getByRole("button", { name: /continuar/i }));
+
       await screen.findByRole("checkbox", { name: /Plan 101/i });
-      expect(screen.getByRole("checkbox", { name: /Plan 202/i })).toBeTruthy();
-      expect(screen.queryByText(/Selecciona una materia/i)).toBeNull();
+      expect(screen.queryByRole("checkbox", { name: /Plan 202/i })).toBeNull();
+      expect(rankSpy).toHaveBeenCalledTimes(1);
+      expect(rankSpy.mock.calls[0]?.[0].courseId).toBe(101);
     } finally {
       rankSpy.mockRestore();
       clearAiProviderConfig();
@@ -466,6 +500,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       );
 
       await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
+      await user.click(await screen.findByRole("button", { name: /continuar/i }));
 
       expect(await screen.findByText(/Buscando documentos en tus materias/i)).toBeTruthy();
       expect(
@@ -515,5 +550,43 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       expect(onClose).toHaveBeenCalledTimes(1);
     });
     expect(screen.queryByText(/Evaluaciones guardadas localmente/i)).toBeNull();
+  });
+
+  it("shows an info toast recommending local sync when offline sync is disabled and user clicks Extraer eventos", async () => {
+    const user = userEvent.setup();
+    clearToasts();
+    saveAiProviderConfig(sampleProviderConfig);
+    setStoredOfflineSyncEnabled(false);
+
+    try {
+      render(
+        <>
+          <ToastViewport />
+          <CalendarAiExtractorControl
+            courses={[
+              {
+                id: 101,
+                name: "Ingeniería de Software II",
+                course_code: "ISW-2",
+                is_favorite: true,
+              },
+            ]}
+            courseColorById={{ 101: "#2A7F62" }}
+            onEvaluationsSaved={vi.fn<() => void>()}
+          />
+        </>,
+      );
+
+      await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
+
+      expect(
+        await screen.findByText(/solo se tienen en cuenta documentos guardados localmente/i),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/activar la sincronización local/i)).toBeInTheDocument();
+    } finally {
+      clearToasts();
+      setStoredOfflineSyncEnabled(true);
+      clearAiProviderConfig();
+    }
   });
 });

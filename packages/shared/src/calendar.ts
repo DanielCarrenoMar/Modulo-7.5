@@ -1,7 +1,6 @@
 import type { CanvasAssignment } from "./types/canvas.ts";
 import type {
   CalendarDeadlineEvent,
-  CalendarEventOverride,
   CustomCalendarEvent,
   SerializeSharedCalendarMessageInput,
   SharedCalendarEventPayload,
@@ -795,61 +794,6 @@ export function formatCalendarDueDate(isoDate: string): string {
     minute: "2-digit",
   });
   return `${formattedDate}, ${timeText}`;
-}
-
-export function applyCalendarEventOverrides(
-  events: readonly CalendarDeadlineEvent[],
-  overridesByUid: Readonly<Record<string, CalendarEventOverride>>,
-): CalendarDeadlineEvent[] {
-  return events.map((event) => {
-    const override = overridesByUid[event.uid];
-    if (!override) {
-      return event;
-    }
-
-    const nextTitle =
-      typeof override.title === "string" && override.title.trim().length > 0
-        ? override.title.trim()
-        : event.title;
-
-    const nextDueAt =
-      typeof override.dueAt === "string" && parseTimestamp(override.dueAt) !== null
-        ? normalizeDateOnlyToUtcMinus4(override.dueAt)
-        : event.dueAt;
-
-    let nextWeightPercent = event.weightPercent;
-    if (override.weightPercent === null) {
-      nextWeightPercent = undefined;
-    } else if (
-      typeof override.weightPercent === "number" &&
-      Number.isFinite(override.weightPercent)
-    ) {
-      nextWeightPercent = override.weightPercent;
-    }
-
-    let nextDescription = event.description;
-    if (override.description === null) {
-      nextDescription = undefined;
-    } else if (typeof override.description === "string") {
-      const trimmed = override.description.trim();
-      nextDescription = trimmed.length > 0 ? trimmed : undefined;
-    }
-
-    const updated: CalendarDeadlineEvent = {
-      uid: event.uid,
-      courseId: event.courseId,
-      courseName: event.courseName,
-      title: nextTitle,
-      dueAt: nextDueAt,
-      source: event.source,
-      ...(event.url ? { url: event.url } : {}),
-      ...(event.color ? { color: event.color } : {}),
-      ...(typeof nextWeightPercent === "number" ? { weightPercent: nextWeightPercent } : {}),
-      ...(nextDescription ? { description: nextDescription } : {}),
-    };
-
-    return updated;
-  });
 }
 
 function getUtcMinus4CalendarDayMs(timestampMs: number): number {

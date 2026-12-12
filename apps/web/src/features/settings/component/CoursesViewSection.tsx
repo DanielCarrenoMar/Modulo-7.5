@@ -3,7 +3,7 @@ import {
   setStoredCoursesView,
   useCoursesViewPreference,
 } from "../../../lib/storage/preferences.ts";
-import { Card } from "../../../ui/Card.tsx";
+import { Card } from "../../../component/Card.tsx";
 
 const COURSES_VIEW_OPTIONS: ReadonlyArray<{ value: CoursesViewMode; label: string }> = [
   { value: "blocks", label: "Bloques" },

@@ -298,9 +298,7 @@ describe("course detail view, in-app sanitized content, and external redirects",
   });
 
   it("hides Anuncios tab when the course has no announcements", async () => {
-    mswServer.use(
-      http.get("*/canvas/api/v1/announcements", () => HttpResponse.json([])),
-    );
+    mswServer.use(http.get("*/canvas/api/v1/announcements", () => HttpResponse.json([])));
 
     const user = userEvent.setup();
     await openCourseDetail(user);
@@ -311,15 +309,15 @@ describe("course detail view, in-app sanitized content, and external redirects",
   });
 
   it("falls back to Inicio when navigating to /courses/:id/announcements with no announcements", async () => {
-    mswServer.use(
-      http.get("*/canvas/api/v1/announcements", () => HttpResponse.json([])),
-    );
+    mswServer.use(http.get("*/canvas/api/v1/announcements", () => HttpResponse.json([])));
 
     setStoredPat("pat-ucab-valid-token");
     window.history.replaceState({}, "", "/courses/101/announcements");
     render(<App />);
 
-    expect(await screen.findByText(/arquitectura limpia, pruebas automatizadas/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/arquitectura limpia, pruebas automatizadas/i),
+    ).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^inicio$/i })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("tab", { name: /^anuncios$/i })).not.toBeInTheDocument();
   });

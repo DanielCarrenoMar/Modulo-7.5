@@ -1,9 +1,6 @@
 import { Link } from "react-router";
-import {
-  GOOGLE_DRIVE_ROOT_FOLDER_NAME,
-  GOOGLE_DRIVE_SCOPE,
-} from "../../lib/googleDrive/driveClient.ts";
-import { Card } from "../../ui/Card.tsx";
+import { driveRepository } from "../../repository/driveRepository.ts";
+import { Card } from "../../component/Card.tsx";
 import { LegalPageShell } from "./LegalPageShell.tsx";
 
 interface PrivacyPolicyPageProps {
@@ -56,10 +53,10 @@ export function PrivacyPolicyPage({ standalone = false }: PrivacyPolicyPageProps
           </h3>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
             Si decides conectar tu cuenta de Google de forma opcional, la aplicación solicita
-            únicamente el alcance mínimo <code>{GOOGLE_DRIVE_SCOPE}</code>, el cual limita el acceso
-            de <strong>Módulo 7.5</strong> exclusivamente a los archivos y carpetas creados o
+            únicamente el alcance mínimo <code>{driveRepository.scope}</code>, el cual limita el
+            acceso de <strong>Módulo 7.5</strong> exclusivamente a los archivos y carpetas creados o
             abiertos por la propia aplicación dentro de la carpeta raíz{" "}
-            <strong>{GOOGLE_DRIVE_ROOT_FOLDER_NAME}</strong> en tu Google Drive.
+            <strong>{driveRepository.rootFolderName}</strong> en tu Google Drive.
           </p>
           <ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed text-[var(--text-secondary)]">
             <li>

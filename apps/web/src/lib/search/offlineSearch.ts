@@ -29,6 +29,8 @@ export interface OfflineSearchDocument {
   body: string;
   courseId: number;
   courseName: string;
+  courseIds?: number[];
+  courseNames?: string[];
   href: string;
   externalUrl?: string;
   person?: CanvasCourseUser;
@@ -191,26 +193,79 @@ export async function loadOfflineSearchDocuments(token: string): Promise<Offline
     }
   }
 
+  const peopleById = new Map<
+    number,
+    {
+      person: CanvasCourseUser;
+      courseIds: number[];
+      courseNames: string[];
+    }
+  >();
+
   for (const person of people) {
     const courseName = courseNameById[person.courseId] ?? `Curso ${person.courseId}`;
+    const existing = peopleById.get(person.id);
+    if (!existing) {
+      peopleById.set(person.id, {
+        person: {
+          id: person.id,
+          name: person.name,
+          short_name: person.short_name,
+          sortable_name: person.sortable_name,
+          avatar_url: person.avatar_url,
+          email: person.email,
+          bio: person.bio,
+          registered_in_app: person.registered_in_app,
+          enrollments: [...(person.enrollments ?? [])],
+        },
+        courseIds: [person.courseId],
+        courseNames: [courseName],
+      });
+      continue;
+    }
+
+    if (!existing.courseIds.includes(person.courseId)) {
+      existing.courseIds.push(person.courseId);
+      existing.courseNames.push(courseName);
+    }
+    if (!existing.person.short_name && person.short_name) {
+      existing.person.short_name = person.short_name;
+    }
+    if (!existing.person.sortable_name && person.sortable_name) {
+      existing.person.sortable_name = person.sortable_name;
+    }
+    if (!existing.person.avatar_url && person.avatar_url) {
+      existing.person.avatar_url = person.avatar_url;
+    }
+    if (!existing.person.email && person.email) {
+      existing.person.email = person.email;
+    }
+    if (!existing.person.bio && person.bio) {
+      existing.person.bio = person.bio;
+    }
+    if (person.registered_in_app) {
+      existing.person.registered_in_app = true;
+    }
+    if (person.enrollments && person.enrollments.length > 0) {
+      const prevEnrollments = existing.person.enrollments ?? [];
+      existing.person.enrollments = [...prevEnrollments, ...person.enrollments];
+    }
+  }
+
+  for (const entry of peopleById.values()) {
+    const courseNamesLabel = entry.courseNames.join(" • ");
     docs.push({
-      id: `person:${person.courseId}:${person.id}`,
+      id: `person:${entry.person.id}`,
       kind: "person",
-      title: person.name,
-      subtitle: courseName,
-      body: `${person.short_name ?? ""} ${person.email ?? ""}`.trim(),
-      courseId: person.courseId,
-      courseName,
-      href: `/courses/${person.courseId}/people`,
-      person: {
-        id: person.id,
-        name: person.name,
-        short_name: person.short_name,
-        sortable_name: person.sortable_name,
-        avatar_url: person.avatar_url,
-        email: person.email,
-        enrollments: person.enrollments,
-      },
+      title: entry.person.name,
+      subtitle: courseNamesLabel,
+      body: `${entry.person.short_name ?? ""} ${entry.person.email ?? ""}`.trim(),
+      courseId: entry.courseIds[0] ?? 0,
+      courseName: entry.courseNames.join(", "),
+      courseIds: entry.courseIds,
+      courseNames: entry.courseNames,
+      href: `/people/${entry.person.id}`,
+      person: entry.person,
     });
   }
 
@@ -235,6 +290,8 @@ export function createOfflineSearchIndex(
         "body",
         "courseId",
         "courseName",
+        "courseIds",
+        "courseNames",
         "href",
         "externalUrl",
         "person",
@@ -267,6 +324,10 @@ export function createOfflineSearchIndex(
         body: String(result.body ?? ""),
         courseId: Number(result.courseId),
         courseName: String(result.courseName),
+        courseIds: Array.isArray(result.courseIds) ? (result.courseIds as number[]) : undefined,
+        courseNames: Array.isArray(result.courseNames)
+          ? (result.courseNames as string[])
+          : undefined,
         href: String(result.href),
         externalUrl: result.externalUrl ? String(result.externalUrl) : undefined,
         person: result.person as CanvasCourseUser | undefined,

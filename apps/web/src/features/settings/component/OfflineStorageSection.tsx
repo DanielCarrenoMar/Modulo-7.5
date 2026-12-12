@@ -1,9 +1,10 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { cancelAllRevalidations } from "../../../service/cacheService.ts";
 import {
-  cancelInFlightRevalidations,
-  storageUsageQueryOptions,
-} from "../../../lib/canvas/queries.ts";
+  clearCanvasQueriesAndInvalidateOffline,
+  invalidateOfflineQueries,
+  useStorageUsage,
+} from "../settingsService.ts";
 import {
   formatLastSyncedLabel,
   setLastSyncedAt,
@@ -23,11 +24,9 @@ import {
   useOfflineSyncEnabled,
   usePat,
 } from "../../../lib/storage/preferences.ts";
-import {
-  cancelInFlightOfflineSync,
-  syncFavoriteCoursesOffline,
-} from "../../../lib/sync/offlineSync.ts";
-import { Card } from "../../../ui/Card.tsx";
+import { syncFavoriteCoursesOffline } from "../../../lib/sync/offlineSync.ts";
+import { cancelInFlightOfflineSync } from "../../../lib/sync/syncState.ts";
+import { Card } from "../../../component/Card.tsx";
 
 function formatStorageBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
@@ -44,7 +43,6 @@ function formatStorageBytes(bytes: number): string {
 }
 
 export function OfflineStorageSection() {
-  const queryClient = useQueryClient();
   const token = usePat() ?? "";
   const [limitDraft, setLimitDraft] = useState<string>(() =>
     String(getStoredAutoDownloadLimitMb()),
@@ -57,7 +55,7 @@ export function OfflineStorageSection() {
   const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
   const syncing = isSyncing || isGlobalSyncing;
 
-  const storageUsageQuery = useQuery(storageUsageQueryOptions());
+  const storageUsageQuery = useStorageUsage();
   const courseStorageUsage = storageUsageQuery.data?.courses ?? [];
   const cachedRequestsUsage = storageUsageQuery.data?.cachedRequests ?? {
     totalBytes: 0,
@@ -84,25 +82,23 @@ export function OfflineStorageSection() {
 
   async function handleClearCourseDownloads(courseId: number) {
     await clearCourseFileDownloads(courseId);
-    await queryClient.invalidateQueries({ queryKey: ["offline"] });
+    await invalidateOfflineQueries();
   }
 
   async function handleClearCachedRequests() {
     cancelInFlightOfflineSync();
-    cancelInFlightRevalidations();
+    cancelAllRevalidations();
     await clearCachedRequests();
     setLastSyncedAt(null);
-    queryClient.removeQueries({ queryKey: ["canvas"] });
-    await queryClient.invalidateQueries({ queryKey: ["offline"] });
+    await clearCanvasQueriesAndInvalidateOffline();
   }
 
   async function handleClearAllDownloads() {
     cancelInFlightOfflineSync();
-    cancelInFlightRevalidations();
+    cancelAllRevalidations();
     await clearAllOfflineStorage();
     setLastSyncedAt(null);
-    queryClient.removeQueries({ queryKey: ["canvas"] });
-    await queryClient.invalidateQueries({ queryKey: ["offline"] });
+    await clearCanvasQueriesAndInvalidateOffline();
   }
 
   function handleToggleOfflineSync() {
@@ -120,7 +116,7 @@ export function OfflineStorageSection() {
     setIsSyncing(true);
     try {
       await syncFavoriteCoursesOffline(token, { trigger: "manual" });
-      await queryClient.invalidateQueries({ queryKey: ["offline"] });
+      await invalidateOfflineQueries();
     } finally {
       setIsSyncing(false);
     }

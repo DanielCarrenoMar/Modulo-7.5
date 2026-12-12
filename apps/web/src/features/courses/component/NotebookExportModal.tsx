@@ -1,11 +1,11 @@
 import type { CanvasFile } from "@modulo7/shared";
 import { MagnifyingGlass, Notebook, X } from "@phosphor-icons/react";
 import { useState } from "react";
-import { MAX_NOTEBOOK_EXPORT_FILES } from "../../../lib/notebook/notebookClient.ts";
-import { Button } from "../../../ui/Button.tsx";
-import { Card } from "../../../ui/Card.tsx";
-import { FileItemRow } from "../../../ui/FileItemRow.tsx";
-import { ChevronDownIcon } from "../../../ui/ModuleItemIcon.tsx";
+import { notebookRepository } from "../notebookRepository.ts";
+import { Button } from "../../../component/Button.tsx";
+import { Card } from "../../../component/Card.tsx";
+import { FileItemRow } from "../../../component/FileItemRow.tsx";
+import { ChevronDownIcon } from "../../../component/ModuleItemIcon.tsx";
 
 export interface NotebookModalFileItem {
   file: CanvasFile;
@@ -148,20 +148,20 @@ export function NotebookExportModal({
   const visibleFiles = Array.from(visibleFilesMap.values());
 
   const targetList = normalizedQuery ? visibleFiles : allFiles;
-  const selectableLimit = Math.min(targetList.length, MAX_NOTEBOOK_EXPORT_FILES);
+  const selectableLimit = Math.min(targetList.length, notebookRepository.maxExportFiles);
   const firstSelectableIds = targetList
-    .slice(0, MAX_NOTEBOOK_EXPORT_FILES)
+    .slice(0, notebookRepository.maxExportFiles)
     .map((item) => item.file.id);
   const allSelectableChosen =
     selectableLimit > 0 && firstSelectableIds.every((id) => selectedIds.has(id));
-  const limitReached = selectedIds.size >= MAX_NOTEBOOK_EXPORT_FILES;
+  const limitReached = selectedIds.size >= notebookRepository.maxExportFiles;
 
   function toggleFile(fileId: number): void {
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(fileId)) {
         next.delete(fileId);
-      } else if (next.size < MAX_NOTEBOOK_EXPORT_FILES) {
+      } else if (next.size < notebookRepository.maxExportFiles) {
         next.add(fileId);
       }
       return next;
@@ -195,7 +195,7 @@ export function NotebookExportModal({
     setSelectedIds((prev) => {
       const next = new Set(normalizedQuery ? prev : []);
       for (const { file } of targetList) {
-        if (next.size >= MAX_NOTEBOOK_EXPORT_FILES) {
+        if (next.size >= notebookRepository.maxExportFiles) {
           break;
         }
         next.add(file.id);
@@ -296,7 +296,7 @@ export function NotebookExportModal({
             aria-live="polite"
             className="rounded-full bg-[var(--brand-primary-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-primary)]"
           >
-            {selectedIds.size}/{MAX_NOTEBOOK_EXPORT_FILES}
+            {selectedIds.size}/{notebookRepository.maxExportFiles}
           </span>
           {allFiles.length > 0 ? (
             <button

@@ -1,6 +1,6 @@
-﻿import { useState, type FormEvent } from "react";
-import { Modulo7Logo } from "../../components/Modulo7Logo.tsx";
-import { Card } from "../../ui/Card.tsx";
+import { useState, type FormEvent } from "react";
+import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
+import { Card } from "../../component/Card.tsx";
 import { PatField } from "./component/PatField.tsx";
 import { PatSteps } from "./component/PatSteps.tsx";
 import { Spinner } from "./component/Spinner.tsx";

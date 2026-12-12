@@ -143,6 +143,14 @@ export function detectGradeUpdates(
   };
 }
 
+function formatReminderWindow(hours: number): string {
+  if (hours >= 24 && hours % 24 === 0) {
+    const days = hours / 24;
+    return days === 1 ? "1 día" : `${days} días`;
+  }
+  return `${hours}h`;
+}
+
 export function detectDueReminders(
   events: readonly CalendarDeadlineEvent[],
   sentReminderKeys: readonly string[],
@@ -185,15 +193,16 @@ export function detectDueReminders(
     }
     sentSet.add(reminderKey);
 
+    const windowLabel = formatReminderWindow(matchedWindow);
     notifications.push({
       eventUid: event.uid,
       courseId: event.courseId,
       courseName: event.courseName,
-      title: `Recordatorio (${matchedWindow}h): ${event.courseName}`,
+      title: `Recordatorio (${windowLabel}): ${event.courseName}`,
       dueAt: event.dueAt,
       windowHours: matchedWindow,
       reminderKey,
-      body: `${event.title} (${event.courseName}) vence en menos de ${matchedWindow}h`,
+      body: `${event.title} (${event.courseName}) vence en menos de ${windowLabel}`,
     });
   }
 

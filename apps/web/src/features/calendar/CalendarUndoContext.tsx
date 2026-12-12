@@ -1,5 +1,4 @@
 import type { CalendarDeadlineEvent } from "@modulo7/shared";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   useCallback,
@@ -11,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePat } from "../../lib/storage/preferences.ts";
-import { commitCalendarEventDeletion } from "./useCalendarEvents.ts";
+import { deleteCalendarEvent } from "../../service/calendarSyncService.ts";
 
 const UNDO_TIMEOUT_MS = 5000;
 
@@ -31,7 +30,6 @@ const CalendarUndoContext = createContext<CalendarUndoContextValue | null>(null)
 
 export function CalendarUndoProvider({ children }: { children: ReactNode }) {
   const token = usePat() ?? "";
-  const queryClient = useQueryClient();
   const [pendingDeletion, setPendingDeletion] = useState<PendingDeletion | null>(null);
   const pendingRef = useRef<PendingDeletion | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -51,8 +49,8 @@ export function CalendarUndoProvider({ children }: { children: ReactNode }) {
     }
     pendingRef.current = null;
     setPendingDeletion(null);
-    void commitCalendarEventDeletion(current.event.uid, current.token, queryClient);
-  }, [clearTimer, queryClient]);
+    void deleteCalendarEvent(current.event.uid, current.token);
+  }, [clearTimer]);
 
   const requestDeleteEvent = useCallback(
     (event: CalendarDeadlineEvent) => {
@@ -82,10 +80,10 @@ export function CalendarUndoProvider({ children }: { children: ReactNode }) {
       const current = pendingRef.current;
       if (current) {
         pendingRef.current = null;
-        void commitCalendarEventDeletion(current.event.uid, current.token, queryClient);
+        void deleteCalendarEvent(current.event.uid, current.token);
       }
     };
-  }, [clearTimer, queryClient]);
+  }, [clearTimer]);
 
   const pendingDeletionUids = useMemo(() => {
     const set = new Set<string>();

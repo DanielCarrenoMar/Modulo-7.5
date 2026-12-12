@@ -18,11 +18,14 @@ import {
   type CanvasUserColorsResponse,
   type CanvasUserProfile,
 } from "@modulo7/shared";
-import { getStoredPat, setPatExpired } from "../storage/preferences.ts";
-import { createCanvasApiError, isCanvasApiError } from "./errors.ts";
-import { scheduleCanvasRequest, type CanvasRequestPriority } from "./requestScheduler.ts";
+import { getStoredPat, setPatExpired } from "../lib/storage/preferences.ts";
+import { createCanvasApiError, isCanvasApiError } from "../lib/canvas/errors.ts";
+import {
+  scheduleCanvasRequest,
+  type CanvasRequestPriority,
+} from "../lib/canvas/requestScheduler.ts";
 
-export interface CanvasClientOptions {
+export interface CanvasRepositoryOptions {
   priority?: CanvasRequestPriority;
 }
 
@@ -78,9 +81,9 @@ function toNextProxyUrl(nextLinkUrl: string): string | null {
   return null;
 }
 
-export function createCanvasClient(token: string, clientOptions?: CanvasClientOptions) {
+export function createCanvasRepository(token: string, repositoryOptions?: CanvasRepositoryOptions) {
   const authHeader = `Bearer ${token}`;
-  const priority: CanvasRequestPriority = clientOptions?.priority ?? "high";
+  const priority: CanvasRequestPriority = repositoryOptions?.priority ?? "high";
 
   async function fetchRaw(
     url: string,
@@ -385,6 +388,24 @@ export function createCanvasClient(token: string, clientOptions?: CanvasClientOp
       const blob = Reflect.construct(Blob, [[buffer], { type: contentType }]) as Blob;
       return { blob, contentType };
     },
+    preRegisterConversationFileUpload(file: {
+      name: string;
+      size: number;
+      contentType: string;
+    }): Promise<CanvasFileUploadPreRegisterResponse> {
+      return requestJson<CanvasFileUploadPreRegisterResponse>("/users/self/files", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: file.name,
+          size: file.size,
+          content_type: file.contentType || "application/octet-stream",
+          parent_folder_path: "conversation attachments",
+        }),
+      });
+    },
     preRegisterAssignmentFileUpload(
       courseId: number,
       assignmentId: number,
@@ -494,19 +515,27 @@ export function createCanvasClient(token: string, clientOptions?: CanvasClientOp
         body: JSON.stringify({ conversation: { workflow_state: "read" } }),
       });
     },
-    addConversationMessage(conversationId: number, body: string): Promise<CanvasConversation> {
+    addConversationMessage(
+      conversationId: number,
+      body: string,
+      attachmentIds?: number[],
+    ): Promise<CanvasConversation> {
       return requestJson<CanvasConversation>(`/conversations/${conversationId}/add_message`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ body }),
+        body: JSON.stringify({
+          body,
+          ...(attachmentIds && attachmentIds.length > 0 ? { attachment_ids: attachmentIds } : {}),
+        }),
       });
     },
     createConversation(
       recipients: string[],
       body: string,
       subject?: string,
+      attachmentIds?: number[],
     ): Promise<CanvasConversation[]> {
       return requestJson<CanvasConversation[]>("/conversations", {
         method: "POST",
@@ -517,6 +546,7 @@ export function createCanvasClient(token: string, clientOptions?: CanvasClientOp
           recipients,
           body,
           ...(subject ? { subject } : {}),
+          ...(attachmentIds && attachmentIds.length > 0 ? { attachment_ids: attachmentIds } : {}),
         }),
       });
     },
@@ -537,11 +567,21 @@ export interface CanvasConversationParticipant {
   registered_in_app?: boolean;
 }
 
+export interface CanvasConversationAttachment {
+  id: number;
+  display_name?: string;
+  filename?: string;
+  url: string;
+  size?: number;
+  "content-type"?: string;
+}
+
 export interface CanvasConversationMessage {
   id: number;
   created_at: string;
   body: string;
   author_id: number;
+  attachments?: CanvasConversationAttachment[];
 }
 
 export interface CanvasConversation {

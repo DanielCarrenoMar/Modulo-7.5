@@ -10,7 +10,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
 import { getStorageUsageByCourse, getStoredFileBlob } from "../../lib/storage/db.ts";
-import { downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
+import { downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
 import {
   authenticateWithPat,
   blockAllCanvasNetworkRequests,

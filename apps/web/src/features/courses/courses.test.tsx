@@ -4,7 +4,13 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
-import { saveAllCourses, saveFavoriteCourses } from "../../lib/storage/db.ts";
+import {
+  buildDashboardPositionsMap,
+  getStoredFavoriteCourses,
+  saveAllCourses,
+  saveDashboardPositions,
+  saveFavoriteCourses,
+} from "../../lib/storage/db.ts";
 import { authenticateWithPat, createDeferred, getLinkOrButton } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
@@ -545,5 +551,48 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
       clientX: 160,
       clientY: 50,
     });
+  });
+
+  it("keeps persisted dashboard_positions order when unsorted favorites are saved or positions endpoint fails", async () => {
+    const favorites = fixtureCourses.filter((c) => c.is_favorite);
+    const reversed = [...favorites].reverse();
+    const positions = buildDashboardPositionsMap(reversed);
+
+    await saveDashboardPositions(positions);
+    await saveFavoriteCourses(favorites);
+
+    const stored = await getStoredFavoriteCourses();
+    expect(stored.map((c) => c.id)).toEqual(reversed.map((c) => c.id));
+
+    const deferredFavorites = createDeferred<Response>();
+    mswServer.use(
+      http.get("*/canvas/api/v1/users/self/favorites/courses", () => deferredFavorites.promise),
+      http.get("*/canvas/api/v1/users/self/dashboard_positions", () =>
+        HttpResponse.json({ message: "unavailable" }, { status: 500 }),
+      ),
+    );
+
+    const user = userEvent.setup();
+    await authenticateWithPat(user, "pat-stored-positions");
+
+    const listOnStartup = await screen.findByTestId("courses-blocks-view");
+    const itemsBeforeNetwork = Array.from(listOnStartup.querySelectorAll("li")).map(
+      (li) => li.textContent ?? "",
+    );
+    expect(itemsBeforeNetwork[0]).toContain(reversed[0]?.name);
+    expect(itemsBeforeNetwork[1]).toContain(reversed[1]?.name);
+
+    deferredFavorites.resolve(HttpResponse.json(favorites));
+
+    await waitFor(async () => {
+      const storedAfter = await getStoredFavoriteCourses();
+      expect(storedAfter.map((c) => c.id)).toEqual(reversed.map((c) => c.id));
+    });
+
+    const itemsAfterNetwork = Array.from(listOnStartup.querySelectorAll("li")).map(
+      (li) => li.textContent ?? "",
+    );
+    expect(itemsAfterNetwork[0]).toContain(reversed[0]?.name);
+    expect(itemsAfterNetwork[1]).toContain(reversed[1]?.name);
   });
 });

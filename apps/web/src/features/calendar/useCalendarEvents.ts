@@ -1,39 +1,31 @@
 import {
-  applyCalendarEventOverrides,
   assignmentsToCalendarEvents,
   customEventsToCalendarEvents,
   parseCustomEventIdFromUid,
   type CalendarDeadlineEvent,
-  type CalendarEventOverride,
   type CustomCalendarEvent,
 } from "@modulo7/shared";
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import {
-  canvasQueryKeys,
-  favoriteAssignmentsQueryOptions,
-  favoriteCoursesQueryOptions,
-  revalidateQueriesAndWait,
-  userColorsQueryOptions,
-} from "../../lib/canvas/queries.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
-import { deleteCalendarEventOnWorker, syncCalendarEventsOnWorker } from "../../lib/push/pushApi.ts";
-import {
-  addDeletedCalendarEventUid,
-  addPendingDeletedCustomEventId,
-  addPendingUpdatedCustomEventId,
-  deleteCustomEvent,
-  getCalendarEventOverrides,
-  getDeletedCalendarEventUids,
-  getStoredCustomEvents,
-  removeCalendarEventOverride,
-  removePendingUpdatedCustomEventId,
-  saveCalendarEventOverride,
-  updateCustomEvent,
-} from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
-import { syncCalendarEventsWithWorker } from "../../lib/sync/offlineSync.ts";
+import { syncCalendarEventsWithWorker } from "../../lib/sync/calendarSync.ts";
+import {
+  useFavoriteAssignments,
+  useFavoriteCourses,
+  useUserColors,
+} from "../../service/canvasService.ts";
+import {
+  saveCustomCalendarEvents,
+  setCustomCalendarEventsCache,
+  setDeletedCalendarEventUidsCache,
+} from "../../service/calendarSyncService.ts";
+import {
+  invalidateCustomCalendarEvents,
+  revalidateCalendarCanvasData,
+  useCustomCalendarEvents,
+  useDeletedCalendarUids,
+} from "./calendarService.ts";
 import {
   appleCalendarStrategy,
   detectCalendarPlatform,
@@ -78,49 +70,8 @@ function buildCourseColorMap(
   return map;
 }
 
-export async function commitCalendarEventDeletion(
-  uid: string,
-  token: string,
-  queryClient: QueryClient,
-): Promise<void> {
-  const customEventId = parseCustomEventIdFromUid(uid);
-  if (customEventId !== null) {
-    const remaining = await deleteCustomEvent(customEventId);
-    await removePendingUpdatedCustomEventId(customEventId);
-    queryClient.setQueryData<CustomCalendarEvent[]>(["calendar", "custom-events"], remaining);
-    if (token) {
-      try {
-        await deleteCalendarEventOnWorker(token, uid);
-      } catch {
-        await addPendingDeletedCustomEventId(customEventId);
-      }
-    } else {
-      await addPendingDeletedCustomEventId(customEventId);
-    }
-    return;
-  }
-
-  await addDeletedCalendarEventUid(uid);
-  const nextOverrides = await removeCalendarEventOverride(uid);
-  queryClient.setQueryData<Record<string, CalendarEventOverride>>(
-    ["calendar", "event-overrides"],
-    nextOverrides,
-  );
-  queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], (previous = []) =>
-    previous.includes(uid) ? previous : [...previous, uid],
-  );
-  if (token) {
-    try {
-      await deleteCalendarEventOnWorker(token, uid);
-    } catch {
-      // Keep local deletion even if network sync fails; it reconciles on reconnect.
-    }
-  }
-}
-
 export function useCalendarEvents() {
   const token = usePat() ?? "";
-  const queryClient = useQueryClient();
   const [nowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -128,51 +79,40 @@ export function useCalendarEvents() {
       return;
     }
     let cancelled = false;
-    void syncCalendarEventsWithWorker(token).then(({ deletedEventUids, customEvents }) => {
-      if (!cancelled) {
-        queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], deletedEventUids);
-        queryClient.setQueryData<CustomCalendarEvent[]>(
-          ["calendar", "custom-events"],
-          customEvents,
-        );
-      }
-    });
+    const runSync = () => {
+      void syncCalendarEventsWithWorker(token).then(({ deletedEventUids, customEvents }) => {
+        if (!cancelled) {
+          setDeletedCalendarEventUidsCache(deletedEventUids);
+          setCustomCalendarEventsCache(customEvents);
+        }
+      });
+    };
+
+    runSync();
+    window.addEventListener("online", runSync);
     return () => {
       cancelled = true;
+      window.removeEventListener("online", runSync);
     };
-  }, [token, queryClient]);
+  }, [token]);
 
-  const assignmentsQuery = useQuery(favoriteAssignmentsQueryOptions(token));
-  const favoriteCoursesQuery = useQuery(favoriteCoursesQueryOptions(token));
-  const userColorsQuery = useQuery(userColorsQueryOptions(token));
-  const customEventsQuery = useQuery({
-    queryKey: ["calendar", "custom-events"],
-    queryFn: getStoredCustomEvents,
-  });
-  const deletedUidsQuery = useQuery({
-    queryKey: ["calendar", "deleted-uids"],
-    queryFn: getDeletedCalendarEventUids,
-  });
-  const overridesQuery = useQuery({
-    queryKey: ["calendar", "event-overrides"],
-    queryFn: getCalendarEventOverrides,
-  });
+  const assignmentsQuery = useFavoriteAssignments(token);
+  const favoriteCoursesQuery = useFavoriteCourses(token);
+  const userColorsQuery = useUserColors(token);
+  const customEventsQuery = useCustomCalendarEvents();
+  const deletedUidsQuery = useDeletedCalendarUids();
 
   const platform = detectCalendarPlatform();
   const strategy = selectCalendarStrategy(platform);
   const courseColorById = buildCourseColorMap(userColorsQuery.data?.custom_colors);
   const deletedUidSet = new Set(deletedUidsQuery.data ?? []);
-  const overridesByUid = overridesQuery.data ?? {};
 
   const canvasEvents = assignmentsQuery.data
-    ? applyCalendarEventOverrides(
-        assignmentsToCalendarEvents(
-          assignmentsQuery.data.assignments,
-          assignmentsQuery.data.courseNameById,
-          { courseColorById },
-        ).filter((event) => !deletedUidSet.has(event.uid)),
-        overridesByUid,
-      )
+    ? assignmentsToCalendarEvents(
+        assignmentsQuery.data.assignments,
+        assignmentsQuery.data.courseNameById,
+        { courseColorById },
+      ).filter((event) => !deletedUidSet.has(event.uid))
     : [];
 
   const customEvents = customEventsQuery.data
@@ -193,46 +133,25 @@ export function useCalendarEvents() {
     fields: EditedCalendarEventFields,
   ): Promise<void> {
     const customEventId = parseCustomEventIdFromUid(targetEvent.uid);
-    if (customEventId !== null) {
-      const nowIso = Reflect.construct(Date, []).toISOString();
-      const updatedEvent: CustomCalendarEvent = {
-        id: customEventId,
-        ...(targetEvent.courseId > 0 ? { courseId: targetEvent.courseId } : {}),
-        ...(targetEvent.courseName ? { courseName: targetEvent.courseName } : {}),
-        title: fields.title,
-        date: fields.dateInput,
-        weightPercent: fields.weightPercent,
-        ...(fields.description ? { description: fields.description } : {}),
-        updatedAt: nowIso,
-        deletedAt: null,
-      };
-      const nextEvents = await updateCustomEvent(updatedEvent);
-      queryClient.setQueryData<CustomCalendarEvent[]>(["calendar", "custom-events"], nextEvents);
-      if (token) {
-        try {
-          await syncCalendarEventsOnWorker(token, { customEvents: [updatedEvent] });
-          await removePendingUpdatedCustomEventId(customEventId);
-        } catch {
-          await addPendingUpdatedCustomEventId(customEventId);
-        }
-      } else {
-        await addPendingUpdatedCustomEventId(customEventId);
-      }
+    if (customEventId === null) {
       return;
     }
-
-    const override: CalendarEventOverride = {
-      uid: targetEvent.uid,
+    const nowIso = Reflect.construct(Date, []).toISOString();
+    const updatedEvent: CustomCalendarEvent = {
+      id: customEventId,
+      ...(targetEvent.courseId > 0 ? { courseId: targetEvent.courseId } : {}),
+      ...(targetEvent.courseName ? { courseName: targetEvent.courseName } : {}),
       title: fields.title,
+      date: fields.dateInput,
       weightPercent: fields.weightPercent,
-      description: fields.description,
-      dueAt: fields.dueAt,
+      ...(fields.description ? { description: fields.description } : {}),
+      updatedAt: nowIso,
+      deletedAt: null,
     };
-    const nextOverrides = await saveCalendarEventOverride(override);
-    queryClient.setQueryData<Record<string, CalendarEventOverride>>(
-      ["calendar", "event-overrides"],
-      nextOverrides,
-    );
+    await saveCustomCalendarEvents({
+      events: [updatedEvent],
+      token,
+    });
   }
 
   async function createCustomEvent(newEvent: Omit<CustomCalendarEvent, "id">): Promise<void> {
@@ -247,24 +166,14 @@ export function useCalendarEvents() {
       updatedAt: newEvent.updatedAt ?? nowIso,
       deletedAt: newEvent.deletedAt ?? null,
     };
-    const nextEvents = await updateCustomEvent(record);
-    queryClient.setQueryData<CustomCalendarEvent[]>(["calendar", "custom-events"], nextEvents);
-    await addPendingUpdatedCustomEventId(id);
-    if (token) {
-      // Sync in the background so saving locally returns immediately without waiting for the server.
-      void syncCalendarEventsOnWorker(token, { customEvents: [record] })
-        .then(() => removePendingUpdatedCustomEventId(id))
-        .catch(() => {
-          // Keep pending ID so the next sync retries.
-        });
-    }
+    await saveCustomCalendarEvents({
+      events: [record],
+      token,
+    });
   }
 
   const isLoading =
-    assignmentsQuery.isPending ||
-    customEventsQuery.isPending ||
-    deletedUidsQuery.isPending ||
-    overridesQuery.isPending;
+    assignmentsQuery.isPending || customEventsQuery.isPending || deletedUidsQuery.isPending;
 
   async function refreshCalendarEvents(): Promise<void> {
     if (!token) {
@@ -276,22 +185,11 @@ export function useCalendarEvents() {
     }
     const workerSyncPromise = syncCalendarEventsWithWorker(token).then(
       ({ deletedEventUids, customEvents: syncedCustomEvents }) => {
-        queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], deletedEventUids);
-        queryClient.setQueryData<CustomCalendarEvent[]>(
-          ["calendar", "custom-events"],
-          syncedCustomEvents,
-        );
+        setDeletedCalendarEventUidsCache(deletedEventUids);
+        setCustomCalendarEventsCache(syncedCustomEvents);
       },
     );
-    await Promise.allSettled([
-      workerSyncPromise,
-      revalidateQueriesAndWait(queryClient, [
-        canvasQueryKeys.favoriteAssignments(token),
-        canvasQueryKeys.favoriteCourses(token),
-        canvasQueryKeys.userColors(token),
-      ]),
-      queryClient.invalidateQueries({ queryKey: ["calendar", "event-overrides"] }),
-    ]);
+    await Promise.allSettled([workerSyncPromise, revalidateCalendarCanvasData(token)]);
   }
 
   return {
@@ -305,7 +203,7 @@ export function useCalendarEvents() {
     createCustomEvent,
     refreshCalendarEvents,
     invalidateCustomEvents: () => {
-      void queryClient.invalidateQueries({ queryKey: ["calendar", "custom-events"] });
+      void invalidateCustomCalendarEvents();
     },
   };
 }

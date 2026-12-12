@@ -1,20 +1,20 @@
+import { isActiveCustomEvent } from "@modulo7/shared";
 import {
   Bell,
   CellSignalFull,
   CloudArrowUp,
   CloudCheck,
   HardDrives,
+  Info,
   Palette,
   ShieldCheck,
   Sparkle,
 } from "@phosphor-icons/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
 import { useAiProviderConfig } from "../../lib/ai/config.ts";
 import { AI_PROVIDER_CATALOG } from "../../lib/ai/models.ts";
-import { storageUsageQueryOptions } from "../../lib/canvas/queries.ts";
-import { useGoogleDriveSession } from "../../lib/googleDrive/driveClient.ts";
+import { useGoogleSession } from "../../lib/auth/googleSession.ts";
+import { setDeletedCalendarEventUidsCache, useStorageUsage } from "./settingsService.ts";
 import {
   deleteServerSyncOnWorker,
   getServerSyncStatusFromWorker,
@@ -27,24 +27,19 @@ import {
 } from "../../lib/pwa/connectivity.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import {
-  getDeletedCalendarEventUids,
-  getStoredCustomEvents,
-  mergeDeletedCalendarEventUids,
-} from "../../lib/storage/db.ts";
-import {
   DEFAULT_PUSH_PREFERENCES,
-  getStoredPushPreferences,
   setStoredFeedToken,
   setStoredOfflineSyncOnCellular,
-  setStoredPushPreferences,
   setStoredServerSyncEnabled,
   useOfflineSyncEnabled,
   useOfflineSyncOnCellular,
   usePat,
   useServerSyncEnabled,
 } from "../../lib/storage/preferences.ts";
-import { cancelInFlightAutoOfflineSync } from "../../lib/sync/offlineSync.ts";
-import { Card } from "../../ui/Card.tsx";
+import { localCalendarRepository } from "../../repository/calendar/localCalendarRepository.ts";
+import { localPushPreferencesRepository } from "./repository/localPushPreferencesRepository.ts";
+import { cancelInFlightAutoOfflineSync } from "../../lib/sync/syncState.ts";
+import { Card } from "../../component/Card.tsx";
 import {
   formatStorageBytes,
   SettingsGroup,
@@ -74,7 +69,6 @@ function formatSettingsDateTime(isoTimestamp: string | null): string | undefined
 
 export function SettingsPage() {
   const token = usePat() ?? "";
-  const queryClient = useQueryClient();
   const offlineSyncEnabled = useOfflineSyncEnabled();
   const offlineSyncOnCellular = useOfflineSyncOnCellular();
   const isCellular = useIsCellularConnection();
@@ -82,7 +76,7 @@ export function SettingsPage() {
   const serverSyncEnabled = useServerSyncEnabled();
   const lastSyncedAt = useLastSyncedAt();
   const aiProviderConfig = useAiProviderConfig();
-  const googleDriveSession = useGoogleDriveSession();
+  const googleDriveSession = useGoogleSession();
 
   const [serverUpdatedAt, setServerUpdatedAt] = useState<string | null>(null);
   const [isSubmittingServerSync, setIsSubmittingServerSync] = useState(false);
@@ -103,7 +97,7 @@ export function SettingsPage() {
         setServerUpdatedAt(response.updatedAt ?? null);
         setStoredServerSyncEnabled(response.enabled);
         if (response.enabled) {
-          setStoredPushPreferences(response.preferences);
+          void localPushPreferencesRepository.savePreferences(response.preferences);
           setStoredFeedToken(response.preferences.calendarFeedEnabled ? response.feedToken : null);
         }
       })
@@ -131,11 +125,13 @@ export function SettingsPage() {
     }
     setIsSubmittingServerSync(true);
     try {
-      const [customEvents, deletedEventUids] = await Promise.all([
-        getStoredCustomEvents(),
-        getDeletedCalendarEventUids(),
+      const [localCalendar, pushSnapshot] = await Promise.all([
+        localCalendarRepository.getSnapshot(),
+        localPushPreferencesRepository.getPreferences(),
       ]);
-      const preferences = getStoredPushPreferences();
+      const customEvents = localCalendar.customEvents.filter(isActiveCustomEvent);
+      const deletedEventUids = localCalendar.deletedEventUids;
+      const preferences = pushSnapshot.preferences;
       const response = await subscribePushOnWorker(token, {
         subscription: null,
         preferences,
@@ -144,13 +140,15 @@ export function SettingsPage() {
       });
 
       if (Array.isArray(response.deletedEventUids)) {
-        const merged = await mergeDeletedCalendarEventUids(response.deletedEventUids);
-        queryClient.setQueryData<string[]>(["calendar", "deleted-uids"], merged);
+        const merged = await localCalendarRepository.saveChanges({
+          deletedEventUids: response.deletedEventUids,
+        });
+        setDeletedCalendarEventUidsCache(merged.deletedEventUids);
       }
 
       setStoredServerSyncEnabled(true);
       if (response.preferences) {
-        setStoredPushPreferences(response.preferences);
+        await localPushPreferencesRepository.savePreferences(response.preferences);
       }
       if (response.preferences?.calendarFeedEnabled && response.feedToken) {
         setStoredFeedToken(response.feedToken);
@@ -173,7 +171,7 @@ export function SettingsPage() {
       await deleteServerSyncOnWorker(token);
       setStoredServerSyncEnabled(false);
       setStoredFeedToken(null);
-      setStoredPushPreferences({ ...DEFAULT_PUSH_PREFERENCES });
+      await localPushPreferencesRepository.savePreferences({ ...DEFAULT_PUSH_PREFERENCES });
       setServerUpdatedAt(null);
       setShowDisableModal(false);
     } catch {
@@ -205,7 +203,7 @@ export function SettingsPage() {
     setShowDisableModal(true);
   }
 
-  const storageUsageQuery = useQuery(storageUsageQueryOptions());
+  const storageUsageQuery = useStorageUsage();
   const courseStorageUsage = storageUsageQuery.data?.courses ?? [];
   const cachedRequestsBytes = storageUsageQuery.data?.cachedRequests.totalBytes ?? 0;
   const totalStorageBytes =
@@ -344,24 +342,15 @@ export function SettingsPage() {
         />
       </SettingsGroup>
 
-      <div className="space-y-1.5 pt-2 text-center text-xs text-[var(--text-secondary)]">
-        <p>v1.0.0-Beta-2. Desarrollada por Daniel Carreño y Juan Acevedo</p>
-        <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-          <Link
-            to="/settings/privacy-policy"
-            className="font-medium text-[var(--brand-primary)] underline-offset-2 hover:underline"
-          >
-            Política de Privacidad
-          </Link>
-          <span aria-hidden="true">·</span>
-          <Link
-            to="/settings/terms"
-            className="font-medium text-[var(--brand-primary)] underline-offset-2 hover:underline"
-          >
-            Condiciones de Servicio
-          </Link>
-        </p>
-      </div>
+      <SettingsGroup title="Información">
+        <SettingsNavRow
+          to="/settings/about"
+          icon={Info}
+          iconColorClassName="bg-sky-500"
+          title="Acerca de la app"
+          subtitle="v1.0.0-Beta-3"
+        />
+      </SettingsGroup>
 
       {showConsentModal ? (
         <dialog

@@ -11,7 +11,7 @@ import {
   setNavigatorOnline,
 } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
-import { downloadAndCacheFile } from "../sync/offlineSync.ts";
+import { downloadAndCacheFile } from "../sync/fileSync.ts";
 
 describe("PWA connectivity indicator, download progress, and last-sync status", () => {
   afterEach(() => {

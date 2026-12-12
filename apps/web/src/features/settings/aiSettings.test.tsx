@@ -23,7 +23,10 @@ describe("Settings > Extras > IA", () => {
     expect(screen.getByRole("heading", { name: /^extras$/i })).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: /^ia/i }));
 
-    expect(await screen.findByText(/proveedor y modelo \(byok\)/i)).toBeInTheDocument();
+    expect(await screen.findByText(/conectar ia/i)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/tu api key se guarda únicamente de forma local/i),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("checkbox", { name: /usar proxy del worker/i }),
     ).not.toBeInTheDocument();

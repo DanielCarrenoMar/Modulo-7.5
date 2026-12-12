@@ -1,21 +1,20 @@
 import { formatBase20, toBase20, type AssignmentFieldDiff } from "@modulo7/shared";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useState, type ChangeEvent, type DragEvent } from "react";
 import { useParams } from "react-router";
-import { createCanvasClient } from "../../lib/canvas/client.ts";
-import {
-  assignmentDiffsByAssignmentQueryOptions,
-  canvasQueryKeys,
-  courseAssignmentsQueryOptions,
-  revalidateQueriesAndWait,
-} from "../../lib/canvas/queries.ts";
+import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { getErrorMessage, toast } from "../../lib/toast/toastStore.ts";
-import { Card } from "../../ui/Card.tsx";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { LoadingState } from "../../ui/LoadingState.tsx";
-import { PullToRefresh } from "../../ui/PullToRefresh.tsx";
+import {
+  invalidateCourseAssignments,
+  revalidateCourseAssignment,
+  useAssignmentDiffs,
+  useCourseAssignments,
+} from "./coursesService.ts";
+import { Card } from "../../component/Card.tsx";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { LoadingState } from "../../component/LoadingState.tsx";
+import { PullToRefresh } from "../../component/PullToRefresh.tsx";
 import { validateAssignmentUploadFiles } from "./assignmentUploadValidation.ts";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { SanitizedHtml } from "./component/SanitizedHtml.tsx";
@@ -85,7 +84,6 @@ export function AssignmentDetailView() {
   const params = useParams();
   const courseId = Number(params.courseId);
   const assignmentId = Number(params.assignmentId);
-  const queryClient = useQueryClient();
   const fileInputId = useId();
 
   const [queue, setQueue] = useState<QueuedUploadItem[]>([]);
@@ -93,9 +91,8 @@ export function AssignmentDetailView() {
   const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const assignmentsQuery = useQuery(courseAssignmentsQueryOptions(token, courseId));
-  const diffsQuery = useQuery({
-    ...assignmentDiffsByAssignmentQueryOptions(courseId, assignmentId),
+  const assignmentsQuery = useCourseAssignments(token, courseId);
+  const diffsQuery = useAssignmentDiffs(courseId, assignmentId, {
     enabled:
       assignmentsQuery.isFetched && Number.isFinite(courseId) && Number.isFinite(assignmentId),
   });
@@ -192,7 +189,7 @@ export function AssignmentDetailView() {
 
     setIsSubmitting(true);
 
-    const client = createCanvasClient(token);
+    const client = createCanvasRepository(token);
     const confirmedFileIds: number[] = [];
 
     try {
@@ -227,9 +224,7 @@ export function AssignmentDetailView() {
       }
 
       await client.submitAssignmentFiles(courseId, assignmentId, confirmedFileIds);
-      await queryClient.invalidateQueries({
-        queryKey: courseAssignmentsQueryOptions(token, courseId).queryKey,
-      });
+      await invalidateCourseAssignments(token, courseId);
       setQueue([]);
       toast.info("Entrega enviada correctamente.");
     } catch (error) {
@@ -248,13 +243,8 @@ export function AssignmentDetailView() {
       toast.info("Sin conexión. Mostrando tarea guardada.");
       return;
     }
-    await revalidateQueriesAndWait(queryClient, [
-      canvasQueryKeys.courseAssignments(token, courseId),
-    ]);
-    await queryClient.invalidateQueries({
-      queryKey: assignmentDiffsByAssignmentQueryOptions(courseId, assignmentId).queryKey,
-    });
-  }, [assignmentId, courseId, queryClient, token]);
+    await revalidateCourseAssignment(token, courseId, assignmentId);
+  }, [assignmentId, courseId, token]);
 
   return (
     <PullToRefresh onRefresh={handleRefresh}>

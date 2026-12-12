@@ -10,38 +10,36 @@ import {
   type CanvasModule,
 } from "@modulo7/shared";
 import { ArrowUpRight, Notebook } from "@phosphor-icons/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { isCanvasApiError } from "../../lib/canvas/errors.ts";
-import {
-  ensureValidGoogleDriveSession,
-  exportCourseToNotebook,
-  useGoogleDriveSession,
-} from "../../lib/googleDrive/driveClient.ts";
-import {
-  exportCourseToGeminiNotebook,
-  WORKSPACE_NOTEBOOK_CREATING_URL,
-  type CreateGeminiNotebookResult,
-} from "../../lib/notebook/notebookClient.ts";
+import { googleSession, useGoogleSession } from "../../lib/auth/googleSession.ts";
+import { driveRepository } from "../../repository/driveRepository.ts";
+import { notebookRepository, type CreateGeminiNotebookResult } from "./notebookRepository.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { getStoredFileBlob, getStoredFilesForCourses } from "../../lib/storage/db.ts";
 import { getErrorMessage, toast } from "../../lib/toast/toastStore.ts";
 import {
-  canvasQueryKeys,
-  courseAnnouncementsQueryOptions,
-  courseAssignmentsQueryOptions,
-  courseCachedFileIdsQueryOptions,
-  courseConferencesQueryOptions,
-  courseDetailQueryOptions,
-  courseFilesQueryOptions,
-  courseFrontPageQueryOptions,
-  courseModulesQueryOptions,
-  coursePeopleQueryOptions,
-  courseTabsQueryOptions,
-  revalidateQueriesAndWait,
-} from "../../lib/canvas/queries.ts";
+  fetchCourseCachedFileIds,
+  fetchCourseFiles,
+  fetchCourseModules,
+  invalidateCourseCachedFileIds,
+  useCourseDetail,
+  useCourseFiles,
+  useCourseModules,
+  useCoursePeople,
+} from "../../service/canvasService.ts";
+import { invalidateStorageUsage } from "../../service/storageService.ts";
+import {
+  revalidateCourseDetail,
+  useCourseAnnouncements,
+  useCourseAssignments,
+  useCourseCachedFileIds,
+  useCourseConferences,
+  useCourseFrontPage,
+  useCourseTabs,
+} from "./coursesService.ts";
 import {
   clearExpandedModulesForCourse,
   reconcileExpandedModules,
@@ -49,20 +47,20 @@ import {
   useExpandedModules,
 } from "../../lib/state/globalState.ts";
 import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
-import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/offlineSync.ts";
-import { Button } from "../../ui/Button.tsx";
-import { Card } from "../../ui/Card.tsx";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { LoadingState } from "../../ui/LoadingState.tsx";
-import { PullToRefresh } from "../../ui/PullToRefresh.tsx";
+import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
+import { Button } from "../../component/Button.tsx";
+import { Card } from "../../component/Card.tsx";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { LoadingState } from "../../component/LoadingState.tsx";
+import { PullToRefresh } from "../../component/PullToRefresh.tsx";
 import {
   NotebookExportModal,
   type NotebookModalFileItem,
   type NotebookModalModuleGroup,
 } from "./component/NotebookExportModal.tsx";
-import { FileItemRow } from "../../ui/FileItemRow.tsx";
-import { ModuleItemIcon } from "../../ui/ModuleItemIcon.tsx";
-import { PersonCard } from "../../ui/PersonCard.tsx";
+import { FileItemRow } from "../../component/FileItemRow.tsx";
+import { ModuleItemIcon } from "../../component/ModuleItemIcon.tsx";
+import { PersonCard } from "../../component/PersonCard.tsx";
 import { formatFileTitleWithExtension } from "../files/fileHelpers.ts";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { ModuleGroupCard } from "./component/ModuleGroupCard.tsx";
@@ -212,7 +210,6 @@ function formatDeliverableDueDate(dueAt: string | null): string {
 
 export function CourseDetailPage() {
   const token = usePat() ?? "";
-  const queryClient = useQueryClient();
   const autoDownloadLimitMb = useAutoDownloadLimitMb();
   const autoDownloadLimitBytes = autoDownloadLimitMb * BYTES_PER_MEGABYTE;
   const params = useParams();
@@ -222,7 +219,7 @@ export function CourseDetailPage() {
   const requestedSection = parseCourseSection(rawSection);
   const expandedModuleIds = useExpandedModules(courseId);
   const [downloadingFileId, setDownloadingFileId] = useState<number | null>(null);
-  const driveSession = useGoogleDriveSession();
+  const driveSession = useGoogleSession();
   const [isPreparingNotebookModal, setIsPreparingNotebookModal] = useState(false);
   const [isNotebookModalOpen, setIsNotebookModalOpen] = useState(false);
   const [notebookModalGroups, setNotebookModalGroups] = useState<NotebookModalModuleGroup[]>([]);
@@ -239,7 +236,7 @@ export function CourseDetailPage() {
 
     setIsPreparingNotebookModal(true);
     try {
-      const validSession = await ensureValidGoogleDriveSession();
+      const validSession = await googleSession.ensureValid();
       if (!validSession) {
         toast.error(
           "Tu sesión de Google expiró. Vuelve a iniciar sesión en Ajustes → Servicios de Google.",
@@ -250,17 +247,14 @@ export function CourseDetailPage() {
       const [storedFiles, remoteFilesResult, cachedIds, modules] = await Promise.all([
         getStoredFilesForCourses([courseId]),
         token
-          ? queryClient
-              .fetchQuery(courseFilesQueryOptions(token, courseId))
-              .catch(() => ({ files: [] as CanvasFile[], forbidden: false }))
+          ? fetchCourseFiles(token, courseId).catch(() => ({
+              files: [] as CanvasFile[],
+              forbidden: false,
+            }))
           : Promise.resolve({ files: [] as CanvasFile[], forbidden: false }),
-        queryClient
-          .fetchQuery(courseCachedFileIdsQueryOptions(courseId))
-          .catch(() => [] as number[]),
+        fetchCourseCachedFileIds(courseId).catch(() => [] as number[]),
         token
-          ? queryClient
-              .fetchQuery(courseModulesQueryOptions(token, courseId))
-              .catch(() => [] as CanvasModule[])
+          ? fetchCourseModules(token, courseId).catch(() => [] as CanvasModule[])
           : Promise.resolve([] as CanvasModule[]),
       ]);
 
@@ -338,7 +332,7 @@ export function CourseDetailPage() {
     selectedFiles: CanvasFile[],
     notebookName: string,
   ): Promise<void> {
-    const validSession = await ensureValidGoogleDriveSession();
+    const validSession = await googleSession.ensureValid();
     if (!validSession) {
       toast.error(
         "Tu sesión de Google expiró. Vuelve a iniciar sesión en Ajustes → Servicios de Google.",
@@ -371,9 +365,7 @@ export function CourseDetailPage() {
         }),
       );
 
-      const result = await exportCourseToGeminiNotebook({
-        accessToken: validSession.accessToken,
-        email: validSession.email,
+      const result = await notebookRepository.exportCourseToGeminiNotebook({
         courseId,
         courseName,
         notebookName,
@@ -383,11 +375,10 @@ export function CourseDetailPage() {
           toast.error(
             "Sin permisos de la institución no se puede crear directamente el cuaderno, subiendo a Drive y pasando link en su lugar.",
           );
-          return exportCourseToNotebook({
-            accessToken: validSession.accessToken,
+          return driveRepository.exportCourseToNotebook({
             courseId,
             courseName,
-            notebookUrl: WORKSPACE_NOTEBOOK_CREATING_URL,
+            notebookUrl: notebookRepository.workspaceCreatingUrl,
             files: sourceFiles,
           });
         },
@@ -428,14 +419,12 @@ export function CourseDetailPage() {
     toggleExpandedModule(courseId, moduleId);
   }
 
-  const courseQuery = useQuery(courseDetailQueryOptions(token, courseId));
-  const frontPageQuery = useQuery(courseFrontPageQueryOptions(token, courseId));
-  const tabsQuery = useQuery({
-    ...courseTabsQueryOptions(token, courseId),
+  const courseQuery = useCourseDetail(token, courseId);
+  const frontPageQuery = useCourseFrontPage(token, courseId);
+  const tabsQuery = useCourseTabs(token, courseId, {
     enabled: Number.isFinite(courseId),
   });
-  const assignmentsQuery = useQuery({
-    ...courseAssignmentsQueryOptions(token, courseId),
+  const assignmentsQuery = useCourseAssignments(token, courseId, {
     enabled: Number.isFinite(courseId),
   });
 
@@ -446,13 +435,10 @@ export function CourseDetailPage() {
   const peopleTab = findAvailableTab(tabsQuery.data, "people");
   const shouldProbePeople = tabsQuery.isSuccess && !peopleTab;
 
-  const peopleQuery = useQuery({
-    ...coursePeopleQueryOptions(token, courseId),
+  const peopleQuery = useCoursePeople(token, courseId, {
     enabled: Number.isFinite(courseId) && (requestedSection === "people" || shouldProbePeople),
-    retry: false,
   });
-  const announcementsQuery = useQuery({
-    ...courseAnnouncementsQueryOptions(token, courseId),
+  const announcementsQuery = useCourseAnnouncements(token, courseId, {
     enabled: Number.isFinite(courseId) && hasAnnouncementsTab,
   });
 
@@ -524,20 +510,16 @@ export function CourseDetailPage() {
 
   const conferencesTab = findAvailableTab(tabsQuery.data, "conferences");
 
-  const modulesQuery = useQuery({
-    ...courseModulesQueryOptions(token, courseId),
+  const modulesQuery = useCourseModules(token, courseId, {
     enabled: currentSection === "modules" && Number.isFinite(courseId),
   });
-  const filesQuery = useQuery({
-    ...courseFilesQueryOptions(token, courseId),
+  const filesQuery = useCourseFiles(token, courseId, {
     enabled: currentSection === "modules" && Number.isFinite(courseId),
   });
-  const cachedFileIdsQuery = useQuery({
-    ...courseCachedFileIdsQueryOptions(courseId),
+  const cachedFileIdsQuery = useCourseCachedFileIds(courseId, {
     enabled: currentSection === "modules" && Number.isFinite(courseId),
   });
-  const conferencesQuery = useQuery({
-    ...courseConferencesQueryOptions(token, courseId),
+  const conferencesQuery = useCourseConferences(token, courseId, {
     enabled: currentSection === "conferences" && Number.isFinite(courseId),
   });
 
@@ -592,12 +574,7 @@ export function CourseDetailPage() {
       return;
     }
 
-    await Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: canvasQueryKeys.courseCachedFileIds(courseId),
-      }),
-      queryClient.invalidateQueries({ queryKey: canvasQueryKeys.storageUsage() }),
-    ]);
+    await Promise.all([invalidateCourseCachedFileIds(courseId), invalidateStorageUsage()]);
   }
 
   const sortedModules = [...(modulesQuery.data ?? [])].sort((a, b) => a.position - b.position);
@@ -629,21 +606,8 @@ export function CourseDetailPage() {
       toast.info("Sin conexión. Mostrando datos guardados.");
       return;
     }
-    await Promise.all([
-      revalidateQueriesAndWait(queryClient, [
-        canvasQueryKeys.course(token, courseId),
-        canvasQueryKeys.courseFrontPage(token, courseId),
-        canvasQueryKeys.courseTabs(token, courseId),
-        canvasQueryKeys.courseAssignments(token, courseId),
-        canvasQueryKeys.coursePeople(token, courseId),
-        canvasQueryKeys.courseModules(token, courseId),
-        canvasQueryKeys.courseFiles(token, courseId),
-        canvasQueryKeys.courseAnnouncements(token, courseId),
-        canvasQueryKeys.courseConferences(token, courseId),
-      ]),
-      queryClient.invalidateQueries({ queryKey: canvasQueryKeys.courseCachedFileIds(courseId) }),
-    ]);
-  }, [courseId, queryClient, token]);
+    await revalidateCourseDetail(token, courseId);
+  }, [courseId, token]);
 
   return (
     <PullToRefresh onRefresh={handleRefresh}>
@@ -842,7 +806,7 @@ export function CourseDetailPage() {
           ) : (
             <div className="space-y-2.5 md:grid md:grid-cols-2 md:gap-2.5 md:space-y-0">
               {peopleQuery.data?.map((person) => (
-                <PersonCard key={person.id} person={person} />
+                <PersonCard key={person.id} person={person} href={`/people/${person.id}`} />
               ))}
             </div>
           )

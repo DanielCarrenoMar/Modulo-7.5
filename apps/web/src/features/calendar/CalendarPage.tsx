@@ -7,11 +7,11 @@ import {
 import { Plus, SlidersHorizontal } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { BottomSheetDialog } from "../../ui/BottomSheetDialog.tsx";
-import { Button } from "../../ui/Button.tsx";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { LoadingState } from "../../ui/LoadingState.tsx";
-import { PullToRefresh } from "../../ui/PullToRefresh.tsx";
+import { BottomSheetDialog } from "../../component/BottomSheetDialog.tsx";
+import { Button } from "../../component/Button.tsx";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { LoadingState } from "../../component/LoadingState.tsx";
+import { PullToRefresh } from "../../component/PullToRefresh.tsx";
 import { CalendarAiExtractorControl } from "../ai/CalendarAiExtractorControl.tsx";
 import { useCalendarUndo } from "./CalendarUndoContext.tsx";
 import { SwipeableCalendarEventCard } from "./component/SwipeableCalendarEventCard.tsx";

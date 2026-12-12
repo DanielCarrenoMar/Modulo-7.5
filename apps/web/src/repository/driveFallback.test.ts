@@ -1,11 +1,16 @@
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
-import { mswServer } from "../../test/msw.ts";
-import { exportCourseToNotebook } from "./driveClient.ts";
+import { GoogleSessionExpiredError, googleSession } from "../lib/auth/googleSession.ts";
+import { mswServer } from "../test/msw.ts";
+import { driveRepository } from "./driveRepository.ts";
 
 describe("exportCourseToNotebook Drive sync format and deduplication", () => {
   beforeEach(() => {
     localStorage.clear();
+    googleSession.setStored({
+      accessToken: "drive-token",
+      expiresAt: Date.now() + 60 * 60 * 1000,
+    });
   });
 
   it("reuses already-synced files in 'modulo 7.5/<courseName>' without re-uploading them", async () => {
@@ -45,8 +50,7 @@ describe("exportCourseToNotebook Drive sync format and deduplication", () => {
       }),
     );
 
-    const result = await exportCourseToNotebook({
-      accessToken: "drive-token",
+    const result = await driveRepository.exportCourseToNotebook({
       courseId: 101,
       courseName: "Ingeniería de Software II",
       notebookName: "M75-101-MiNombre",
@@ -104,8 +108,7 @@ describe("exportCourseToNotebook Drive sync format and deduplication", () => {
       }),
     );
 
-    const result = await exportCourseToNotebook({
-      accessToken: "drive-token",
+    const result = await driveRepository.exportCourseToNotebook({
       courseId: 202,
       courseName: "Bases de Datos",
       notebookUrl: "https://notebook.google.com/notebook",
@@ -155,8 +158,7 @@ describe("exportCourseToNotebook Drive sync format and deduplication", () => {
       }),
     );
 
-    const result = await exportCourseToNotebook({
-      accessToken: "drive-token",
+    const result = await driveRepository.exportCourseToNotebook({
       courseId: 303,
       courseName: "Investigación de Operaciones",
       notebookName: "M75-303-Investigación de Operaciones",
@@ -176,5 +178,17 @@ describe("exportCourseToNotebook Drive sync format and deduplication", () => {
     expect(result.folderName).toBe("Investigación de Operaciones");
     expect(result.uploadedCount).toBe(1);
     expect(result.reusedCount).toBe(0);
+  });
+
+  it("throws GoogleSessionExpiredError when no valid Google session is stored", async () => {
+    googleSession.setStored(null);
+
+    await expect(
+      driveRepository.exportCourseToNotebook({
+        courseId: 404,
+        courseName: "Compiladores",
+        files: [],
+      }),
+    ).rejects.toBeInstanceOf(GoogleSessionExpiredError);
   });
 });

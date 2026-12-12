@@ -1,20 +1,19 @@
 import { X } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { courseDetailQueryOptions } from "../../lib/canvas/queries.ts";
 import {
   createOfflineSearchIndex,
-  loadOfflineSearchDocuments,
   type OfflineSearchDocument,
   type OfflineSearchKind,
 } from "../../lib/search/offlineSearch.ts";
+import { useCourseDetail } from "../../service/canvasService.ts";
+import { useOfflineSearchDocuments } from "./searchService.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
-import { Card } from "../../ui/Card.tsx";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { EvaluationItemRow } from "../../ui/EvaluationItemRow.tsx";
-import { FileItemRow } from "../../ui/FileItemRow.tsx";
-import { PersonCard } from "../../ui/PersonCard.tsx";
+import { Card } from "../../component/Card.tsx";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { EvaluationItemRow } from "../../component/EvaluationItemRow.tsx";
+import { FileItemRow } from "../../component/FileItemRow.tsx";
+import { PersonCard } from "../../component/PersonCard.tsx";
 
 const SECTION_ORDER: ReadonlyArray<{ kind: OfflineSearchKind; label: string }> = [
   { kind: "file", label: "Archivos" },
@@ -63,13 +62,9 @@ export function SearchPage() {
     };
   }, [query]);
 
-  const documentsQuery = useQuery({
-    queryKey: ["offline", "search-index", token],
-    queryFn: () => loadOfflineSearchDocuments(token),
-  });
+  const documentsQuery = useOfflineSearchDocuments(token);
 
-  const courseQuery = useQuery({
-    ...courseDetailQueryOptions(token, selectedCourseId ?? 0),
+  const courseQuery = useCourseDetail(token, selectedCourseId ?? 0, {
     enabled: selectedCourseId !== null,
   });
 
@@ -105,7 +100,11 @@ export function SearchPage() {
     if (selectedCourseId === null) {
       return results;
     }
-    return results.filter((item) => item.courseId === selectedCourseId);
+    return results.filter((item) =>
+      item.courseIds
+        ? item.courseIds.includes(selectedCourseId)
+        : item.courseId === selectedCourseId,
+    );
   }, [searchIndex, selectedCourseId, trimmedQuery]);
 
   const groupedResults: Record<OfflineSearchKind, OfflineSearchDocument[]> = {
@@ -224,6 +223,13 @@ export function SearchPage() {
                     }
 
                     if (item.kind === "person") {
+                      const courseLabel =
+                        selectedCourseId !== null && selectedCourseName
+                          ? selectedCourseName
+                          : (item.courseNames?.join(" • ") ?? item.subtitle);
+                      const personSubtitle = item.person?.email
+                        ? `${courseLabel} • ${item.person.email}`
+                        : courseLabel;
                       return (
                         <li key={item.id}>
                           <PersonCard
@@ -233,11 +239,7 @@ export function SearchPage() {
                                 name: item.title,
                               }
                             }
-                            subtitle={
-                              item.person?.email
-                                ? `${item.courseName} • ${item.person.email}`
-                                : item.subtitle
-                            }
+                            subtitle={personSubtitle}
                             href={item.href}
                           />
                         </li>

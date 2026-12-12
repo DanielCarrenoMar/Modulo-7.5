@@ -1,13 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { setStoredPat } from "../../../lib/storage/preferences.ts";
-import { Card } from "../../../ui/Card.tsx";
+import { clearQueryCache } from "../settingsService.ts";
+import { Card } from "../../../component/Card.tsx";
 
 export function SessionPrivacySection() {
-  const queryClient = useQueryClient();
-
   function handleLogout() {
     setStoredPat(null);
-    queryClient.clear();
+    clearQueryCache();
   }
 
   return (

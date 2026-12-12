@@ -1,9 +1,9 @@
 import { classifyModuleItem, type CanvasFile, type CanvasModuleItem } from "@modulo7/shared";
 import { ArrowUpRight } from "@phosphor-icons/react";
 import { Link } from "react-router";
-import { EvaluationItemRow } from "../../../ui/EvaluationItemRow.tsx";
-import { FileItemRow } from "../../../ui/FileItemRow.tsx";
-import { ModuleItemIcon } from "../../../ui/ModuleItemIcon.tsx";
+import { EvaluationItemRow } from "../../../component/EvaluationItemRow.tsx";
+import { FileItemRow } from "../../../component/FileItemRow.tsx";
+import { ModuleItemIcon } from "../../../component/ModuleItemIcon.tsx";
 import { formatFileTitleWithExtension } from "../../files/fileHelpers.ts";
 
 interface ModuleItemRowProps {

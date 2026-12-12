@@ -100,7 +100,7 @@ describe("S5: Activity bell relocated to header right of Search with unread indi
           preferences: {
             gradeNotificationsEnabled: false,
             remindersEnabled: false,
-            reminderWindowsHours: [24, 6, 2],
+            reminderWindowsHours: [168, 72, 24],
             calendarFeedEnabled: false,
           },
           stats: {
@@ -152,6 +152,28 @@ describe("S5: Activity bell relocated to header right of Search with unread indi
 
     // Clicking Novedades again returns to the previous page (Calendario)
     await user.click(activityLink);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /calendario de entregas/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a back button in the header on /activity and returns to the previous page", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /calendario de entregas/i }),
+    ).toBeInTheDocument();
+
+    const header = screen.getByRole("banner");
+    await user.click(within(header).getByRole("link", { name: /novedades/i }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /novedades/i }),
+    ).toBeInTheDocument();
+
+    const backButton = within(header).getByRole("button", { name: /volver/i });
+    await user.click(backButton);
     expect(
       await screen.findByRole("heading", { level: 1, name: /calendario de entregas/i }),
     ).toBeInTheDocument();

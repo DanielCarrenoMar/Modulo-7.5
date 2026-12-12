@@ -1,18 +1,13 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useParams } from "react-router";
-import {
-  canvasQueryKeys,
-  coursePageQueryOptions,
-  revalidateQueriesAndWait,
-} from "../../lib/canvas/queries.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
-import { Card } from "../../ui/Card.tsx";
-import { EmptyState } from "../../ui/EmptyState.tsx";
-import { LoadingState } from "../../ui/LoadingState.tsx";
-import { PullToRefresh } from "../../ui/PullToRefresh.tsx";
+import { revalidateCoursePage, useCoursePage } from "./coursesService.ts";
+import { Card } from "../../component/Card.tsx";
+import { EmptyState } from "../../component/EmptyState.tsx";
+import { LoadingState } from "../../component/LoadingState.tsx";
+import { PullToRefresh } from "../../component/PullToRefresh.tsx";
 import { SanitizedHtml } from "./component/SanitizedHtml.tsx";
 
 export function CoursePageView() {
@@ -21,9 +16,7 @@ export function CoursePageView() {
   const courseId = Number(params.courseId);
   const pageUrl = params.pageUrl ?? "";
 
-  const queryClient = useQueryClient();
-
-  const pageQuery = useQuery(coursePageQueryOptions(token, courseId, pageUrl));
+  const pageQuery = useCoursePage(token, courseId, pageUrl);
 
   const handleRefresh = useCallback(async () => {
     if (!token || !Number.isFinite(courseId) || courseId <= 0 || !pageUrl) {
@@ -33,10 +26,8 @@ export function CoursePageView() {
       toast.info("Sin conexión. Mostrando página guardada.");
       return;
     }
-    await revalidateQueriesAndWait(queryClient, [
-      canvasQueryKeys.coursePage(token, courseId, pageUrl),
-    ]);
-  }, [courseId, pageUrl, queryClient, token]);
+    await revalidateCoursePage(token, courseId, pageUrl);
+  }, [courseId, pageUrl, token]);
 
   return (
     <PullToRefresh onRefresh={handleRefresh}>
