@@ -60,7 +60,9 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     expect(chatTab).toHaveAttribute("href", "/chat");
 
     await user.click(chatTab);
-    expect(await screen.findByRole("heading", { level: 1, name: /chat/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /conversación/i }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /nuevo chat/i })).not.toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: /buscar personas o chats/i })).toBeInTheDocument();
     expect(await screen.findByText("María Gómez")).toBeInTheDocument();
@@ -581,6 +583,16 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     expect(screen.getByRole("toolbar", { name: /formato de mensaje/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /^emojis$/i }));
+    const emojiDialog = await screen.findByRole("dialog", { name: /selector de emojis/i });
+    expect(emojiDialog).toHaveClass("right-0");
+    expect(
+      await screen.findByRole("button", { name: /animales y naturaleza/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /banderas/i })).toBeInTheDocument();
+
+    const emojiSearch = await screen.findByLabelText(/buscar emoji/i);
+    await user.type(emojiSearch, "fire");
+    expect(await screen.findByRole("button", { name: "🔥" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "🔥" }));
 
     const composer = screen.getByPlaceholderText(/escribe un mensaje/i);

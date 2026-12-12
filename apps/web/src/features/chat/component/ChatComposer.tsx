@@ -13,8 +13,12 @@ import {
   TextStrikethrough,
   X,
 } from "@phosphor-icons/react";
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { lazy, Suspense, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { applyMarkdownFormat, type MarkdownToolbarAction } from "../chatUtils.ts";
+
+const LazyEmojiPicker = lazy(() =>
+  import("./EmojiPicker.tsx").then((mod) => ({ default: mod.EmojiPicker })),
+);
 
 export interface ReplyDraft {
   messageId: number;
@@ -42,21 +46,6 @@ interface ChatComposerProps {
   onOpenShareCalendar: () => void;
   onSubmit: (event?: FormEvent<HTMLFormElement>) => void;
 }
-
-const EMOJI_CATEGORIES: ReadonlyArray<{ label: string; emojis: readonly string[] }> = [
-  {
-    label: "Frecuentes",
-    emojis: ["👍", "❤️", "😂", "🙌", "🔥", "🎉", "✅", "👀", "🙏", "💯"],
-  },
-  {
-    label: "Caras",
-    emojis: ["😀", "😅", "😊", "😎", "🤔", "😮", "😢", "😭", "🥳", "🤯"],
-  },
-  {
-    label: "Estudio",
-    emojis: ["📚", "📝", "💻", "📅", "⏰", "📌", "📎", "🎓", "💡", "🚀"],
-  },
-];
 
 export function ChatComposer({
   text,
@@ -271,35 +260,19 @@ export function ChatComposer({
 
       {/* Emoji popover */}
       {showEmojiPicker ? (
-        <dialog
-          open
-          aria-label="Selector de emojis"
-          className="absolute bottom-full left-2 z-30 m-0 mb-2 w-72 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-3 shadow-lg"
+        <Suspense
+          fallback={
+            <dialog
+              open
+              aria-label="Selector de emojis"
+              className="Menu SymbolMenu bubble menu-container right bottom absolute right-0 bottom-full left-auto z-30 m-0 mb-2 flex h-[390px] w-[352px] max-w-[calc(100vw-1.5rem)] items-center justify-center rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] text-xs text-[var(--text-secondary)] shadow-xl"
+            >
+              Cargando emojis...
+            </dialog>
+          }
         >
-          <div className="space-y-2.5">
-            {EMOJI_CATEGORIES.map((category) => (
-              <div key={category.label} className="space-y-1">
-                <p className="text-[10px] font-bold tracking-wide text-[var(--text-secondary)] uppercase">
-                  {category.label}
-                </p>
-                <div className="grid grid-cols-5 gap-1">
-                  {category.emojis.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => {
-                        insertEmoji(emoji);
-                      }}
-                      className="flex h-8 w-full items-center justify-center rounded-lg text-lg transition hover:bg-[var(--surface-elevated)]"
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </dialog>
+          <LazyEmojiPicker onSelectEmoji={insertEmoji} />
+        </Suspense>
       ) : null}
 
       {/* Unified AttachMenu popover */}
@@ -307,7 +280,7 @@ export function ChatComposer({
         <div
           role="menu"
           aria-label="Menú de adjuntos"
-          className="AttachMenu--menu absolute right-14 bottom-full z-30 mb-2 w-56 overflow-hidden rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-1.5 shadow-lg"
+          className="AttachMenu--menu absolute bottom-full left-2 z-30 mb-2 w-56 overflow-hidden rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-1.5 shadow-lg"
         >
           <button
             type="button"
@@ -359,18 +332,19 @@ export function ChatComposer({
         <button
           type="button"
           onClick={() => {
-            setShowEmojiPicker((prev) => !prev);
-            setShowAttachMenu(false);
+            setShowAttachMenu((prev) => !prev);
+            setShowEmojiPicker(false);
           }}
-          aria-label="Emojis"
-          title="Insertar emoji"
-          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
-            showEmojiPicker
+          aria-label="Adjuntar"
+          title="Adjuntar calendario o archivo"
+          aria-expanded={showAttachMenu}
+          className={`AttachMenu--button inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+            showAttachMenu
               ? "bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]"
               : "text-[var(--text-secondary)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text-primary)]"
           }`}
         >
-          <Smiley aria-hidden="true" className="h-5 w-5" />
+          <Paperclip aria-hidden="true" className="h-5 w-5" />
         </button>
 
         <textarea
@@ -406,19 +380,18 @@ export function ChatComposer({
         <button
           type="button"
           onClick={() => {
-            setShowAttachMenu((prev) => !prev);
-            setShowEmojiPicker(false);
+            setShowEmojiPicker((prev) => !prev);
+            setShowAttachMenu(false);
           }}
-          aria-label="Adjuntar"
-          title="Adjuntar calendario o archivo"
-          aria-expanded={showAttachMenu}
-          className={`AttachMenu--button inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
-            showAttachMenu
+          aria-label="Emojis"
+          title="Insertar emoji"
+          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+            showEmojiPicker
               ? "bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]"
               : "text-[var(--text-secondary)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text-primary)]"
           }`}
         >
-          <Paperclip aria-hidden="true" className="h-5 w-5" />
+          <Smiley aria-hidden="true" className="h-5 w-5" />
         </button>
 
         <button
