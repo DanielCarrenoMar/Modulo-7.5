@@ -1,5 +1,13 @@
 import { ArrowLeft, Bell, MagnifyingGlass } from "@phosphor-icons/react";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
 import { useActivityUnreadCheck } from "../../features/activity/activityService.ts";
@@ -48,23 +56,27 @@ import { useChatConversations } from "../../service/chatSharedService.ts";
 import { BottomNav } from "./BottomNav.tsx";
 
 interface HeaderTitleContextValue {
-  setTitleOverride: (title: string | null, desktopPrefix?: string) => void;
+  setTitleOverride: (targetPathname: string, title: string | null, desktopPrefix?: string) => void;
 }
 
 const HeaderTitleContext = createContext<HeaderTitleContextValue | null>(null);
 
 export function useHeaderTitle(title: string | undefined, desktopPrefix?: string) {
   const context = useContext(HeaderTitleContext);
+  const { pathname } = useLocation();
 
   useEffect(() => {
     if (!context) {
       return;
     }
-    context.setTitleOverride(title ?? null, desktopPrefix);
+    context.setTitleOverride(pathname, title ?? null, desktopPrefix);
+  }, [context, pathname, title, desktopPrefix]);
+
+  useEffect(() => {
     return () => {
-      context.setTitleOverride(null);
+      context?.setTitleOverride(pathname, null);
     };
-  }, [context, title, desktopPrefix]);
+  }, [context, pathname]);
 }
 
 const ROOT_TAB_PATHS = new Set(["/", "/calendar", "/chat", "/settings"]);
@@ -277,24 +289,26 @@ export function AppShell() {
   }, [token, isOnline, isCellular, offlineSyncOnCellular, driveDuplicationEnabled, driveSession]);
 
   const setTitleOverride = useCallback(
-    (title: string | null, desktopPrefix?: string) => {
+    (targetPathname: string, title: string | null, desktopPrefix?: string) => {
       setOverride((prev) => {
         if (!title) {
-          return prev?.pathname === pathname ? null : prev;
+          return prev?.pathname === targetPathname ? null : prev;
         }
         if (
           prev &&
-          prev.pathname === pathname &&
+          prev.pathname === targetPathname &&
           prev.title === title &&
           prev.desktopPrefix === desktopPrefix
         ) {
           return prev;
         }
-        return { pathname, title, desktopPrefix };
+        return { pathname: targetPathname, title, desktopPrefix };
       });
     },
-    [pathname],
+    [],
   );
+
+  const headerTitleContextValue = useMemo(() => ({ setTitleOverride }), [setTitleOverride]);
 
   const activeOverride = override && override.pathname === pathname ? override : null;
   const pageTitle = activeOverride ? (
@@ -437,7 +451,7 @@ export function AppShell() {
   }
 
   return (
-    <HeaderTitleContext value={{ setTitleOverride }}>
+    <HeaderTitleContext value={headerTitleContextValue}>
       <CalendarUndoProvider>
         <div
           className={`bg-[var(--surface-bg)] text-[var(--text-primary)] lg:pl-64 xl:pl-72 ${
