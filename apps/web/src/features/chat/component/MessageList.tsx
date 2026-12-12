@@ -39,6 +39,7 @@ interface MessageListProps {
 
 const LONG_PRESS_DURATION_MS = 450;
 const LONG_PRESS_MOVE_THRESHOLD_PX = 8;
+const MAX_SHARED_CALENDAR_PREVIEW_EVENTS = 4;
 
 export function MessageList({
   dateGroups,
@@ -156,7 +157,11 @@ export function MessageList({
         ) : (
           <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col">
             {dateGroups.map((group) => (
-              <div key={group.dayKey} id={`chat-date-${group.dayKey}`} className="flex min-w-0 flex-col">
+              <div
+                key={group.dayKey}
+                id={`chat-date-${group.dayKey}`}
+                className="flex min-w-0 flex-col"
+              >
                 <div className="sticky top-2 z-10 my-2 flex justify-center">
                   <span className="rounded-full border border-[var(--surface-border)]/60 bg-[var(--surface-card)]/85 px-3 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)] shadow-xs backdrop-blur-md">
                     {group.label}
@@ -274,19 +279,26 @@ export function MessageList({
                               {sharedCalendar.calendarName || "Calendario compartido"}
                             </p>
                             <ul className="space-y-1 text-xs">
-                              {sharedCalendar.events.map((evt, idx) => (
-                                <li key={`${evt.title}-${idx}`} className="flex flex-col">
-                                  <span className="font-semibold">{evt.title}</span>
-                                  <span className="text-[11px] text-[var(--text-secondary)]">
-                                    {formatUtcMinus4DateInput(evt.dueAt) || evt.dueAt}
-                                    {evt.courseName ? ` · ${evt.courseName}` : ""}
-                                    {typeof evt.weightPercent === "number"
-                                      ? ` · ${evt.weightPercent}%`
-                                      : ""}
-                                  </span>
-                                </li>
-                              ))}
+                              {sharedCalendar.events
+                                .slice(0, MAX_SHARED_CALENDAR_PREVIEW_EVENTS)
+                                .map((evt, idx) => (
+                                  <li key={`${evt.title}-${idx}`} className="flex flex-col">
+                                    <span className="font-semibold">{evt.title}</span>
+                                    <span className="text-[11px] text-[var(--text-secondary)]">
+                                      {formatUtcMinus4DateInput(evt.dueAt) || evt.dueAt}
+                                      {evt.courseName ? ` · ${evt.courseName}` : ""}
+                                      {typeof evt.weightPercent === "number"
+                                        ? ` · ${evt.weightPercent}%`
+                                        : ""}
+                                    </span>
+                                  </li>
+                                ))}
                             </ul>
+                            {sharedCalendar.events.length > MAX_SHARED_CALENDAR_PREVIEW_EVENTS ? (
+                              <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+                                {`y ${sharedCalendar.events.length - MAX_SHARED_CALENDAR_PREVIEW_EVENTS} más...`}
+                              </p>
+                            ) : null}
                             <button
                               type="button"
                               onClick={(e) => {

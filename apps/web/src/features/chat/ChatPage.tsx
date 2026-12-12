@@ -850,7 +850,6 @@ export function ChatPage() {
               isGroup={activeIsGroup}
               participants={participants}
               selfId={selfId}
-              sharedCourses={favoriteCourses}
               messages={sortedMessages}
               selectedConversationId={selectedConversationId}
               onImportCalendar={(cardKey, payload) => {
@@ -873,7 +872,6 @@ export function ChatPage() {
             isGroup={activeIsGroup}
             participants={participants}
             selfId={selfId}
-            sharedCourses={favoriteCourses}
             messages={sortedMessages}
             selectedConversationId={selectedConversationId}
             onImportCalendar={(cardKey, payload) => {

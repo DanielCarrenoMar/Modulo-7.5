@@ -818,5 +818,62 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
       "src",
       "https://ucab.instructure.com/images/users/maria-dir.png",
     );
+    expect(within(infoPanel).queryByText(/cursos en común/i)).not.toBeInTheDocument();
+    const personLink = within(infoPanel).getByRole("link", { name: /María Gómez/i });
+    expect(personLink).toHaveAttribute("href", "/people/3001");
+  });
+
+  it("caps shared calendar events shown in the chat card to 4 and displays 'y X más...', while showing all events in the import modal", async () => {
+    const user = userEvent.setup();
+
+    const manyEventsBody = [
+      "---M7-CALENDAR-START---",
+      JSON.stringify({
+        version: 1,
+        calendarName: "Planificación Semestre",
+        events: [
+          { title: "Evento 1", dueAt: "2026-12-10T23:59:00-04:00", courseName: "Materia A" },
+          { title: "Evento 2", dueAt: "2026-12-11T23:59:00-04:00", courseName: "Materia A" },
+          { title: "Evento 3", dueAt: "2026-12-12T23:59:00-04:00", courseName: "Materia A" },
+          { title: "Evento 4", dueAt: "2026-12-13T23:59:00-04:00", courseName: "Materia A" },
+          { title: "Evento 5", dueAt: "2026-12-14T23:59:00-04:00", courseName: "Materia A" },
+          { title: "Evento 6", dueAt: "2026-12-15T23:59:00-04:00", courseName: "Materia A" },
+        ],
+      }),
+      "---M7-CALENDAR-END---",
+    ].join("\n");
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () => HttpResponse.json(MOCK_CONVERSATIONS)),
+      http.get("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json({
+          ...MOCK_CONVERSATION_DETAIL,
+          messages: [
+            {
+              id: 9601,
+              created_at: "2026-12-04T16:00:00Z",
+              body: manyEventsBody,
+              author_id: 3001,
+            },
+          ],
+        }),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+    await user.click(await screen.findByText("María Gómez"));
+
+    expect(await screen.findByText("Planificación Semestre")).toBeInTheDocument();
+    expect(screen.getByText("Evento 1")).toBeInTheDocument();
+    expect(screen.getByText("Evento 4")).toBeInTheDocument();
+    expect(screen.queryByText("Evento 5")).not.toBeInTheDocument();
+    expect(screen.queryByText("Evento 6")).not.toBeInTheDocument();
+    expect(screen.getByText("y 2 más...")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /agregar al calendario/i }));
+    const confirmDialog = await screen.findByRole("dialog");
+    expect(within(confirmDialog).getByText("Evento 5")).toBeInTheDocument();
+    expect(within(confirmDialog).getByText("Evento 6")).toBeInTheDocument();
   });
 });

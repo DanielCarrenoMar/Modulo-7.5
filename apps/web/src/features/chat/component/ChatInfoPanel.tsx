@@ -1,6 +1,7 @@
 import type { SharedCalendarMessagePayload } from "@modulo7/shared";
 import { Calendar, FileArrowDown, Link as LinkIcon, UsersThree, X } from "@phosphor-icons/react";
 import { useState } from "react";
+import { Link } from "react-router";
 import type {
   CanvasConversationAttachment,
   CanvasConversationMessage,
@@ -15,7 +16,6 @@ interface ChatInfoPanelProps {
   isGroup: boolean;
   participants: readonly CanvasConversationParticipant[];
   selfId: number | undefined;
-  sharedCourses: ReadonlyArray<{ id: number; name: string }>;
   messages: readonly CanvasConversationMessage[];
   selectedConversationId: number | null;
   onImportCalendar: (cardKey: string, payload: SharedCalendarMessagePayload) => void;
@@ -31,7 +31,6 @@ export function ChatInfoPanel({
   isGroup,
   participants,
   selfId,
-  sharedCourses,
   messages,
   selectedConversationId,
   onImportCalendar,
@@ -62,22 +61,41 @@ export function ChatInfoPanel({
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {/* Profile summary */}
-        <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-[var(--brand-primary-soft)] text-lg font-bold text-[var(--brand-primary)]">
-            {isGroup ? (
-              <UsersThree aria-hidden="true" className="h-7 w-7" weight="bold" />
-            ) : (
-              <ChatUserAvatar name={title} avatarUrl={other?.avatar_url} />
-            )}
-          </div>
-          <div>
-            <div className="flex items-center justify-center gap-1.5">
-              <p className="text-base font-bold text-[var(--text-primary)]">{title}</p>
-              {!isGroup && other?.registered_in_app ? <RegisteredInAppBadge /> : null}
+        {!isGroup && other ? (
+          <Link
+            to={`/people/${other.id}`}
+            className="group flex flex-col items-center gap-2 rounded-2xl p-2 text-center transition hover:bg-[var(--surface-elevated)]/70"
+          >
+            <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-[var(--brand-primary-soft)] text-lg font-bold text-[var(--brand-primary)]">
+              <ChatUserAvatar name={title} avatarUrl={other.avatar_url} />
             </div>
-            {subtitle ? <p className="text-xs text-[var(--text-secondary)]">{subtitle}</p> : null}
+            <div>
+              <div className="flex items-center justify-center gap-1.5">
+                <p className="text-base font-bold text-[var(--text-primary)] group-hover:text-[var(--brand-primary)]">
+                  {title}
+                </p>
+                {other.registered_in_app ? <RegisteredInAppBadge /> : null}
+              </div>
+              {subtitle ? <p className="text-xs text-[var(--text-secondary)]">{subtitle}</p> : null}
+            </div>
+          </Link>
+        ) : (
+          <div className="flex flex-col items-center gap-2 text-center">
+            <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-[var(--brand-primary-soft)] text-lg font-bold text-[var(--brand-primary)]">
+              {isGroup ? (
+                <UsersThree aria-hidden="true" className="h-7 w-7" weight="bold" />
+              ) : (
+                <ChatUserAvatar name={title} avatarUrl={other?.avatar_url} />
+              )}
+            </div>
+            <div>
+              <div className="flex items-center justify-center gap-1.5">
+                <p className="text-base font-bold text-[var(--text-primary)]">{title}</p>
+              </div>
+              {subtitle ? <p className="text-xs text-[var(--text-secondary)]">{subtitle}</p> : null}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Group members */}
         {isGroup ? (
@@ -88,37 +106,21 @@ export function ChatInfoPanel({
             <ul className="space-y-1 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] p-2">
               {participants.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-2 text-xs">
-                  <div className="flex min-w-0 items-center gap-2">
+                  <Link
+                    to={`/people/${p.id}`}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-0.5 transition hover:text-[var(--brand-primary)]"
+                  >
                     <div className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--brand-primary-soft)] text-[10px] font-bold text-[var(--brand-primary)]">
                       <ChatUserAvatar name={p.name} avatarUrl={p.avatar_url} />
                     </div>
                     <span className="truncate font-medium text-[var(--text-primary)]">
                       {selfId !== undefined && p.id === selfId ? `${p.name} (Tú)` : p.name}
                     </span>
-                  </div>
+                  </Link>
                   {p.registered_in_app ? <RegisteredInAppBadge /> : null}
                 </li>
               ))}
             </ul>
-          </div>
-        ) : null}
-
-        {/* Common courses */}
-        {sharedCourses.length > 0 ? (
-          <div className="space-y-1.5">
-            <p className="text-[11px] font-bold tracking-wide text-[var(--text-secondary)] uppercase">
-              Cursos en común
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {sharedCourses.map((course) => (
-                <span
-                  key={course.id}
-                  className="rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] px-2 py-1 text-[11px] font-medium text-[var(--text-primary)]"
-                >
-                  {course.name}
-                </span>
-              ))}
-            </div>
           </div>
         ) : null}
 
