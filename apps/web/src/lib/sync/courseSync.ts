@@ -6,6 +6,7 @@ import {
   getPendingDashboardPositions,
   getStoredCourse,
   getStoredCourseAssignments,
+  getStoredDashboardPositions,
   saveAssignmentDiffs,
   saveCourseAnnouncements,
   saveCourseAssignments,
@@ -16,6 +17,7 @@ import {
   saveCoursePage,
   saveCoursePeople,
   saveCourseTabs,
+  saveDashboardPositions,
   sortCoursesByDashboardPositions,
 } from "../storage/db.ts";
 import { syncCourseFiles } from "./fileSync.ts";
@@ -43,6 +45,7 @@ export async function fetchOrderedFavoriteCourses(token: string): Promise<Canvas
   if (pending) {
     const [courses] = await Promise.all([
       client.getFavoriteCourses(),
+      saveDashboardPositions(pending.positions),
       client
         .updateDashboardPositions(pending.positions)
         .then(() => clearPendingDashboardPositions())
@@ -55,7 +58,15 @@ export async function fetchOrderedFavoriteCourses(token: string): Promise<Canvas
     client.getFavoriteCourses(),
     client.getDashboardPositions().catch(() => null),
   ]);
-  return sortCoursesByDashboardPositions(courses, positionsResponse?.dashboard_positions);
+  const remotePositions = positionsResponse?.dashboard_positions;
+  const hasRemotePositions =
+    Boolean(remotePositions) && Object.keys(remotePositions as Record<string, number>).length > 0;
+  if (hasRemotePositions && remotePositions) {
+    await saveDashboardPositions(remotePositions);
+    return sortCoursesByDashboardPositions(courses, remotePositions);
+  }
+  const storedPositions = await getStoredDashboardPositions();
+  return sortCoursesByDashboardPositions(courses, storedPositions);
 }
 
 export async function syncSingleFavoriteCourse(

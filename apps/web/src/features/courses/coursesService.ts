@@ -19,6 +19,7 @@ import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import {
   buildDashboardPositionsMap,
   clearPendingDashboardPositions,
+  saveDashboardPositions,
   saveFavoriteCourses,
   savePendingDashboardPositions,
   setCourseFavoriteStatus,
@@ -115,6 +116,7 @@ export function useReorderCoursesMutation(token: string) {
       );
       const positions = buildDashboardPositionsMap(reorderedCourses);
       await Promise.all([
+        saveDashboardPositions(positions),
         saveFavoriteCourses(reorderedCourses),
         savePendingDashboardPositions(positions),
       ]);

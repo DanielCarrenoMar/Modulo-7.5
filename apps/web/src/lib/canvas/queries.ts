@@ -115,7 +115,6 @@ const LOCAL_ONLY_COMPARISON_KEYS = new Set([
   "cachedOffline",
   "key",
   "courseId",
-  "favoriteOrder",
   "allCoursesOrder",
 ]);
 
