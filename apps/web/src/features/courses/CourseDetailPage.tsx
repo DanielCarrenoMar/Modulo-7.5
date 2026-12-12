@@ -16,10 +16,7 @@ import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { isCanvasApiError } from "../../lib/canvas/errors.ts";
 import { googleSession, useGoogleSession } from "../../lib/auth/googleSession.ts";
 import { driveRepository } from "../../repository/driveRepository.ts";
-import {
-  notebookRepository,
-  type CreateGeminiNotebookResult,
-} from "./notebookRepository.ts";
+import { notebookRepository, type CreateGeminiNotebookResult } from "./notebookRepository.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { getStoredFileBlob, getStoredFilesForCourses } from "../../lib/storage/db.ts";
 import { getErrorMessage, toast } from "../../lib/toast/toastStore.ts";
@@ -577,10 +574,7 @@ export function CourseDetailPage() {
       return;
     }
 
-    await Promise.all([
-      invalidateCourseCachedFileIds(courseId),
-      invalidateStorageUsage(),
-    ]);
+    await Promise.all([invalidateCourseCachedFileIds(courseId), invalidateStorageUsage()]);
   }
 
   const sortedModules = [...(modulesQuery.data ?? [])].sort((a, b) => a.position - b.position);
@@ -812,7 +806,7 @@ export function CourseDetailPage() {
           ) : (
             <div className="space-y-2.5 md:grid md:grid-cols-2 md:gap-2.5 md:space-y-0">
               {peopleQuery.data?.map((person) => (
-                <PersonCard key={person.id} person={person} />
+                <PersonCard key={person.id} person={person} href={`/people/${person.id}`} />
               ))}
             </div>
           )

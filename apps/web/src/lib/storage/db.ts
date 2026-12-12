@@ -416,9 +416,7 @@ export async function getStoredFavoriteCourses(): Promise<StoredCourse[]> {
       db.courses.toArray(),
       getEffectiveDashboardPositionsFromDb(db),
     ]);
-    const favorites = all
-      .filter((course) => course.isFavorite)
-      .sort((a, b) => a.id - b.id);
+    const favorites = all.filter((course) => course.isFavorite).sort((a, b) => a.id - b.id);
     return effectivePositions
       ? sortCoursesByDashboardPositions(favorites, effectivePositions)
       : favorites;
@@ -1065,6 +1063,10 @@ export async function getStoredPeopleForCourses(
       .anyOf([...courseIds])
       .toArray(),
   );
+}
+
+export async function getStoredPersonEntriesById(personId: number): Promise<StoredPerson[]> {
+  return withDbRecovery((db) => db.people.where("id").equals(personId).toArray());
 }
 
 export async function saveCourseConferences(

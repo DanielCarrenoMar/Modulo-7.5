@@ -100,7 +100,11 @@ export function SearchPage() {
     if (selectedCourseId === null) {
       return results;
     }
-    return results.filter((item) => item.courseId === selectedCourseId);
+    return results.filter((item) =>
+      item.courseIds
+        ? item.courseIds.includes(selectedCourseId)
+        : item.courseId === selectedCourseId,
+    );
   }, [searchIndex, selectedCourseId, trimmedQuery]);
 
   const groupedResults: Record<OfflineSearchKind, OfflineSearchDocument[]> = {
@@ -219,6 +223,13 @@ export function SearchPage() {
                     }
 
                     if (item.kind === "person") {
+                      const courseLabel =
+                        selectedCourseId !== null && selectedCourseName
+                          ? selectedCourseName
+                          : (item.courseNames?.join(" • ") ?? item.subtitle);
+                      const personSubtitle = item.person?.email
+                        ? `${courseLabel} • ${item.person.email}`
+                        : courseLabel;
                       return (
                         <li key={item.id}>
                           <PersonCard
@@ -228,11 +239,7 @@ export function SearchPage() {
                                 name: item.title,
                               }
                             }
-                            subtitle={
-                              item.person?.email
-                                ? `${item.courseName} • ${item.person.email}`
-                                : item.subtitle
-                            }
+                            subtitle={personSubtitle}
                             href={item.href}
                           />
                         </li>
