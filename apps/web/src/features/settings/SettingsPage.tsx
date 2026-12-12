@@ -1,3 +1,4 @@
+import { isActiveCustomEvent } from "@modulo7/shared";
 import {
   Bell,
   CellSignalFull,
@@ -26,22 +27,17 @@ import {
 } from "../../lib/pwa/connectivity.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import {
-  getDeletedCalendarEventUids,
-  getStoredCustomEvents,
-  mergeDeletedCalendarEventUids,
-} from "../../lib/storage/db.ts";
-import {
   DEFAULT_PUSH_PREFERENCES,
-  getStoredPushPreferences,
   setStoredFeedToken,
   setStoredOfflineSyncOnCellular,
-  setStoredPushPreferences,
   setStoredServerSyncEnabled,
   useOfflineSyncEnabled,
   useOfflineSyncOnCellular,
   usePat,
   useServerSyncEnabled,
 } from "../../lib/storage/preferences.ts";
+import { localCalendarRepository } from "../../repository/calendar/localCalendarRepository.ts";
+import { localPushPreferencesRepository } from "./repository/localPushPreferencesRepository.ts";
 import { cancelInFlightAutoOfflineSync } from "../../lib/sync/syncState.ts";
 import { Card } from "../../component/Card.tsx";
 import {
@@ -101,7 +97,7 @@ export function SettingsPage() {
         setServerUpdatedAt(response.updatedAt ?? null);
         setStoredServerSyncEnabled(response.enabled);
         if (response.enabled) {
-          setStoredPushPreferences(response.preferences);
+          void localPushPreferencesRepository.savePreferences(response.preferences);
           setStoredFeedToken(response.preferences.calendarFeedEnabled ? response.feedToken : null);
         }
       })
@@ -129,11 +125,13 @@ export function SettingsPage() {
     }
     setIsSubmittingServerSync(true);
     try {
-      const [customEvents, deletedEventUids] = await Promise.all([
-        getStoredCustomEvents(),
-        getDeletedCalendarEventUids(),
+      const [localCalendar, pushSnapshot] = await Promise.all([
+        localCalendarRepository.getSnapshot(),
+        localPushPreferencesRepository.getPreferences(),
       ]);
-      const preferences = getStoredPushPreferences();
+      const customEvents = localCalendar.customEvents.filter(isActiveCustomEvent);
+      const deletedEventUids = localCalendar.deletedEventUids;
+      const preferences = pushSnapshot.preferences;
       const response = await subscribePushOnWorker(token, {
         subscription: null,
         preferences,
@@ -142,13 +140,15 @@ export function SettingsPage() {
       });
 
       if (Array.isArray(response.deletedEventUids)) {
-        const merged = await mergeDeletedCalendarEventUids(response.deletedEventUids);
-        setDeletedCalendarEventUidsCache(merged);
+        const merged = await localCalendarRepository.saveChanges({
+          deletedEventUids: response.deletedEventUids,
+        });
+        setDeletedCalendarEventUidsCache(merged.deletedEventUids);
       }
 
       setStoredServerSyncEnabled(true);
       if (response.preferences) {
-        setStoredPushPreferences(response.preferences);
+        await localPushPreferencesRepository.savePreferences(response.preferences);
       }
       if (response.preferences?.calendarFeedEnabled && response.feedToken) {
         setStoredFeedToken(response.feedToken);
@@ -171,7 +171,7 @@ export function SettingsPage() {
       await deleteServerSyncOnWorker(token);
       setStoredServerSyncEnabled(false);
       setStoredFeedToken(null);
-      setStoredPushPreferences({ ...DEFAULT_PUSH_PREFERENCES });
+      await localPushPreferencesRepository.savePreferences({ ...DEFAULT_PUSH_PREFERENCES });
       setServerUpdatedAt(null);
       setShowDisableModal(false);
     } catch {
