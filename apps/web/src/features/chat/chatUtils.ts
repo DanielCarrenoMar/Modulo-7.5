@@ -48,6 +48,41 @@ export function getConversationDisplayTitle(
   return other?.name ?? conversation.subject ?? "Conversación";
 }
 
+export function formatFirstAndLastName(fullName: string): string {
+  const trimmed = fullName.trim();
+  if (!trimmed) {
+    return "";
+  }
+  if (trimmed.includes(",")) {
+    const [surnamesRaw, givenNamesRaw] = trimmed.split(",", 2);
+    const firstGiven = givenNamesRaw?.trim().split(/\s+/)[0] ?? "";
+    const firstSurname = surnamesRaw?.trim().split(/\s+/)[0] ?? "";
+    return [firstGiven, firstSurname].filter(Boolean).join(" ") || trimmed;
+  }
+  const parts = trimmed.split(/\s+/);
+  if (parts.length <= 2) {
+    return parts.join(" ");
+  }
+  if (parts.length === 3) {
+    return `${parts[0]} ${parts[1]}`;
+  }
+  return `${parts[0]} ${parts[2]}`;
+}
+
+export function getConversationShortDisplayTitle(
+  conversation: CanvasConversation,
+  selfId: number | undefined,
+): string {
+  if (isGroupConversation(conversation)) {
+    return getConversationDisplayTitle(conversation, selfId);
+  }
+  const other = getOtherParticipant(conversation, selfId);
+  if (other?.name) {
+    return formatFirstAndLastName(other.name) || other.name;
+  }
+  return conversation.subject ?? "Conversación";
+}
+
 export function getParticipantInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
   if (parts.length === 0 || !parts[0]) {

@@ -8,6 +8,7 @@ import {
   deduplicateConversations,
   extractConversationAssets,
   filterChatMessages,
+  formatFirstAndLastName,
   groupMessagesForDisplay,
 } from "./chatUtils.ts";
 
@@ -98,5 +99,13 @@ describe("chatUtils", () => {
     expect(res.nextText).toBe("hola **mundo**");
     expect(res.nextSelectionStart).toBe(7);
     expect(res.nextSelectionEnd).toBe(12);
+  });
+
+  it("formats first name and first last name from full Canvas names", () => {
+    expect(formatFirstAndLastName("María Eugenia Gómez Pérez")).toBe("María Gómez");
+    expect(formatFirstAndLastName("Carlos Mendoza Ruiz")).toBe("Carlos Mendoza");
+    expect(formatFirstAndLastName("Ana López")).toBe("Ana López");
+    expect(formatFirstAndLastName("Gómez Pérez, María Eugenia")).toBe("María Gómez");
+    expect(formatFirstAndLastName("Pedro")).toBe("Pedro");
   });
 });

@@ -37,8 +37,10 @@ import {
   filterChatMessages,
   formatLastConnection,
   getCleanMessageText,
+  formatFirstAndLastName,
   getConversationDisplayTitle,
   getConversationPreviewText,
+  getConversationShortDisplayTitle,
   getOtherParticipant,
   groupMessagesForDisplay,
   isGroupConversation,
@@ -269,11 +271,21 @@ export function ChatPage() {
 
   const activeConversation =
     selectedConversationId !== null ? conversationDetailQuery.data : undefined;
+  const resolvedConversation =
+    activeConversation ??
+    (selectedConversationId !== null
+      ? uniqueConversations.find((c) => c.id === selectedConversationId)
+      : undefined);
   const activeOther = activeConversation ? getOtherParticipant(activeConversation, selfId) : null;
   const activeIsGroup = activeConversation ? isGroupConversation(activeConversation) : false;
   const headerTitle = activeConversation
     ? getConversationDisplayTitle(activeConversation, selfId)
     : (newRecipientName ?? "Conversación");
+  const topHeaderTitle = resolvedConversation
+    ? getConversationShortDisplayTitle(resolvedConversation, selfId)
+    : newRecipientName
+      ? formatFirstAndLastName(newRecipientName) || newRecipientName
+      : "Conversación";
   const sortedMessages = sortMessagesChronologically(activeConversation?.messages ?? []);
   const dateGroups = groupMessagesForDisplay(sortedMessages);
   const lastOtherMessage = activeOther
@@ -284,7 +296,7 @@ export function ChatPage() {
   const lastConnectionLabel = formatLastConnection(lastConnectionAt);
   const headerSubtitle = lastConnectionLabel ? `Última conexión: ${lastConnectionLabel}` : "";
 
-  useHeaderTitle(hasActiveConversation ? headerTitle : undefined);
+  useHeaderTitle(hasActiveConversation ? topHeaderTitle : "Conversación");
 
   const searchMatches = isChatSearchOpen
     ? filterChatMessages(sortedMessages, {
