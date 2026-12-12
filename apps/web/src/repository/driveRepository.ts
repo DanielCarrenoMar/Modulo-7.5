@@ -51,13 +51,11 @@ export interface DriveRepository {
   readonly rootFolderName: string;
   readonly scope: string;
   findOrCreateFolder: (
-    accessToken: string,
     name: string,
     parentId?: string,
   ) => Promise<{ id: string; created: boolean }>;
-  listFilesInFolder: (accessToken: string, folderId: string) => Promise<DriveFileEntry[]>;
+  listFilesInFolder: (folderId: string) => Promise<DriveFileEntry[]>;
   uploadFile: (
-    accessToken: string,
     folderId: string,
     file: { name: string; mimeType: string; content: Blob | string },
   ) => Promise<string>;
@@ -74,7 +72,6 @@ export interface DriveRepository {
   cancelInFlightSync: () => void;
   syncAllFavoriteCourses: (canvasToken: string) => Promise<number>;
   exportCourseToNotebook: (options: {
-    accessToken?: string;
     courseId: number;
     courseName: string;
     notebookName?: string;
@@ -105,10 +102,10 @@ function markFileSyncedInCache(cacheKey: string, driveFileId: string): void {
 }
 
 async function findOrCreateFolder(
-  accessToken: string,
   name: string,
   parentId?: string,
 ): Promise<{ id: string; created: boolean }> {
+  const accessToken = await googleSession.requireAccessToken();
   const escapedName = name.replaceAll("'", "\\'");
   const parentClause = parentId ? ` and '${parentId}' in parents` : "";
   const query = `name = '${escapedName}' and mimeType = 'application/vnd.google-apps.folder'${parentClause} and trashed = false`;
@@ -147,7 +144,8 @@ async function findOrCreateFolder(
   return { id: created.id, created: true };
 }
 
-async function listFilesInFolder(accessToken: string, folderId: string): Promise<DriveFileEntry[]> {
+async function listFilesInFolder(folderId: string): Promise<DriveFileEntry[]> {
+  const accessToken = await googleSession.requireAccessToken();
   const query = `'${folderId}' in parents and trashed = false`;
   const listUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&fields=files(id,name,mimeType)`;
   const res = await fetch(listUrl, {
@@ -164,10 +162,10 @@ async function listFilesInFolder(accessToken: string, folderId: string): Promise
 }
 
 async function uploadFile(
-  accessToken: string,
   folderId: string,
   file: { name: string; mimeType: string; content: Blob | string },
 ): Promise<string> {
+  const accessToken = await googleSession.requireAccessToken();
   const transferId = startDownloadProgress(file.name, null, "drive_upload");
   try {
     const boundary = "modulo7-drive-boundary";
@@ -247,12 +245,8 @@ async function syncFileToCourseFolder(options: {
   if (!session) {
     return false;
   }
-  const { id: rootFolderId } = await findOrCreateFolder(
-    session.accessToken,
-    GOOGLE_DRIVE_ROOT_FOLDER_NAME,
-  );
+  const { id: rootFolderId } = await findOrCreateFolder(GOOGLE_DRIVE_ROOT_FOLDER_NAME);
   const { id: courseFolderId, created } = await findOrCreateFolder(
-    session.accessToken,
     options.courseName,
     rootFolderId,
   );
@@ -260,13 +254,13 @@ async function syncFileToCourseFolder(options: {
   if (getSyncedFilesCache()[cacheKey]) {
     return false;
   }
-  const existingFiles = created ? [] : await listFilesInFolder(session.accessToken, courseFolderId);
+  const existingFiles = created ? [] : await listFilesInFolder(courseFolderId);
   const existing = existingFiles.find((entry) => entry.name === options.file.name);
   if (existing?.id) {
     markFileSyncedInCache(cacheKey, existing.id);
     return false;
   }
-  const uploadedId = await uploadFile(session.accessToken, courseFolderId, options.file);
+  const uploadedId = await uploadFile(courseFolderId, options.file);
   markFileSyncedInCache(cacheKey, uploadedId);
   return true;
 }
@@ -307,10 +301,7 @@ function syncAllFavoriteCourses(canvasToken: string): Promise<number> {
       return 0;
     }
 
-    const { id: rootFolderId } = await findOrCreateFolder(
-      initialSession.accessToken,
-      GOOGLE_DRIVE_ROOT_FOLDER_NAME,
-    );
+    const { id: rootFolderId } = await findOrCreateFolder(GOOGLE_DRIVE_ROOT_FOLDER_NAME);
 
     let uploadedCount = 0;
 
@@ -338,14 +329,8 @@ function syncAllFavoriteCourses(canvasToken: string): Promise<number> {
         break;
       }
 
-      const { id: courseFolderId, created } = await findOrCreateFolder(
-        courseSession.accessToken,
-        course.name,
-        rootFolderId,
-      );
-      const existingFiles = created
-        ? []
-        : await listFilesInFolder(courseSession.accessToken, courseFolderId);
+      const { id: courseFolderId, created } = await findOrCreateFolder(course.name, rootFolderId);
+      const existingFiles = created ? [] : await listFilesInFolder(courseFolderId);
       const existingNames = new Set(existingFiles.map((entry) => entry.name));
       const syncedCache = getSyncedFilesCache();
 
@@ -384,7 +369,7 @@ function syncAllFavoriteCourses(canvasToken: string): Promise<number> {
         }
 
         try {
-          const uploadedId = await uploadFile(uploadSession.accessToken, courseFolderId, {
+          const uploadedId = await uploadFile(courseFolderId, {
             name: fileName,
             mimeType,
             content,
@@ -410,28 +395,21 @@ function syncAllFavoriteCourses(canvasToken: string): Promise<number> {
 }
 
 async function exportCourseToNotebook(options: {
-  accessToken?: string;
   courseId: number;
   courseName: string;
   notebookName?: string;
   notebookUrl?: string;
   files: readonly NotebookExportSourceFile[];
 }): Promise<ExportCourseToNotebookResult> {
-  const accessToken = options.accessToken ?? (await googleSession.ensureValid())?.accessToken;
-  if (!accessToken) {
-    throw Error(
-      "Tu sesión de Google expiró. Vuelve a iniciar sesión en Ajustes → Servicios de Google.",
-    );
-  }
+  await googleSession.requireAccessToken();
 
   const targetNotebookUrl = options.notebookUrl?.trim() || "https://notebooklm.google.com/";
-  const { id: rootFolderId } = await findOrCreateFolder(accessToken, GOOGLE_DRIVE_ROOT_FOLDER_NAME);
+  const { id: rootFolderId } = await findOrCreateFolder(GOOGLE_DRIVE_ROOT_FOLDER_NAME);
   const { id: courseFolderId, created } = await findOrCreateFolder(
-    accessToken,
     options.courseName,
     rootFolderId,
   );
-  const existingFiles = created ? [] : await listFilesInFolder(accessToken, courseFolderId);
+  const existingFiles = created ? [] : await listFilesInFolder(courseFolderId);
   const existingByName = new Map(existingFiles.map((file) => [file.name, file.id]));
   const syncedCache = getSyncedFilesCache();
 
@@ -464,7 +442,7 @@ async function exportCourseToNotebook(options: {
       continue;
     }
 
-    const uploadedId = await uploadFile(accessToken, courseFolderId, source);
+    const uploadedId = await uploadFile(courseFolderId, source);
     markFileSyncedInCache(cacheKey, uploadedId);
     existingByName.set(source.name, uploadedId);
     uploadedCount += 1;

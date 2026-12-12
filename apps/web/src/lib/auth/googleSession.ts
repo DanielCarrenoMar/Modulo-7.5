@@ -5,6 +5,17 @@ export const SESSION_REFRESH_BUFFER_MS = 60_000;
 const GOOGLE_SESSION_KEY = "modulo7:google-drive-session";
 const GOOGLE_OAUTH_STATE_KEY = "modulo7:google-drive-oauth-state";
 
+export class GoogleSessionExpiredError extends Error {
+  readonly code = "GOOGLE_SESSION_EXPIRED";
+
+  constructor(
+    message: string = "Tu sesión de Google expiró. Vuelve a iniciar sesión en Ajustes → Servicios de Google.",
+  ) {
+    super(message);
+    this.name = "GoogleSessionExpiredError";
+  }
+}
+
 export interface GoogleSession {
   accessToken: string;
   expiresAt: number;
@@ -28,6 +39,7 @@ export interface GoogleSessionManager {
     refreshToken?: string;
   }>;
   ensureValid: () => Promise<GoogleSession | null>;
+  requireAccessToken: () => Promise<string>;
 }
 
 type SessionListener = () => void;
@@ -255,6 +267,14 @@ async function ensureValid(): Promise<GoogleSession | null> {
   return inFlightSessionRefresh;
 }
 
+async function requireAccessToken(): Promise<string> {
+  const session = await ensureValid();
+  if (!session?.accessToken) {
+    throw new GoogleSessionExpiredError();
+  }
+  return session.accessToken;
+}
+
 export const googleSession: GoogleSessionManager = {
   subscribe,
   getStored,
@@ -267,6 +287,7 @@ export const googleSession: GoogleSessionManager = {
   exchangeAuthCode,
   refreshToken,
   ensureValid,
+  requireAccessToken,
 };
 
 export function useGoogleSession(): GoogleSession | null {
