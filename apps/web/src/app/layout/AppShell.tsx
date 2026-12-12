@@ -22,11 +22,11 @@ import {
   usePatExpired,
   usePushPreferences,
 } from "../../lib/storage/preferences.ts";
+import { syncAllFavoriteCoursesToDrive } from "../../repository/driveRepository.ts";
 import {
-  syncAllFavoriteCoursesToDrive,
   useGoogleDriveDuplicationEnabled,
   useGoogleDriveSession,
-} from "../../repository/driveRepository.ts";
+} from "../../service/driveService.ts";
 import { syncCalendarEventsWithWorker } from "../../lib/sync/calendarSync.ts";
 import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import {

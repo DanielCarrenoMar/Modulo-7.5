@@ -17,8 +17,8 @@ import { isCanvasApiError } from "../../lib/canvas/errors.ts";
 import {
   ensureValidGoogleDriveSession,
   exportCourseToNotebook,
-  useGoogleDriveSession,
 } from "../../repository/driveRepository.ts";
+import { useGoogleDriveSession } from "../../service/driveService.ts";
 import {
   exportCourseToGeminiNotebook,
   WORKSPACE_NOTEBOOK_CREATING_URL,

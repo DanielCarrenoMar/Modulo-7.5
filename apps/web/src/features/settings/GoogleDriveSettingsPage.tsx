@@ -3,19 +3,21 @@ import { useSearchParams } from "react-router";
 import { toast } from "../../lib/toast/toastStore.ts";
 import {
   canRunDriveAutoSync,
-  clearStoredGoogleDriveOAuthState,
   exchangeGoogleDriveAuthCode,
   fetchGoogleDriveAuthUrl,
+  syncAllFavoriteCoursesToDrive,
+} from "../../repository/driveRepository.ts";
+import {
+  clearStoredGoogleDriveOAuthState,
   getGoogleDriveRedirectUri,
   getStoredGoogleDriveOAuthState,
   setStoredGoogleDriveDuplicationEnabled,
   setStoredGoogleDriveLimitMb,
   setStoredGoogleDriveSession,
-  syncAllFavoriteCoursesToDrive,
   useGoogleDriveDuplicationEnabled,
   useGoogleDriveLimitMb,
   useGoogleDriveSession,
-} from "../../repository/driveRepository.ts";
+} from "../../service/driveService.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { Card } from "../../component/Card.tsx";
 

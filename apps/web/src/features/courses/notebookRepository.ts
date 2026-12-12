@@ -1,4 +1,4 @@
-﻿import { getWorkerBaseUrl } from "../../repository/driveRepository.ts";
+﻿import { getWorkerBaseUrl } from "../../service/driveService.ts";
 
 export const MAX_NOTEBOOK_EXPORT_FILES = 20;
 export const WORKSPACE_NOTEBOOK_CREATING_URL = "https://notebook.google.com/notebook";
