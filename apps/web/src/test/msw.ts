@@ -254,6 +254,23 @@ export const defaultCanvasHandlers = [
       lastSeenActivityAt: null,
     }),
   ),
+  http.get("*/courses/expanded-modules", () =>
+    HttpResponse.json({
+      ok: true,
+      synced: false,
+      expandedModules: {},
+    }),
+  ),
+  http.put("*/courses/expanded-modules", async ({ request }) => {
+    const body = (await request.json().catch(() => ({}))) as {
+      expandedModules?: Record<string, number[]>;
+    };
+    return HttpResponse.json({
+      ok: true,
+      synced: true,
+      expandedModules: body.expandedModules ?? {},
+    });
+  }),
   http.get("*/app-updates", () => HttpResponse.json({ updates: [] })),
   http.get("*/canvas/api/v1/conversations", () => HttpResponse.json([])),
   http.get("*/canvas/api/v1/search/recipients", () => HttpResponse.json([])),
