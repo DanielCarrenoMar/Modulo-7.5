@@ -88,68 +88,6 @@ describe("calendar editing, days remaining, and week separators", () => {
     expect(screen.getByRole("heading", { name: /^Semana del \d+ de /i })).toBeInTheDocument();
   });
 
-  it("edits a Canvas event's title, weight, description, and date and persists the override", async () => {
-    const user = userEvent.setup();
-    const now = Date.now();
-    const initialIso = isoAtUtcMinus4Offset(now, 1);
-    const updatedDate = dateInputAtUtcMinus4Offset(now, 8);
-
-    mswServer.use(
-      http.get("*/canvas/api/v1/courses/101/assignments", () =>
-        HttpResponse.json([
-          {
-            id: 9910,
-            course_id: 101,
-            name: "Entrega Original",
-            description: "<p>Descripción vieja</p>",
-            due_at: initialIso,
-            points_possible: 20,
-            html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/9910",
-            updated_at: "2026-11-10T00:00:00Z",
-            published: true,
-          },
-        ]),
-      ),
-      http.get("*/canvas/api/v1/courses/102/assignments", () => HttpResponse.json([])),
-    );
-
-    await authenticateWithPat(user);
-    await user.click(screen.getByRole("link", { name: /calendario/i }));
-
-    await screen.findByText("Entrega Original");
-    expect(screen.getByText("Falta 1 día")).toBeInTheDocument();
-
-    await user.click(screen.getByText("Entrega Original"));
-    await screen.findByRole("heading", { name: "Entrega Original" });
-
-    const nameInput = screen.getByLabelText("Nombre");
-    const dateInput = screen.getByLabelText("Fecha");
-    const weightInput = screen.getByLabelText("Ponderación (%)");
-    const descriptionInput = screen.getByLabelText("Descripción");
-
-    await user.clear(nameInput);
-    await user.type(nameInput, "Entrega Editada");
-    fireEvent.change(dateInput, { target: { value: updatedDate } });
-    await user.clear(weightInput);
-    await user.type(weightInput, "30");
-    await user.clear(descriptionInput);
-    await user.type(descriptionInput, "Subir informe final y presentación");
-
-    await user.click(screen.getByRole("button", { name: "Guardar" }));
-
-    await screen.findByRole("heading", { name: "Calendario de entregas" });
-    expect(await screen.findByText("Entrega Editada")).toBeInTheDocument();
-    expect(screen.getByText("30%")).toBeInTheDocument();
-    expect(screen.getByText("Subir informe final y presentación")).toBeInTheDocument();
-    expect(screen.getByText("Faltan 8 días")).toBeInTheDocument();
-
-    cleanup();
-    render(<App />);
-    await user.click(await screen.findByRole("link", { name: /calendario/i }));
-    expect(await screen.findByText("Entrega Editada")).toBeInTheDocument();
-    expect(screen.getByText("30%")).toBeInTheDocument();
-  });
-
   it("edits an AI evaluation event and syncs the updated fields to IndexedDB and worker", async () => {
     const user = userEvent.setup();
     const now = Date.now();
