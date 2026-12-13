@@ -4,7 +4,8 @@ import { useCallback, useEffect } from "react";
 import { useNavigate } from "react-router";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { getPendingDashboardPositions } from "../../lib/storage/db.ts";
-import { useCoursesViewPreference, usePat } from "../../lib/storage/preferences.ts";
+import { usePat } from "../../lib/auth/canvasSession.ts";
+import { useCoursesViewPreference } from "../../lib/preferences/preferencesStore.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import { useFavoriteCourses, useUserColors } from "../../service/canvasService.ts";
 import {

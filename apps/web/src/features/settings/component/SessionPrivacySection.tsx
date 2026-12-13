@@ -1,4 +1,4 @@
-import { setStoredPat } from "../../../lib/storage/preferences.ts";
+import { setStoredPat } from "../../../lib/auth/canvasSession.ts";
 import { clearQueryCache } from "../settingsService.ts";
 import { Card } from "../../../component/Card.tsx";
 

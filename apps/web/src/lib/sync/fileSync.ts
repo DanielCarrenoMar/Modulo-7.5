@@ -15,7 +15,7 @@ import {
   saveFileBlob,
   setCourseFilesForbidden,
 } from "../storage/db.ts";
-import { getStoredAutoDownloadLimitMb } from "../storage/preferences.ts";
+import { getStoredAutoDownloadLimitMb } from "../preferences/preferencesStore.ts";
 import {
   BYTES_PER_MEGABYTE,
   canRunOfflineSync,

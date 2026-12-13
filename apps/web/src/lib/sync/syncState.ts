@@ -9,7 +9,7 @@ import { onDatabaseReset } from "../storage/db.ts";
 import {
   getStoredOfflineSyncEnabled,
   getStoredOfflineSyncOnCellular,
-} from "../storage/preferences.ts";
+} from "../preferences/preferencesStore.ts";
 
 export const BYTES_PER_MEGABYTE = 1024 * 1024;
 

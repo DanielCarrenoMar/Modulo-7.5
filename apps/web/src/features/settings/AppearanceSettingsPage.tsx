@@ -8,7 +8,7 @@ import {
   useActivePaletteId,
   useCoursesViewPreference,
   useCustomPalettes,
-} from "../../lib/storage/preferences.ts";
+} from "../../lib/preferences/preferencesStore.ts";
 import {
   DEFAULT_CUSTOM_PALETTE_TOKENS,
   PREDEFINED_PALETTES,

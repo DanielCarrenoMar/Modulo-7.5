@@ -11,7 +11,8 @@ import {
 import { useEffect, useState } from "react";
 import { useAppUpdates } from "../../service/appUpdatesService.ts";
 import { useFavoriteAssignments } from "../../service/canvasService.ts";
-import { getStoredServerSyncEnabled, usePat } from "../../lib/storage/preferences.ts";
+import { usePat } from "../../lib/auth/canvasSession.ts";
+import { getStoredServerSyncEnabled } from "../../lib/preferences/preferencesStore.ts";
 import { markActivityAsSeen } from "./activityService.ts";
 import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";

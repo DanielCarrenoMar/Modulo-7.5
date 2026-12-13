@@ -16,7 +16,7 @@ import {
   saveCoursePeople,
   type StoredPerson,
 } from "../../lib/storage/db.ts";
-import { usePat } from "../../lib/storage/preferences.ts";
+import { usePat } from "../../lib/auth/canvasSession.ts";
 import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { useUserColors } from "../../service/canvasService.ts";
 import { useChatConversations } from "../../service/chatSharedService.ts";

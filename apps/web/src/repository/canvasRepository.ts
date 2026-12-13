@@ -18,7 +18,7 @@ import {
   type CanvasUserColorsResponse,
   type CanvasUserProfile,
 } from "@modulo7/shared";
-import { getStoredPat, setPatExpired } from "../lib/storage/preferences.ts";
+import { getStoredPat, setPatExpired } from "../lib/auth/canvasSession.ts";
 import { createCanvasApiError, isCanvasApiError } from "../lib/canvas/errors.ts";
 import {
   scheduleCanvasRequest,

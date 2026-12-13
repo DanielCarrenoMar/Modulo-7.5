@@ -11,11 +11,9 @@ import { describe, expect, it, vi } from "vitest";
 import * as candidatesLib from "../../lib/ai/candidates.ts";
 import { clearAiProviderConfig, saveAiProviderConfig } from "../../lib/ai/config.ts";
 import { getStoredCustomEvents } from "../../lib/storage/db.ts";
-import {
-  setStoredOfflineSyncEnabled,
-  setStoredPat,
-  setStoredPushPreferences,
-} from "../../lib/storage/preferences.ts";
+import { setStoredPat } from "../../lib/auth/canvasSession.ts";
+import { setStoredOfflineSyncEnabled } from "../../lib/preferences/preferencesStore.ts";
+import { setStoredPushPreferences } from "../settings/repository/pushPreferencesStore.ts";
 import { clearToasts } from "../../lib/toast/toastStore.ts";
 import { ToastViewport } from "../../component/toast/ToastViewport.tsx";
 import { setupIcsDownloadCapture } from "../../test/helpers.ts";

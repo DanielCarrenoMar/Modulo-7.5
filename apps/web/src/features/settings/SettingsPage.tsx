@@ -25,21 +25,17 @@ import {
   useIsNetworkTypeSupported,
   useLastSyncedAt,
 } from "../../lib/pwa/connectivity.ts";
+import { setStoredFeedToken, usePat } from "../../lib/auth/canvasSession.ts";
+import { getSyncedPreferencesPayload } from "../../lib/preferences/preferencesService.ts";
 import {
-  getExpandedModulesMap,
-  toExpandedModulesPayload,
-} from "../../lib/state/globalState.ts";
-import { toast } from "../../lib/toast/toastStore.ts";
-import {
-  DEFAULT_PUSH_PREFERENCES,
-  setStoredFeedToken,
   setStoredOfflineSyncOnCellular,
   setStoredServerSyncEnabled,
   useOfflineSyncEnabled,
   useOfflineSyncOnCellular,
-  usePat,
   useServerSyncEnabled,
-} from "../../lib/storage/preferences.ts";
+} from "../../lib/preferences/preferencesStore.ts";
+import { DEFAULT_PUSH_PREFERENCES } from "./repository/pushPreferencesStore.ts";
+import { toast } from "../../lib/toast/toastStore.ts";
 import { localCalendarRepository } from "../../repository/calendar/localCalendarRepository.ts";
 import { localPushPreferencesRepository } from "./repository/localPushPreferencesRepository.ts";
 import { cancelInFlightAutoOfflineSync } from "../../lib/sync/syncState.ts";
@@ -141,9 +137,7 @@ export function SettingsPage() {
         preferences,
         customEvents: preferences.calendarFeedEnabled ? customEvents : undefined,
         deletedEventUids,
-        globalState: {
-          expandedModules: toExpandedModulesPayload(getExpandedModulesMap()),
-        },
+        globalState: getSyncedPreferencesPayload(),
       });
 
       if (Array.isArray(response.deletedEventUids)) {

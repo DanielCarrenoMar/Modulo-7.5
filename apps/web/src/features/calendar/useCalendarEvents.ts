@@ -8,7 +8,7 @@ import {
 import { useEffect, useState } from "react";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
-import { usePat } from "../../lib/storage/preferences.ts";
+import { usePat } from "../../lib/auth/canvasSession.ts";
 import { syncCalendarEventsWithWorker } from "../../lib/sync/calendarSync.ts";
 import {
   useFavoriteAssignments,

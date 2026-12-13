@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
-import { setStoredPat } from "../../lib/storage/preferences.ts";
+import { setStoredPat } from "../../lib/auth/canvasSession.ts";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 

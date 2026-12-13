@@ -8,7 +8,7 @@ import {
   useActivePaletteId,
   useCustomPalettes,
   useThemePreference,
-} from "../storage/preferences.ts";
+} from "../preferences/preferencesStore.ts";
 import {
   applyPaletteToDocument,
   findPaletteById,

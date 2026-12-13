@@ -3,8 +3,8 @@ import type { CanvasCourse } from "@modulo7/shared";
 import { useCallback, useEffect } from "react";
 import { Link } from "react-router";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
-import { pruneCoursesExpandedModules } from "../../lib/state/globalStateService.ts";
-import { usePat } from "../../lib/storage/preferences.ts";
+import { usePat } from "../../lib/auth/canvasSession.ts";
+import { pruneCoursesExpandedModules } from "../../lib/preferences/preferencesService.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import { useFavoriteCourses, useUserColors } from "../../service/canvasService.ts";
 import {

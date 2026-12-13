@@ -15,7 +15,7 @@ import {
   type CanvasConversationMessage,
 } from "../../repository/canvasRepository.ts";
 import { localCalendarRepository } from "../../repository/calendar/localCalendarRepository.ts";
-import { usePat } from "../../lib/storage/preferences.ts";
+import { usePat } from "../../lib/auth/canvasSession.ts";
 import { saveCustomCalendarEvents } from "../../service/calendarSyncService.ts";
 import {
   invalidateChatConversations,

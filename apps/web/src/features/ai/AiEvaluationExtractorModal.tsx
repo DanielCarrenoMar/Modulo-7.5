@@ -10,7 +10,8 @@ import {
 } from "@modulo7/shared";
 import { useState } from "react";
 import type { AiExtractionDocument, AiExtractionRequestOptions } from "../../lib/ai/providers.ts";
-import { getStoredPat, getStoredPushPreferences } from "../../lib/storage/preferences.ts";
+import { getStoredPat } from "../../lib/auth/canvasSession.ts";
+import { getStoredPushPreferences } from "../settings/repository/pushPreferencesStore.ts";
 import { saveCustomCalendarEvents } from "../../service/calendarSyncService.ts";
 import { Card } from "../../component/Card.tsx";
 import { FileItemRow } from "../../component/FileItemRow.tsx";

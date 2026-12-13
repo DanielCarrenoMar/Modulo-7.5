@@ -40,13 +40,16 @@ import {
   useCourseFrontPage,
   useCourseTabs,
 } from "./coursesService.ts";
+import { usePat } from "../../lib/auth/canvasSession.ts";
 import {
   clearCourseExpandedModules,
   reconcileCourseExpandedModules,
   toggleCourseExpandedModule,
-} from "../../lib/state/globalStateService.ts";
-import { useExpandedModules } from "../../lib/state/globalState.ts";
-import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
+} from "../../lib/preferences/preferencesService.ts";
+import {
+  useAutoDownloadLimitMb,
+  useExpandedModules,
+} from "../../lib/preferences/preferencesStore.ts";
 import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
 import { Button } from "../../component/Button.tsx";
 import { Card } from "../../component/Card.tsx";

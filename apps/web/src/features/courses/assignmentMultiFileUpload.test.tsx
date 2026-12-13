@@ -5,7 +5,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
 import { createCanvasRepository } from "../../repository/canvasRepository.ts";
-import { setStoredPat } from "../../lib/storage/preferences.ts";
+import { setStoredPat } from "../../lib/auth/canvasSession.ts";
 import { mswServer } from "../../test/msw.ts";
 import { validateAssignmentUploadFiles } from "./assignmentUploadValidation.ts";
 

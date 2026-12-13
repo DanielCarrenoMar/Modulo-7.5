@@ -21,19 +21,17 @@ import {
 import { RenewTokenModal } from "../../features/auth/component/RenewTokenModal.tsx";
 import { CalendarUndoProvider } from "../../features/calendar/CalendarUndoContext.tsx";
 import { getNotificationPermissionState, showLocalNotification } from "../../lib/push/pushApi.ts";
+import { setStoredPat, usePat, usePatExpired } from "../../lib/auth/canvasSession.ts";
 import {
-  setStoredPat,
-  useLastSeenActivityAt,
   useOfflineSyncEnabled,
   useOfflineSyncOnCellular,
-  usePat,
-  usePatExpired,
-  usePushPreferences,
-} from "../../lib/storage/preferences.ts";
+} from "../../lib/preferences/preferencesStore.ts";
+import { syncPreferencesWithWorker } from "../../lib/preferences/preferencesService.ts";
+import { useLastSeenActivityAt } from "../../features/activity/repository/activityStore.ts";
+import { usePushPreferences } from "../../features/settings/repository/pushPreferencesStore.ts";
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
 import { driveRepository } from "../../repository/driveRepository.ts";
 import { useGoogleDriveDuplicationEnabled } from "../../service/driveService.ts";
-import { syncGlobalStateWithWorker } from "../../lib/state/globalStateService.ts";
 import { syncCalendarEventsWithWorker } from "../../lib/sync/calendarSync.ts";
 import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import {
@@ -242,7 +240,7 @@ export function AppShell() {
       return;
     }
     let cancelled = false;
-    void syncGlobalStateWithWorker(token);
+    void syncPreferencesWithWorker(token);
     void syncCalendarEventsWithWorker(token).then(({ deletedEventUids, customEvents }) => {
       if (!cancelled) {
         setDeletedCalendarEventUidsCache(deletedEventUids);

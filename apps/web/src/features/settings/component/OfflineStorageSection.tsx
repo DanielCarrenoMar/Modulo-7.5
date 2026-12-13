@@ -17,13 +17,13 @@ import {
   clearCachedRequests,
   clearCourseFileDownloads,
 } from "../../../lib/storage/db.ts";
+import { usePat } from "../../../lib/auth/canvasSession.ts";
 import {
   getStoredAutoDownloadLimitMb,
   setStoredAutoDownloadLimitMb,
   setStoredOfflineSyncEnabled,
   useOfflineSyncEnabled,
-  usePat,
-} from "../../../lib/storage/preferences.ts";
+} from "../../../lib/preferences/preferencesStore.ts";
 import { syncFavoriteCoursesOffline } from "../../../lib/sync/offlineSync.ts";
 import { cancelInFlightOfflineSync } from "../../../lib/sync/syncState.ts";
 import { Card } from "../../../component/Card.tsx";

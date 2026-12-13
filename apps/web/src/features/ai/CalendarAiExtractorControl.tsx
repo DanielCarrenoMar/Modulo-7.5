@@ -12,7 +12,7 @@ import {
   getStoredFilesForCourses,
   getStoredPagesForCourses,
 } from "../../lib/storage/db.ts";
-import { useOfflineSyncEnabled } from "../../lib/storage/preferences.ts";
+import { useOfflineSyncEnabled } from "../../lib/preferences/preferencesStore.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import { Button } from "../../component/Button.tsx";
 import { Card } from "../../component/Card.tsx";

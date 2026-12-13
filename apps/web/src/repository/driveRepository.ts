@@ -13,7 +13,7 @@ import {
   getStoredFileBlob,
   onDatabaseReset,
 } from "../lib/storage/db.ts";
-import { getStoredOfflineSyncOnCellular } from "../lib/storage/preferences.ts";
+import { getStoredOfflineSyncOnCellular } from "../lib/preferences/preferencesStore.ts";
 import {
   getStoredGoogleDriveDuplicationEnabled,
   getStoredGoogleDriveLimitMb,

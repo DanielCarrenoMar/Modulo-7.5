@@ -1,5 +1,5 @@
 import { SignOut } from "@phosphor-icons/react";
-import { setStoredPat } from "../../lib/storage/preferences.ts";
+import { setStoredPat } from "../../lib/auth/canvasSession.ts";
 import { clearQueryCache } from "./settingsService.ts";
 import { SettingsGroup } from "./component/SettingsShared.tsx";
 

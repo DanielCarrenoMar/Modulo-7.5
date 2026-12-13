@@ -1,6 +1,6 @@
 import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { isCanvasApiError } from "../../lib/canvas/errors.ts";
-import { setStoredPat } from "../../lib/storage/preferences.ts";
+import { setStoredPat } from "../../lib/auth/canvasSession.ts";
 
 /** Validates a PAT against Canvas `/users/self/profile` and persists it locally. */
 export async function validateAndStorePat(rawToken: string): Promise<void> {
