@@ -89,6 +89,30 @@ function normalizePreferences(
   };
 }
 
+function normalizeExpandedModules(input: unknown): Record<string, number[]> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return {};
+  }
+  const normalized: Record<string, number[]> = {};
+  for (const [courseKey, moduleIds] of Object.entries(input)) {
+    const courseId = Number(courseKey);
+    if (courseKey.trim() === "" || !Number.isFinite(courseId) || !Array.isArray(moduleIds)) {
+      continue;
+    }
+    const uniqueIds = Array.from(
+      new Set(
+        moduleIds.filter(
+          (id): id is number => typeof id === "number" && Number.isFinite(id),
+        ),
+      ),
+    );
+    if (uniqueIds.length > 0) {
+      normalized[String(courseId)] = uniqueIds;
+    }
+  }
+  return normalized;
+}
+
 export const pushAndCalendarRoutes = new Hono<WorkerHonoEnv>();
 
 pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, async (c) => {
@@ -102,6 +126,7 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
     courseColors?: Record<number, string>;
     customEvents?: CustomCalendarEvent[];
     deletedEventUids?: string[];
+    expandedModules?: Record<string, number[]>;
   };
   try {
     body = await c.req.json<typeof body>();
@@ -134,6 +159,10 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
     deletedEventUids: existing?.deletedEventUids ?? [],
     lastSeenAt: resolveNextLastSeenAt(existing?.lastSeenAt ?? null, nowMs),
     lastSeenActivityAt: existing?.lastSeenActivityAt ?? null,
+    expandedModules:
+      body.expandedModules !== undefined
+        ? normalizeExpandedModules(body.expandedModules)
+        : (existing?.expandedModules ?? {}),
     updatedAt: nowIso,
   };
 
@@ -210,6 +239,7 @@ pushAndCalendarRoutes.patch("/push/preferences", requireStore, requireCanvasAuth
     deletedEventUids: mergeUniqueEventUids(existing.deletedEventUids),
     lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
     lastSeenActivityAt: existing.lastSeenActivityAt,
+    expandedModules: existing.expandedModules ?? {},
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   };
 
@@ -313,6 +343,72 @@ pushAndCalendarRoutes.put("/activity/last-seen", requireStore, requireCanvasAuth
   });
 
   return c.json({ ok: true, lastSeenActivityAt: nextLastSeenActivityAt });
+});
+
+pushAndCalendarRoutes.get("/courses/expanded-modules", requireStore, requireCanvasAuth, async (c) => {
+  const store = c.get("store")!;
+  const auth = c.get("canvasAuth");
+  const nowMs = c.get("nowMs");
+
+  const existing = await store.getUserById(auth.userId);
+  if (!existing) {
+    return c.json({
+      ok: true,
+      synced: false,
+      expandedModules: {},
+    });
+  }
+
+  const nextLastSeenAt = resolveNextLastSeenAt(existing.lastSeenAt, nowMs);
+  if (nextLastSeenAt !== existing.lastSeenAt) {
+    await store.upsertUser({
+      ...existing,
+      lastSeenAt: nextLastSeenAt,
+      updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
+    });
+  }
+
+  return c.json({
+    ok: true,
+    synced: true,
+    expandedModules: normalizeExpandedModules(existing.expandedModules),
+  });
+});
+
+pushAndCalendarRoutes.put("/courses/expanded-modules", requireStore, requireCanvasAuth, async (c) => {
+  const store = c.get("store")!;
+  const auth = c.get("canvasAuth");
+  const nowMs = c.get("nowMs");
+
+  let body: { expandedModules?: unknown };
+  try {
+    body = await c.req.json<{ expandedModules?: unknown }>();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400);
+  }
+
+  if (
+    !body.expandedModules ||
+    typeof body.expandedModules !== "object" ||
+    Array.isArray(body.expandedModules)
+  ) {
+    return c.json({ error: "Invalid expandedModules map" }, 400);
+  }
+
+  const existing = await store.getUserById(auth.userId);
+  if (!existing) {
+    return c.json({ error: "Server sync is not enabled for this user" }, 404);
+  }
+
+  const expandedModules = normalizeExpandedModules(body.expandedModules);
+  await store.upsertUser({
+    ...existing,
+    expandedModules,
+    lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
+    updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
+  });
+
+  return c.json({ ok: true, synced: true, expandedModules });
 });
 
 const deleteServerSyncHandler = async (c: Context<WorkerHonoEnv>) => {

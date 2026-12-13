@@ -269,4 +269,119 @@ describe("S3, S4, S5: opt-in persistence, 24h last_seen_at throttle, last_seen_a
     expect(statusBody.stats?.customEventsCount).toBe(2);
     expect("aiEvaluationsCount" in (statusBody.stats ?? {})).toBe(false);
   });
+
+  it("reads and updates expanded modules per user when server sync is enabled", async () => {
+    const store = createInMemoryWorkerStore();
+    const fetchImpl = createProfileFetchMock();
+    const worker = createWorkerHandler({
+      fetchImpl,
+      store,
+      now: () => Date.parse("2026-12-01T12:00:00.000Z"),
+    });
+
+    const initialGet = await worker.fetch(
+      createRequest("https://worker.test/courses/expanded-modules", {
+        method: "GET",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+    expect(initialGet.status).toBe(200);
+    expect(await initialGet.json()).toEqual({
+      ok: true,
+      synced: false,
+      expandedModules: {},
+    });
+
+    const unsubscribedPut = await worker.fetch(
+      createRequest("https://worker.test/courses/expanded-modules", {
+        method: "PUT",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ expandedModules: { "101": [1, 2] } }),
+      }),
+      baseEnv,
+    );
+    expect(unsubscribedPut.status).toBe(404);
+
+    await worker.fetch(
+      createRequest("https://worker.test/push/subscribe", {
+        method: "POST",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          subscription: null,
+          preferences: {
+            gradeNotificationsEnabled: false,
+            remindersEnabled: false,
+            reminderWindowsHours: [24],
+            calendarFeedEnabled: false,
+          },
+          expandedModules: { "101": [10, 10], bad: [1], "102": [] },
+        }),
+      }),
+      baseEnv,
+    );
+
+    const invalidPut = await worker.fetch(
+      createRequest("https://worker.test/courses/expanded-modules", {
+        method: "PUT",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ expandedModules: [1, 2] }),
+      }),
+      baseEnv,
+    );
+    expect(invalidPut.status).toBe(400);
+
+    const validPut = await worker.fetch(
+      createRequest("https://worker.test/courses/expanded-modules", {
+        method: "PUT",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          expandedModules: { "101": [10, 20, 10], "202": [5], invalid: [1] },
+        }),
+      }),
+      baseEnv,
+    );
+    expect(validPut.status).toBe(200);
+    expect(await validPut.json()).toEqual({
+      ok: true,
+      synced: true,
+      expandedModules: { "101": [10, 20], "202": [5] },
+    });
+
+    const syncedGet = await worker.fetch(
+      createRequest("https://worker.test/courses/expanded-modules", {
+        method: "GET",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+    expect(syncedGet.status).toBe(200);
+    expect(await syncedGet.json()).toEqual({
+      ok: true,
+      synced: true,
+      expandedModules: { "101": [10, 20], "202": [5] },
+    });
+  });
 });
