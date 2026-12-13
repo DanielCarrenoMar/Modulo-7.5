@@ -64,7 +64,10 @@ function formatSettingsDateTime(isoTimestamp: string | null): string | undefined
   if (Number.isNaN(parsed)) {
     return undefined;
   }
-  return (Reflect.construct(Date, [parsed]) as Date).toLocaleString("es-VE");
+  return (Reflect.construct(Date, [parsed]) as Date).toLocaleString("es-VE", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
 }
 
 export function SettingsPage() {
@@ -211,9 +214,7 @@ export function SettingsPage() {
 
   const formattedLocalSync = formatSettingsDateTime(lastSyncedAt);
   const localStorageSubtitle =
-    offlineSyncEnabled && formattedLocalSync
-      ? `Última sincronización: ${formattedLocalSync}`
-      : undefined;
+    offlineSyncEnabled && formattedLocalSync ? formattedLocalSync : undefined;
   const serverStorageSubtitle = serverSyncEnabled
     ? formatSettingsDateTime(serverUpdatedAt)
     : undefined;

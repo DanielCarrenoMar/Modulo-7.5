@@ -189,7 +189,10 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
 
       const expectedUpdatedAt = (
         Reflect.construct(Date, ["2026-11-29T12:00:00Z"]) as Date
-      ).toLocaleString("es-VE");
+      ).toLocaleString("es-VE", {
+        dateStyle: "short",
+        timeStyle: "short",
+      });
       const serverSyncSwitch = await screen.findByRole("switch", {
         name: /almacenamiento remoto/i,
       });
