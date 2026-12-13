@@ -1,10 +1,7 @@
 import type { PushPreferences } from "@modulo7/shared";
-import {
-  getStoredFeedToken,
-  getStoredPushPreferences,
-  getStoredServerSyncEnabled,
-  setStoredPushPreferences,
-} from "../../../lib/storage/preferences.ts";
+import { getStoredFeedToken } from "../../../lib/auth/canvasSession.ts";
+import { getStoredServerSyncEnabled } from "../../../lib/preferences/preferencesStore.ts";
+import { getStoredPushPreferences, setStoredPushPreferences } from "./pushPreferencesStore.ts";
 import type {
   PushPreferencesRepository,
   PushPreferencesSnapshot,

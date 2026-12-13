@@ -33,7 +33,7 @@ import { PrivacySettingsPage } from "../features/settings/PrivacySettingsPage.ts
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { StorageSettingsPage } from "../features/settings/StorageSettingsPage.tsx";
 import { StorageUsagePage } from "../features/settings/StorageUsagePage.tsx";
-import { usePat } from "../lib/storage/preferences.ts";
+import { usePat } from "../lib/auth/canvasSession.ts";
 import { AppShell } from "./layout/AppShell.tsx";
 
 function RootScrollLayout() {

@@ -9,7 +9,7 @@ import {
   getStoredPagesForCourses,
   getStoredPeopleForCourses,
 } from "../storage/db.ts";
-import { getStoredOfflineSyncEnabled } from "../storage/preferences.ts";
+import { getStoredOfflineSyncEnabled } from "../preferences/preferencesStore.ts";
 import { syncFavoriteCoursesOffline } from "../sync/offlineSync.ts";
 
 export type OfflineSearchKind =

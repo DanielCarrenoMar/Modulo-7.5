@@ -4,7 +4,7 @@ import {
   getPushPreferencesFromWorker,
   updatePushPreferencesOnWorker,
 } from "../../../lib/push/pushApi.ts";
-import { DEFAULT_PUSH_PREFERENCES } from "../../../lib/storage/preferences.ts";
+import { DEFAULT_PUSH_PREFERENCES } from "./pushPreferencesStore.ts";
 import type {
   PushPreferencesRepository,
   PushPreferencesSnapshot,

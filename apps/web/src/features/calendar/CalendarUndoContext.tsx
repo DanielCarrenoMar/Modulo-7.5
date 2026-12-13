@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { usePat } from "../../lib/storage/preferences.ts";
+import { usePat } from "../../lib/auth/canvasSession.ts";
 import { deleteCalendarEvent } from "../../service/calendarSyncService.ts";
 
 const UNDO_TIMEOUT_MS = 5000;

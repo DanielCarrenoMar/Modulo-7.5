@@ -8,7 +8,7 @@ import {
 } from "../../lib/search/offlineSearch.ts";
 import { useCourseDetail } from "../../service/canvasService.ts";
 import { useOfflineSearchDocuments } from "./searchService.ts";
-import { usePat } from "../../lib/storage/preferences.ts";
+import { usePat } from "../../lib/auth/canvasSession.ts";
 import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { EvaluationItemRow } from "../../component/EvaluationItemRow.tsx";

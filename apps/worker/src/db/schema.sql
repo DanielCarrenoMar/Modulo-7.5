@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
   deleted_event_uids_json TEXT NOT NULL DEFAULT '[]',
   last_seen_at TEXT,
   last_seen_activity_at TEXT,
+  global_state_json TEXT NOT NULL DEFAULT '{}',
   updated_at TEXT NOT NULL
 );
 

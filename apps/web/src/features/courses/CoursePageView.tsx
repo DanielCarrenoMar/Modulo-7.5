@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { useParams } from "react-router";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
-import { usePat } from "../../lib/storage/preferences.ts";
+import { usePat } from "../../lib/auth/canvasSession.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import { revalidateCoursePage, useCoursePage } from "./coursesService.ts";
 import { Card } from "../../component/Card.tsx";

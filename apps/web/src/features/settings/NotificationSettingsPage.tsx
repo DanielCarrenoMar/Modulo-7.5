@@ -18,15 +18,19 @@ import {
 } from "../../lib/push/pushApi.ts";
 import {
   getStoredFeedToken,
-  getStoredPushPreferences,
   setStoredFeedToken,
-  setStoredPushPreferences,
-  setStoredServerSyncEnabled,
   useFeedToken,
   usePat,
-  usePushPreferences,
+} from "../../lib/auth/canvasSession.ts";
+import {
+  setStoredServerSyncEnabled,
   useServerSyncEnabled,
-} from "../../lib/storage/preferences.ts";
+} from "../../lib/preferences/preferencesStore.ts";
+import {
+  getStoredPushPreferences,
+  setStoredPushPreferences,
+  usePushPreferences,
+} from "./repository/pushPreferencesStore.ts";
 import { localCalendarRepository } from "../../repository/calendar/localCalendarRepository.ts";
 import { remoteCalendarRepository } from "../../repository/calendar/remoteCalendarRepository.ts";
 import { localPushPreferencesRepository } from "./repository/localPushPreferencesRepository.ts";

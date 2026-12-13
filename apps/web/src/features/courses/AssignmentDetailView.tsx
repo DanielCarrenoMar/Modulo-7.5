@@ -3,7 +3,7 @@ import { useCallback, useId, useState, type ChangeEvent, type DragEvent } from "
 import { useParams } from "react-router";
 import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
-import { usePat } from "../../lib/storage/preferences.ts";
+import { usePat } from "../../lib/auth/canvasSession.ts";
 import { getErrorMessage, toast } from "../../lib/toast/toastStore.ts";
 import {
   invalidateCourseAssignments,

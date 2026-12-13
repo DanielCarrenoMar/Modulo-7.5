@@ -19,7 +19,7 @@ import {
   removePendingDeletedCustomEventId,
   removePendingUpdatedCustomEventId,
 } from "../storage/db.ts";
-import { setStoredServerSyncEnabled } from "../storage/preferences.ts";
+import { setStoredServerSyncEnabled } from "../preferences/preferencesStore.ts";
 
 export interface CalendarEventsSyncResult {
   deletedEventUids: string[];

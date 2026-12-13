@@ -2,7 +2,7 @@ import type { PushPreferences } from "@modulo7/shared";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setStoredPat } from "../../../lib/auth/canvasSession.ts";
-import { DEFAULT_PUSH_PREFERENCES } from "../../../lib/storage/preferences.ts";
+import { DEFAULT_PUSH_PREFERENCES } from "./pushPreferencesStore.ts";
 import { mswServer } from "../../../test/msw.ts";
 import { localPushPreferencesRepository } from "./localPushPreferencesRepository.ts";
 import type { PushPreferencesRepository } from "./pushPreferencesRepository.ts";

@@ -40,13 +40,16 @@ import {
   useCourseFrontPage,
   useCourseTabs,
 } from "./coursesService.ts";
+import { usePat } from "../../lib/auth/canvasSession.ts";
 import {
-  clearExpandedModulesForCourse,
-  reconcileExpandedModules,
-  toggleExpandedModule,
+  clearCourseExpandedModules,
+  reconcileCourseExpandedModules,
+  toggleCourseExpandedModule,
+} from "../../lib/preferences/preferencesService.ts";
+import {
+  useAutoDownloadLimitMb,
   useExpandedModules,
-} from "../../lib/state/globalState.ts";
-import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
+} from "../../lib/preferences/preferencesStore.ts";
 import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
 import { Button } from "../../component/Button.tsx";
 import { Card } from "../../component/Card.tsx";
@@ -416,7 +419,7 @@ export function CourseDetailPage() {
   }
 
   function toggleModule(moduleId: number) {
-    toggleExpandedModule(courseId, moduleId);
+    void toggleCourseExpandedModule(courseId, moduleId, token);
   }
 
   const courseQuery = useCourseDetail(token, courseId);
@@ -531,9 +534,10 @@ export function CourseDetailPage() {
     }
 
     if (modulesQuery.isSuccess && modulesQuery.data) {
-      reconcileExpandedModules(
+      void reconcileCourseExpandedModules(
         courseId,
         modulesQuery.data.map((courseModule) => courseModule.id),
+        token,
       );
       return;
     }
@@ -543,12 +547,12 @@ export function CourseDetailPage() {
         isCanvasApiError(error) && (error.kind === "forbidden" || error.kind === "not_found"),
     );
     if (accessError) {
-      clearExpandedModulesForCourse(courseId);
+      void clearCourseExpandedModules(courseId, token);
       return;
     }
 
     if (tabsQuery.isSuccess && !hasModulesTab) {
-      clearExpandedModulesForCourse(courseId);
+      void clearCourseExpandedModules(courseId, token);
     }
   }, [
     courseId,
@@ -558,6 +562,7 @@ export function CourseDetailPage() {
     modulesQuery.error,
     modulesQuery.isSuccess,
     tabsQuery.isSuccess,
+    token,
   ]);
 
   async function handleManualDownload(file: CanvasFile) {
