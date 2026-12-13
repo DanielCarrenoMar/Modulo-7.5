@@ -10,7 +10,7 @@ import {
 } from "@modulo7/shared";
 import { Hono, type Context } from "hono";
 import type { WorkerHonoEnv } from "../appEnv.ts";
-import type { WorkerStore, StoredUserRecord } from "../db/repositories.ts";
+import type { StoredGlobalState, StoredUserRecord, WorkerStore } from "../db/repositories.ts";
 import type { WebPushDispatchMessage, WorkerEnv } from "../env.ts";
 import { requireCanvasAuth, requireStore } from "../middleware.ts";
 import { detectDueReminders } from "../services/gradeMonitor.ts";
@@ -113,6 +113,16 @@ function normalizeExpandedModules(input: unknown): Record<string, number[]> {
   return normalized;
 }
 
+function normalizeGlobalState(input: unknown): StoredGlobalState {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { expandedModules: {} };
+  }
+  const raw = input as { expandedModules?: unknown };
+  return {
+    expandedModules: normalizeExpandedModules(raw.expandedModules),
+  };
+}
+
 export const pushAndCalendarRoutes = new Hono<WorkerHonoEnv>();
 
 pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, async (c) => {
@@ -126,7 +136,7 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
     courseColors?: Record<number, string>;
     customEvents?: CustomCalendarEvent[];
     deletedEventUids?: string[];
-    expandedModules?: Record<string, number[]>;
+    globalState?: StoredGlobalState;
   };
   try {
     body = await c.req.json<typeof body>();
@@ -159,10 +169,10 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
     deletedEventUids: existing?.deletedEventUids ?? [],
     lastSeenAt: resolveNextLastSeenAt(existing?.lastSeenAt ?? null, nowMs),
     lastSeenActivityAt: existing?.lastSeenActivityAt ?? null,
-    expandedModules:
-      body.expandedModules !== undefined
-        ? normalizeExpandedModules(body.expandedModules)
-        : (existing?.expandedModules ?? {}),
+    globalState:
+      body.globalState !== undefined
+        ? normalizeGlobalState(body.globalState)
+        : (existing?.globalState ?? { expandedModules: {} }),
     updatedAt: nowIso,
   };
 
@@ -239,7 +249,7 @@ pushAndCalendarRoutes.patch("/push/preferences", requireStore, requireCanvasAuth
     deletedEventUids: mergeUniqueEventUids(existing.deletedEventUids),
     lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
     lastSeenActivityAt: existing.lastSeenActivityAt,
-    expandedModules: existing.expandedModules ?? {},
+    globalState: existing.globalState ?? { expandedModules: {} },
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   };
 
@@ -345,7 +355,7 @@ pushAndCalendarRoutes.put("/activity/last-seen", requireStore, requireCanvasAuth
   return c.json({ ok: true, lastSeenActivityAt: nextLastSeenActivityAt });
 });
 
-pushAndCalendarRoutes.get("/courses/expanded-modules", requireStore, requireCanvasAuth, async (c) => {
+pushAndCalendarRoutes.get("/global-state", requireStore, requireCanvasAuth, async (c) => {
   const store = c.get("store")!;
   const auth = c.get("canvasAuth");
   const nowMs = c.get("nowMs");
@@ -355,7 +365,7 @@ pushAndCalendarRoutes.get("/courses/expanded-modules", requireStore, requireCanv
     return c.json({
       ok: true,
       synced: false,
-      expandedModules: {},
+      state: { expandedModules: {} },
     });
   }
 
@@ -371,26 +381,32 @@ pushAndCalendarRoutes.get("/courses/expanded-modules", requireStore, requireCanv
   return c.json({
     ok: true,
     synced: true,
-    expandedModules: normalizeExpandedModules(existing.expandedModules),
+    state: normalizeGlobalState(existing.globalState),
   });
 });
 
-pushAndCalendarRoutes.put("/courses/expanded-modules", requireStore, requireCanvasAuth, async (c) => {
+pushAndCalendarRoutes.put("/global-state", requireStore, requireCanvasAuth, async (c) => {
   const store = c.get("store")!;
   const auth = c.get("canvasAuth");
   const nowMs = c.get("nowMs");
 
-  let body: { expandedModules?: unknown };
+  let body: { state?: unknown };
   try {
-    body = await c.req.json<{ expandedModules?: unknown }>();
+    body = await c.req.json<{ state?: unknown }>();
   } catch {
     return c.json({ error: "Invalid JSON body" }, 400);
   }
 
+  if (!body.state || typeof body.state !== "object" || Array.isArray(body.state)) {
+    return c.json({ error: "Invalid global state payload" }, 400);
+  }
+
+  const stateObj = body.state as { expandedModules?: unknown };
   if (
-    !body.expandedModules ||
-    typeof body.expandedModules !== "object" ||
-    Array.isArray(body.expandedModules)
+    stateObj.expandedModules !== undefined &&
+    (stateObj.expandedModules === null ||
+      typeof stateObj.expandedModules !== "object" ||
+      Array.isArray(stateObj.expandedModules))
   ) {
     return c.json({ error: "Invalid expandedModules map" }, 400);
   }
@@ -400,15 +416,15 @@ pushAndCalendarRoutes.put("/courses/expanded-modules", requireStore, requireCanv
     return c.json({ error: "Server sync is not enabled for this user" }, 404);
   }
 
-  const expandedModules = normalizeExpandedModules(body.expandedModules);
+  const state = normalizeGlobalState(body.state);
   await store.upsertUser({
     ...existing,
-    expandedModules,
+    globalState: state,
     lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   });
 
-  return c.json({ ok: true, synced: true, expandedModules });
+  return c.json({ ok: true, synced: true, state });
 });
 
 const deleteServerSyncHandler = async (c: Context<WorkerHonoEnv>) => {

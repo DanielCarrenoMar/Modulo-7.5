@@ -44,7 +44,7 @@ import {
   clearCourseExpandedModules,
   reconcileCourseExpandedModules,
   toggleCourseExpandedModule,
-} from "../../lib/state/expandedModulesService.ts";
+} from "../../lib/state/globalStateService.ts";
 import { useExpandedModules } from "../../lib/state/globalState.ts";
 import { useAutoDownloadLimitMb, usePat } from "../../lib/storage/preferences.ts";
 import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/fileSync.ts";

@@ -6,24 +6,24 @@ import {
   getStoredServerSyncEnabled,
   setStoredServerSyncEnabled,
 } from "../storage/preferences.ts";
+import { getExpandedModulesMap, setExpandedModulesMap } from "./globalState.ts";
 import {
   clearCourseExpandedModules,
   pruneCoursesExpandedModules,
   reconcileCourseExpandedModules,
-  syncExpandedModulesWithWorker,
+  syncGlobalStateWithWorker,
   toggleCourseExpandedModule,
-} from "./expandedModulesService.ts";
-import { getExpandedModulesMap, setExpandedModulesMap } from "./globalState.ts";
+} from "./globalStateService.ts";
 
-describe("expandedModulesService", () => {
-  let remoteModules: Record<string, number[]> = {};
+describe("globalStateService", () => {
+  let remoteState: { expandedModules?: Record<string, number[]> } = { expandedModules: {} };
   let remoteSynced = true;
   let putCalls = 0;
 
   beforeEach(() => {
     localStorage.clear();
     setStoredPat("test-token");
-    remoteModules = {};
+    remoteState = { expandedModules: {} };
     remoteSynced = true;
     putCalls = 0;
     Object.defineProperty(window.navigator, "onLine", {
@@ -32,21 +32,23 @@ describe("expandedModulesService", () => {
     });
 
     mswServer.use(
-      http.get("*/courses/expanded-modules", () =>
+      http.get("*/global-state", () =>
         HttpResponse.json({
           ok: true,
           synced: remoteSynced,
-          expandedModules: remoteModules,
+          state: remoteState,
         }),
       ),
-      http.put("*/courses/expanded-modules", async ({ request }) => {
+      http.put("*/global-state", async ({ request }) => {
         putCalls += 1;
-        const body = (await request.json()) as { expandedModules?: Record<string, number[]> };
-        remoteModules = body.expandedModules ?? {};
+        const body = (await request.json()) as {
+          state?: { expandedModules?: Record<string, number[]> };
+        };
+        remoteState = body.state ?? { expandedModules: {} };
         return HttpResponse.json({
           ok: true,
           synced: true,
-          expandedModules: remoteModules,
+          state: remoteState,
         });
       }),
     );
@@ -67,20 +69,20 @@ describe("expandedModulesService", () => {
     await toggleCourseExpandedModule(101, 10, "test-token");
     await toggleCourseExpandedModule(101, 20, "test-token");
     await toggleCourseExpandedModule(202, 30, "test-token");
-    expect(remoteModules).toEqual({ "101": [10, 20], "202": [30] });
+    expect(remoteState).toEqual({ expandedModules: { "101": [10, 20], "202": [30] } });
 
     await reconcileCourseExpandedModules(101, [10], "test-token");
-    expect(remoteModules).toEqual({ "101": [10], "202": [30] });
+    expect(remoteState).toEqual({ expandedModules: { "101": [10], "202": [30] } });
 
     await pruneCoursesExpandedModules([101], "test-token");
-    expect(remoteModules).toEqual({ "101": [10] });
+    expect(remoteState).toEqual({ expandedModules: { "101": [10] } });
 
     await clearCourseExpandedModules(101, "test-token");
-    expect(remoteModules).toEqual({});
+    expect(remoteState).toEqual({ expandedModules: {} });
     expect(getExpandedModulesMap()).toEqual({});
   });
 
-  it("queues offline changes and flushes them on syncExpandedModulesWithWorker", async () => {
+  it("queues offline changes and flushes them on syncGlobalStateWithWorker", async () => {
     setStoredServerSyncEnabled(true);
     Object.defineProperty(window.navigator, "onLine", {
       configurable: true,
@@ -96,24 +98,24 @@ describe("expandedModulesService", () => {
       value: true,
     });
 
-    const synced = await syncExpandedModulesWithWorker("test-token");
+    const synced = await syncGlobalStateWithWorker("test-token");
     expect(putCalls).toBe(1);
-    expect(remoteModules).toEqual({ "101": [55] });
-    expect(synced).toEqual({ "101": { 55: true } });
+    expect(remoteState).toEqual({ expandedModules: { "101": [55] } });
+    expect(synced).toEqual({ expandedModules: { "101": { 55: true } } });
   });
 
   it("hydrates local storage from remote when synced and keeps local when not synced", async () => {
     setExpandedModulesMap({ "101": { 1: true } });
     remoteSynced = false;
-    remoteModules = { "999": [9] };
+    remoteState = { expandedModules: { "999": [9] } };
 
-    const notSyncedResult = await syncExpandedModulesWithWorker("test-token");
-    expect(notSyncedResult).toEqual({ "101": { 1: true } });
+    const notSyncedResult = await syncGlobalStateWithWorker("test-token");
+    expect(notSyncedResult).toEqual({ expandedModules: { "101": { 1: true } } });
     expect(getStoredServerSyncEnabled()).toBe(false);
 
     remoteSynced = true;
-    const syncedResult = await syncExpandedModulesWithWorker("test-token");
-    expect(syncedResult).toEqual({ "999": { 9: true } });
+    const syncedResult = await syncGlobalStateWithWorker("test-token");
+    expect(syncedResult).toEqual({ expandedModules: { "999": { 9: true } } });
     expect(getExpandedModulesMap()).toEqual({ "999": { 9: true } });
     expect(getStoredServerSyncEnabled()).toBe(true);
   });
@@ -121,14 +123,14 @@ describe("expandedModulesService", () => {
   it("falls back to local storage if remote fetch fails", async () => {
     setExpandedModulesMap({ "101": { 7: true } });
     mswServer.use(
-      http.get("*/courses/expanded-modules", () =>
+      http.get("*/global-state", () =>
         HttpResponse.json({ error: "Server error" }, { status: 500 }),
       ),
     );
     const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const result = await syncExpandedModulesWithWorker("test-token");
-    expect(result).toEqual({ "101": { 7: true } });
+    const result = await syncGlobalStateWithWorker("test-token");
+    expect(result).toEqual({ expandedModules: { "101": { 7: true } } });
     consoleSpy.mockRestore();
   });
 });

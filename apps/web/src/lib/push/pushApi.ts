@@ -233,7 +233,9 @@ export async function subscribePushOnWorker(
     courseColors?: Record<number, string>;
     customEvents?: CustomCalendarEvent[];
     deletedEventUids?: string[];
-    expandedModules?: Record<string, number[]>;
+    globalState?: {
+      expandedModules?: Record<string, number[]>;
+    };
   },
 ): Promise<PushSyncResponse> {
   return workerJsonRequest<PushSyncResponse>("/push/subscribe", token, "POST", payload);
@@ -302,26 +304,25 @@ export async function deleteCalendarEventOnWorker(
   );
 }
 
-export interface ExpandedModulesSyncResponse {
-  ok: boolean;
-  synced?: boolean;
+export interface GlobalStatePayload {
   expandedModules?: Record<string, number[]>;
 }
 
-export async function getExpandedModulesFromWorker(
-  token: string,
-): Promise<ExpandedModulesSyncResponse> {
-  return workerJsonRequest<ExpandedModulesSyncResponse>("/courses/expanded-modules", token, "GET");
+export interface GlobalStateSyncResponse {
+  ok: boolean;
+  synced?: boolean;
+  state?: GlobalStatePayload;
 }
 
-export async function updateExpandedModulesOnWorker(
+export async function getGlobalStateFromWorker(
   token: string,
-  expandedModules: Record<string, number[]>,
-): Promise<ExpandedModulesSyncResponse> {
-  return workerJsonRequest<ExpandedModulesSyncResponse>(
-    "/courses/expanded-modules",
-    token,
-    "PUT",
-    { expandedModules },
-  );
+): Promise<GlobalStateSyncResponse> {
+  return workerJsonRequest<GlobalStateSyncResponse>("/global-state", token, "GET");
+}
+
+export async function updateGlobalStateOnWorker(
+  token: string,
+  state: GlobalStatePayload,
+): Promise<GlobalStateSyncResponse> {
+  return workerJsonRequest<GlobalStateSyncResponse>("/global-state", token, "PUT", { state });
 }

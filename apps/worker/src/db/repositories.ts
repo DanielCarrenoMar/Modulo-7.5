@@ -15,6 +15,10 @@ export interface StoredGradeState {
   updatedAt: string;
 }
 
+export interface StoredGlobalState {
+  expandedModules?: Record<string, number[]>;
+}
+
 export interface StoredUserRecord {
   userId: string;
   subscription: WebPushSubscriptionPayload | null;
@@ -25,7 +29,7 @@ export interface StoredUserRecord {
   deletedEventUids: string[];
   lastSeenAt: string | null;
   lastSeenActivityAt: string | null;
-  expandedModules?: Record<string, number[]>;
+  globalState?: StoredGlobalState;
   updatedAt: string;
 }
 
@@ -66,7 +70,7 @@ interface D1UserRow {
   deleted_event_uids_json: string;
   last_seen_at: string | null;
   last_seen_activity_at: string | null;
-  expanded_modules_json: string;
+  global_state_json: string;
   updated_at: string;
 }
 
@@ -155,7 +159,7 @@ function mapUserRow(row: D1UserRow): StoredUserRecord {
     deletedEventUids: parseJsonField<string[]>(row.deleted_event_uids_json, []),
     lastSeenAt: row.last_seen_at ?? null,
     lastSeenActivityAt: row.last_seen_activity_at ?? null,
-    expandedModules: parseJsonField<Record<string, number[]>>(row.expanded_modules_json, {}),
+    globalState: parseJsonField<StoredGlobalState>(row.global_state_json, {}),
     updatedAt: row.updated_at,
   };
 }
@@ -209,7 +213,7 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
           `INSERT INTO users (
             user_id, subscription_json, preferences_json,
             feed_token, course_colors_json, custom_events_json, deleted_event_uids_json,
-            last_seen_at, last_seen_activity_at, expanded_modules_json, updated_at
+            last_seen_at, last_seen_activity_at, global_state_json, updated_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(user_id) DO UPDATE SET
             subscription_json = excluded.subscription_json,
@@ -220,7 +224,7 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
             deleted_event_uids_json = excluded.deleted_event_uids_json,
             last_seen_at = excluded.last_seen_at,
             last_seen_activity_at = excluded.last_seen_activity_at,
-            expanded_modules_json = excluded.expanded_modules_json,
+            global_state_json = excluded.global_state_json,
             updated_at = excluded.updated_at`,
         )
         .bind(
@@ -233,7 +237,7 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
           JSON.stringify(record.deletedEventUids),
           record.lastSeenAt,
           record.lastSeenActivityAt,
-          JSON.stringify(record.expandedModules ?? {}),
+          JSON.stringify(record.globalState ?? {}),
           record.updatedAt,
         )
         .run();

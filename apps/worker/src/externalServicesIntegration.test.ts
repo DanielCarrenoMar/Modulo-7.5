@@ -270,7 +270,7 @@ describe("S3, S4, S5: opt-in persistence, 24h last_seen_at throttle, last_seen_a
     expect("aiEvaluationsCount" in (statusBody.stats ?? {})).toBe(false);
   });
 
-  it("reads and updates expanded modules per user when server sync is enabled", async () => {
+  it("reads and updates global state per user when server sync is enabled", async () => {
     const store = createInMemoryWorkerStore();
     const fetchImpl = createProfileFetchMock();
     const worker = createWorkerHandler({
@@ -280,7 +280,7 @@ describe("S3, S4, S5: opt-in persistence, 24h last_seen_at throttle, last_seen_a
     });
 
     const initialGet = await worker.fetch(
-      createRequest("https://worker.test/courses/expanded-modules", {
+      createRequest("https://worker.test/global-state", {
         method: "GET",
         headers: {
           Origin: "http://localhost:5173",
@@ -293,18 +293,18 @@ describe("S3, S4, S5: opt-in persistence, 24h last_seen_at throttle, last_seen_a
     expect(await initialGet.json()).toEqual({
       ok: true,
       synced: false,
-      expandedModules: {},
+      state: { expandedModules: {} },
     });
 
     const unsubscribedPut = await worker.fetch(
-      createRequest("https://worker.test/courses/expanded-modules", {
+      createRequest("https://worker.test/global-state", {
         method: "PUT",
         headers: {
           Origin: "http://localhost:5173",
           Authorization: `Bearer ${TEST_PAT}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ expandedModules: { "101": [1, 2] } }),
+        body: JSON.stringify({ state: { expandedModules: { "101": [1, 2] } } }),
       }),
       baseEnv,
     );
@@ -326,28 +326,28 @@ describe("S3, S4, S5: opt-in persistence, 24h last_seen_at throttle, last_seen_a
             reminderWindowsHours: [24],
             calendarFeedEnabled: false,
           },
-          expandedModules: { "101": [10, 10], bad: [1], "102": [] },
+          globalState: { expandedModules: { "101": [10, 10], bad: [1], "102": [] } },
         }),
       }),
       baseEnv,
     );
 
     const invalidPut = await worker.fetch(
-      createRequest("https://worker.test/courses/expanded-modules", {
+      createRequest("https://worker.test/global-state", {
         method: "PUT",
         headers: {
           Origin: "http://localhost:5173",
           Authorization: `Bearer ${TEST_PAT}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ expandedModules: [1, 2] }),
+        body: JSON.stringify({ state: { expandedModules: [1, 2] } }),
       }),
       baseEnv,
     );
     expect(invalidPut.status).toBe(400);
 
     const validPut = await worker.fetch(
-      createRequest("https://worker.test/courses/expanded-modules", {
+      createRequest("https://worker.test/global-state", {
         method: "PUT",
         headers: {
           Origin: "http://localhost:5173",
@@ -355,7 +355,7 @@ describe("S3, S4, S5: opt-in persistence, 24h last_seen_at throttle, last_seen_a
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          expandedModules: { "101": [10, 20, 10], "202": [5], invalid: [1] },
+          state: { expandedModules: { "101": [10, 20, 10], "202": [5], invalid: [1] } },
         }),
       }),
       baseEnv,
@@ -364,11 +364,11 @@ describe("S3, S4, S5: opt-in persistence, 24h last_seen_at throttle, last_seen_a
     expect(await validPut.json()).toEqual({
       ok: true,
       synced: true,
-      expandedModules: { "101": [10, 20], "202": [5] },
+      state: { expandedModules: { "101": [10, 20], "202": [5] } },
     });
 
     const syncedGet = await worker.fetch(
-      createRequest("https://worker.test/courses/expanded-modules", {
+      createRequest("https://worker.test/global-state", {
         method: "GET",
         headers: {
           Origin: "http://localhost:5173",
@@ -381,7 +381,7 @@ describe("S3, S4, S5: opt-in persistence, 24h last_seen_at throttle, last_seen_a
     expect(await syncedGet.json()).toEqual({
       ok: true,
       synced: true,
-      expandedModules: { "101": [10, 20], "202": [5] },
+      state: { expandedModules: { "101": [10, 20], "202": [5] } },
     });
   });
 });

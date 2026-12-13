@@ -141,7 +141,9 @@ export function SettingsPage() {
         preferences,
         customEvents: preferences.calendarFeedEnabled ? customEvents : undefined,
         deletedEventUids,
-        expandedModules: toExpandedModulesPayload(getExpandedModulesMap()),
+        globalState: {
+          expandedModules: toExpandedModulesPayload(getExpandedModulesMap()),
+        },
       });
 
       if (Array.isArray(response.deletedEventUids)) {

@@ -10,19 +10,19 @@ import {
   pruneExpandedModulesForCourses,
   reconcileExpandedModules,
   toggleExpandedModule,
-  type ExpandedModulesMap,
 } from "./globalState.ts";
-import { localExpandedModulesRepository } from "./repository/localExpandedModulesRepository.ts";
-import { remoteExpandedModulesRepository } from "./repository/remoteExpandedModulesRepository.ts";
+import type { GlobalState } from "./repository/globalStateRepository.ts";
+import { localGlobalStateRepository } from "./repository/localGlobalStateRepository.ts";
+import { remoteGlobalStateRepository } from "./repository/remoteGlobalStateRepository.ts";
 
-const PENDING_EXPANDED_MODULES_SYNC_KEY = "modulo7:expanded-modules-pending-sync";
-const inFlightSyncByToken = new Map<string, Promise<ExpandedModulesMap>>();
+const PENDING_GLOBAL_STATE_SYNC_KEY = "modulo7:global-state-pending-sync";
+const inFlightSyncByToken = new Map<string, Promise<GlobalState>>();
 
 function hasPendingSync(): boolean {
   if (typeof localStorage === "undefined") {
     return false;
   }
-  return localStorage.getItem(PENDING_EXPANDED_MODULES_SYNC_KEY) === "1";
+  return localStorage.getItem(PENDING_GLOBAL_STATE_SYNC_KEY) === "1";
 }
 
 function setPendingSync(pending: boolean): void {
@@ -30,13 +30,13 @@ function setPendingSync(pending: boolean): void {
     return;
   }
   if (pending) {
-    localStorage.setItem(PENDING_EXPANDED_MODULES_SYNC_KEY, "1");
+    localStorage.setItem(PENDING_GLOBAL_STATE_SYNC_KEY, "1");
   } else {
-    localStorage.removeItem(PENDING_EXPANDED_MODULES_SYNC_KEY);
+    localStorage.removeItem(PENDING_GLOBAL_STATE_SYNC_KEY);
   }
 }
 
-async function pushExpandedModulesIfEnabled(token?: string): Promise<void> {
+async function pushGlobalStateIfEnabled(token?: string): Promise<void> {
   const activeToken = (token ?? getStoredPat() ?? "").trim();
   if (!activeToken || !getStoredServerSyncEnabled()) {
     return;
@@ -46,7 +46,8 @@ async function pushExpandedModulesIfEnabled(token?: string): Promise<void> {
     return;
   }
   try {
-    await remoteExpandedModulesRepository.saveExpandedModules(getExpandedModulesMap());
+    const local = await localGlobalStateRepository.getState();
+    await remoteGlobalStateRepository.saveState(local.state);
     setPendingSync(false);
   } catch {
     setPendingSync(true);
@@ -59,7 +60,7 @@ export async function toggleCourseExpandedModule(
   token?: string,
 ): Promise<void> {
   toggleExpandedModule(courseId, moduleId);
-  await pushExpandedModulesIfEnabled(token);
+  await pushGlobalStateIfEnabled(token);
 }
 
 export async function reconcileCourseExpandedModules(
@@ -71,7 +72,7 @@ export async function reconcileCourseExpandedModules(
   reconcileExpandedModules(courseId, validModuleIds);
   const after = getExpandedModulesMap();
   if (before !== after) {
-    await pushExpandedModulesIfEnabled(token);
+    await pushGlobalStateIfEnabled(token);
   }
 }
 
@@ -83,7 +84,7 @@ export async function clearCourseExpandedModules(
   clearExpandedModulesForCourse(courseId);
   const after = getExpandedModulesMap();
   if (before !== after) {
-    await pushExpandedModulesIfEnabled(token);
+    await pushGlobalStateIfEnabled(token);
   }
 }
 
@@ -95,48 +96,46 @@ export async function pruneCoursesExpandedModules(
   pruneExpandedModulesForCourses(accessibleCourseIds);
   const after = getExpandedModulesMap();
   if (before !== after) {
-    await pushExpandedModulesIfEnabled(token);
+    await pushGlobalStateIfEnabled(token);
   }
 }
 
-async function runSyncExpandedModulesWithWorker(token: string): Promise<ExpandedModulesMap> {
-  const local = await localExpandedModulesRepository.getExpandedModules();
+async function runSyncGlobalStateWithWorker(token: string): Promise<GlobalState> {
+  const local = await localGlobalStateRepository.getState();
   if (!token || !getNavigatorOnline()) {
-    return local.expandedModules;
+    return local.state;
   }
 
   try {
     if (hasPendingSync() && getStoredServerSyncEnabled()) {
-      const pushed = await remoteExpandedModulesRepository.saveExpandedModules(
-        local.expandedModules,
-      );
+      const pushed = await remoteGlobalStateRepository.saveState(local.state);
       setPendingSync(false);
-      await localExpandedModulesRepository.saveExpandedModules(pushed.expandedModules);
-      return pushed.expandedModules;
+      await localGlobalStateRepository.saveState(pushed.state);
+      return pushed.state;
     }
 
-    const remote = await remoteExpandedModulesRepository.getExpandedModules();
+    const remote = await remoteGlobalStateRepository.getState();
     if (!remote.synced) {
-      return local.expandedModules;
+      return local.state;
     }
 
     setStoredServerSyncEnabled(true);
     setPendingSync(false);
-    await localExpandedModulesRepository.saveExpandedModules(remote.expandedModules);
-    return remote.expandedModules;
+    await localGlobalStateRepository.saveState(remote.state);
+    return remote.state;
   } catch {
-    return local.expandedModules;
+    return local.state;
   }
 }
 
-export function syncExpandedModulesWithWorker(token: string): Promise<ExpandedModulesMap> {
+export function syncGlobalStateWithWorker(token: string): Promise<GlobalState> {
   const normalizedToken = token.trim();
   const existing = inFlightSyncByToken.get(normalizedToken);
   if (existing) {
     return existing;
   }
 
-  const syncPromise = runSyncExpandedModulesWithWorker(normalizedToken).finally(() => {
+  const syncPromise = runSyncGlobalStateWithWorker(normalizedToken).finally(() => {
     inFlightSyncByToken.delete(normalizedToken);
   });
   inFlightSyncByToken.set(normalizedToken, syncPromise);
