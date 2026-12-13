@@ -74,7 +74,7 @@ async function longPressAndDragCourse(sourceCourseId: number, targetCourseId: nu
   expect(sourceItem).not.toHaveAttribute("data-dragging", "true");
 
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise((resolve) => setTimeout(resolve, 230));
   });
 
   expect(sourceItem).toHaveAttribute("data-dragging", "true");
@@ -530,7 +530,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     expect(touchMoveBeforeDrag.defaultPrevented).toBe(false);
 
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await new Promise((resolve) => setTimeout(resolve, 230));
     });
 
     expect(sourceItem).toHaveAttribute("data-dragging", "true");

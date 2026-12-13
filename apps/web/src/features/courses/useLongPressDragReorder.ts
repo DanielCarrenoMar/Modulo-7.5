@@ -7,7 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
-const LONG_PRESS_DELAY_MS = 120;
+const LONG_PRESS_DELAY_MS = 200;
 const MOVE_TOLERANCE_PX = 8;
 
 interface DragSession {
