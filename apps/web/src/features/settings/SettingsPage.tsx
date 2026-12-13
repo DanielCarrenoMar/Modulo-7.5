@@ -25,6 +25,10 @@ import {
   useIsNetworkTypeSupported,
   useLastSyncedAt,
 } from "../../lib/pwa/connectivity.ts";
+import {
+  getExpandedModulesMap,
+  toExpandedModulesPayload,
+} from "../../lib/state/globalState.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import {
   DEFAULT_PUSH_PREFERENCES,
@@ -137,6 +141,7 @@ export function SettingsPage() {
         preferences,
         customEvents: preferences.calendarFeedEnabled ? customEvents : undefined,
         deletedEventUids,
+        expandedModules: toExpandedModulesPayload(getExpandedModulesMap()),
       });
 
       if (Array.isArray(response.deletedEventUids)) {

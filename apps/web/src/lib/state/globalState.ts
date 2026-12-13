@@ -3,7 +3,7 @@ import { createLocalStorageStore } from "../storage/localStorageStore.ts";
 
 export const EXPANDED_MODULES_STORAGE_KEY = "modulo7:expanded-modules-by-course";
 
-type ExpandedModulesMap = Readonly<Record<string, Readonly<Record<number, true>>>>;
+export type ExpandedModulesMap = Readonly<Record<string, Readonly<Record<number, true>>>>;
 
 const EMPTY_EXPANDED_MODULES: Readonly<Record<number, true>> = {};
 const EMPTY_MAP: ExpandedModulesMap = {};
@@ -94,6 +94,52 @@ function writeExpandedModulesMap(nextMap: Record<string, Readonly<Record<number,
   } else {
     expandedModulesStore.set(normalized);
   }
+}
+
+export function toExpandedModulesPayload(
+  map: ExpandedModulesMap,
+): Record<string, number[]> {
+  const payload: Record<string, number[]> = {};
+  for (const [courseKey, modules] of Object.entries(map)) {
+    const ids = Object.keys(modules)
+      .map(Number)
+      .filter((id) => Number.isFinite(id));
+    if (ids.length > 0) {
+      payload[courseKey] = ids;
+    }
+  }
+  return payload;
+}
+
+export function fromExpandedModulesPayload(payload: unknown): ExpandedModulesMap {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return EMPTY_MAP;
+  }
+  const result: Record<string, Readonly<Record<number, true>>> = {};
+  for (const [courseKey, moduleIds] of Object.entries(payload)) {
+    const courseId = Number(courseKey);
+    if (courseKey.trim() === "" || !Number.isFinite(courseId) || !Array.isArray(moduleIds)) {
+      continue;
+    }
+    const expandedForCourse: Record<number, true> = {};
+    for (const id of moduleIds) {
+      if (typeof id === "number" && Number.isFinite(id)) {
+        expandedForCourse[id] = true;
+      }
+    }
+    if (Object.keys(expandedForCourse).length > 0) {
+      result[String(courseId)] = expandedForCourse;
+    }
+  }
+  return Object.keys(result).length > 0 ? result : EMPTY_MAP;
+}
+
+export function getExpandedModulesMap(): ExpandedModulesMap {
+  return expandedModulesStore.getSnapshot();
+}
+
+export function setExpandedModulesMap(nextMap: ExpandedModulesMap): void {
+  writeExpandedModulesMap(nextMap);
 }
 
 export function getExpandedModulesForCourse(courseId: number): Readonly<Record<number, true>> {

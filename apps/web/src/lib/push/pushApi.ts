@@ -233,6 +233,7 @@ export async function subscribePushOnWorker(
     courseColors?: Record<number, string>;
     customEvents?: CustomCalendarEvent[];
     deletedEventUids?: string[];
+    expandedModules?: Record<string, number[]>;
   },
 ): Promise<PushSyncResponse> {
   return workerJsonRequest<PushSyncResponse>("/push/subscribe", token, "POST", payload);
@@ -298,5 +299,29 @@ export async function deleteCalendarEventOnWorker(
     `/calendar/events/${encodeURIComponent(uid)}`,
     token,
     "DELETE",
+  );
+}
+
+export interface ExpandedModulesSyncResponse {
+  ok: boolean;
+  synced?: boolean;
+  expandedModules?: Record<string, number[]>;
+}
+
+export async function getExpandedModulesFromWorker(
+  token: string,
+): Promise<ExpandedModulesSyncResponse> {
+  return workerJsonRequest<ExpandedModulesSyncResponse>("/courses/expanded-modules", token, "GET");
+}
+
+export async function updateExpandedModulesOnWorker(
+  token: string,
+  expandedModules: Record<string, number[]>,
+): Promise<ExpandedModulesSyncResponse> {
+  return workerJsonRequest<ExpandedModulesSyncResponse>(
+    "/courses/expanded-modules",
+    token,
+    "PUT",
+    { expandedModules },
   );
 }

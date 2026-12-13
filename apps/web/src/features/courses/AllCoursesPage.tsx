@@ -3,7 +3,7 @@ import type { CanvasCourse } from "@modulo7/shared";
 import { useCallback, useEffect } from "react";
 import { Link } from "react-router";
 import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
-import { pruneExpandedModulesForCourses } from "../../lib/state/globalState.ts";
+import { pruneCoursesExpandedModules } from "../../lib/state/expandedModulesService.ts";
 import { usePat } from "../../lib/storage/preferences.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import { useFavoriteCourses, useUserColors } from "../../service/canvasService.ts";
@@ -30,8 +30,11 @@ export function AllCoursesPage() {
     if (!allCoursesQuery.isSuccess || !allCoursesQuery.data) {
       return;
     }
-    pruneExpandedModulesForCourses(allCoursesQuery.data.map((course) => course.id));
-  }, [allCoursesQuery.data, allCoursesQuery.isSuccess]);
+    void pruneCoursesExpandedModules(
+      allCoursesQuery.data.map((course) => course.id),
+      token,
+    );
+  }, [allCoursesQuery.data, allCoursesQuery.isSuccess, token]);
 
   const favoriteIds = favoriteCoursesQuery.data
     ? favoriteCoursesQuery.data.map((course) => course.id)

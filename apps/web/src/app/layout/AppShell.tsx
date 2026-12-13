@@ -33,6 +33,7 @@ import {
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
 import { driveRepository } from "../../repository/driveRepository.ts";
 import { useGoogleDriveDuplicationEnabled } from "../../service/driveService.ts";
+import { syncExpandedModulesWithWorker } from "../../lib/state/expandedModulesService.ts";
 import { syncCalendarEventsWithWorker } from "../../lib/sync/calendarSync.ts";
 import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import {
@@ -241,6 +242,7 @@ export function AppShell() {
       return;
     }
     let cancelled = false;
+    void syncExpandedModulesWithWorker(token);
     void syncCalendarEventsWithWorker(token).then(({ deletedEventUids, customEvents }) => {
       if (!cancelled) {
         setDeletedCalendarEventUidsCache(deletedEventUids);
