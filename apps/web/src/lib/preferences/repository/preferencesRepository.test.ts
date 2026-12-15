@@ -1,9 +1,15 @@
+import type { PushPreferences } from "@modulo7/shared";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { mswServer } from "../../../test/msw.ts";
 import { setStoredPat } from "../../auth/canvasSession.ts";
-import { clearStoredSyncedPreferences, setStoredServerSyncEnabled } from "../preferencesStore.ts";
+import {
+  clearStoredSyncedPreferences,
+  DEFAULT_PUSH_PREFERENCES,
+  setStoredServerSyncEnabled,
+} from "../preferencesStore.ts";
 import { localPreferencesRepository } from "./localPreferencesRepository.ts";
+import type { PreferencesRepository } from "./preferencesRepository.ts";
 import { remotePreferencesRepository } from "./remotePreferencesRepository.ts";
 
 describe("preferencesRepository", () => {
@@ -88,5 +94,68 @@ describe("preferencesRepository", () => {
       synced: true,
       preferences: { expandedModules: { "303": { 7: true, 9: true } } },
     });
+  });
+});
+
+function setupRemotePushWorkerMock() {
+  let preferences: PushPreferences = { ...DEFAULT_PUSH_PREFERENCES };
+
+  mswServer.use(
+    http.get("*/push/preferences", () =>
+      HttpResponse.json({
+        ok: true,
+        enabled: true,
+        subscribed: false,
+        feedToken: preferences.calendarFeedEnabled ? "feed-token-123" : null,
+        preferences,
+      }),
+    ),
+    http.patch("*/push/preferences", async ({ request }) => {
+      const incoming = (await request.json()) as PushPreferences;
+      preferences = { ...incoming };
+      return HttpResponse.json({
+        ok: true,
+        enabled: true,
+        subscribed: false,
+        feedToken: preferences.calendarFeedEnabled ? "feed-token-123" : null,
+        preferences,
+      });
+    }),
+  );
+}
+
+describe.each<{ name: string; repo: PreferencesRepository }>([
+  {
+    name: "localPreferencesRepository",
+    repo: localPreferencesRepository,
+  },
+  {
+    name: "remotePreferencesRepository",
+    repo: remotePreferencesRepository,
+  },
+])("$name push preferences contract", ({ repo }) => {
+  beforeEach(() => {
+    localStorage.clear();
+    setStoredPat("test-token");
+    setupRemotePushWorkerMock();
+  });
+
+  it("reads default push preferences and persists updated push preferences", async () => {
+    const initial = await repo.getPushPreferences();
+    expect(initial.preferences).toEqual(DEFAULT_PUSH_PREFERENCES);
+
+    const updatedPreferences: PushPreferences = {
+      gradeNotificationsEnabled: true,
+      remindersEnabled: true,
+      reminderWindowsHours: [72, 24],
+      calendarFeedEnabled: true,
+      messageNotificationsEnabled: true,
+    };
+
+    const saved = await repo.savePushPreferences(updatedPreferences);
+    expect(saved.preferences).toEqual(updatedPreferences);
+
+    const reloaded = await repo.getPushPreferences();
+    expect(reloaded.preferences).toEqual(updatedPreferences);
   });
 });

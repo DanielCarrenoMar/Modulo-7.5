@@ -1,20 +1,28 @@
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { mswServer } from "../../test/msw.ts";
-import { setStoredPat } from "../auth/canvasSession.ts";
+import { getStoredFeedToken, setStoredPat } from "../auth/canvasSession.ts";
 import {
   clearCourseExpandedModules,
+  getLocalPushPreferences,
   getSyncedPreferencesPayload,
   pruneCoursesExpandedModules,
   reconcileCourseExpandedModules,
+  resetLocalPushPreferences,
+  saveLocalPushPreferences,
+  saveRemotePushPreferences,
   syncPreferencesWithWorker,
+  syncPushPreferencesFromWorker,
   toggleCourseExpandedModule,
   updateDevicePreferences,
 } from "./preferencesService.ts";
 import {
   clearStoredSyncedPreferences,
+  DEFAULT_PUSH_PREFERENCES,
   getExpandedModulesMap,
   getStoredDevicePreferences,
+  getStoredPushPreferences,
+  getStoredServerSyncEnabled,
   setExpandedModulesMap,
   setStoredServerSyncEnabled,
 } from "./preferencesStore.ts";
@@ -134,5 +142,60 @@ describe("preferencesService", () => {
       theme: "dark",
       autoDownloadLimitMb: 25,
     });
+  });
+
+  it("syncs, saves, and resets push preferences through the unified service", async () => {
+    mswServer.use(
+      http.get("*/push/preferences", () =>
+        HttpResponse.json({
+          ok: true,
+          enabled: true,
+          subscribed: true,
+          feedToken: "feed-abc",
+          preferences: {
+            ...DEFAULT_PUSH_PREFERENCES,
+            gradeNotificationsEnabled: true,
+            calendarFeedEnabled: true,
+          },
+        }),
+      ),
+      http.patch("*/push/preferences", async ({ request }) => {
+        const body = await request.json();
+        return HttpResponse.json({
+          ok: true,
+          enabled: true,
+          subscribed: true,
+          feedToken: null,
+          preferences: body,
+        });
+      }),
+    );
+
+    setStoredServerSyncEnabled(false);
+    const snapshot = await syncPushPreferencesFromWorker();
+    expect(snapshot.enabled).toBe(true);
+    expect(snapshot.subscribed).toBe(true);
+    expect(getStoredServerSyncEnabled()).toBe(true);
+    expect(getStoredFeedToken()).toBe("feed-abc");
+    expect(getStoredPushPreferences()).toMatchObject({
+      gradeNotificationsEnabled: true,
+      calendarFeedEnabled: true,
+    });
+
+    await saveRemotePushPreferences({
+      ...DEFAULT_PUSH_PREFERENCES,
+      remindersEnabled: true,
+      calendarFeedEnabled: false,
+    });
+    expect(getStoredFeedToken()).toBeNull();
+
+    await saveLocalPushPreferences({
+      ...DEFAULT_PUSH_PREFERENCES,
+      messageNotificationsEnabled: true,
+    });
+    expect((await getLocalPushPreferences()).preferences.messageNotificationsEnabled).toBe(true);
+
+    await resetLocalPushPreferences();
+    expect(getStoredPushPreferences()).toEqual(DEFAULT_PUSH_PREFERENCES);
   });
 });

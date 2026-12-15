@@ -28,7 +28,12 @@ import {
   useLastSyncedAt,
 } from "../../lib/pwa/connectivity.ts";
 import { setStoredFeedToken, usePat } from "../../lib/auth/canvasSession.ts";
-import { getSyncedPreferencesPayload } from "../../lib/preferences/preferencesService.ts";
+import {
+  getLocalPushPreferences,
+  getSyncedPreferencesPayload,
+  resetLocalPushPreferences,
+  saveLocalPushPreferences,
+} from "../../lib/preferences/preferencesService.ts";
 import {
   setStoredOfflineSyncOnCellular,
   setStoredServerSyncEnabled,
@@ -36,10 +41,8 @@ import {
   useOfflineSyncOnCellular,
   useServerSyncEnabled,
 } from "../../lib/preferences/preferencesStore.ts";
-import { DEFAULT_PUSH_PREFERENCES } from "./repository/pushPreferencesStore.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import { localCalendarRepository } from "../../repository/calendar/localCalendarRepository.ts";
-import { localPushPreferencesRepository } from "./repository/localPushPreferencesRepository.ts";
 import { cancelInFlightAutoOfflineSync } from "../../lib/sync/syncState.ts";
 import { Card } from "../../component/Card.tsx";
 import {
@@ -103,7 +106,7 @@ export function SettingsPage() {
         setServerUpdatedAt(response.updatedAt ?? null);
         setStoredServerSyncEnabled(response.enabled);
         if (response.enabled) {
-          void localPushPreferencesRepository.savePreferences(response.preferences);
+          void saveLocalPushPreferences(response.preferences);
           setStoredFeedToken(response.preferences.calendarFeedEnabled ? response.feedToken : null);
         }
       })
@@ -133,7 +136,7 @@ export function SettingsPage() {
     try {
       const [localCalendar, pushSnapshot] = await Promise.all([
         localCalendarRepository.getSnapshot(),
-        localPushPreferencesRepository.getPreferences(),
+        getLocalPushPreferences(),
       ]);
       const customEvents = localCalendar.customEvents.filter(isActiveCustomEvent);
       const deletedEventUids = localCalendar.deletedEventUids;
@@ -155,7 +158,7 @@ export function SettingsPage() {
 
       setStoredServerSyncEnabled(true);
       if (response.preferences) {
-        await localPushPreferencesRepository.savePreferences(response.preferences);
+        await saveLocalPushPreferences(response.preferences);
       }
       if (response.preferences?.calendarFeedEnabled && response.feedToken) {
         setStoredFeedToken(response.feedToken);
@@ -178,7 +181,7 @@ export function SettingsPage() {
       await deleteServerSyncOnWorker(token);
       setStoredServerSyncEnabled(false);
       setStoredFeedToken(null);
-      await localPushPreferencesRepository.savePreferences({ ...DEFAULT_PUSH_PREFERENCES });
+      await resetLocalPushPreferences();
       setServerUpdatedAt(null);
       setShowDisableModal(false);
     } catch {

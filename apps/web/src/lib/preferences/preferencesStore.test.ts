@@ -3,12 +3,16 @@ import { setStoredPat } from "../auth/canvasSession.ts";
 import {
   clearExpandedModulesForCourseInStore,
   clearStoredSyncedPreferences,
+  DEFAULT_PUSH_PREFERENCES,
   getExpandedModulesForCourse,
   getExpandedModulesMap,
   getStoredDevicePreferences,
+  getStoredPushPreferences,
   pruneExpandedModulesForCoursesInStore,
+  PUSH_PREFERENCES_KEY,
   reconcileExpandedModulesInStore,
   saveStoredDevicePreferences,
+  setStoredPushPreferences,
   setStoredSyncedPreferences,
   SYNCED_PREFERENCES_STORAGE_KEY,
   toggleExpandedModuleInStore,
@@ -74,5 +78,33 @@ describe("preferencesStore", () => {
       theme: "dark",
       offlineSyncEnabled: true,
     });
+  });
+
+  it("reads default push preferences, normalizes partial storage, and persists updates", () => {
+    expect(getStoredPushPreferences()).toEqual(DEFAULT_PUSH_PREFERENCES);
+
+    localStorage.setItem(
+      PUSH_PREFERENCES_KEY,
+      JSON.stringify({
+        gradeNotificationsEnabled: true,
+        reminderWindowsHours: [48, "invalid", 24],
+      }),
+    );
+
+    expect(getStoredPushPreferences()).toEqual({
+      gradeNotificationsEnabled: true,
+      remindersEnabled: false,
+      reminderWindowsHours: [48, 24],
+      calendarFeedEnabled: false,
+      messageNotificationsEnabled: false,
+    });
+
+    const next = {
+      ...DEFAULT_PUSH_PREFERENCES,
+      remindersEnabled: true,
+      calendarFeedEnabled: true,
+    };
+    setStoredPushPreferences(next);
+    expect(getStoredPushPreferences()).toEqual(next);
   });
 });

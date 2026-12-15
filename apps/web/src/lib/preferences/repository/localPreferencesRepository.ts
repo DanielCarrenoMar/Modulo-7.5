@@ -1,15 +1,21 @@
+import type { PushPreferences } from "@modulo7/shared";
+import { getStoredFeedToken } from "../../auth/canvasSession.ts";
 import {
   clearStoredSyncedPreferences,
   getStoredDevicePreferences,
+  getStoredPushPreferences,
   getStoredServerSyncEnabled,
   getStoredSyncedPreferences,
   saveStoredDevicePreferences,
+  setStoredPushPreferences,
   setStoredSyncedPreferences,
 } from "../preferencesStore.ts";
 import type {
   DevicePreferences,
   LocalPreferencesRepository,
   PreferencesSnapshot,
+  PushPreferencesSnapshot,
+  SavePushPreferencesResult,
   SyncedPreferences,
 } from "./preferencesRepository.ts";
 
@@ -42,10 +48,28 @@ function clearSyncedPreferences(): void {
   clearStoredSyncedPreferences();
 }
 
+function getPushPreferences(): Promise<PushPreferencesSnapshot> {
+  return Promise.resolve({
+    enabled: getStoredServerSyncEnabled(),
+    feedToken: getStoredFeedToken(),
+    preferences: getStoredPushPreferences(),
+  });
+}
+
+function savePushPreferences(preferences: PushPreferences): Promise<SavePushPreferencesResult> {
+  setStoredPushPreferences(preferences);
+  return Promise.resolve({
+    preferences: getStoredPushPreferences(),
+    feedToken: getStoredFeedToken(),
+  });
+}
+
 export const localPreferencesRepository: LocalPreferencesRepository = {
   source: "local",
   getSyncedPreferences,
   saveSyncedPreferences,
+  getPushPreferences,
+  savePushPreferences,
   getDevicePreferences,
   saveDevicePreferences,
   clearSyncedPreferences,

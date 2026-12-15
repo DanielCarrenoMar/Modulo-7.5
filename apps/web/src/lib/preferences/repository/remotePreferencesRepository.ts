@@ -1,10 +1,22 @@
+import type { PushPreferences } from "@modulo7/shared";
 import { getStoredPat } from "../../auth/canvasSession.ts";
-import { getGlobalStateFromWorker, updateGlobalStateOnWorker } from "../../push/pushApi.ts";
-import { fromExpandedModulesPayload, toExpandedModulesPayload } from "../preferencesStore.ts";
+import {
+  getGlobalStateFromWorker,
+  getPushPreferencesFromWorker,
+  updateGlobalStateOnWorker,
+  updatePushPreferencesOnWorker,
+} from "../../push/pushApi.ts";
+import {
+  DEFAULT_PUSH_PREFERENCES,
+  fromExpandedModulesPayload,
+  toExpandedModulesPayload,
+} from "../preferencesStore.ts";
 import type {
+  PreferencesRepository,
   PreferencesSnapshot,
+  PushPreferencesSnapshot,
+  SavePushPreferencesResult,
   SyncedPreferences,
-  SyncedPreferencesRepository,
 } from "./preferencesRepository.ts";
 
 async function getSyncedPreferences(): Promise<PreferencesSnapshot> {
@@ -33,8 +45,37 @@ async function saveSyncedPreferences(
   };
 }
 
-export const remotePreferencesRepository: SyncedPreferencesRepository = {
+async function getPushPreferences(): Promise<PushPreferencesSnapshot> {
+  const token = getStoredPat() ?? "";
+  const response = await getPushPreferencesFromWorker(token);
+  return {
+    enabled: Boolean(response.enabled),
+    ...(typeof response.subscribed === "boolean" ? { subscribed: response.subscribed } : {}),
+    feedToken: response.feedToken ?? null,
+    preferences: response.preferences ?? { ...DEFAULT_PUSH_PREFERENCES },
+  };
+}
+
+async function savePushPreferences(
+  preferences: PushPreferences,
+): Promise<SavePushPreferencesResult> {
+  const token = getStoredPat() ?? "";
+  const response = await updatePushPreferencesOnWorker(token, preferences);
+  return {
+    preferences: response.preferences ?? preferences,
+    feedToken: response.feedToken ?? null,
+    ...(typeof response.subscribed === "boolean" ? { subscribed: response.subscribed } : {}),
+    ...(Array.isArray(response.deletedEventUids)
+      ? { deletedEventUids: response.deletedEventUids }
+      : {}),
+    ...(Array.isArray(response.customEvents) ? { customEvents: response.customEvents } : {}),
+  };
+}
+
+export const remotePreferencesRepository: PreferencesRepository = {
   source: "remote",
   getSyncedPreferences,
   saveSyncedPreferences,
+  getPushPreferences,
+  savePushPreferences,
 };

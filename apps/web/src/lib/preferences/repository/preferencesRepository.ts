@@ -1,4 +1,9 @@
-import type { CoursesViewMode, ThemePreference } from "@modulo7/shared";
+import type {
+  CoursesViewMode,
+  CustomCalendarEvent,
+  PushPreferences,
+  ThemePreference,
+} from "@modulo7/shared";
 import type { LocalPalette } from "../../theme/palettes.ts";
 
 export type ExpandedModulesMap = Readonly<Record<string, Readonly<Record<number, true>>>>;
@@ -31,13 +36,32 @@ export interface PreferencesSnapshot {
   preferences: SyncedPreferences;
 }
 
-export interface SyncedPreferencesRepository {
+export interface PushPreferencesSnapshot {
+  enabled: boolean;
+  subscribed?: boolean;
+  feedToken: string | null;
+  preferences: PushPreferences;
+}
+
+export interface SavePushPreferencesResult {
+  preferences: PushPreferences;
+  feedToken: string | null;
+  subscribed?: boolean;
+  deletedEventUids?: string[];
+  customEvents?: CustomCalendarEvent[];
+}
+
+export interface PreferencesRepository {
   readonly source: PreferencesRepositorySource;
   getSyncedPreferences: () => Promise<PreferencesSnapshot>;
   saveSyncedPreferences: (preferences: SyncedPreferences) => Promise<PreferencesSnapshot>;
+  getPushPreferences: () => Promise<PushPreferencesSnapshot>;
+  savePushPreferences: (preferences: PushPreferences) => Promise<SavePushPreferencesResult>;
 }
 
-export interface LocalPreferencesRepository extends SyncedPreferencesRepository {
+export type SyncedPreferencesRepository = PreferencesRepository;
+
+export interface LocalPreferencesRepository extends PreferencesRepository {
   readonly source: "local";
   getDevicePreferences: () => DevicePreferences;
   saveDevicePreferences: (patch: Partial<DevicePreferences>) => DevicePreferences;

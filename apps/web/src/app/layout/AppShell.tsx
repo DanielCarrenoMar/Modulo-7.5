@@ -25,10 +25,10 @@ import { setStoredPat, usePat, usePatExpired } from "../../lib/auth/canvasSessio
 import {
   useOfflineSyncEnabled,
   useOfflineSyncOnCellular,
+  usePushPreferences,
 } from "../../lib/preferences/preferencesStore.ts";
 import { syncPreferencesWithWorker } from "../../lib/preferences/preferencesService.ts";
-import { useLastSeenActivityAt } from "../../features/activity/repository/activityStore.ts";
-import { usePushPreferences } from "../../features/settings/repository/pushPreferencesStore.ts";
+import { useLastSeenActivityAt } from "../../lib/activity/repository/activityStore.ts";
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
 import { driveRepository } from "../../repository/driveRepository.ts";
 import { useGoogleDriveDuplicationEnabled } from "../../service/driveService.ts";

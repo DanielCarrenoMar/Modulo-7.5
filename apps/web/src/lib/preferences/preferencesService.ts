@@ -1,7 +1,9 @@
-import { getStoredPat } from "../auth/canvasSession.ts";
+import type { PushPreferences } from "@modulo7/shared";
+import { getStoredPat, setStoredFeedToken } from "../auth/canvasSession.ts";
 import { getNavigatorOnline } from "../pwa/connectivity.ts";
 import {
   clearExpandedModulesForCourseInStore,
+  DEFAULT_PUSH_PREFERENCES,
   getExpandedModulesMap,
   getStoredServerSyncEnabled,
   pruneExpandedModulesForCoursesInStore,
@@ -13,6 +15,8 @@ import {
 import { localPreferencesRepository } from "./repository/localPreferencesRepository.ts";
 import type {
   DevicePreferences,
+  PushPreferencesSnapshot,
+  SavePushPreferencesResult,
   SyncedPreferences,
 } from "./repository/preferencesRepository.ts";
 import { remotePreferencesRepository } from "./repository/remotePreferencesRepository.ts";
@@ -152,4 +156,45 @@ export function syncPreferencesWithWorker(token: string): Promise<SyncedPreferen
   });
   inFlightSyncByToken.set(normalizedToken, syncPromise);
   return syncPromise;
+}
+
+export function getLocalPushPreferences(): Promise<PushPreferencesSnapshot> {
+  return localPreferencesRepository.getPushPreferences();
+}
+
+export function saveLocalPushPreferences(
+  preferences: PushPreferences,
+): Promise<SavePushPreferencesResult> {
+  return localPreferencesRepository.savePushPreferences(preferences);
+}
+
+export function resetLocalPushPreferences(): Promise<SavePushPreferencesResult> {
+  return localPreferencesRepository.savePushPreferences({ ...DEFAULT_PUSH_PREFERENCES });
+}
+
+function applyFeedTokenFromPushResponse(
+  preferences: PushPreferences,
+  feedToken: string | null,
+): void {
+  if (preferences.calendarFeedEnabled && feedToken) {
+    setStoredFeedToken(feedToken);
+  } else if (!preferences.calendarFeedEnabled) {
+    setStoredFeedToken(null);
+  }
+}
+
+export async function syncPushPreferencesFromWorker(): Promise<PushPreferencesSnapshot> {
+  const response = await remotePreferencesRepository.getPushPreferences();
+  setStoredServerSyncEnabled(response.enabled);
+  await localPreferencesRepository.savePushPreferences(response.preferences);
+  applyFeedTokenFromPushResponse(response.preferences, response.feedToken);
+  return response;
+}
+
+export async function saveRemotePushPreferences(
+  preferences: PushPreferences,
+): Promise<SavePushPreferencesResult> {
+  const response = await remotePreferencesRepository.savePushPreferences(preferences);
+  applyFeedTokenFromPushResponse(preferences, response.feedToken);
+  return response;
 }
