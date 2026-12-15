@@ -7,7 +7,7 @@
 Principios rectores:
 
 - **Identidad enfocada:** La marca, nombre y logotipo hacen referencia exclusivamente a **Módulo 7**. Sin configuraciones multi-institución.
-- **Modo claro, modo oscuro y paletas locales:** Soportados nativamente desde Fase 1 con Tailwind CSS v4 puro (sin librería de componentes externa) y preferencia persistente (`system` | `light` | `dark`), extendidos en Fase 2 con una lista de paletas predefinidas y editor de paletas personalizadas almacenadas exclusivamente en el dispositivo (cero persistencia en servidor).
+- **Modo claro, modo oscuro y paletas locales:** Soportados nativamente con Tailwind CSS v4 puro (sin librería de componentes externa), preferencia persistente (`system` | `light` | `dark`), lista de paletas predefinidas y editor de paletas personalizadas almacenadas exclusivamente en el dispositivo (cero persistencia en servidor).
 - **Privacidad por diseño:** El _Personal Access Token_ (PAT) es siempre configurable por el estudiante y **nunca existe un token por defecto en producción**. Si el usuario no activa notificaciones Push ni feed `.ics` suscribible, su PAT jamás abandona su dispositivo (salvo en tránsito hacia el proxy CORS para reenviar a Canvas).
 - **Solo lectura + Favoritos sincronizados:** Exámenes supervisados, entregas de tareas (_submissions_) y foros redirigen a `modulo7.ucab.edu.ve`. La única operación de escritura permitida contra Canvas es marcar/desmarcar cursos favoritos (`/api/v1/users/self/favorites/courses/:id`).
 - **Degradación elegante:** Si `/api/v1/courses/:id/files` responde `403 Forbidden`, la sección _"Otros archivos del curso"_ muestra un estado informativo discreto sin romper la vista del curso.
@@ -22,19 +22,19 @@ Principios rectores:
 Modulo7.5/
 ├── apps/
 │   ├── web/              # PWA React 19 + React Compiler + Vite + Tailwind v4 + React Router v7 + TanStack Query v5
-│   └── worker/           # Cloudflare Worker (Proxy CORS controlado, Cron/Push/D1 en Fase 3, proxy IA stateless en Fase 4)
+│   └── worker/           # Cloudflare Worker (Proxy CORS controlado, Cron/Push/D1, proxy IA stateless, Drive/Notebook)
 ├── packages/
 │   └── shared/           # Tipos Canvas, conversión base 20, paginación Link, diff de tareas, generador .ics, fixtures
 └── docs/
     ├── architecture.md   # Este documento
-    └── phases/           # Especificaciones y criterios de aceptación de Fases 1–4
+    └── design-manual.md  # Manual de diseño y tokens visuales
 ```
 
 Infraestructura 100% **Cloudflare**:
 
 - Frontend: **Cloudflare Pages** (`apps/web/dist`)
 - Edge API / Proxy / Cron: **Cloudflare Workers** (`apps/worker`)
-- Base de datos Push & Feed (Fase 3): **Cloudflare D1**
+- Base de datos Push & Feed: **Cloudflare D1**
 
 ### 2.1 Fronteras entre Paquetes
 
@@ -46,11 +46,11 @@ packages/shared  <──  apps/web     (PWA / UI / TanStack Query / IndexedDB)
 
 - `packages/shared`: lógica pura, determinista y agnóstica de runtime (conversión base 20, parser de `Link`, generador `.ics` + Google Calendar, clasificador de ítems de módulo, detector de diffs de tareas, validación anti-SSRF de hosts y contratos/fixtures de Canvas).
 - `apps/web` nunca importa módulos de `apps/worker`; toda comunicación ocurre por HTTP contra las rutas del Worker.
-- `apps/worker` es completamente _stateless_ en Fases 1–2; en Fase 3 persiste en D1 únicamente para usuarios _opt-in_ (Web Push / feed `.ics`).
+- `apps/worker` persiste en D1 únicamente para usuarios _opt-in_ (Web Push / feed `.ics`).
 
-### 2.2 Arquitectura Interna de `apps/web` (Feature-First + Local-First Ready)
+### 2.2 Arquitectura Interna de `apps/web` (Feature-First + Local-First)
 
-Organización por verticales de dominio (`features/`) apoyadas sobre una composición global (`app/`), infraestructura transversal (`lib/`) y primitivos visuales puros (`ui/`):
+Organización por verticales de dominio (`features/`) apoyadas sobre una composición global (`app/`), infraestructura transversal (`lib/`) y componentes compartidos (`component/`):
 
 ```text
 apps/web/src/
@@ -75,22 +75,29 @@ apps/web/src/
 │   ├── ui/                      # Preferencias, tema/paletas, toasts, sanitización HTML y parser Markdown
 │   └── domain/                  # Lógica y stores de dominio compartidos entre múltiples features
 │
-├── ui/                          # Primitivos visuales puros con Tailwind v4 (sin estado de negocio)
+├── component/                   # Primitivos y componentes visuales compartidos con Tailwind v4 (sin estado de negocio)
 │   ├── Modulo7Logo.tsx
 │   ├── Card.tsx
+│   ├── Button.tsx
 │   ├── EmptyState.tsx
-│   ├── ExternalRedirectCard.tsx # Tarjeta unificada para Quizzes, Submissions y Discussions
-│   └── SanitizedHtml.tsx        # Render seguro de HTML sanitizado
+│   ├── LoadingState.tsx
+│   ├── MarkdownContent.tsx      # Render seguro de HTML/Markdown sanitizado
+│   └── toast/
+│       └── ToastViewport.tsx
 │
-├── features/                    # Verticales de negocio (páginas, componentes y servicios)
-│   ├── auth/                    # [Fase 1] Onboarding PAT, validación /users/self/profile, logout
-│   ├── courses/                 # [Fase 1] Dashboard favoritos, "Todas las materias", detalle del curso
-│   ├── calendar/                # [Fase 1] Entregas próximas, exportación .ics y Google Calendar (+ webcal en F3)
-│   ├── activity/                # [Fase 1–2] Feed unificado de notas base 20 + score_statistics + diffs
-│   ├── settings/                # [Fase 1–4] Tema y paletas locales [F2], PAT/logout, caché y límite de descarga offline [F2], Push [F3], IA BYOK [F4]
-│   ├── files/                   # [Fase 2] Visor PDF.js, compartir nativo, caché de blobs por materia
-│   ├── search/                  # [Fase 2] Índice offline con MiniSearch
-│   └── ai-planner/              # [Fase 4] Adaptadores funcionales AiProviderAdapter + flujo en 4 pasos
+├── features/                    # Verticales de negocio (páginas, componentes, servicios y repositorios propios de la feature)
+│   ├── activity/                # Feed unificado de notas base 20 + score_statistics + diffs
+│   ├── ai/                      # Configuración BYOK (AiProviderConfigForm) + subcarpetas extractEvents/ y readFiles/
+│   ├── auth/                    # Onboarding PAT, validación /users/self/profile, logout
+│   ├── calendar/                # Entregas próximas, exportación .ics, Google Calendar y feed webcal://
+│   ├── chat/                    # Mensajería Canvas y calendarios compartidos
+│   ├── courses/                 # Dashboard favoritos, "Todas las materias", detalle del curso y exportación a Notebook
+│   ├── files/                   # Visor PDF.js, compartir nativo, caché de blobs por materia
+│   ├── legal/                   # Páginas públicas de privacidad y términos de servicio
+│   ├── marketing/               # Landing page pública
+│   ├── people/                  # Detalle de personas e historial compartido
+│   ├── search/                  # Índice offline con MiniSearch
+│   └── settings/                # Secciones por subcarpeta: about/, ai/, appearance/, google-drive/, mcp/, notifications/, privacy/, storage/, storage-usage/
 │
 └── test/                        # Harness determinista (setup.ts, msw.ts, helpers de render)
 ```
@@ -99,7 +106,7 @@ Reglas de diseño en `apps/web`:
 
 - **Dependencias unidireccionales:** `app/` → `features/` → (`lib/` + `component/` + `@modulo7/shared`). Una feature no importa internos de otra feature.
 - **Repositorios local + remoto bajo interfaz común:** los datos persistidos tanto en local como en remoto se encapsulan detrás de una interfaz común con dos adaptadores exportados directamente como **variables** (objetos que implementan la interfaz, **no** funciones fábrica) y **sin parámetros** (`local*Repository` y `remote*Repository`), donde los adaptadores remotos obtienen el token directamente desde `lib/auth/canvasSession.ts` sin recibir dependencias ni credenciales por parámetro. Los repositorios compartidos viven en `lib/sync/` (`calendarRepository`) o `lib/ui/preferences/`, mientras que los exclusivos de una feature viven en su propia carpeta (`features/activity/`, `features/courses/`).
-- **Puente limpio hacia Local-First (Fase 2):** los hooks de `features/` consumen `lib/canvas/queries.ts`. En Fase 2, el almacenamiento local en `lib/sync/db.ts` se integra detrás de esos mismos `queryFn` (_stale-while-revalidate_ + cálculo de `assignmentDiffs`) sin reescribir pantallas ni componentes.
+- **Puente limpio hacia Local-First:** los hooks y servicios de `features/` consumen `lib/canvas/queries.ts`, integrando el almacenamiento local en `lib/sync/db.ts` detrás de los mismos `queryFn` (_stale-while-revalidate_ + cálculo de `assignmentDiffs`) sin acoplar las pantallas al almacenamiento.
 - **Compatibilidad estricta con React Compiler (`oxlint`):** evitar `useEffect` para derivar estado o leer `localStorage` (`set-state-in-effect: error`); usar inicializadores puros en `useState(() => ...)` y `useSyncExternalStore` para estado externo (`localStorage`, `matchMedia`, `navigator.onLine`).
 - **Notificaciones y errores transitorios con Toast Unificado:** toda notificación transitoria, confirmación de acción o mensaje de error no bloqueante (como errores de red, validaciones de acciones rápidas o avisos de configuración pendiente) debe usar **siempre** el sistema de toast unificado (`toast` de `lib/ui/toast/toastStore.ts` o `useToast` de `lib/ui/toast/useToast.ts`, renderizado globalmente por `component/toast/ToastViewport.tsx`). No crear banners/toasts paralelos ni duplicar el mensaje en tarjetas o alertas inline fuera de formularios/modales donde la validación pertenezca a un campo específico.
 
@@ -111,33 +118,35 @@ Worker liviano sin frameworks pesados, estructurado con funciones fábrica y dep
 apps/worker/src/
 ├── index.ts                     # Entrypoint Cloudflare: export default { fetch, scheduled } + createWorkerHandler(deps)
 ├── env.ts                       # Tipos WorkerEnv (ALLOWED_ORIGINS, CANVAS_ORIGIN, DB?, VAPID_*)
-├── router.ts                    # Enrutador funcional liviano (match método + path + params)
+├── appEnv.ts                    # Resolución de entorno y configuración
+├── middleware.ts                # Pipeline CORS, errores y utilidades HTTP
+├── httpUtils.ts                 # Helpers HTTP compartidos
 │
 ├── security/                    # Invariantes críticas probadas de forma aislada
 │   ├── cors.ts                  # Validación estricta ALLOWED_ORIGINS, preflight OPTIONS, Expose-Headers: Link
 │   ├── ssrf.ts                  # Allowlist de URLs/hosts para /canvas/download (bloquea http:, localhost, IPs privadas)
-│   ├── methodPolicy.ts          # Allowlist de escritura solo en /canvas/api/v1/users/self/favorites/courses/:numericId
+│   ├── methodPolicy.ts          # Allowlist de escritura solo en rutas autorizadas de Canvas
 │   └── redact.ts                # Utilidad defensiva para garantizar cero logging de secretos
 │
 ├── routes/                      # Controladores HTTP delgados (request → service → Response)
-│   ├── health.ts                # [Fase 1] GET /health
-│   ├── canvasProxy.ts           # [Fase 1] GET /canvas/api/v1/* + POST/DELETE favoritos + reenvío de Link
-│   ├── canvasDownload.ts        # [Fase 1] GET /canvas/download?url=... (validación en cada salto 3xx)
-│   ├── push.ts                  # [Fase 3] POST/DELETE/PATCH /push/*
-│   ├── calendarFeed.ts          # [Fase 3] GET /calendar/:feedToken.ics
-│   └── aiProxy.ts               # [Fase 4] POST /ai/proxy (pass-through stateless)
+│   ├── health.ts                # GET /health
+│   ├── canvasProxy.ts           # GET /canvas/api/v1/* + POST/DELETE favoritos + reenvío de Link
+│   ├── canvasDownload.ts        # GET /canvas/download?url=... (validación en cada salto 3xx)
+│   ├── canvasUpload.ts          # Subida de archivos hacia Canvas
+│   ├── pushAndCalendar.ts       # POST/DELETE/PATCH /push/* + GET /calendar/:feedToken.ics
+│   ├── aiProxy.ts               # POST /ai/proxy (pass-through stateless)
+│   ├── appUpdates.ts            # Notas de actualización de la aplicación
+│   ├── googleDriveAuth.ts       # OAuth / sesión Google Drive
+│   └── notebookProxy.ts         # Exportación a Google Docs / Notebook
 │
 ├── services/                    # Lógica de aplicación compartida entre HTTP y Cron
 │   ├── canvasUpstream.ts        # Llamadas a CANVAS_ORIGIN con fetchImpl inyectable
-│   ├── gradeMonitor.ts          # [Fase 3] Comparación de notas/score_statistics y payloads Push
-│   └── webPush.ts               # [Fase 3] Firma VAPID y envío de notificaciones
+│   ├── gradeMonitor.ts          # Comparación de notas/score_statistics y payloads Push
+│   └── webPush.ts               # Firma VAPID y envío de notificaciones
 │
-├── db/                          # [Fase 3] Capa D1 aislada
-│   ├── migrations/              # Migraciones SQL versionadas para wrangler d1
-│   └── repositories.ts          # Funciones de acceso con queries preparadas
-│
-└── jobs/
-    └── scheduled.ts             # [Fase 3] Handler del Cron Trigger (*/15 * * * *) → invoca gradeMonitor
+└── db/                          # Capa D1 aislada
+    ├── schema.sql               # Esquema SQL para wrangler d1
+    └── repositories.ts          # Funciones de acceso con queries preparadas
 ```
 
 Reglas de diseño en `apps/worker`:
@@ -146,16 +155,7 @@ Reglas de diseño en `apps/worker`:
 - **Anti-SSRF salto a salto en `/canvas/download`:** ejecutar `fetch(..., { redirect: "manual" })` y validar cada cabecera `Location` en respuestas `3xx` con `security/ssrf.ts` (con límite de saltos) antes de seguir la redirección.
 - **Inyección de dependencias funcional:** `createWorkerHandler({ fetchImpl, now })` permite probar proxy, redirecciones, cron, push e IA sin red externa.
 
-### 2.4 Evolución por Fases (Sin Código Muerto)
-
-| Fase       | `packages/shared`                                                   | `apps/worker`                                                                                                      | `apps/web`                                                                                                                                                                        |
-| ---------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Fase 1** | `grading.ts`, `pagination.ts`, `calendar.ts`, `moduleClassifier.ts` | `env.ts`, `router.ts`, `security/*`, `routes/{health,canvasProxy,canvasDownload}.ts`, `services/canvasUpstream.ts` | `app/*`, `lib/{canvas,storage/preferences,html,theme}`, `ui/*`, `features/{auth,courses,calendar,activity,settings}`                                                              |
-| **Fase 2** | `assignmentDiff.ts`                                                 | _(sin cambios)_                                                                                                    | `lib/storage/db.ts`, `lib/pwa/*`, `lib/theme/palettes.ts`, `features/{files,search}` + editor de paletas locales en `features/settings` + capa offline en `lib/canvas/queries.ts` |
-| **Fase 3** | Reuso de `grading.ts` y `calendar.ts`                               | `db/*`, `services/{crypto,gradeMonitor,webPush}.ts`, `routes/{push,calendarFeed}.ts`, `jobs/scheduled.ts`          | UI de Push y suscripción `webcal://` en `features/settings` y `features/calendar`                                                                                                 |
-| **Fase 4** | Validación estricta de `ExtractedEvaluation[]`                      | `routes/aiProxy.ts`                                                                                                | `features/ai-planner/*` (adaptadores BYOK + flujo en 4 pasos)                                                                                                                     |
-
-### 2.5 Convención Obligatoria: Cero `class` y Cero `new`
+### 2.4 Convención Obligatoria: Cero `class` y Cero `new`
 
 En todo el código fuente del repositorio (`apps/web`, `apps/worker` y `packages/shared`) rige una convención estrictamente funcional:
 
@@ -167,7 +167,7 @@ En todo el código fuente del repositorio (`apps/web`, `apps/worker` y `packages
   - **Primitivas y utilidades sin `new`:** usar literales (`{}`, `[]`), `Response.json(...)`, `URL.parse(...)`, `Object.fromEntries(...)`, `Date.now()` y funciones puras.
   - **Integración con librerías externas:** preferir APIs funcionales o fábricas provistas por las librerías; nunca introducir clases propias para envolver clientes HTTP, repositorios, stores, adaptadores de IA ni esquemas de almacenamiento.
 
-### 2.6 Convención Obligatoria: Variables del Código en Inglés
+### 2.5 Convención Obligatoria: Variables del Código en Inglés
 
 En todo el código fuente del repositorio (`apps/web`, `apps/worker` y `packages/shared`) todas las variables, constantes, parámetros, funciones, tipos/interfaces, propiedades internas y variables CSS que no se muestren al usuario final deben escribirse en inglés:
 
@@ -186,9 +186,9 @@ En todo el código fuente del repositorio (`apps/web`, `apps/worker` y `packages
 | `/canvas/api/v1/*`                                | `GET`                     | Proxy CORS estricto hacia `https://modulo7.ucab.edu.ve/api/v1/*`                                                                                                                                                                                |
 | `/canvas/api/v1/users/self/favorites/courses/:id` | `POST`, `DELETE`          | Marcar o quitar curso de favoritos en Canvas (única escritura permitida)                                                                                                                                                                        |
 | `/canvas/download`                                | `GET`                     | Proxy controlado de descargas de archivos (PDFs, guías) siguiendo redirecciones únicamente hacia dominios permitidos de Canvas/Instructure/S3                                                                                                   |
-| `/push/*`                                         | `POST`, `DELETE`, `PATCH` | (Fase 3) Gestión de suscripciones Web Push (VAPID), preferencias de recordatorios opt-in y token cifrado con AES-256-GCM                                                                                                                        |
-| `/calendar/:feedToken.ics`                        | `GET`                     | (Fase 3) Feed suscribible `webcal://` opt-in generado desde D1/Canvas (incluye entregas de Canvas y evaluaciones de `aiEvaluations` sincronizadas cuando la opción está activa; excluye eventos eliminados o con más de 1 semana de antigüedad) |
-| `/ai/proxy`                                       | `POST`                    | (Fase 4) Pass-through _stateless_ opcional para proveedores BYOK sin CORS en navegador (Anthropic/Claude, endpoints OpenAI-compatible); cero persistencia y cero logging de API keys                                                            |
+| `/push/*`                                         | `POST`, `DELETE`, `PATCH` | Gestión de suscripciones Web Push (VAPID), preferencias de recordatorios opt-in y token cifrado con AES-256-GCM                                                                                                                        |
+| `/calendar/:feedToken.ics`                        | `GET`                     | Feed suscribible `webcal://` opt-in generado desde D1/Canvas (incluye entregas de Canvas y evaluaciones de `aiEvaluations` sincronizadas cuando la opción está activa; excluye eventos eliminados o con más de 1 semana de antigüedad) |
+| `/ai/proxy`                                       | `POST`                    | Pass-through _stateless_ opcional para proveedores BYOK sin CORS en navegador (Anthropic/Claude, endpoints OpenAI-compatible); cero persistencia y cero logging de API keys                                                            |
 
 ### 3.2 Invariantes de Seguridad del Proxy
 
@@ -223,7 +223,7 @@ Casos borde obligatorios:
 
 ### 4.3 Contenidos del Curso (Lectura vs. Redirección)
 
-- **Renderizado in-app (y caché offline en Fase 2):**
+- **Renderizado in-app y caché offline:**
   - Estructura de Módulos y subtítulos
   - Páginas HTML de Canvas (_Pages_, sanitizadas contra XSS)
   - Programa / Syllabus (`syllabus_body`, sanitizado)
@@ -243,9 +243,9 @@ Casos borde obligatorios:
 
 ---
 
-## 5. Modelo Local-First (Dexie / IndexedDB — Fase 2+)
+## 5. Modelo Local-First (Dexie / IndexedDB)
 
-Tablas previstas en `Modulo7DB`:
+Tablas en `Modulo7DB`:
 
 - `courses`: metadatos, `isFavorite`, `termName`, `syllabusHtml`, `filesAccessForbidden`, `lastSyncedAt`
 - `modules` & `moduleItems`: estructura ordenada de módulos e ítems
@@ -260,7 +260,7 @@ Tablas previstas en `Modulo7DB`:
 
 ---
 
-## 6. Proveedores de IA (BYOK — Fase 4)
+## 6. Proveedores de IA (BYOK)
 
 Arquitectura basada en adaptadores con interfaz común `AiProviderAdapter`:
 
@@ -275,7 +275,7 @@ Flujo en 4 pasos:
 1. Descubrimiento económico de candidatos: heurística por nombre (_plan de evaluación, cronograma, sílabo, programa_) + texto de Syllabus/Páginas + PDFs ya descargados (con opción de escanear PDFs restantes bajo demanda).
 2. Selección explícita por el estudiante de qué documentos analizar.
 3. Extracción estructurada validada con esquema JSON estricto (`{ title, date, weightPercent, notes? }[]`).
-4. Vista previa editable, guardado en almacenamiento local (`aiEvaluations` en `IndexedDB`, incluyendo `weightPercent`) para mostrarlas en la pestaña de **Calendario** junto a las entregas de Canvas, sincronización con el feed suscribible de Fase 3 si la opción está activa, y acción directa **"Agregar al calendario"** mediante un `.ics` temporal con el color de la materia hacia el calendario predeterminado del dispositivo (sin exportación manual a `.ics`).
+4. Vista previa editable, guardado en almacenamiento local (`aiEvaluations` en `IndexedDB`, incluyendo `weightPercent`) para mostrarlas en la pestaña de **Calendario** junto a las entregas de Canvas, sincronización con el feed suscribible si la opción está activa, y acción directa **"Agregar al calendario"** mediante un `.ics` temporal con el color de la materia hacia el calendario predeterminado del dispositivo (sin exportación manual a `.ics`).
 
 ---
 
@@ -283,9 +283,9 @@ Flujo en 4 pasos:
 
 Este repositorio sigue un ciclo estricto **Spec → Tests (RED) → Aprobación Humana → Implementación Autónoma (GREEN)**:
 
-1. **Antes de implementar una fase**, se escriben sus tests de comportamiento y se revisan/aprueban junto con `docs/phases/phase-N.md`.
+1. **Antes de implementar una funcionalidad**, se escriben sus tests de comportamiento y se revisan/aprueban antes de pasar a la implementación.
 2. **Inmutabilidad de tests aprobados:** Durante la ejecución autónoma, el agente **NO debe borrar, debilitar ni saltar (`skip`)** tests aprobados para lograr que pasen. Solo puede agregar tests unitarios auxiliares si los necesita.
-3. **Gate único de verificación:** Toda fase se considera completa únicamente cuando el comando raíz pasa sin errores ni advertencias:
+3. **Gate único de verificación:** Toda entrega se considera completa únicamente cuando el comando raíz pasa sin errores ni advertencias:
    ```bash
    pnpm verify
    ```
