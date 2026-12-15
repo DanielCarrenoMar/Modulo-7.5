@@ -28,7 +28,7 @@ export function CourseTabCard({ course, color }: CourseTabCardProps) {
       : null;
 
   const pocketPath =
-    "M 0,48 Q 0,24 24,24 L 66,24 C 84,24 90,62 112,62 L 176,62 Q 200,62 200,86 L 200,148 Q 200,172 176,172 L 24,172 Q 0,172 0,148 Z";
+    "M 0,48 Q 0,24 24,24 L 52,24 C 82,24 92,62 122,62 L 176,62 Q 200,62 200,86 L 200,148 Q 200,172 176,172 L 24,172 Q 0,172 0,148 Z";
 
   return (
     <Link

@@ -11,7 +11,7 @@ import {
   saveDashboardPositions,
   saveFavoriteCourses,
 } from "../../lib/sync/db.ts";
-import { authenticateWithPat, createDeferred, getLinkOrButton } from "../../test/helpers.ts";
+import { authenticateWithPat, createDeferred } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
 function findFavoriteButtonForCourse(courseName: string): HTMLButtonElement {
@@ -108,12 +108,20 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     await authenticateWithPat(user, "pat-courses-check");
 
     expect(seenAuthHeaders).toContain("Bearer pat-courses-check");
+    expect(screen.getByRole("button", { name: /^favoritos$/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: /^todos$/i })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     expect(screen.getByText("Ingeniería de Software II")).toBeInTheDocument();
     expect(await screen.findByText("Sistemas Distribuidos")).toBeInTheDocument();
     expect(screen.queryByText("Bases de Datos I (Semestre Pasado)")).not.toBeInTheDocument();
   });
 
-  it("allows navigating to 'Todas las materias' and toggling a favorite optimistically", async () => {
+  it("allows switching to 'Todos' and toggling a favorite optimistically", async () => {
     const user = userEvent.setup();
     const deferred = createDeferred<Response>();
     let favoritesList = fixtureCourses.filter((course) => course.is_favorite);
@@ -134,8 +142,16 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     );
 
     await authenticateWithPat(user, "pat-fav-opt");
-    await user.click(getLinkOrButton(/todas las materias/i));
+    await user.click(screen.getByRole("button", { name: /^todos$/i }));
 
+    expect(screen.getByRole("button", { name: /^todos$/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: /^favoritos$/i })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     expect(await screen.findByText("Bases de Datos I (Semestre Pasado)")).toBeInTheDocument();
 
     const favButtonBefore = findFavoriteButtonForCourse("Bases de Datos I (Semestre Pasado)");
@@ -175,7 +191,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     );
 
     await authenticateWithPat(user, "pat-fav-rollback");
-    await user.click(getLinkOrButton(/todas las materias/i));
+    await user.click(screen.getByRole("button", { name: /^todos$/i }));
 
     await screen.findByText("Sistemas Distribuidos");
     const toggle102 = findFavoriteButtonForCourse("Sistemas Distribuidos");
@@ -198,7 +214,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
         "true",
       );
     });
-    expect(screen.getByText(/error|no se pudo|favorit/i)).toBeInTheDocument();
+    expect(screen.getByText(/no se pudo actualizar favoritos/i)).toBeInTheDocument();
   });
 
   it("renders blocks view with course photos by default and lets the user switch to list view with left color bars from settings", async () => {
@@ -323,7 +339,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     mswServer.use(http.get("*/canvas/api/v1/courses", () => deferredRefresh.promise));
 
     await authenticateWithPat(user, "pat-course-order");
-    await user.click(getLinkOrButton(/todas las materias/i));
+    await user.click(screen.getByRole("button", { name: /^todos$/i }));
 
     await screen.findByText("Sistemas Distribuidos");
     const getRenderedCourseTexts = () =>

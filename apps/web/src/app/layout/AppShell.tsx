@@ -461,7 +461,7 @@ export function AppShell() {
               : "min-h-dvh pb-24 lg:pb-0"
           }`}
         >
-          <header className="sticky top-0 z-30 bg-[var(--surface-bg)]/90 backdrop-blur-md">
+          <header className="sticky top-0 z-30 border-b border-[var(--surface-border)]/75 bg-[var(--surface-card)]/85 backdrop-blur-xl">
             <div
               className={`mx-auto flex ${contentWidth} items-center justify-between gap-3 px-4 py-3 lg:py-4 ${DESKTOP_CONTAINER_CLASS}`}
             >
@@ -498,7 +498,7 @@ export function AppShell() {
                       `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
                         isActive
                           ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
-                          : "text-[var(--text-primary)] hover:bg-[var(--surface-card)]"
+                          : "text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
                       }`
                     }
                   >
@@ -522,7 +522,7 @@ export function AppShell() {
                     `relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
                       isActive
                         ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
-                        : "text-[var(--text-primary)] hover:bg-[var(--surface-card)]"
+                        : "text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
                     }`
                   }
                 >

@@ -1,7 +1,5 @@
 import { reorder } from "@atlaskit/pragmatic-drag-and-drop/reorder";
-import { Star } from "@phosphor-icons/react";
-import { useCallback, useEffect } from "react";
-import { useNavigate } from "react-router";
+import { useCallback, useEffect, useState } from "react";
 import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
 import { getPendingDashboardPositions } from "../../lib/sync/db.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
@@ -10,12 +8,14 @@ import { toast } from "../../lib/ui/toast/toastStore.ts";
 import { useFavoriteCourses, useUserColors } from "../../lib/canvas/canvasService.ts";
 import {
   invalidateFavoriteCourses,
+  revalidateAllCourses,
   revalidateFavoriteCoursesAndColors,
   useReorderCoursesMutation,
 } from "./coursesService.ts";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
 import { PullToRefresh } from "../../component/PullToRefresh.tsx";
+import { AllCoursesList } from "./component/AllCoursesList.tsx";
 import { CourseBlockCard } from "./component/CourseBlockCard.tsx";
 import { CourseListRow } from "./component/CourseListRow.tsx";
 import { CourseTabCard } from "./component/CourseTabCard.tsx";
@@ -23,9 +23,16 @@ import { DraggableCourseItem } from "./component/DraggableCourseItem.tsx";
 import { resolveCourseColor } from "../../lib/domain/courseVisuals.ts";
 import { useLongPressDragReorder } from "./useLongPressDragReorder.ts";
 
+type CourseFilter = "all" | "favorites";
+
+const COURSE_FILTER_OPTIONS: ReadonlyArray<{ value: CourseFilter; label: string }> = [
+  { value: "all", label: "Todos" },
+  { value: "favorites", label: "Favoritos" },
+];
+
 export function CoursesDashboardPage() {
   const token = usePat() ?? "";
-  const navigate = useNavigate();
+  const [courseFilter, setCourseFilter] = useState<CourseFilter>("favorites");
   const viewMode = useCoursesViewPreference();
   const favoritesQuery = useFavoriteCourses(token);
   const colorsQuery = useUserColors(token);
@@ -88,7 +95,7 @@ export function CoursesDashboardPage() {
   }, [token]);
 
   const courses = favoritesQuery.data ?? [];
-  const canReorder = courses.length > 1;
+  const canReorder = courseFilter === "favorites" && courses.length > 1;
   const {
     activeDragId,
     dragOverId,
@@ -110,27 +117,46 @@ export function CoursesDashboardPage() {
       toast.info("Sin conexión. Mostrando materias guardadas.");
       return;
     }
+    if (courseFilter === "all") {
+      await revalidateAllCourses(token);
+      return;
+    }
     await revalidateFavoriteCoursesAndColors(token);
-  }, [token]);
+  }, [courseFilter, token]);
 
   return (
     <PullToRefresh onRefresh={handleRefresh} disabled={activeDragId !== null}>
       <section className="space-y-4">
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              void navigate("/courses/all");
-            }}
-            aria-label="Todas las materias"
-            title="Todas las materias"
-            className="inline-flex items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-2 text-[var(--brand-secondary)] transition hover:border-[var(--brand-secondary)] hover:bg-[var(--surface-elevated)]"
-          >
-            <Star size={18} aria-hidden="true" />
-          </button>
+        <div
+          role="group"
+          aria-label="Filtrar materias"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {COURSE_FILTER_OPTIONS.map((option) => {
+            const isActive = courseFilter === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => {
+                  setCourseFilter(option.value);
+                }}
+                className={`inline-flex items-center justify-center rounded-full border px-3.5 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-secondary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-bg)] ${
+                  isActive
+                    ? "border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
+                    : "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--brand-secondary)]/50 hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
         </div>
 
-        {favoritesQuery.isPending ? (
+        {courseFilter === "all" ? (
+          <AllCoursesList token={token} customColors={customColors} />
+        ) : favoritesQuery.isPending ? (
           <LoadingState label="Cargando materias favoritas..." />
         ) : favoritesQuery.isError ? (
           <EmptyState
@@ -140,7 +166,7 @@ export function CoursesDashboardPage() {
         ) : courses.length === 0 ? (
           <EmptyState
             title="Aún no tienes materias favoritas"
-            description="Explora «Todas las materias» para seleccionar los cursos de tu semestre actual."
+            description="Explora «Todos» para seleccionar los cursos de tu semestre actual."
           />
         ) : viewMode === "list" ? (
           <ul
