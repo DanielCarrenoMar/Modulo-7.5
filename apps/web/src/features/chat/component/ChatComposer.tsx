@@ -14,7 +14,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { lazy, Suspense, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { applyMarkdownFormat, type MarkdownToolbarAction } from "../chatUtils.ts";
+import { applyMarkdownFormat, type MarkdownToolbarAction } from "../../../lib/chat/chatUtils.ts";
 
 const LazyEmojiPicker = lazy(() =>
   import("./EmojiPicker.tsx").then((mod) => ({ default: mod.EmojiPicker })),

@@ -3,7 +3,7 @@ import {
   parseTelegramMarkdown,
   type BlockNode,
   type InlineNode,
-} from "../features/chat/telegramMarkdown.ts";
+} from "../lib/chat/telegramMarkdown.ts";
 
 export type MarkdownContentVariant = "default" | "inverted";
 

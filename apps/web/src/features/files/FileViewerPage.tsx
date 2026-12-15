@@ -108,7 +108,7 @@ import {
   resolveDocViewerFileType,
   safeCreateObjectUrl,
   shareOrDownloadBlob,
-} from "./fileHelpers.ts";
+} from "../../lib/files/fileHelpers.ts";
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 

@@ -7,7 +7,7 @@ import type {
   CanvasConversationMessage,
   CanvasConversationParticipant,
 } from "../../../repository/canvasRepository.ts";
-import { extractConversationAssets } from "../chatUtils.ts";
+import { extractConversationAssets } from "../../../lib/chat/chatUtils.ts";
 import { ChatUserAvatar, RegisteredInAppBadge } from "./ChatUserItem.tsx";
 
 interface ChatInfoPanelProps {

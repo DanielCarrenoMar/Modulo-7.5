@@ -46,7 +46,7 @@ import {
   isGroupConversation,
   mergeConversationUpdate,
   sortMessagesChronologically,
-} from "./chatUtils.ts";
+} from "../../lib/chat/chatUtils.ts";
 import {
   ChatComposer,
   type PendingAttachmentItem,

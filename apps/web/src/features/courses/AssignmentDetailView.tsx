@@ -15,7 +15,7 @@ import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
 import { PullToRefresh } from "../../component/PullToRefresh.tsx";
-import { validateAssignmentUploadFiles } from "./assignmentUploadValidation.ts";
+import { validateAssignmentUploadFiles } from "../../lib/courses/assignmentUploadValidation.ts";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { SanitizedHtml } from "./component/SanitizedHtml.tsx";
 

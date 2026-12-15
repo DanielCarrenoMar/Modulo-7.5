@@ -5,8 +5,8 @@ import {
   getStoredAssignmentsForCourses,
   getStoredFavoriteCourses,
 } from "../../lib/storage/db.ts";
-import { localActivityRepository } from "./repository/localActivityRepository.ts";
-import { remoteActivityRepository } from "./repository/remoteActivityRepository.ts";
+import { localActivityRepository } from "../../lib/activity/repository/localActivityRepository.ts";
+import { remoteActivityRepository } from "../../lib/activity/repository/remoteActivityRepository.ts";
 
 export async function markActivityAsSeen(
   isoTimestamp: string,

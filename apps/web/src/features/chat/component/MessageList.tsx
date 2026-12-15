@@ -11,7 +11,7 @@ import type {
   CanvasConversationParticipant,
 } from "../../../repository/canvasRepository.ts";
 import { LoadingState } from "../../../component/LoadingState.tsx";
-import { formatMessageTime, type MessageDateGroup } from "../chatUtils.ts";
+import { formatMessageTime, type MessageDateGroup } from "../../../lib/chat/chatUtils.ts";
 import { ChatMessageContent } from "./ChatMessageContent.tsx";
 
 interface MessageListProps {

@@ -4,7 +4,7 @@ import { Card } from "../../component/Card.tsx";
 import { PatField } from "./component/PatField.tsx";
 import { PatSteps } from "./component/PatSteps.tsx";
 import { Spinner } from "./component/Spinner.tsx";
-import { getPatValidationErrorMessage, validateAndStorePat } from "./patValidation.ts";
+import { getPatValidationErrorMessage, validateAndStorePat } from "../../lib/auth/patValidation.ts";
 
 export function OnboardingPage() {
   const [tokenInput, setTokenInput] = useState("");

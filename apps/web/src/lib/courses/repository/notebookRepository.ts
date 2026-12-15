@@ -1,4 +1,4 @@
-﻿import { getWorkerBaseUrl, googleSession } from "../../lib/auth/googleSession.ts";
+﻿import { getWorkerBaseUrl, googleSession } from "../../auth/googleSession.ts";
 
 const MAX_NOTEBOOK_EXPORT_FILES = 20;
 const WORKSPACE_NOTEBOOK_CREATING_URL = "https://notebook.google.com/notebook";

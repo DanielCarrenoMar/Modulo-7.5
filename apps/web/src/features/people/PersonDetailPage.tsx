@@ -20,9 +20,9 @@ import { usePat } from "../../lib/auth/canvasSession.ts";
 import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { useUserColors } from "../../service/canvasService.ts";
 import { useChatConversations } from "../../service/chatSharedService.ts";
-import { getOtherParticipant, isGroupConversation } from "../chat/chatUtils.ts";
+import { getOtherParticipant, isGroupConversation } from "../../lib/chat/chatUtils.ts";
 import { useUserProfile } from "../chat/chatService.ts";
-import { resolveCourseColor } from "../courses/courseVisuals.ts";
+import { resolveCourseColor } from "../../lib/courses/courseVisuals.ts";
 
 interface SharedCourseEntry {
   course: CanvasCourse;

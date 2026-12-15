@@ -20,7 +20,7 @@ import { CourseBlockCard } from "./component/CourseBlockCard.tsx";
 import { CourseListRow } from "./component/CourseListRow.tsx";
 import { CourseTabCard } from "./component/CourseTabCard.tsx";
 import { DraggableCourseItem } from "./component/DraggableCourseItem.tsx";
-import { resolveCourseColor } from "./courseVisuals.ts";
+import { resolveCourseColor } from "../../lib/courses/courseVisuals.ts";
 import { useLongPressDragReorder } from "./useLongPressDragReorder.ts";
 
 export function CoursesDashboardPage() {

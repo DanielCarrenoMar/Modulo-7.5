@@ -16,7 +16,7 @@ import { BackLink } from "../../component/BackLink.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
 import { PullToRefresh } from "../../component/PullToRefresh.tsx";
-import { resolveCourseColor } from "./courseVisuals.ts";
+import { resolveCourseColor } from "../../lib/courses/courseVisuals.ts";
 
 export function AllCoursesPage() {
   const token = usePat() ?? "";

@@ -32,7 +32,7 @@ import {
   icsFileCalendarStrategy,
   type CalendarIntegrationStrategy,
   type CalendarPlatform,
-} from "./calendarIntegrationStrategy.ts";
+} from "../../lib/calendar/calendarIntegrationStrategy.ts";
 import { detectDevicePlatform } from "../../service/deviceService.ts";
 
 export interface EditedCalendarEventFields {

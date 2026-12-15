@@ -8,7 +8,7 @@ import {
   getConversationPreviewText,
   getOtherParticipant,
   isGroupConversation,
-} from "../chatUtils.ts";
+} from "../../../lib/chat/chatUtils.ts";
 import { ChatUserItem, RegisteredInAppBadge } from "./ChatUserItem.tsx";
 
 export { RegisteredInAppBadge };

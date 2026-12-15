@@ -1,7 +1,7 @@
 import type { CanvasFile } from "@modulo7/shared";
 import { MagnifyingGlass, Notebook, X } from "@phosphor-icons/react";
 import { useState } from "react";
-import { notebookRepository } from "../notebookRepository.ts";
+import { notebookRepository } from "../../../lib/courses/repository/notebookRepository.ts";
 import { Button } from "../../../component/Button.tsx";
 import { Card } from "../../../component/Card.tsx";
 import { FileItemRow } from "../../../component/FileItemRow.tsx";

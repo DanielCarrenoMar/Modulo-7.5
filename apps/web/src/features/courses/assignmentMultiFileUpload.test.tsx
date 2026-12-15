@@ -7,7 +7,7 @@ import { App } from "../../App.tsx";
 import { createCanvasRepository } from "../../repository/canvasRepository.ts";
 import { setStoredPat } from "../../lib/auth/canvasSession.ts";
 import { mswServer } from "../../test/msw.ts";
-import { validateAssignmentUploadFiles } from "./assignmentUploadValidation.ts";
+import { validateAssignmentUploadFiles } from "../../lib/courses/assignmentUploadValidation.ts";
 
 function createTestFile(name: string, content: string, type: string): File {
   return Reflect.construct(File, [[content], name, { type }]) as File;
