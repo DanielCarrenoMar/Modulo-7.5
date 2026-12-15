@@ -2,10 +2,10 @@ import { isActiveCustomEvent, type PushPreferences } from "@modulo7/shared";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
-  detectCalendarPlatform,
   resolveCalendarFeedAction,
   selectCalendarFeedStrategy,
 } from "../calendar/calendarIntegrationStrategy.ts";
+import { detectDevicePlatform } from "../../service/deviceService.ts";
 import {
   buildWebcalFeedUrl,
   getNotificationPermissionState,
@@ -99,7 +99,7 @@ export function NotificationSettingsPage() {
   );
   const [showServerSyncRequiredModal, setShowServerSyncRequiredModal] = useState(false);
   const hasLocalEditRef = useRef(false);
-  const platform = detectCalendarPlatform();
+  const platform = detectDevicePlatform();
   const isStandalone = isStandalonePwa();
 
   useEffect(() => {

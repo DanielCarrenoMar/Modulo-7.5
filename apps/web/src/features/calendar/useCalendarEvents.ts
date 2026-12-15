@@ -28,12 +28,12 @@ import {
 } from "./calendarService.ts";
 import {
   appleCalendarStrategy,
-  detectCalendarPlatform,
   googleCalendarStrategy,
   icsFileCalendarStrategy,
   type CalendarIntegrationStrategy,
   type CalendarPlatform,
 } from "./calendarIntegrationStrategy.ts";
+import { detectDevicePlatform } from "../../service/deviceService.ts";
 
 export interface EditedCalendarEventFields {
   title: string;
@@ -102,7 +102,7 @@ export function useCalendarEvents() {
   const customEventsQuery = useCustomCalendarEvents();
   const deletedUidsQuery = useDeletedCalendarUids();
 
-  const platform = detectCalendarPlatform();
+  const platform = detectDevicePlatform();
   const strategy = selectCalendarStrategy(platform);
   const courseColorById = buildCourseColorMap(userColorsQuery.data?.custom_colors);
   const deletedUidSet = new Set(deletedUidsQuery.data ?? []);

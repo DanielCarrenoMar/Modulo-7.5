@@ -4,28 +4,9 @@ import {
   generateIcsCalendar,
   type CalendarDeadlineEvent,
 } from "@modulo7/shared";
+import type { DevicePlatform } from "../../service/deviceService.ts";
 
-export type CalendarPlatform = "android" | "ios" | "desktop";
-
-export function detectCalendarPlatform(): CalendarPlatform {
-  if (typeof navigator === "undefined") {
-    return "desktop";
-  }
-
-  const userAgent = navigator.userAgent ?? "";
-  if (/android/i.test(userAgent)) {
-    return "android";
-  }
-
-  if (
-    /iPad|iPhone|iPod/i.test(userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-  ) {
-    return "ios";
-  }
-
-  return "desktop";
-}
+export type CalendarPlatform = DevicePlatform;
 
 export interface CalendarLinkAction {
   readonly kind: "link";

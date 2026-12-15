@@ -196,6 +196,25 @@ function getNetworkConnection(): NetworkInformationLike | null {
   return nav.connection ?? nav.mozConnection ?? nav.webkitConnection ?? null;
 }
 
+export interface NetworkConnectionInfo {
+  readonly type: string | null;
+  readonly effectiveType: string | null;
+  readonly saveData: boolean;
+}
+
+export function getNetworkConnectionInfo(): NetworkConnectionInfo {
+  const connection = getNetworkConnection();
+  return {
+    type:
+      typeof connection?.type === "string" && connection.type.length > 0 ? connection.type : null,
+    effectiveType:
+      typeof connection?.effectiveType === "string" && connection.effectiveType.length > 0
+        ? connection.effectiveType
+        : null,
+    saveData: connection?.saveData === true,
+  };
+}
+
 export function isCellularConnection(): boolean {
   return getNetworkConnection()?.type === "cellular";
 }

@@ -3,6 +3,7 @@ import type {
   PushPreferences,
   WebPushSubscriptionPayload,
 } from "@modulo7/shared";
+import { isInstalledWebApp } from "../pwa/connectivity.ts";
 
 function getWorkerBaseUrl(): string {
   const configured = import.meta.env.VITE_WORKER_BASE_URL;
@@ -35,17 +36,7 @@ export function getNotificationPermissionState(): NotificationPermissionState {
 
 /** Returns true when the app is running as an installed standalone PWA. */
 export function isStandalonePwa(): boolean {
-  if (typeof window === "undefined") {
-    return false;
-  }
-  if (
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(display-mode: standalone)").matches
-  ) {
-    return true;
-  }
-  const nav = navigator as Navigator & { standalone?: boolean };
-  return nav.standalone === true;
+  return isInstalledWebApp();
 }
 
 /** Checks whether the active service worker registration currently holds a push subscription. */
@@ -314,9 +305,7 @@ export interface GlobalStateSyncResponse {
   state?: GlobalStatePayload;
 }
 
-export async function getGlobalStateFromWorker(
-  token: string,
-): Promise<GlobalStateSyncResponse> {
+export async function getGlobalStateFromWorker(token: string): Promise<GlobalStateSyncResponse> {
   return workerJsonRequest<GlobalStateSyncResponse>("/global-state", token, "GET");
 }
 
