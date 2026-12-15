@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
-import { saveCourseFiles, saveFileBlob } from "../../lib/storage/db.ts";
+import { saveCourseFiles, saveFileBlob } from "../../lib/sync/db.ts";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 

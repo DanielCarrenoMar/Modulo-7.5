@@ -5,8 +5,8 @@ import {
   createOfflineSearchIndex,
   type OfflineSearchDocument,
   type OfflineSearchKind,
-} from "../../lib/search/offlineSearch.ts";
-import { useCourseDetail } from "../../service/canvasService.ts";
+} from "./offlineSearch.ts";
+import { useCourseDetail } from "../../lib/canvas/canvasService.ts";
 import { useOfflineSearchDocuments } from "./searchService.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
 import { Card } from "../../component/Card.tsx";

@@ -1,7 +1,7 @@
 import { UsersThree } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useCachedImageUrl } from "../../../lib/sync/imageCache.ts";
-import { getParticipantInitials } from "../../../lib/chat/chatUtils.ts";
+import { getParticipantInitials } from "../../../lib/domain/chatUtils.ts";
 
 export function RegisteredInAppBadge() {
   return (

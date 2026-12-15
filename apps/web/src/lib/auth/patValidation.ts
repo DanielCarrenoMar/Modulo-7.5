@@ -1,4 +1,4 @@
-import { createCanvasRepository } from "../../repository/canvasRepository.ts";
+import { createCanvasRepository } from "../canvas/canvasRepository.ts";
 import { isCanvasApiError } from "../canvas/errors.ts";
 import { setStoredPat } from "./canvasSession.ts";
 

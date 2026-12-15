@@ -6,20 +6,20 @@ import {
   type CustomCalendarEvent,
 } from "@modulo7/shared";
 import { useEffect, useState } from "react";
-import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
-import { toast } from "../../lib/toast/toastStore.ts";
+import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
+import { toast } from "../../lib/ui/toast/toastStore.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
 import { syncCalendarEventsWithWorker } from "../../lib/sync/calendarSync.ts";
 import {
   useFavoriteAssignments,
   useFavoriteCourses,
   useUserColors,
-} from "../../service/canvasService.ts";
+} from "../../lib/canvas/canvasService.ts";
 import {
   saveCustomCalendarEvents,
   setCustomCalendarEventsCache,
   setDeletedCalendarEventUidsCache,
-} from "../../service/calendarSyncService.ts";
+} from "../../lib/sync/calendarSyncService.ts";
 import {
   invalidateCustomCalendarEvents,
   revalidateCalendarCanvasData,
@@ -32,8 +32,8 @@ import {
   icsFileCalendarStrategy,
   type CalendarIntegrationStrategy,
   type CalendarPlatform,
-} from "../../lib/calendar/calendarIntegrationStrategy.ts";
-import { detectDevicePlatform } from "../../service/deviceService.ts";
+} from "../../lib/domain/calendarIntegrationStrategy.ts";
+import { detectDevicePlatform } from "../../lib/platform/deviceService.ts";
 
 export interface EditedCalendarEventFields {
   title: string;

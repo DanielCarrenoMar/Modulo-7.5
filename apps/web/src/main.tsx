@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
-import { tryRecoverFromChunkError } from "./lib/pwa/chunkRecovery.ts";
+import { tryRecoverFromChunkError } from "./lib/platform/chunkRecovery.ts";
 import "./styles/app.css";
 
 window.addEventListener("vite:preloadError", (event) => {

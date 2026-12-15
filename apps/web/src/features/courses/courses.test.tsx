@@ -10,7 +10,7 @@ import {
   saveAllCourses,
   saveDashboardPositions,
   saveFavoriteCourses,
-} from "../../lib/storage/db.ts";
+} from "../../lib/sync/db.ts";
 import { authenticateWithPat, createDeferred, getLinkOrButton } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 

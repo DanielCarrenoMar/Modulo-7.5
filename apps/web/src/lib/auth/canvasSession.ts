@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { createLocalStorageStore } from "../storage/localStorageStore.ts";
+import { createLocalStorageStore } from "../sync/localStorageStore.ts";
 
 const PAT_STORAGE_KEY = "modulo7:pat";
 const PAT_EXPIRED_KEY = "modulo7:pat-expired";

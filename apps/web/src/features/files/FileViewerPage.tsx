@@ -3,27 +3,27 @@ import { CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { Component, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
-import { createCanvasRepository } from "../../repository/canvasRepository.ts";
+import { createCanvasRepository } from "../../lib/canvas/canvasRepository.ts";
 import {
   invalidateCourseCachedFileIds,
   useCourseDetail,
   useCourseFiles,
   useCourseModules,
-} from "../../service/canvasService.ts";
-import { invalidateStorageUsage } from "../../service/storageService.ts";
+} from "../../lib/canvas/canvasService.ts";
+import { invalidateStorageUsage } from "../../lib/canvas/storageService.ts";
 import { useFileViewerResource } from "./filesService.ts";
-import { isChunkLoadError, lazyWithChunkRecovery } from "../../lib/pwa/chunkRecovery.ts";
-import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
-import { getStoredFileBlob, getStoredFileById, type StoredFileBlob } from "../../lib/storage/db.ts";
+import { isChunkLoadError, lazyWithChunkRecovery } from "../../lib/platform/chunkRecovery.ts";
+import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
+import { getStoredFileBlob, getStoredFileById, type StoredFileBlob } from "../../lib/sync/db.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
-import { useAutoDownloadLimitMb } from "../../lib/preferences/preferencesStore.ts";
+import { useAutoDownloadLimitMb } from "../../lib/ui/preferences/preferencesStore.ts";
 import {
   clearActiveDocument,
   setActiveDocument,
   setActiveDocumentPdfPage,
-} from "../../lib/files/activeDocumentStore.ts";
+} from "../../lib/mcp/activeDocumentStore.ts";
 import { downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
-import { toast } from "../../lib/toast/toastStore.ts";
+import { toast } from "../../lib/ui/toast/toastStore.ts";
 import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
@@ -108,7 +108,7 @@ import {
   resolveDocViewerFileType,
   safeCreateObjectUrl,
   shareOrDownloadBlob,
-} from "../../lib/files/fileHelpers.ts";
+} from "../../lib/domain/fileHelpers.ts";
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 

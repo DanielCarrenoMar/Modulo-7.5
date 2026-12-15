@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
-import { sanitizeHtml } from "../../../lib/html/sanitize.ts";
-import { getStoredImageBlobsByUrls } from "../../../lib/storage/db.ts";
+import { sanitizeHtml } from "../../../lib/ui/sanitize.ts";
+import { getStoredImageBlobsByUrls } from "../../../lib/sync/db.ts";
 import {
   createObjectUrlFromStoredImage,
   normalizeCanvasImageUrl,

@@ -19,7 +19,7 @@ import { useCalendarUndo } from "./CalendarUndoContext.tsx";
 import {
   resolveCalendarAction,
   type CalendarIntegrationAction,
-} from "../../lib/calendar/calendarIntegrationStrategy.ts";
+} from "../../lib/domain/calendarIntegrationStrategy.ts";
 import { useCalendarEvents, type EditedCalendarEventFields } from "./useCalendarEvents.ts";
 
 const INPUT_CLASS =

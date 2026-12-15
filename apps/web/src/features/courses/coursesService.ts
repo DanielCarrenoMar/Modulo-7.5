@@ -1,7 +1,7 @@
 import type { CanvasCourse } from "@modulo7/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getQueryClient } from "../../app/queryClient.ts";
-import { createCanvasRepository } from "../../repository/canvasRepository.ts";
+import { createCanvasRepository } from "../../lib/canvas/canvasRepository.ts";
 import {
   allCoursesQueryOptions,
   assignmentDiffsByAssignmentQueryOptions,
@@ -15,7 +15,7 @@ import {
   courseTabsQueryOptions,
   revalidateQueriesAndWait,
 } from "../../lib/canvas/queries.ts";
-import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
+import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
 import {
   buildDashboardPositionsMap,
   clearPendingDashboardPositions,
@@ -23,8 +23,8 @@ import {
   saveFavoriteCourses,
   savePendingDashboardPositions,
   setCourseFavoriteStatus,
-} from "../../lib/storage/db.ts";
-import { toast } from "../../lib/toast/toastStore.ts";
+} from "../../lib/sync/db.ts";
+import { toast } from "../../lib/ui/toast/toastStore.ts";
 
 export interface ToggleFavoriteCourseVariables {
   course: CanvasCourse;

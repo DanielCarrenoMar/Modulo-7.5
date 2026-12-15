@@ -3,7 +3,7 @@ import {
   getAllStoredCustomEvents,
   getDeletedCalendarEventUids,
   getModulo7Db,
-} from "../storage/db.ts";
+} from "../sync/db.ts";
 import {
   fetchMcpBridgeWithAuth,
   getMcpBridgeConfig,

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
-import { setStoredAutoDownloadLimitMb } from "../../lib/preferences/preferencesStore.ts";
+import { setStoredAutoDownloadLimitMb } from "../../lib/ui/preferences/preferencesStore.ts";
 import {
   authenticateWithPat,
   blockAllCanvasNetworkRequests,

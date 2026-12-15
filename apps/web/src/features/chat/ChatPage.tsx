@@ -13,14 +13,14 @@ import {
   createCanvasRepository,
   type CanvasConversationAttachment,
   type CanvasConversationMessage,
-} from "../../repository/canvasRepository.ts";
-import { localCalendarRepository } from "../../repository/calendar/localCalendarRepository.ts";
+} from "../../lib/canvas/canvasRepository.ts";
+import { localCalendarRepository } from "../../lib/sync/localCalendarRepository.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
-import { saveCustomCalendarEvents } from "../../service/calendarSyncService.ts";
+import { saveCustomCalendarEvents } from "../../lib/sync/calendarSyncService.ts";
 import {
   invalidateChatConversations,
   useChatConversations,
-} from "../../service/chatSharedService.ts";
+} from "../../lib/domain/chatSharedService.ts";
 import {
   updateConversationDetailCache,
   useChatCoursePeople,
@@ -28,7 +28,7 @@ import {
   useConversationDetail,
   useUserProfile,
 } from "./chatService.ts";
-import { toast } from "../../lib/toast/toastStore.ts";
+import { toast } from "../../lib/ui/toast/toastStore.ts";
 import { Card } from "../../component/Card.tsx";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { useCalendarEvents } from "../calendar/useCalendarEvents.ts";
@@ -46,7 +46,7 @@ import {
   isGroupConversation,
   mergeConversationUpdate,
   sortMessagesChronologically,
-} from "../../lib/chat/chatUtils.ts";
+} from "../../lib/domain/chatUtils.ts";
 import {
   ChatComposer,
   type PendingAttachmentItem,

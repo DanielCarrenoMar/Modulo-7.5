@@ -9,10 +9,10 @@ import {
   type CanvasAssignment,
 } from "@modulo7/shared";
 import { useEffect, useState } from "react";
-import { useAppUpdates } from "../../service/appUpdatesService.ts";
-import { useFavoriteAssignments } from "../../service/canvasService.ts";
+import { useAppUpdates } from "../../lib/platform/appUpdatesService.ts";
+import { useFavoriteAssignments } from "../../lib/canvas/canvasService.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
-import { getStoredServerSyncEnabled } from "../../lib/preferences/preferencesStore.ts";
+import { getStoredServerSyncEnabled } from "../../lib/ui/preferences/preferencesStore.ts";
 import { markActivityAsSeen } from "./activityService.ts";
 import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";

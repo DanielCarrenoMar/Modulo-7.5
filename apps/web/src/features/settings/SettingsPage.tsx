@@ -12,8 +12,8 @@ import {
   Sparkle,
 } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
-import { useAiProviderConfig } from "../../lib/ai/config.ts";
-import { AI_PROVIDER_CATALOG } from "../../lib/ai/models.ts";
+import { useAiProviderConfig } from "../../lib/domain/aiConfig.ts";
+import { AI_PROVIDER_CATALOG } from "../../lib/domain/aiModels.ts";
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
 import { useMcpBridgeConfig } from "../../lib/mcp/mcpBridge.ts";
 import { setDeletedCalendarEventUidsCache, useStorageUsage } from "./settingsService.ts";
@@ -21,28 +21,28 @@ import {
   deleteServerSyncOnWorker,
   getServerSyncStatusFromWorker,
   subscribePushOnWorker,
-} from "../../lib/push/pushApi.ts";
+} from "../../lib/platform/pushApi.ts";
 import {
   useIsCellularConnection,
   useIsNetworkTypeSupported,
   useLastSyncedAt,
-} from "../../lib/pwa/connectivity.ts";
+} from "../../lib/platform/connectivity.ts";
 import { setStoredFeedToken, usePat } from "../../lib/auth/canvasSession.ts";
 import {
   getLocalPushPreferences,
   getSyncedPreferencesPayload,
   resetLocalPushPreferences,
   saveLocalPushPreferences,
-} from "../../lib/preferences/preferencesService.ts";
+} from "../../lib/ui/preferences/preferencesService.ts";
 import {
   setStoredOfflineSyncOnCellular,
   setStoredServerSyncEnabled,
   useOfflineSyncEnabled,
   useOfflineSyncOnCellular,
   useServerSyncEnabled,
-} from "../../lib/preferences/preferencesStore.ts";
-import { toast } from "../../lib/toast/toastStore.ts";
-import { localCalendarRepository } from "../../repository/calendar/localCalendarRepository.ts";
+} from "../../lib/ui/preferences/preferencesStore.ts";
+import { toast } from "../../lib/ui/toast/toastStore.ts";
+import { localCalendarRepository } from "../../lib/sync/localCalendarRepository.ts";
 import { cancelInFlightAutoOfflineSync } from "../../lib/sync/syncState.ts";
 import { Card } from "../../component/Card.tsx";
 import {

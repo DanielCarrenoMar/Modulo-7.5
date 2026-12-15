@@ -1,8 +1,8 @@
 import type { CanvasCourse } from "@modulo7/shared";
-import { createCanvasRepository } from "../../repository/canvasRepository.ts";
+import { createCanvasRepository } from "../canvas/canvasRepository.ts";
 import { runWithConcurrency } from "../canvas/requestScheduler.ts";
-import { getStoredImageBlob, saveImageBlob } from "../storage/db.ts";
-import { getStoredAutoDownloadLimitMb } from "../preferences/preferencesStore.ts";
+import { getStoredImageBlob, saveImageBlob } from "./db.ts";
+import { getStoredAutoDownloadLimitMb } from "../ui/preferences/preferencesStore.ts";
 import {
   extractImageUrlsFromHtml,
   isAutoDownloadableImageUrl,

@@ -17,41 +17,41 @@ import {
   useIsCellularConnection,
   useIsOnline,
   useLastSyncedAt,
-} from "../../lib/pwa/connectivity.ts";
+} from "../../lib/platform/connectivity.ts";
 import { RenewTokenModal } from "../../features/auth/component/RenewTokenModal.tsx";
 import { CalendarUndoProvider } from "../../features/calendar/CalendarUndoContext.tsx";
-import { getNotificationPermissionState, showLocalNotification } from "../../lib/push/pushApi.ts";
+import { getNotificationPermissionState, showLocalNotification } from "../../lib/platform/pushApi.ts";
 import { setStoredPat, usePat, usePatExpired } from "../../lib/auth/canvasSession.ts";
 import {
   useOfflineSyncEnabled,
   useOfflineSyncOnCellular,
   usePushPreferences,
-} from "../../lib/preferences/preferencesStore.ts";
-import { syncPreferencesWithWorker } from "../../lib/preferences/preferencesService.ts";
-import { useLastSeenActivityAt } from "../../lib/activity/repository/activityStore.ts";
+} from "../../lib/ui/preferences/preferencesStore.ts";
+import { syncPreferencesWithWorker } from "../../lib/ui/preferences/preferencesService.ts";
+import { useLastSeenActivityAt } from "../../lib/domain/activityStore.ts";
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
-import { driveRepository } from "../../repository/driveRepository.ts";
-import { useGoogleDriveDuplicationEnabled } from "../../service/driveService.ts";
+import { driveRepository } from "../../lib/sync/driveRepository.ts";
+import { useGoogleDriveDuplicationEnabled } from "../../lib/sync/driveService.ts";
 import { syncCalendarEventsWithWorker } from "../../lib/sync/calendarSync.ts";
 import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import {
   cancelInFlightAutoOfflineSync,
   cancelInFlightOfflineSync,
 } from "../../lib/sync/syncState.ts";
-import { useAppUpdates } from "../../service/appUpdatesService.ts";
+import { useAppUpdates } from "../../lib/platform/appUpdatesService.ts";
 import {
   cancelAllRevalidations,
   clearQueryCache,
   invalidateActiveQueriesOnReconnect,
   invalidateAllQueries,
   invalidateOfflineQueries,
-} from "../../service/cacheService.ts";
+} from "../../lib/canvas/cacheService.ts";
 import {
   invalidateCalendarSyncQueries,
   setCustomCalendarEventsCache,
   setDeletedCalendarEventUidsCache,
-} from "../../service/calendarSyncService.ts";
-import { useChatConversations } from "../../service/chatSharedService.ts";
+} from "../../lib/sync/calendarSyncService.ts";
+import { useChatConversations } from "../../lib/domain/chatSharedService.ts";
 import { BottomNav } from "./BottomNav.tsx";
 
 interface HeaderTitleContextValue {

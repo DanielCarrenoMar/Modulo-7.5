@@ -7,10 +7,10 @@ import {
   type CustomCalendarEvent,
 } from "@modulo7/shared";
 import type { QueryClient } from "@tanstack/react-query";
-import type { CalendarRepository } from "../../repository/calendar/calendarRepository.ts";
-import { localCalendarRepository } from "../../repository/calendar/localCalendarRepository.ts";
-import { remoteCalendarRepository } from "../../repository/calendar/remoteCalendarRepository.ts";
-import { getNavigatorOnline } from "../pwa/connectivity.ts";
+import type { CalendarRepository } from "./calendarRepository.ts";
+import { localCalendarRepository } from "./localCalendarRepository.ts";
+import { remoteCalendarRepository } from "./remoteCalendarRepository.ts";
+import { getNavigatorOnline } from "../platform/connectivity.ts";
 import {
   addPendingDeletedCustomEventId,
   addPendingUpdatedCustomEventId,
@@ -18,8 +18,8 @@ import {
   getPendingUpdatedCustomEventIds,
   removePendingDeletedCustomEventId,
   removePendingUpdatedCustomEventId,
-} from "../storage/db.ts";
-import { setStoredServerSyncEnabled } from "../preferences/preferencesStore.ts";
+} from "./db.ts";
+import { setStoredServerSyncEnabled } from "../ui/preferences/preferencesStore.ts";
 
 export interface CalendarEventsSyncResult {
   deletedEventUids: string[];

@@ -1,8 +1,8 @@
 import { MagnifyingGlass, X } from "@phosphor-icons/react";
 import { useState } from "react";
-import type { CanvasConversation } from "../../../repository/canvasRepository.ts";
+import type { CanvasConversation } from "../../../lib/canvas/canvasRepository.ts";
 import { Card } from "../../../component/Card.tsx";
-import { getConversationDisplayTitle } from "../../../lib/chat/chatUtils.ts";
+import { getConversationDisplayTitle } from "../../../lib/domain/chatUtils.ts";
 import type { ExtraChatRecipient } from "./ChatListSidebar.tsx";
 
 interface ForwardMessageModalProps {

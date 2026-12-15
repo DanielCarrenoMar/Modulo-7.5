@@ -1,21 +1,21 @@
 import type { CanvasFile, CanvasModule } from "@modulo7/shared";
-import { createCanvasRepository } from "../../repository/canvasRepository.ts";
+import { createCanvasRepository } from "../canvas/canvasRepository.ts";
 import { isCanvasApiError } from "../canvas/errors.ts";
 import { runWithConcurrency, type CanvasRequestPriority } from "../canvas/requestScheduler.ts";
-import { driveRepository } from "../../repository/driveRepository.ts";
+import { driveRepository } from "./driveRepository.ts";
 import {
   finishDownloadProgress,
   startDownloadProgress,
   updateDownloadProgress,
-} from "../pwa/connectivity.ts";
+} from "../platform/connectivity.ts";
 import {
   getStoredCourse,
   getStoredFileBlob,
   saveCourseFiles,
   saveFileBlob,
   setCourseFilesForbidden,
-} from "../storage/db.ts";
-import { getStoredAutoDownloadLimitMb } from "../preferences/preferencesStore.ts";
+} from "./db.ts";
+import { getStoredAutoDownloadLimitMb } from "../ui/preferences/preferencesStore.ts";
 import { syncLibraryToMcpBridge } from "../mcp/mcpSync.ts";
 import {
   BYTES_PER_MEGABYTE,

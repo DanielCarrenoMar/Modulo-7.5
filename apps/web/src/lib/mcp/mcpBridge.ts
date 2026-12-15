@@ -4,7 +4,7 @@ import {
   getStoredMcpSession,
   pairMcpSession,
 } from "../auth/mcpSession.ts";
-import { createLocalStorageStore } from "../storage/localStorageStore.ts";
+import { createLocalStorageStore } from "../sync/localStorageStore.ts";
 
 export const MCP_BRIDGE_STORAGE_KEY = "modulo7:mcp-bridge";
 export const DEFAULT_MCP_BRIDGE_URL = "http://127.0.0.1:8765";

@@ -1,5 +1,5 @@
 import { Checks, MagnifyingGlass } from "@phosphor-icons/react";
-import type { CanvasConversation } from "../../../repository/canvasRepository.ts";
+import type { CanvasConversation } from "../../../lib/canvas/canvasRepository.ts";
 import { EmptyState } from "../../../component/EmptyState.tsx";
 import { LoadingState } from "../../../component/LoadingState.tsx";
 import {
@@ -8,7 +8,7 @@ import {
   getConversationPreviewText,
   getOtherParticipant,
   isGroupConversation,
-} from "../../../lib/chat/chatUtils.ts";
+} from "../../../lib/domain/chatUtils.ts";
 import { ChatUserItem, RegisteredInAppBadge } from "./ChatUserItem.tsx";
 
 export { RegisteredInAppBadge };

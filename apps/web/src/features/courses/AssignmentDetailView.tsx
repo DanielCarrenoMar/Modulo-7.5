@@ -1,10 +1,10 @@
 import { formatBase20, toBase20, type AssignmentFieldDiff } from "@modulo7/shared";
 import { useCallback, useId, useState, type ChangeEvent, type DragEvent } from "react";
 import { useParams } from "react-router";
-import { createCanvasRepository } from "../../repository/canvasRepository.ts";
-import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
+import { createCanvasRepository } from "../../lib/canvas/canvasRepository.ts";
+import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
-import { getErrorMessage, toast } from "../../lib/toast/toastStore.ts";
+import { getErrorMessage, toast } from "../../lib/ui/toast/toastStore.ts";
 import {
   invalidateCourseAssignments,
   revalidateCourseAssignment,
@@ -15,7 +15,7 @@ import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
 import { PullToRefresh } from "../../component/PullToRefresh.tsx";
-import { validateAssignmentUploadFiles } from "../../lib/courses/assignmentUploadValidation.ts";
+import { validateAssignmentUploadFiles } from "./assignmentUploadValidation.ts";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { SanitizedHtml } from "./component/SanitizedHtml.tsx";
 

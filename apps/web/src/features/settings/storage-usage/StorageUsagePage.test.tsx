@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { saveFavoriteCourses, saveFileBlob, saveImageBlob } from "../../../lib/storage/db.ts";
+import { saveFavoriteCourses, saveFileBlob, saveImageBlob } from "../../../lib/sync/db.ts";
 import { authenticateWithPat } from "../../../test/helpers.ts";
 
 describe("Settings detailed storage viewer", () => {

@@ -5,7 +5,7 @@ import { createQueryClient } from "./app/queryClient.ts";
 import { createAppRoutes } from "./app/router.tsx";
 import { syncLibraryToMcpBridge } from "./lib/mcp/mcpSync.ts";
 import { useMcpActiveDocumentSync } from "./lib/mcp/useMcpActiveDocumentSync.ts";
-import { ThemeProvider } from "./lib/theme/ThemeProvider.tsx";
+import { ThemeProvider } from "./lib/ui/theme/ThemeProvider.tsx";
 import { ToastViewport } from "./component/toast/ToastViewport.tsx";
 
 function createAppRouter() {

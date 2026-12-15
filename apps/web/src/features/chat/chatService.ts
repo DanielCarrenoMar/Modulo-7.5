@@ -3,9 +3,9 @@ import { getQueryClient } from "../../app/queryClient.ts";
 import {
   createCanvasRepository,
   type CanvasConversation,
-} from "../../repository/canvasRepository.ts";
+} from "../../lib/canvas/canvasRepository.ts";
 import { profileQueryOptions } from "../../lib/canvas/queries.ts";
-import { getStoredPeopleForCourses, saveCoursePeople } from "../../lib/storage/db.ts";
+import { getStoredPeopleForCourses, saveCoursePeople } from "../../lib/sync/db.ts";
 
 export function useUserProfile(token: string) {
   return useQuery(profileQueryOptions(token));

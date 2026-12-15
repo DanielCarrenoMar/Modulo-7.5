@@ -12,7 +12,7 @@ import { Button } from "../../component/Button.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
 import { PullToRefresh } from "../../component/PullToRefresh.tsx";
-import { CalendarAiExtractorControl } from "../ai/CalendarAiExtractorControl.tsx";
+import { CalendarAiExtractorControl } from "../ai/extractEvents/CalendarAiExtractorControl.tsx";
 import { useCalendarUndo } from "./CalendarUndoContext.tsx";
 import { SwipeableCalendarEventCard } from "./component/SwipeableCalendarEventCard.tsx";
 import { useCalendarEvents } from "./useCalendarEvents.ts";

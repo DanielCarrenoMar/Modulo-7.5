@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { getActiveDocument, useActiveDocument } from "../files/activeDocumentStore.ts";
+import { getActiveDocument, useActiveDocument } from "./activeDocumentStore.ts";
 import {
   sendActiveDocumentPageToMcpBridge,
   sendActiveDocumentToMcpBridge,

@@ -125,8 +125,8 @@ vi.mock("@phosphor-icons/react", () => {
   return exportsMap;
 });
 import { resetCanvasRequestScheduler } from "../lib/canvas/requestScheduler.ts";
-import { clearActiveDatabaseForTests } from "../lib/storage/db.ts";
-import { clearToasts } from "../lib/toast/toastStore.ts";
+import { clearActiveDatabaseForTests } from "../lib/sync/db.ts";
+import { clearToasts } from "../lib/ui/toast/toastStore.ts";
 import {
   installMatchMediaMock,
   resetNavigatorOnline,

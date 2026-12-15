@@ -10,7 +10,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
 import { setStoredPat } from "../../lib/auth/canvasSession.ts";
-import { toggleExpandedModuleInStore as toggleExpandedModule } from "../../lib/preferences/preferencesStore.ts";
+import { toggleExpandedModuleInStore as toggleExpandedModule } from "../../lib/ui/preferences/preferencesStore.ts";
 import { authenticateWithPat, getLinkOrButton, queryLinkOrButton } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 

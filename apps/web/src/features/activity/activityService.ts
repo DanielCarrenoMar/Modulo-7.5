@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { createCanvasRepository } from "../../repository/canvasRepository.ts";
+import { createCanvasRepository } from "../../lib/canvas/canvasRepository.ts";
 import {
   getAllStoredAssignmentDiffs,
   getStoredAssignmentsForCourses,
   getStoredFavoriteCourses,
-} from "../../lib/storage/db.ts";
-import { localActivityRepository } from "../../lib/activity/repository/localActivityRepository.ts";
-import { remoteActivityRepository } from "../../lib/activity/repository/remoteActivityRepository.ts";
+} from "../../lib/sync/db.ts";
+import { localActivityRepository } from "./localActivityRepository.ts";
+import { remoteActivityRepository } from "./remoteActivityRepository.ts";
 
 export async function markActivityAsSeen(
   isoTimestamp: string,

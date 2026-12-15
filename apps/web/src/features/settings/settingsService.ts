@@ -2,6 +2,6 @@ export {
   clearCanvasQueriesAndInvalidateOffline,
   clearQueryCache,
   invalidateOfflineQueries,
-} from "../../service/cacheService.ts";
-export { setDeletedCalendarEventUidsCache } from "../../service/calendarSyncService.ts";
-export { useStorageUsage } from "../../service/storageService.ts";
+} from "../../lib/canvas/cacheService.ts";
+export { setDeletedCalendarEventUidsCache } from "../../lib/sync/calendarSyncService.ts";
+export { useStorageUsage } from "../../lib/canvas/storageService.ts";

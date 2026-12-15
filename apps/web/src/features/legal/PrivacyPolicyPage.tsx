@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { driveRepository } from "../../repository/driveRepository.ts";
+import { driveRepository } from "../../lib/sync/driveRepository.ts";
 import { Card } from "../../component/Card.tsx";
 import { LegalPageShell } from "./LegalPageShell.tsx";
 

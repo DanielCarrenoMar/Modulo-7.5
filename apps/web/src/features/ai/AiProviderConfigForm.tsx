@@ -5,13 +5,13 @@ import {
   clearAiProviderConfig,
   saveAiProviderConfig,
   useAiProviderConfig,
-} from "../../lib/ai/config.ts";
+} from "../../lib/domain/aiConfig.ts";
 import {
   AI_PROVIDER_CATALOG,
   AI_PROVIDER_KINDS,
   fetchProviderModels,
   type AiModelOption,
-} from "../../lib/ai/models.ts";
+} from "../../lib/domain/aiModels.ts";
 
 const CUSTOM_MODEL_SENTINEL = "__custom__";
 

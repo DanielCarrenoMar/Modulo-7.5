@@ -15,11 +15,11 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { isCanvasApiError } from "../../lib/canvas/errors.ts";
 import { googleSession, useGoogleSession } from "../../lib/auth/googleSession.ts";
-import { driveRepository } from "../../repository/driveRepository.ts";
-import { notebookRepository, type CreateGeminiNotebookResult } from "../../lib/courses/repository/notebookRepository.ts";
-import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
-import { getStoredFileBlob, getStoredFilesForCourses } from "../../lib/storage/db.ts";
-import { getErrorMessage, toast } from "../../lib/toast/toastStore.ts";
+import { driveRepository } from "../../lib/sync/driveRepository.ts";
+import { notebookRepository, type CreateGeminiNotebookResult } from "./notebookRepository.ts";
+import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
+import { getStoredFileBlob, getStoredFilesForCourses } from "../../lib/sync/db.ts";
+import { getErrorMessage, toast } from "../../lib/ui/toast/toastStore.ts";
 import {
   fetchCourseCachedFileIds,
   fetchCourseFiles,
@@ -29,8 +29,8 @@ import {
   useCourseFiles,
   useCourseModules,
   useCoursePeople,
-} from "../../service/canvasService.ts";
-import { invalidateStorageUsage } from "../../service/storageService.ts";
+} from "../../lib/canvas/canvasService.ts";
+import { invalidateStorageUsage } from "../../lib/canvas/storageService.ts";
 import {
   revalidateCourseDetail,
   useCourseAnnouncements,
@@ -45,11 +45,11 @@ import {
   clearCourseExpandedModules,
   reconcileCourseExpandedModules,
   toggleCourseExpandedModule,
-} from "../../lib/preferences/preferencesService.ts";
+} from "../../lib/ui/preferences/preferencesService.ts";
 import {
   useAutoDownloadLimitMb,
   useExpandedModules,
-} from "../../lib/preferences/preferencesStore.ts";
+} from "../../lib/ui/preferences/preferencesStore.ts";
 import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
 import { Button } from "../../component/Button.tsx";
 import { Card } from "../../component/Card.tsx";
@@ -64,7 +64,7 @@ import {
 import { FileItemRow } from "../../component/FileItemRow.tsx";
 import { ModuleItemIcon } from "../../component/ModuleItemIcon.tsx";
 import { PersonCard } from "../../component/PersonCard.tsx";
-import { formatFileTitleWithExtension } from "../../lib/files/fileHelpers.ts";
+import { formatFileTitleWithExtension } from "../../lib/domain/fileHelpers.ts";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { ModuleGroupCard } from "./component/ModuleGroupCard.tsx";
 import { SanitizedHtml } from "./component/SanitizedHtml.tsx";

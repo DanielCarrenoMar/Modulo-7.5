@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { cancelAllRevalidations } from "../../../service/cacheService.ts";
+import { cancelAllRevalidations } from "../../../lib/canvas/cacheService.ts";
 import {
   clearCanvasQueriesAndInvalidateOffline,
   invalidateOfflineQueries,
@@ -11,19 +11,19 @@ import {
   useIsInstalledWebApp,
   useIsSyncing,
   useLastSyncedAt,
-} from "../../../lib/pwa/connectivity.ts";
+} from "../../../lib/platform/connectivity.ts";
 import {
   clearAllOfflineStorage,
   clearCachedRequests,
   clearCourseFileDownloads,
-} from "../../../lib/storage/db.ts";
+} from "../../../lib/sync/db.ts";
 import { usePat } from "../../../lib/auth/canvasSession.ts";
 import {
   getStoredAutoDownloadLimitMb,
   setStoredAutoDownloadLimitMb,
   setStoredOfflineSyncEnabled,
   useOfflineSyncEnabled,
-} from "../../../lib/preferences/preferencesStore.ts";
+} from "../../../lib/ui/preferences/preferencesStore.ts";
 import { syncFavoriteCoursesOffline } from "../../../lib/sync/offlineSync.ts";
 import { cancelInFlightOfflineSync } from "../../../lib/sync/syncState.ts";
 import { Card } from "../../../component/Card.tsx";

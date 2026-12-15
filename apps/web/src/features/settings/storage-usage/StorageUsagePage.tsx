@@ -6,7 +6,7 @@ import {
   clearCourseFileDownloads,
   clearSingleStorageItem,
   type StoredFileStorageUsage,
-} from "../../../lib/storage/db.ts";
+} from "../../../lib/sync/db.ts";
 import { formatStorageBytes, formatStorageParts } from "../component/SettingsShared.tsx";
 
 type StorageViewTab = "courses" | "files";

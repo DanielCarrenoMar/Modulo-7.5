@@ -4,10 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
-import { createCanvasRepository } from "../../repository/canvasRepository.ts";
+import { createCanvasRepository } from "../../lib/canvas/canvasRepository.ts";
 import { setStoredPat } from "../../lib/auth/canvasSession.ts";
 import { mswServer } from "../../test/msw.ts";
-import { validateAssignmentUploadFiles } from "../../lib/courses/assignmentUploadValidation.ts";
+import { validateAssignmentUploadFiles } from "./assignmentUploadValidation.ts";
 
 function createTestFile(name: string, content: string, type: string): File {
   return Reflect.construct(File, [[content], name, { type }]) as File;

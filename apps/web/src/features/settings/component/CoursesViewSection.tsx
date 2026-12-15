@@ -2,7 +2,7 @@ import type { CoursesViewMode } from "@modulo7/shared";
 import {
   setStoredCoursesView,
   useCoursesViewPreference,
-} from "../../../lib/preferences/preferencesStore.ts";
+} from "../../../lib/ui/preferences/preferencesStore.ts";
 import { Card } from "../../../component/Card.tsx";
 
 const COURSES_VIEW_OPTIONS: ReadonlyArray<{ value: CoursesViewMode; label: string }> = [

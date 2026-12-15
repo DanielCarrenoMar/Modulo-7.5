@@ -2,12 +2,12 @@ import { reorder } from "@atlaskit/pragmatic-drag-and-drop/reorder";
 import { Star } from "@phosphor-icons/react";
 import { useCallback, useEffect } from "react";
 import { useNavigate } from "react-router";
-import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
-import { getPendingDashboardPositions } from "../../lib/storage/db.ts";
+import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
+import { getPendingDashboardPositions } from "../../lib/sync/db.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
-import { useCoursesViewPreference } from "../../lib/preferences/preferencesStore.ts";
-import { toast } from "../../lib/toast/toastStore.ts";
-import { useFavoriteCourses, useUserColors } from "../../service/canvasService.ts";
+import { useCoursesViewPreference } from "../../lib/ui/preferences/preferencesStore.ts";
+import { toast } from "../../lib/ui/toast/toastStore.ts";
+import { useFavoriteCourses, useUserColors } from "../../lib/canvas/canvasService.ts";
 import {
   invalidateFavoriteCourses,
   revalidateFavoriteCoursesAndColors,
@@ -20,7 +20,7 @@ import { CourseBlockCard } from "./component/CourseBlockCard.tsx";
 import { CourseListRow } from "./component/CourseListRow.tsx";
 import { CourseTabCard } from "./component/CourseTabCard.tsx";
 import { DraggableCourseItem } from "./component/DraggableCourseItem.tsx";
-import { resolveCourseColor } from "../../lib/courses/courseVisuals.ts";
+import { resolveCourseColor } from "../../lib/domain/courseVisuals.ts";
 import { useLongPressDragReorder } from "./useLongPressDragReorder.ts";
 
 export function CoursesDashboardPage() {

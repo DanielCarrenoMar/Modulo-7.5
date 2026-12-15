@@ -7,7 +7,7 @@ import { App } from "../../App.tsx";
 import {
   getStoredCustomEvents,
   saveCustomEvents,
-} from "../../lib/storage/db.ts";
+} from "../../lib/sync/db.ts";
 import {
   authenticateWithPat,
   setNavigatorOnline,

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { NotificationPermissionState } from "../../../../lib/push/pushApi.ts";
-import type { CalendarPlatform } from "../../../../lib/calendar/calendarIntegrationStrategy.ts";
+import type { NotificationPermissionState } from "../../../../lib/platform/pushApi.ts";
+import type { CalendarPlatform } from "../../../../lib/domain/calendarIntegrationStrategy.ts";
 
 interface NotificationPermissionGuideProps {
   permissionState: NotificationPermissionState;

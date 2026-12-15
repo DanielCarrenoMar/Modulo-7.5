@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { EvaluationItemRow } from "../../../component/EvaluationItemRow.tsx";
 import { FileItemRow } from "../../../component/FileItemRow.tsx";
 import { ModuleItemIcon } from "../../../component/ModuleItemIcon.tsx";
-import { formatFileTitleWithExtension } from "../../../lib/files/fileHelpers.ts";
+import { formatFileTitleWithExtension } from "../../../lib/domain/fileHelpers.ts";
 
 interface ModuleItemRowProps {
   courseId: number;

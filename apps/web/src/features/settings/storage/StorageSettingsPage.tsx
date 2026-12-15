@@ -6,14 +6,14 @@ import {
   useIsInstalledWebApp,
   useIsSyncing,
   useLastSyncedAt,
-} from "../../../lib/pwa/connectivity.ts";
+} from "../../../lib/platform/connectivity.ts";
 import { usePat } from "../../../lib/auth/canvasSession.ts";
 import {
   getStoredAutoDownloadLimitMb,
   setStoredAutoDownloadLimitMb,
   setStoredOfflineSyncEnabled,
   useOfflineSyncEnabled,
-} from "../../../lib/preferences/preferencesStore.ts";
+} from "../../../lib/ui/preferences/preferencesStore.ts";
 import { syncFavoriteCoursesOffline } from "../../../lib/sync/offlineSync.ts";
 import { cancelInFlightOfflineSync } from "../../../lib/sync/syncState.ts";
 import { formatStorageBytes, SettingsGroup, SettingsNavRow } from "../component/SettingsShared.tsx";

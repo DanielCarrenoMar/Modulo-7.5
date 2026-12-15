@@ -4,8 +4,8 @@ import { useNavigate } from "react-router";
 import {
   resolveCalendarFeedAction,
   selectCalendarFeedStrategy,
-} from "../../../lib/calendar/calendarIntegrationStrategy.ts";
-import { detectDevicePlatform } from "../../../service/deviceService.ts";
+} from "../../../lib/domain/calendarIntegrationStrategy.ts";
+import { detectDevicePlatform } from "../../../lib/platform/deviceService.ts";
 import {
   buildWebcalFeedUrl,
   getNotificationPermissionState,
@@ -15,7 +15,7 @@ import {
   showLocalNotification,
   subscribePushOnWorker,
   type NotificationPermissionState,
-} from "../../../lib/push/pushApi.ts";
+} from "../../../lib/platform/pushApi.ts";
 import {
   getStoredFeedToken,
   setStoredFeedToken,
@@ -27,15 +27,15 @@ import {
   setStoredPushPreferences,
   usePushPreferences,
   useServerSyncEnabled,
-} from "../../../lib/preferences/preferencesStore.ts";
+} from "../../../lib/ui/preferences/preferencesStore.ts";
 import {
   saveLocalPushPreferences,
   saveRemotePushPreferences,
   syncPushPreferencesFromWorker,
-} from "../../../lib/preferences/preferencesService.ts";
-import { localCalendarRepository } from "../../../repository/calendar/localCalendarRepository.ts";
-import { remoteCalendarRepository } from "../../../repository/calendar/remoteCalendarRepository.ts";
-import { toast } from "../../../lib/toast/toastStore.ts";
+} from "../../../lib/ui/preferences/preferencesService.ts";
+import { localCalendarRepository } from "../../../lib/sync/localCalendarRepository.ts";
+import { remoteCalendarRepository } from "../../../lib/sync/remoteCalendarRepository.ts";
+import { toast } from "../../../lib/ui/toast/toastStore.ts";
 import { Card } from "../../../component/Card.tsx";
 import { NotificationPermissionGuide } from "./component/NotificationPermissionGuide.tsx";
 import { SettingsGroup } from "../component/SettingsShared.tsx";

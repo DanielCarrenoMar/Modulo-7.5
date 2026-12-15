@@ -1,12 +1,12 @@
 import { ALLOWED_DOWNLOAD_HOST_PATTERNS, MODULO7_ORIGIN } from "@modulo7/shared";
 import { useEffect, useState } from "react";
-import { useIsOnline } from "../pwa/connectivity.ts";
+import { useIsOnline } from "../platform/connectivity.ts";
 import {
   getStoredCourseCoverImageBlob,
   getStoredImageBlob,
   onDatabaseReset,
   type StoredImageBlob,
-} from "../storage/db.ts";
+} from "./db.ts";
 
 export function createObjectUrlFromStoredImage(record: StoredImageBlob): string | null {
   if (typeof URL.createObjectURL !== "function") {

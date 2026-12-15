@@ -8,7 +8,7 @@ import {
   useActivePaletteId,
   useCoursesViewPreference,
   useCustomPalettes,
-} from "../../../lib/preferences/preferencesStore.ts";
+} from "../../../lib/ui/preferences/preferencesStore.ts";
 import {
   DEFAULT_CUSTOM_PALETTE_TOKENS,
   PREDEFINED_PALETTES,
@@ -16,8 +16,8 @@ import {
   derivePaletteCssVariables,
   type LocalPalette,
   type PaletteCoreTokens,
-} from "../../../lib/theme/palettes.ts";
-import { applyActivePalettePreference } from "../../../lib/theme/ThemeProvider.tsx";
+} from "../../../lib/ui/theme/palettes.ts";
+import { applyActivePalettePreference } from "../../../lib/ui/theme/ThemeProvider.tsx";
 import { Card } from "../../../component/Card.tsx";
 import { PaletteColorPickerModal } from "./component/PaletteColorPickerModal.tsx";
 import { SettingsGroup } from "../component/SettingsShared.tsx";

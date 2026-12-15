@@ -6,8 +6,8 @@ import DocViewer, {
 import "@iamjariwala/react-doc-viewer/dist/index.css";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
-import { useIsDarkMode } from "../../../lib/theme/ThemeProvider.tsx";
-import type { FileViewerKind } from "../../../lib/files/fileHelpers.ts";
+import { useIsDarkMode } from "../../../lib/ui/theme/ThemeProvider.tsx";
+import type { FileViewerKind } from "../../../lib/domain/fileHelpers.ts";
 
 const MIN_IMAGE_ZOOM = 1;
 const MAX_IMAGE_ZOOM = 4;

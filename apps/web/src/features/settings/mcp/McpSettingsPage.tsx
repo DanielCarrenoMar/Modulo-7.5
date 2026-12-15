@@ -8,7 +8,7 @@ import {
   type McpBridgeStatus,
 } from "../../../lib/mcp/mcpBridge.ts";
 import { syncLibraryToMcpBridge } from "../../../lib/mcp/mcpSync.ts";
-import { toast } from "../../../lib/toast/toastStore.ts";
+import { toast } from "../../../lib/ui/toast/toastStore.ts";
 import { SettingsGroup } from "../component/SettingsShared.tsx";
 
 export function McpSettingsPage() {

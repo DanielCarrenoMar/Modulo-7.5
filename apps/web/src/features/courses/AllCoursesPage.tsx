@@ -2,11 +2,11 @@ import { Star } from "@phosphor-icons/react";
 import type { CanvasCourse } from "@modulo7/shared";
 import { useCallback, useEffect } from "react";
 import { Link } from "react-router";
-import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
+import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
-import { pruneCoursesExpandedModules } from "../../lib/preferences/preferencesService.ts";
-import { toast } from "../../lib/toast/toastStore.ts";
-import { useFavoriteCourses, useUserColors } from "../../service/canvasService.ts";
+import { pruneCoursesExpandedModules } from "../../lib/ui/preferences/preferencesService.ts";
+import { toast } from "../../lib/ui/toast/toastStore.ts";
+import { useFavoriteCourses, useUserColors } from "../../lib/canvas/canvasService.ts";
 import {
   revalidateAllCourses,
   useAllCourses,
@@ -16,7 +16,7 @@ import { BackLink } from "../../component/BackLink.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
 import { PullToRefresh } from "../../component/PullToRefresh.tsx";
-import { resolveCourseColor } from "../../lib/courses/courseVisuals.ts";
+import { resolveCourseColor } from "../../lib/domain/courseVisuals.ts";
 
 export function AllCoursesPage() {
   const token = usePat() ?? "";

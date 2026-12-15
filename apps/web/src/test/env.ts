@@ -1,4 +1,4 @@
-import { closeModulo7Db } from "../lib/storage/db.ts";
+import { closeModulo7Db } from "../lib/sync/db.ts";
 
 type MediaQueryListener = (event: MediaQueryListEvent) => void;
 

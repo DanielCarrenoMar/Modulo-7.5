@@ -1,5 +1,5 @@
 import { detectAssignmentDiffs, type CanvasCourse, type CanvasCourseTab } from "@modulo7/shared";
-import { createCanvasRepository } from "../../repository/canvasRepository.ts";
+import { createCanvasRepository } from "../canvas/canvasRepository.ts";
 import { runWithConcurrency } from "../canvas/requestScheduler.ts";
 import {
   clearPendingDashboardPositions,
@@ -19,7 +19,7 @@ import {
   saveCourseTabs,
   saveDashboardPositions,
   sortCoursesByDashboardPositions,
-} from "../storage/db.ts";
+} from "./db.ts";
 import { syncCourseFiles } from "./fileSync.ts";
 import { isAutoDownloadableImageUrl } from "./imageCache.ts";
 import { cacheCourseContentImages, downloadAndCacheImage } from "./imageSync.ts";

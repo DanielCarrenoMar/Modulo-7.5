@@ -7,7 +7,7 @@ import {
   useToastStore,
   type ToastItem,
   type ToastVariant,
-} from "../../lib/toast/toastStore.ts";
+} from "../../lib/ui/toast/toastStore.ts";
 
 interface VariantStyle {
   icon: Icon;

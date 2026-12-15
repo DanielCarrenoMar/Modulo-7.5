@@ -1,9 +1,9 @@
 import type { CanvasCourse } from "@modulo7/shared";
-import { createCanvasRepository } from "../../repository/canvasRepository.ts";
+import { createCanvasRepository } from "../canvas/canvasRepository.ts";
 import { runWithConcurrency } from "../canvas/requestScheduler.ts";
-import { driveRepository } from "../../repository/driveRepository.ts";
-import { setLastSyncedAt, setSyncInProgress } from "../pwa/connectivity.ts";
-import { saveFavoriteCourses, saveMetaValue } from "../storage/db.ts";
+import { driveRepository } from "./driveRepository.ts";
+import { setLastSyncedAt, setSyncInProgress } from "../platform/connectivity.ts";
+import { saveFavoriteCourses, saveMetaValue } from "./db.ts";
 import { syncCalendarEventsWithWorker } from "./calendarSync.ts";
 import { fetchOrderedFavoriteCourses, syncSingleFavoriteCourse } from "./courseSync.ts";
 import { cacheCourseCoverImages } from "./imageSync.ts";

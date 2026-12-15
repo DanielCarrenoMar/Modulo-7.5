@@ -1,4 +1,4 @@
-import { createLocalStorageStore } from "../storage/localStorageStore.ts";
+import { createLocalStorageStore } from "../sync/localStorageStore.ts";
 
 export const MCP_SESSION_STORAGE_KEY = "modulo7:mcp-session";
 const MCP_CLIENT_ID_STORAGE_KEY = "modulo7:mcp-client-id";

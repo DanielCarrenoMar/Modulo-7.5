@@ -2,7 +2,7 @@ import { isActiveCustomEvent } from "@modulo7/shared";
 import { useQuery } from "@tanstack/react-query";
 import { getQueryClient } from "../../app/queryClient.ts";
 import { canvasQueryKeys, revalidateQueriesAndWait } from "../../lib/canvas/queries.ts";
-import { localCalendarRepository } from "../../repository/calendar/localCalendarRepository.ts";
+import { localCalendarRepository } from "../../lib/sync/localCalendarRepository.ts";
 
 export function useCustomCalendarEvents() {
   return useQuery({

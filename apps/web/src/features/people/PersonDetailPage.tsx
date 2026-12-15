@@ -9,20 +9,20 @@ import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
 import { PersonAvatar } from "../../component/PersonAvatar.tsx";
 import { getPersonRoleLabel } from "../../component/PersonCard.tsx";
-import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
+import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
 import {
   getStoredFavoriteCourses,
   getStoredPersonEntriesById,
   saveCoursePeople,
   type StoredPerson,
-} from "../../lib/storage/db.ts";
+} from "../../lib/sync/db.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
-import { createCanvasRepository } from "../../repository/canvasRepository.ts";
-import { useUserColors } from "../../service/canvasService.ts";
-import { useChatConversations } from "../../service/chatSharedService.ts";
-import { getOtherParticipant, isGroupConversation } from "../../lib/chat/chatUtils.ts";
+import { createCanvasRepository } from "../../lib/canvas/canvasRepository.ts";
+import { useUserColors } from "../../lib/canvas/canvasService.ts";
+import { useChatConversations } from "../../lib/domain/chatSharedService.ts";
+import { getOtherParticipant, isGroupConversation } from "../../lib/domain/chatUtils.ts";
 import { useUserProfile } from "../chat/chatService.ts";
-import { resolveCourseColor } from "../../lib/courses/courseVisuals.ts";
+import { resolveCourseColor } from "../../lib/domain/courseVisuals.ts";
 
 interface SharedCourseEntry {
   course: CanvasCourse;

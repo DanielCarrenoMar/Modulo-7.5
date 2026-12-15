@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { ThemeProvider } from "../../../lib/theme/ThemeProvider.tsx";
+import { ThemeProvider } from "../../../lib/ui/theme/ThemeProvider.tsx";
 import { createNetworkRequestTracker } from "../../../test/helpers.ts";
 import { AppearanceSettingsPage } from "./AppearanceSettingsPage.tsx";
 

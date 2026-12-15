@@ -4,12 +4,12 @@ import {
   getNavigatorOnline,
   isCellularConnection,
   setSyncInProgress,
-} from "../pwa/connectivity.ts";
-import { onDatabaseReset } from "../storage/db.ts";
+} from "../platform/connectivity.ts";
+import { onDatabaseReset } from "./db.ts";
 import {
   getStoredOfflineSyncEnabled,
   getStoredOfflineSyncOnCellular,
-} from "../preferences/preferencesStore.ts";
+} from "../ui/preferences/preferencesStore.ts";
 
 export const BYTES_PER_MEGABYTE = 1024 * 1024;
 
