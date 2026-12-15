@@ -6,10 +6,10 @@ import {
   setMcpBridgeConfig,
   useMcpBridgeConfig,
   type McpBridgeStatus,
-} from "../../lib/mcp/mcpBridge.ts";
-import { syncLibraryToMcpBridge } from "../../lib/mcp/mcpSync.ts";
-import { toast } from "../../lib/toast/toastStore.ts";
-import { SettingsGroup } from "./component/SettingsShared.tsx";
+} from "../../../lib/mcp/mcpBridge.ts";
+import { syncLibraryToMcpBridge } from "../../../lib/mcp/mcpSync.ts";
+import { toast } from "../../../lib/toast/toastStore.ts";
+import { SettingsGroup } from "../component/SettingsShared.tsx";
 
 export function McpSettingsPage() {
   const config = useMcpBridgeConfig();

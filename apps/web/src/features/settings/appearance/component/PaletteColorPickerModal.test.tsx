@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { PaletteColorPickerModal } from "./component/PaletteColorPickerModal.tsx";
+import { PaletteColorPickerModal } from "./PaletteColorPickerModal.tsx";
 
 describe("PaletteColorPickerModal brightness slider", () => {
   it("positions the brightness thumb at the top for 100% value and updates to match mouse and touch positions", () => {

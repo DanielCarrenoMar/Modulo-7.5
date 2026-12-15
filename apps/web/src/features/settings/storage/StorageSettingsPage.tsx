@@ -1,22 +1,22 @@
 import { ArrowsClockwise, ChartPieSlice } from "@phosphor-icons/react";
 import { useState } from "react";
-import { invalidateOfflineQueries, useStorageUsage } from "./settingsService.ts";
+import { invalidateOfflineQueries, useStorageUsage } from "../settingsService.ts";
 import {
   formatLastSyncedLabel,
   useIsInstalledWebApp,
   useIsSyncing,
   useLastSyncedAt,
-} from "../../lib/pwa/connectivity.ts";
-import { usePat } from "../../lib/auth/canvasSession.ts";
+} from "../../../lib/pwa/connectivity.ts";
+import { usePat } from "../../../lib/auth/canvasSession.ts";
 import {
   getStoredAutoDownloadLimitMb,
   setStoredAutoDownloadLimitMb,
   setStoredOfflineSyncEnabled,
   useOfflineSyncEnabled,
-} from "../../lib/preferences/preferencesStore.ts";
-import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
-import { cancelInFlightOfflineSync } from "../../lib/sync/syncState.ts";
-import { formatStorageBytes, SettingsGroup, SettingsNavRow } from "./component/SettingsShared.tsx";
+} from "../../../lib/preferences/preferencesStore.ts";
+import { syncFavoriteCoursesOffline } from "../../../lib/sync/offlineSync.ts";
+import { cancelInFlightOfflineSync } from "../../../lib/sync/syncState.ts";
+import { formatStorageBytes, SettingsGroup, SettingsNavRow } from "../component/SettingsShared.tsx";
 
 export function StorageSettingsPage() {
   const token = usePat() ?? "";

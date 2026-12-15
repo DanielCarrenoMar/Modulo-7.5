@@ -2,9 +2,9 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { App } from "../../App.tsx";
-import { authenticateWithPat } from "../../test/helpers.ts";
-import { mswServer } from "../../test/msw.ts";
+import { App } from "../../../App.tsx";
+import { authenticateWithPat } from "../../../test/helpers.ts";
+import { mswServer } from "../../../test/msw.ts";
 
 describe("Settings > Extras > IA", () => {
   it("shows no default model before API key, then loads all provider models into the dropdown once the API key is entered", async () => {

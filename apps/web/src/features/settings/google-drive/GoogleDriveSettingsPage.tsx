@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { toast } from "../../lib/toast/toastStore.ts";
-import { googleSession, useGoogleSession } from "../../lib/auth/googleSession.ts";
-import { driveRepository } from "../../repository/driveRepository.ts";
+import { toast } from "../../../lib/toast/toastStore.ts";
+import { googleSession, useGoogleSession } from "../../../lib/auth/googleSession.ts";
+import { driveRepository } from "../../../repository/driveRepository.ts";
 import {
   setStoredGoogleDriveDuplicationEnabled,
   setStoredGoogleDriveLimitMb,
   useGoogleDriveDuplicationEnabled,
   useGoogleDriveLimitMb,
-} from "../../service/driveService.ts";
-import { usePat } from "../../lib/auth/canvasSession.ts";
-import { Card } from "../../component/Card.tsx";
+} from "../../../service/driveService.ts";
+import { usePat } from "../../../lib/auth/canvasSession.ts";
+import { Card } from "../../../component/Card.tsx";
 
 const DRIVE_PENDING_DUPLICATION_KEY = "modulo7:google-drive-pending-duplication";
 

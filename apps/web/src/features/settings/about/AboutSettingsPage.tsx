@@ -1,7 +1,7 @@
 import { ArrowSquareOut, FileText, GithubLogo, ShieldCheck } from "@phosphor-icons/react";
-import { Card } from "../../component/Card.tsx";
-import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
-import { SettingsGroup, SettingsIconBadge, SettingsNavRow } from "./component/SettingsShared.tsx";
+import { Card } from "../../../component/Card.tsx";
+import { Modulo7Logo } from "../../../component/Modulo7Logo.tsx";
+import { SettingsGroup, SettingsIconBadge, SettingsNavRow } from "../component/SettingsShared.tsx";
 
 const APP_VERSION = "v1.0.0-Beta-3";
 const REPOSITORY_URL = "https://github.com/DanielCarrenoMar/Modulo-7.5";

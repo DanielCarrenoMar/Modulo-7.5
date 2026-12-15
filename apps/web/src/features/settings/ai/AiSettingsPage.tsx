@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router";
-import { AiProviderConfigForm } from "../ai/AiProviderConfigForm.tsx";
-import { SettingsGroup } from "./component/SettingsShared.tsx";
+import { AiProviderConfigForm } from "../../ai/AiProviderConfigForm.tsx";
+import { SettingsGroup } from "../component/SettingsShared.tsx";
 
 export function AiSettingsPage() {
   const navigate = useNavigate();

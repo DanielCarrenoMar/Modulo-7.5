@@ -1,13 +1,13 @@
 import { CaretDown, CaretUp, File, FilePdf, FileText, Image, Trash } from "@phosphor-icons/react";
 import { useState } from "react";
-import { invalidateOfflineQueries, useStorageUsage } from "./settingsService.ts";
+import { invalidateOfflineQueries, useStorageUsage } from "../settingsService.ts";
 import {
   clearAllFileDownloads,
   clearCourseFileDownloads,
   clearSingleStorageItem,
   type StoredFileStorageUsage,
-} from "../../lib/storage/db.ts";
-import { formatStorageBytes, formatStorageParts } from "./component/SettingsShared.tsx";
+} from "../../../lib/storage/db.ts";
+import { formatStorageBytes, formatStorageParts } from "../component/SettingsShared.tsx";
 
 type StorageViewTab = "courses" | "files";
 

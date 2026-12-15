@@ -2,10 +2,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { App } from "../../App.tsx";
-import { setStoredPat } from "../../lib/auth/canvasSession.ts";
-import { authenticateWithPat } from "../../test/helpers.ts";
-import { mswServer } from "../../test/msw.ts";
+import { App } from "../../../App.tsx";
+import { setStoredPat } from "../../../lib/auth/canvasSession.ts";
+import { authenticateWithPat } from "../../../test/helpers.ts";
+import { mswServer } from "../../../test/msw.ts";
 
 describe("S1: Google Drive settings page, session status, duplication toggle login trigger, independent MB limit, and 'modulo 7.5' root folder", () => {
   it("links to a dedicated Google Drive settings page from Settings and shows inactive session state by default", async () => {

@@ -1,8 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { saveFavoriteCourses, saveFileBlob, saveImageBlob } from "../../lib/storage/db.ts";
-import { authenticateWithPat } from "../../test/helpers.ts";
+import { saveFavoriteCourses, saveFileBlob, saveImageBlob } from "../../../lib/storage/db.ts";
+import { authenticateWithPat } from "../../../test/helpers.ts";
 
 describe("Settings detailed storage viewer", () => {
   it("displays courses and files inside each course sorted from largest to smallest in Storage Usage and supports deleting individual files", async () => {

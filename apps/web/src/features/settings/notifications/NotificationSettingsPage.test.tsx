@@ -2,8 +2,8 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authenticateWithPat, setStandaloneDisplayMode } from "../../test/helpers.ts";
-import { mswServer } from "../../test/msw.ts";
+import { authenticateWithPat, setStandaloneDisplayMode } from "../../../test/helpers.ts";
+import { mswServer } from "../../../test/msw.ts";
 
 function installMockPushSupport(permission: NotificationPermission = "granted"): {
   restore: () => void;

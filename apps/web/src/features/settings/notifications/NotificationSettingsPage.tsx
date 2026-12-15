@@ -4,8 +4,8 @@ import { useNavigate } from "react-router";
 import {
   resolveCalendarFeedAction,
   selectCalendarFeedStrategy,
-} from "../calendar/calendarIntegrationStrategy.ts";
-import { detectDevicePlatform } from "../../service/deviceService.ts";
+} from "../../../lib/calendar/calendarIntegrationStrategy.ts";
+import { detectDevicePlatform } from "../../../service/deviceService.ts";
 import {
   buildWebcalFeedUrl,
   getNotificationPermissionState,
@@ -15,30 +15,30 @@ import {
   showLocalNotification,
   subscribePushOnWorker,
   type NotificationPermissionState,
-} from "../../lib/push/pushApi.ts";
+} from "../../../lib/push/pushApi.ts";
 import {
   getStoredFeedToken,
   setStoredFeedToken,
   useFeedToken,
   usePat,
-} from "../../lib/auth/canvasSession.ts";
-import {
-  setStoredServerSyncEnabled,
-  useServerSyncEnabled,
-} from "../../lib/preferences/preferencesStore.ts";
+} from "../../../lib/auth/canvasSession.ts";
 import {
   getStoredPushPreferences,
   setStoredPushPreferences,
   usePushPreferences,
-} from "./repository/pushPreferencesStore.ts";
-import { localCalendarRepository } from "../../repository/calendar/localCalendarRepository.ts";
-import { remoteCalendarRepository } from "../../repository/calendar/remoteCalendarRepository.ts";
-import { localPushPreferencesRepository } from "./repository/localPushPreferencesRepository.ts";
-import { remotePushPreferencesRepository } from "./repository/remotePushPreferencesRepository.ts";
-import { toast } from "../../lib/toast/toastStore.ts";
-import { Card } from "../../component/Card.tsx";
+  useServerSyncEnabled,
+} from "../../../lib/preferences/preferencesStore.ts";
+import {
+  saveLocalPushPreferences,
+  saveRemotePushPreferences,
+  syncPushPreferencesFromWorker,
+} from "../../../lib/preferences/preferencesService.ts";
+import { localCalendarRepository } from "../../../repository/calendar/localCalendarRepository.ts";
+import { remoteCalendarRepository } from "../../../repository/calendar/remoteCalendarRepository.ts";
+import { toast } from "../../../lib/toast/toastStore.ts";
+import { Card } from "../../../component/Card.tsx";
 import { NotificationPermissionGuide } from "./component/NotificationPermissionGuide.tsx";
-import { SettingsGroup } from "./component/SettingsShared.tsx";
+import { SettingsGroup } from "../component/SettingsShared.tsx";
 
 const REMINDER_WINDOWS = [
   { hours: 168, label: "7 días antes" },
@@ -125,18 +125,10 @@ export function NotificationSettingsPage() {
     let cancelled = false;
     hasLocalEditRef.current = false;
 
-    void remotePushPreferencesRepository
-      .getPreferences()
+    void syncPushPreferencesFromWorker()
       .then((response) => {
         if (cancelled || hasLocalEditRef.current) {
           return;
-        }
-        setStoredServerSyncEnabled(response.enabled);
-        void localPushPreferencesRepository.savePreferences(response.preferences);
-        if (response.preferences.calendarFeedEnabled && response.feedToken) {
-          setStoredFeedToken(response.feedToken);
-        } else if (!response.preferences.calendarFeedEnabled) {
-          setStoredFeedToken(null);
         }
         if (typeof response.subscribed === "boolean") {
           setHasSubscribedPush(response.subscribed);
@@ -210,7 +202,7 @@ export function NotificationSettingsPage() {
           });
         }
       } else {
-        response = await remotePushPreferencesRepository.savePreferences(next);
+        response = await saveRemotePushPreferences(next);
         if (options?.syncCalendarEvents && next.calendarFeedEnabled) {
           const localCalendar = await localCalendarRepository.getSnapshot();
           const customEvents = localCalendar.customEvents.filter(isActiveCustomEvent);
@@ -234,7 +226,7 @@ export function NotificationSettingsPage() {
       }
     } catch {
       if (options?.rollback) {
-        void localPushPreferencesRepository.savePreferences(options.rollback.preferences);
+        void saveLocalPushPreferences(options.rollback.preferences);
         setStoredFeedToken(options.rollback.feedToken);
       }
       toast.error("No se pudo sincronizar la configuración con el servidor.");
