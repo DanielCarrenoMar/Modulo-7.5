@@ -314,7 +314,7 @@ export function AppShell() {
   const pageTitle = activeOverride ? (
     activeOverride.desktopPrefix ? (
       <>
-        <span className="hidden md:inline">{activeOverride.desktopPrefix} ·</span>{" "}
+        <span className="hidden md:inline">{activeOverride.desktopPrefix} /</span>{" "}
         {activeOverride.title}
       </>
     ) : (
