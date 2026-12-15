@@ -17,6 +17,11 @@ import { getNavigatorOnline } from "../../lib/pwa/connectivity.ts";
 import { getStoredFileBlob, getStoredFileById, type StoredFileBlob } from "../../lib/storage/db.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
 import { useAutoDownloadLimitMb } from "../../lib/preferences/preferencesStore.ts";
+import {
+  clearActiveDocument,
+  setActiveDocument,
+  setActiveDocumentPdfPage,
+} from "../../lib/files/activeDocumentStore.ts";
 import { downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
 import { toast } from "../../lib/toast/toastStore.ts";
 import { Card } from "../../component/Card.tsx";
@@ -401,6 +406,20 @@ export function FileViewerPage() {
   const objectUrl = resource?.objectUrl ?? null;
 
   useEffect(() => {
+    if (!resource?.blob || !Number.isFinite(fileId)) {
+      return;
+    }
+    setActiveDocument({
+      fileId,
+      displayName: resource.displayName,
+      blob: resource.blob,
+    });
+    return () => {
+      clearActiveDocument(fileId);
+    };
+  }, [resource?.blob, resource?.displayName, fileId]);
+
+  useEffect(() => {
     return () => {
       if (objectUrl && typeof URL.revokeObjectURL === "function") {
         URL.revokeObjectURL(objectUrl);
@@ -604,6 +623,9 @@ export function FileViewerPage() {
               fileData={resource.fileData}
               displayName={resource.displayName}
               fileKind={fileKind}
+              onPdfPageChange={(page, totalPages) => {
+                setActiveDocumentPdfPage({ fileId, page, totalPages });
+              }}
             />
           </Suspense>
         </DocumentViewerErrorBoundary>

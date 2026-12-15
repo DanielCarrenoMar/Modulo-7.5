@@ -232,6 +232,7 @@ interface DocumentFileViewerProps {
   fileData?: string | ArrayBuffer;
   displayName: string;
   fileKind: FileViewerKind;
+  onPdfPageChange?: (page: number, totalPages: number) => void;
 }
 
 function getRegionLabel(fileKind: FileViewerKind, displayName: string): string {
@@ -260,6 +261,7 @@ export function DocumentFileViewer({
   fileData,
   displayName,
   fileKind,
+  onPdfPageChange,
 }: DocumentFileViewerProps) {
   const isDark = useIsDarkMode();
   const containerRef = useRef<HTMLElement>(null);
@@ -280,6 +282,13 @@ export function DocumentFileViewer({
   useEffect(() => {
     visiblePdfPageRef.current = visiblePdfPage;
   }, [visiblePdfPage]);
+
+  useEffect(() => {
+    if (fileKind !== "pdf" || totalPdfPages <= 0 || !onPdfPageChange) {
+      return;
+    }
+    onPdfPageChange(visiblePdfPage, totalPdfPages);
+  }, [fileKind, onPdfPageChange, totalPdfPages, visiblePdfPage]);
   const defaultPdfZoom = useMemo(() => computeDefaultPdfZoom(), []);
 
   useEffect(() => {
