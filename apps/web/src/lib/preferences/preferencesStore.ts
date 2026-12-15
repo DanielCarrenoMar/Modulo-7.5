@@ -346,7 +346,7 @@ export function setStoredTheme(preference: ThemePreference): void {
 
 export function getStoredCoursesView(): CoursesViewMode {
   const value = localStorage.getItem(COURSES_VIEW_STORAGE_KEY);
-  if (value === "blocks" || value === "list") {
+  if (value === "blocks" || value === "tabs" || value === "list") {
     return value;
   }
   return "blocks";

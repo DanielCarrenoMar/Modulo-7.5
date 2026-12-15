@@ -249,6 +249,22 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
     await user.click(screen.getByRole("link", { name: /apariencia/i }));
+    const tabsButton = screen.getByRole("button", { name: /pestañas/i });
+    await user.click(tabsButton);
+    expect(tabsButton).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("link", { name: /inicio|materias/i }));
+    expect(await screen.findByTestId("courses-tabs-view")).toBeInTheDocument();
+    expect(screen.queryByTestId("courses-blocks-view")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("courses-list-view")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("course-tab-frame-102")).toHaveStyle({
+        backgroundColor: "rgb(194, 94, 0)",
+      });
+    });
+
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(screen.getByRole("link", { name: /apariencia/i }));
     await user.click(screen.getByRole("button", { name: /bloques/i }));
     await user.click(screen.getByRole("link", { name: /inicio|materias/i }));
     expect(await screen.findByTestId("courses-blocks-view")).toBeInTheDocument();

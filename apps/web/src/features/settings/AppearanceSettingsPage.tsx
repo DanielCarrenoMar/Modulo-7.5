@@ -47,7 +47,12 @@ const COURSES_VIEW_OPTIONS: ReadonlyArray<{
   {
     value: "blocks",
     label: "Bloques",
-    description: "Tarjetas con portada de cada materia.",
+    description: "Carpetas con hojas y portada de cada materia.",
+  },
+  {
+    value: "tabs",
+    label: "Pestañas",
+    description: "Tarjetas suaves con pestaña.",
   },
   {
     value: "list",
@@ -271,7 +276,7 @@ export function AppearanceSettingsPage() {
       </Card>
 
       <SettingsGroup title="Diseño de materias">
-        <div className="grid grid-cols-2 gap-2.5 p-4">
+        <div className="grid grid-cols-1 gap-2.5 p-4 sm:grid-cols-3">
           {COURSES_VIEW_OPTIONS.map((option) => {
             const isSelected = currentCoursesView === option.value;
             return (

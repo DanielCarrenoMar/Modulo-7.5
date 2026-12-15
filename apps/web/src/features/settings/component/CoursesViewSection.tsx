@@ -7,6 +7,7 @@ import { Card } from "../../../component/Card.tsx";
 
 const COURSES_VIEW_OPTIONS: ReadonlyArray<{ value: CoursesViewMode; label: string }> = [
   { value: "blocks", label: "Bloques" },
+  { value: "tabs", label: "Pestañas" },
   { value: "list", label: "Lista" },
 ];
 
@@ -19,7 +20,7 @@ export function CoursesViewSection() {
         <h3 className="text-sm font-semibold text-[var(--text-primary)]">Vista de materias</h3>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         {COURSES_VIEW_OPTIONS.map((option) => {
           const isSelected = currentCoursesView === option.value;
           return (

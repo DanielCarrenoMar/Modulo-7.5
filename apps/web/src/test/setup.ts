@@ -61,6 +61,7 @@ vi.mock("@phosphor-icons/react", () => {
     "CloudCheck",
     "Code",
     "Copy",
+    "DotsThree",
     "Exam",
     "Eye",
     "EyeSlash",

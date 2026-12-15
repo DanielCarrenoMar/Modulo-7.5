@@ -18,6 +18,7 @@ import { LoadingState } from "../../component/LoadingState.tsx";
 import { PullToRefresh } from "../../component/PullToRefresh.tsx";
 import { CourseBlockCard } from "./component/CourseBlockCard.tsx";
 import { CourseListRow } from "./component/CourseListRow.tsx";
+import { CourseTabCard } from "./component/CourseTabCard.tsx";
 import { DraggableCourseItem } from "./component/DraggableCourseItem.tsx";
 import { resolveCourseColor } from "./courseVisuals.ts";
 import { useLongPressDragReorder } from "./useLongPressDragReorder.ts";
@@ -166,10 +167,35 @@ export function CoursesDashboardPage() {
               </DraggableCourseItem>
             ))}
           </ul>
+        ) : viewMode === "tabs" ? (
+          <ul
+            data-testid="courses-tabs-view"
+            className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4"
+          >
+            {courses.map((course) => (
+              <DraggableCourseItem
+                key={course.id}
+                courseId={course.id}
+                canReorder={canReorder}
+                isDragging={activeDragId === course.id}
+                isDraggedOver={dragOverId === course.id}
+                dragOffset={activeDragId === course.id ? dragOffset : null}
+                registerItem={registerItem}
+                onPointerDown={handlePointerDown}
+                onClickCapture={handleClickCapture}
+                onContextMenu={handleContextMenu}
+              >
+                <CourseTabCard
+                  course={course}
+                  color={resolveCourseColor(course.id, customColors)}
+                />
+              </DraggableCourseItem>
+            ))}
+          </ul>
         ) : (
           <ul
             data-testid="courses-blocks-view"
-            className="-mx-4 grid grid-cols-2 gap-0 sm:grid-cols-3 md:mx-0 lg:grid-cols-3 xl:grid-cols-4"
+            className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4"
           >
             {courses.map((course) => (
               <DraggableCourseItem

@@ -41,10 +41,9 @@ export function BottomNav({ hasUnreadChat = false }: { hasUnreadChat?: boolean }
             to={to}
             end={end}
             className={({ isActive }) =>
-              `flex flex-col items-center justify-center gap-1 py-2 text-[10px] leading-tight font-medium transition lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-sm ${
-                isActive
-                  ? "font-semibold text-[var(--brand-secondary)] lg:bg-[var(--brand-secondary-soft)]"
-                  : "text-[var(--text-secondary)] opacity-60 hover:text-[var(--text-primary)] hover:opacity-100 lg:opacity-80 lg:hover:bg-[var(--surface-elevated)]"
+              `flex flex-col items-center justify-center gap-1 py-2 text-[10px] leading-tight font-medium transition lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-sm ${isActive
+                ? "font-semibold text-[var(--brand-secondary)] lg:bg-[var(--brand-secondary-soft)]"
+                : "text-[var(--text-secondary)] opacity-60 hover:text-[var(--text-primary)] hover:opacity-100 lg:opacity-80 lg:hover:bg-[var(--surface-elevated)]"
               }`
             }
           >

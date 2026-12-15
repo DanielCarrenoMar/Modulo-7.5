@@ -46,7 +46,7 @@ export function DraggableCourseItem({
       onClickCapture={onClickCapture}
       onContextMenu={onContextMenu}
       style={dragStyle}
-      className={`relative select-none ${
+      className={`relative select-none rounded-[20px] ${
         isDragging
           ? "z-30 cursor-grabbing touch-none opacity-90 shadow-xl"
           : "transition duration-150"
