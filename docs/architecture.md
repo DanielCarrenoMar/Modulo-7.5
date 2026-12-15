@@ -66,28 +66,14 @@ apps/web/src/
 │       ├── AppShell.tsx         # Layout mobile-first + cabecera + outlet
 │       └── BottomNav.tsx        # Inicio/Materias, Calendario, Novedades, Ajustes
 │
-├── lib/                         # Infraestructura transversal del cliente
-│   ├── canvas/
-│   │   ├── client.ts            # Cliente HTTP funcional al Worker (/canvas/api/v1/* + paginación Link)
-│   │   ├── queries.ts           # Query keys tipadas + queryOptions compartidas
-│   │   └── errors.ts            # Errores tipados como objetos planos / uniones discriminadas
-│   ├── storage/
-│   │   ├── preferences.ts       # PAT, tema, paletas locales y límite de descarga automática offline (10 MB por defecto) [F2] en localStorage (lectura síncrona, sin efectos innecesarios)
-│   │   └── db.ts                # [Fase 2] Adaptador funcional sobre IndexedDB / Modulo7DB
-│   ├── html/
-│   │   └── sanitize.ts          # Sanitización XSS para Pages, Syllabus y Announcements
-│   ├── theme/
-│   │   ├── ThemeProvider.tsx    # system | light | dark sincronizado con clase .dark y aplicación de paletas [F2]
-│   │   └── palettes.ts          # [Fase 2] Paletas predefinidas y gestión/derivación de tokens para paletas personalizadas locales
-│   └── pwa/                     # [Fase 2] Registro SW, estado offline y cuota de almacenamiento
-│
-├── repository/                  # Repositorios compartidos entre múltiples features (interfaz + adaptadores exportados como variables)
-│   ├── canvasRepository.ts      # Cliente Canvas API
-│   ├── driveRepository.ts       # Sincronización / respaldo con Google Drive
-│   └── calendar/
-│       ├── calendarRepository.ts        # Interfaz común CalendarRepository
-│       ├── localCalendarRepository.ts   # Adaptador local sobre IndexedDB (lib/storage/db.ts)
-│       └── remoteCalendarRepository.ts  # Adaptador remoto sobre Worker HTTP (token desde lib/auth/canvasSession.ts)
+├── lib/                         # Infraestructura transversal del cliente (agrupada por responsabilidad)
+│   ├── auth/                    # Sesiones y credenciales (Canvas PAT, Google Drive, MCP)
+│   ├── canvas/                  # Cliente Canvas API, queries TanStack, scheduler, errores y caché
+│   ├── sync/                    # Motor local-first: IndexedDB (db.ts), localStorage, sync offline/remota, calendario y Drive
+│   ├── platform/                # Capacidades de dispositivo y runtime (PWA/conectividad, chunk recovery, Push, App Updates, deviceService)
+│   ├── mcp/                     # Integración con puente MCP y documento activo
+│   ├── ui/                      # Preferencias, tema/paletas, toasts, sanitización HTML y parser Markdown
+│   └── domain/                  # Lógica y stores de dominio compartidos entre múltiples features
 │
 ├── ui/                          # Primitivos visuales puros con Tailwind v4 (sin estado de negocio)
 │   ├── Modulo7Logo.tsx
@@ -96,12 +82,12 @@ apps/web/src/
 │   ├── ExternalRedirectCard.tsx # Tarjeta unificada para Quizzes, Submissions y Discussions
 │   └── SanitizedHtml.tsx        # Render seguro de HTML sanitizado
 │
-├── features/                    # Verticales de negocio (componentes + hooks + repository/ cuando es exclusivo de la feature)
+├── features/                    # Verticales de negocio (páginas, componentes y servicios)
 │   ├── auth/                    # [Fase 1] Onboarding PAT, validación /users/self/profile, logout
-│   ├── courses/                 # [Fase 1] Dashboard favoritos, "Todas las materias", detalle del curso, repository/notebookRepository.ts
+│   ├── courses/                 # [Fase 1] Dashboard favoritos, "Todas las materias", detalle del curso
 │   ├── calendar/                # [Fase 1] Entregas próximas, exportación .ics y Google Calendar (+ webcal en F3)
-│   ├── activity/                # [Fase 1–2] Feed unificado de notas base 20 + score_statistics + diffs + repository/{activityRepository,localActivityRepository,remoteActivityRepository}.ts
-│   ├── settings/                # [Fase 1–4] Tema y paletas locales [F2], PAT/logout, caché y límite de descarga offline [F2], Push [F3] + repository/{pushPreferencesRepository,localPushPreferencesRepository,remotePushPreferencesRepository}.ts, IA BYOK [F4]
+│   ├── activity/                # [Fase 1–2] Feed unificado de notas base 20 + score_statistics + diffs
+│   ├── settings/                # [Fase 1–4] Tema y paletas locales [F2], PAT/logout, caché y límite de descarga offline [F2], Push [F3], IA BYOK [F4]
 │   ├── files/                   # [Fase 2] Visor PDF.js, compartir nativo, caché de blobs por materia
 │   ├── search/                  # [Fase 2] Índice offline con MiniSearch
 │   └── ai-planner/              # [Fase 4] Adaptadores funcionales AiProviderAdapter + flujo en 4 pasos
@@ -111,11 +97,11 @@ apps/web/src/
 
 Reglas de diseño en `apps/web`:
 
-- **Dependencias unidireccionales:** `app/` → `features/` → (`lib/` + `repository/` + `ui/` + `@modulo7/shared`). Una feature no importa internos de otra feature.
-- **Repositorios local + remoto bajo interfaz común:** los datos persistidos tanto en local como en remoto se encapsulan detrás de una interfaz común con dos adaptadores exportados directamente como **variables** (objetos que implementan la interfaz, **no** funciones fábrica) y **sin parámetros** (`local*Repository` y `remote*Repository`), donde los adaptadores remotos obtienen el token directamente desde `lib/auth/canvasSession.ts` sin recibir dependencias ni credenciales por parámetro. Los repositorios compartidos viven en `repository/<dominio>/` (`repository/calendar/`) y los exclusivos de una feature viven en `features/<feature>/repository/` (`features/settings/repository/`, `features/activity/repository/`).
-- **Puente limpio hacia Local-First (Fase 2):** los hooks de `features/` consumen `lib/canvas/queries.ts`. En Fase 2, el almacenamiento local en `lib/storage/db.ts` se integra detrás de esos mismos `queryFn` (_stale-while-revalidate_ + cálculo de `assignmentDiffs`) sin reescribir pantallas ni componentes.
+- **Dependencias unidireccionales:** `app/` → `features/` → (`lib/` + `component/` + `@modulo7/shared`). Una feature no importa internos de otra feature.
+- **Repositorios local + remoto bajo interfaz común:** los datos persistidos tanto en local como en remoto se encapsulan detrás de una interfaz común con dos adaptadores exportados directamente como **variables** (objetos que implementan la interfaz, **no** funciones fábrica) y **sin parámetros** (`local*Repository` y `remote*Repository`), donde los adaptadores remotos obtienen el token directamente desde `lib/auth/canvasSession.ts` sin recibir dependencias ni credenciales por parámetro. Los repositorios compartidos viven en `lib/sync/` (`calendarRepository`) o `lib/ui/preferences/`, mientras que los exclusivos de una feature viven en su propia carpeta (`features/activity/`, `features/courses/`).
+- **Puente limpio hacia Local-First (Fase 2):** los hooks de `features/` consumen `lib/canvas/queries.ts`. En Fase 2, el almacenamiento local en `lib/sync/db.ts` se integra detrás de esos mismos `queryFn` (_stale-while-revalidate_ + cálculo de `assignmentDiffs`) sin reescribir pantallas ni componentes.
 - **Compatibilidad estricta con React Compiler (`oxlint`):** evitar `useEffect` para derivar estado o leer `localStorage` (`set-state-in-effect: error`); usar inicializadores puros en `useState(() => ...)` y `useSyncExternalStore` para estado externo (`localStorage`, `matchMedia`, `navigator.onLine`).
-- **Notificaciones y errores transitorios con Toast Unificado:** toda notificación transitoria, confirmación de acción o mensaje de error no bloqueante (como errores de red, validaciones de acciones rápidas o avisos de configuración pendiente) debe usar **siempre** el sistema de toast unificado (`toast` de `lib/toast/toastStore.ts` o `useToast` de `lib/toast/useToast.ts`, renderizado globalmente por `ui/toast/ToastViewport.tsx`). No crear banners/toasts paralelos ni duplicar el mensaje en tarjetas o alertas inline fuera de formularios/modales donde la validación pertenezca a un campo específico.
+- **Notificaciones y errores transitorios con Toast Unificado:** toda notificación transitoria, confirmación de acción o mensaje de error no bloqueante (como errores de red, validaciones de acciones rápidas o avisos de configuración pendiente) debe usar **siempre** el sistema de toast unificado (`toast` de `lib/ui/toast/toastStore.ts` o `useToast` de `lib/ui/toast/useToast.ts`, renderizado globalmente por `component/toast/ToastViewport.tsx`). No crear banners/toasts paralelos ni duplicar el mensaje en tarjetas o alertas inline fuera de formularios/modales donde la validación pertenezca a un campo específico.
 
 ### 2.3 Arquitectura Interna de `apps/worker` (Edge Clean con Inyección Funcional)
 
