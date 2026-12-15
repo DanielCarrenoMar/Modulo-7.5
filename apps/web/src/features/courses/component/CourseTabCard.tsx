@@ -1,6 +1,7 @@
 import type { CanvasCourse } from "@modulo7/shared";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Link } from "react-router";
+import { useCachedImageUrl } from "../../../lib/sync/imageCache.ts";
 
 interface CourseTabCardProps {
   course: CanvasCourse;
@@ -12,6 +13,14 @@ export function CourseTabCard({ course, color }: CourseTabCardProps) {
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, "");
   const sheenId = `tab-card-sheen-${safeId}`;
   const clipId = `tab-card-clip-${safeId}`;
+
+  const resolvedImageUrl = useCachedImageUrl(course.image_download_url, {
+    courseId: course.id,
+    isCourseCover: true,
+  });
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const imageFailed = Boolean(resolvedImageUrl && failedUrl === resolvedImageUrl);
+  const imageUrl = !imageFailed && resolvedImageUrl ? resolvedImageUrl : null;
 
   const subtitle =
     course.course_code && course.course_code.trim() !== course.name.trim()
@@ -40,14 +49,28 @@ export function CourseTabCard({ course, color }: CourseTabCardProps) {
           className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/12 via-transparent to-black/10"
         />
 
-        {/* Soft pastel inset backing sheet visible at top-right */}
+        {/* Inset backing sheet visible at top-right (shows course cover photo when available) */}
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-[9px] top-[9px] bottom-[22%] rounded-[16px] transition duration-200 group-hover:translate-y-[-1px]"
+          aria-hidden={!imageUrl}
+          className="pointer-events-none absolute inset-x-[9px] top-[9px] bottom-[34%] overflow-hidden rounded-[16px] transition duration-200 group-hover:translate-y-[-1px]"
           style={{
             backgroundColor: `color-mix(in srgb, ${color} 18%, white)`,
           }}
-        />
+        >
+          {imageUrl ? (
+            <img
+              src={imageUrl}
+              data-original-src={course.image_download_url ?? undefined}
+              alt={course.name}
+              loading="lazy"
+              draggable={false}
+              onError={() => {
+                setFailedUrl(imageUrl);
+              }}
+              className="h-full w-full object-cover"
+            />
+          ) : null}
+        </div>
 
         {/* Front tabbed pocket with soft 3D matte lighting */}
         <svg

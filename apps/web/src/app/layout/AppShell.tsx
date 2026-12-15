@@ -338,9 +338,10 @@ export function AppShell() {
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
   });
-  const hasUnreadChat = (chatConversationsQuery.data ?? []).some(
+  const unreadChatCount = (chatConversationsQuery.data ?? []).filter(
     (conv) => conv.workflow_state === "unread",
-  );
+  ).length;
+  const hasUnreadChat = unreadChatCount > 0;
   const seenUnreadMessageKeysRef = useRef<Set<string> | null>(null);
 
   useEffect(() => {
@@ -456,8 +457,8 @@ export function AppShell() {
         <div
           className={`bg-[var(--surface-bg)] text-[var(--text-primary)] lg:pl-64 xl:pl-72 ${
             isChatRoute
-              ? "flex h-dvh flex-col overflow-hidden pb-16 lg:pb-0"
-              : "min-h-dvh pb-20 lg:pb-0"
+              ? "flex h-dvh flex-col overflow-hidden pb-20 lg:pb-0"
+              : "min-h-dvh pb-24 lg:pb-0"
           }`}
         >
           <header className="sticky top-0 z-30 bg-[var(--surface-bg)]/90 backdrop-blur-md">
@@ -611,7 +612,7 @@ export function AppShell() {
             <Outlet />
           </main>
 
-          <BottomNav hasUnreadChat={hasUnreadChat} />
+          <BottomNav hasUnreadChat={hasUnreadChat} unreadChatCount={unreadChatCount} />
 
           <RenewTokenModal
             open={patExpired && !renewModalDismissed}

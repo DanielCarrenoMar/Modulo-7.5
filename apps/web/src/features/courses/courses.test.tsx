@@ -257,6 +257,14 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     expect(await screen.findByTestId("courses-tabs-view")).toBeInTheDocument();
     expect(screen.queryByTestId("courses-blocks-view")).not.toBeInTheDocument();
     expect(screen.queryByTestId("courses-list-view")).not.toBeInTheDocument();
+    const tabCoursePhoto = screen.getByRole("img", { name: "Ingeniería de Software II" });
+    expect(tabCoursePhoto).toHaveAttribute(
+      "src",
+      "https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg",
+    );
+    expect(
+      screen.queryByRole("img", { name: "Sistemas Distribuidos" }),
+    ).not.toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByTestId("course-tab-frame-102")).toHaveStyle({
         backgroundColor: "rgb(194, 94, 0)",
