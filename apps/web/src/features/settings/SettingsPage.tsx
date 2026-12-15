@@ -7,6 +7,7 @@ import {
   HardDrives,
   Info,
   Palette,
+  PlugsConnected,
   ShieldCheck,
   Sparkle,
 } from "@phosphor-icons/react";
@@ -14,6 +15,7 @@ import { useEffect, useState } from "react";
 import { useAiProviderConfig } from "../../lib/ai/config.ts";
 import { AI_PROVIDER_CATALOG } from "../../lib/ai/models.ts";
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
+import { useMcpBridgeConfig } from "../../lib/mcp/mcpBridge.ts";
 import { setDeletedCalendarEventUidsCache, useStorageUsage } from "./settingsService.ts";
 import {
   deleteServerSyncOnWorker,
@@ -80,6 +82,7 @@ export function SettingsPage() {
   const lastSyncedAt = useLastSyncedAt();
   const aiProviderConfig = useAiProviderConfig();
   const googleDriveSession = useGoogleSession();
+  const mcpBridgeConfig = useMcpBridgeConfig();
 
   const [serverUpdatedAt, setServerUpdatedAt] = useState<string | null>(null);
   const [isSubmittingServerSync, setIsSubmittingServerSync] = useState(false);
@@ -333,6 +336,16 @@ export function SettingsPage() {
           title="Servicios de Google"
           subtitle={googleDriveSession?.email || undefined}
         />
+        <div className="hidden md:block">
+          <SettingsNavRow
+            to="/settings/mcp"
+            icon={PlugsConnected}
+            iconColorClassName="bg-violet-500"
+            title="MCP Local"
+            subtitle={mcpBridgeConfig.enabled ? mcpBridgeConfig.url : undefined}
+            value={mcpBridgeConfig.enabled ? "Activo" : "Inactivo"}
+          />
+        </div>
       </SettingsGroup>
 
       <SettingsGroup title="Cuenta">

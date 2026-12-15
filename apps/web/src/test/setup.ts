@@ -97,6 +97,7 @@ vi.mock("@phosphor-icons/react", () => {
     "PawPrint",
     "PencilSimple",
     "Percent",
+    "PlugsConnected",
     "Plus",
     "Quotes",
     "ShareNetwork",

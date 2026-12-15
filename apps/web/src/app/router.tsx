@@ -28,6 +28,7 @@ import { AboutSettingsPage } from "../features/settings/AboutSettingsPage.tsx";
 import { AiSettingsPage } from "../features/settings/AiSettingsPage.tsx";
 import { AppearanceSettingsPage } from "../features/settings/AppearanceSettingsPage.tsx";
 import { GoogleDriveSettingsPage } from "../features/settings/GoogleDriveSettingsPage.tsx";
+import { McpSettingsPage } from "../features/settings/McpSettingsPage.tsx";
 import { NotificationSettingsPage } from "../features/settings/NotificationSettingsPage.tsx";
 import { PrivacySettingsPage } from "../features/settings/PrivacySettingsPage.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
@@ -103,6 +104,7 @@ export function createAppRoutes(): RouteObject[] {
         <Route path="/settings/courses" element={<Navigate to="/settings/appearance" replace />} />
         <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
         <Route path="/settings/ai" element={<AiSettingsPage />} />
+        <Route path="/settings/mcp" element={<McpSettingsPage />} />
         <Route path="/settings/privacy" element={<PrivacySettingsPage />} />
         <Route path="/settings/about" element={<AboutSettingsPage />} />
         <Route path="/settings/privacy-policy" element={<PrivacyPolicyPage />} />

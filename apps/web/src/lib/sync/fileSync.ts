@@ -16,6 +16,7 @@ import {
   setCourseFilesForbidden,
 } from "../storage/db.ts";
 import { getStoredAutoDownloadLimitMb } from "../preferences/preferencesStore.ts";
+import { syncLibraryToMcpBridge } from "../mcp/mcpSync.ts";
 import {
   BYTES_PER_MEGABYTE,
   canRunOfflineSync,
@@ -124,6 +125,7 @@ export async function downloadAndCacheFile(
         )
         .catch(() => {});
     }
+    void syncLibraryToMcpBridge();
     return { ok: true as const, blob, contentType: mimeType };
   }
 
