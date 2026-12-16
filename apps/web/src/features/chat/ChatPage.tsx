@@ -614,6 +614,19 @@ export function ChatPage() {
     }
   }
 
+  function startReplyToMessage(msg: CanvasConversationMessage) {
+    const authorName =
+      participants.find((p) => p.id === msg.author_id)?.name ??
+      (selfId !== undefined && msg.author_id === selfId ? "Tú" : headerTitle);
+    setReplyDraft({
+      messageId: msg.id,
+      authorName,
+      preview:
+        getConversationPreviewText(msg.body) ||
+        (msg.attachments && msg.attachments.length > 0 ? "Adjunto" : "Mensaje"),
+    });
+  }
+
   async function handleDownloadAttachment(attachment: CanvasConversationAttachment) {
     if (!token) {
       return;
@@ -698,14 +711,7 @@ export function ChatPage() {
         onReplySelected={() => {
           const msg = selectedMessagesList[0];
           if (!msg) return;
-          const authorName =
-            participants.find((p) => p.id === msg.author_id)?.name ??
-            (selfId !== undefined && msg.author_id === selfId ? "Tú" : headerTitle);
-          setReplyDraft({
-            messageId: msg.id,
-            authorName,
-            preview: getConversationPreviewText(msg.body) || "Mensaje",
-          });
+          startReplyToMessage(msg);
           setSelectionMode(false);
           setSelectedMessageIds(new Set());
         }}
@@ -775,6 +781,7 @@ export function ChatPage() {
         selectionMode={selectionMode}
         highlightedMessageId={highlightedMessageId}
         activeSearchMatchId={activeSearchMatchId}
+        token={token}
         messagesEndRef={messagesEndRef}
         scrollContainerRef={scrollContainerRef}
         onRequestImportCalendar={(cardKey, payload) => {
@@ -799,6 +806,7 @@ export function ChatPage() {
           });
         }}
         onJumpToMessage={jumpToMessage}
+        onReplyToMessage={startReplyToMessage}
         onDownloadAttachment={(att) => {
           void handleDownloadAttachment(att);
         }}

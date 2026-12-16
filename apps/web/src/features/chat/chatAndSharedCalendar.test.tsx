@@ -888,4 +888,132 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     expect(within(confirmDialog).getByText("Evento 5")).toBeInTheDocument();
     expect(within(confirmDialog).getByText("Evento 6")).toBeInTheDocument();
   });
+
+  it("allows replying to any message by swiping it to the right", async () => {
+    const user = userEvent.setup();
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () => HttpResponse.json(MOCK_CONVERSATIONS)),
+      http.get("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json({
+          ...MOCK_CONVERSATION_DETAIL,
+          messages: [
+            {
+              id: 9701,
+              created_at: "2026-12-04T15:25:00Z",
+              body: "Desliza este mensaje para responder",
+              author_id: 3001,
+            },
+          ],
+        }),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+    await user.click(await screen.findByText("María Gómez"));
+
+    const msgText = await screen.findByText("Desliza este mensaje para responder");
+    const msgRow = msgText.closest("#message-9701");
+    expect(msgRow).not.toBeNull();
+
+    fireEvent.pointerDown(msgRow!, { clientX: 20, clientY: 100, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(msgRow!, { clientX: 90, clientY: 102, pointerId: 1 });
+    fireEvent.pointerUp(msgRow!, { clientX: 90, clientY: 102, pointerId: 1 });
+
+    expect(await screen.findByText(/Respondiendo a María Gómez/i)).toBeInTheDocument();
+    expect(screen.getAllByText("Desliza este mensaje para responder").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("renders image and audio attachments inline, opens large image preview on click, and provides a 3-dots menu to download", async () => {
+    const user = userEvent.setup();
+    const downloadedUrls: string[] = [];
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () => HttpResponse.json(MOCK_CONVERSATIONS)),
+      http.get("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json({
+          ...MOCK_CONVERSATION_DETAIL,
+          messages: [
+            {
+              id: 9801,
+              created_at: "2026-12-04T15:25:00Z",
+              body: "Mira esta foto",
+              author_id: 3001,
+              attachments: [
+                {
+                  id: 501,
+                  display_name: "pizarra.png",
+                  filename: "pizarra.png",
+                  "content-type": "image/png",
+                  url: "https://ucab.instructure.com/files/501/download",
+                },
+              ],
+            },
+            {
+              id: 9802,
+              created_at: "2026-12-04T15:26:00Z",
+              body: "Escucha el audio",
+              author_id: 3001,
+              attachments: [
+                {
+                  id: 502,
+                  display_name: "nota-voz.mp3",
+                  filename: "nota-voz.mp3",
+                  "content-type": "audio/mpeg",
+                  url: "https://ucab.instructure.com/files/502/download",
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+      http.get("*/canvas/download", ({ request }) => {
+        const target = new URL(request.url).searchParams.get("url") ?? "";
+        downloadedUrls.push(target);
+        if (target.includes("501")) {
+          return new HttpResponse(new Uint8Array([137, 80, 78, 71]), {
+            headers: { "Content-Type": "image/png" },
+          });
+        }
+        return new HttpResponse(new Uint8Array([73, 68, 51]), {
+          headers: { "Content-Type": "audio/mpeg" },
+        });
+      }),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+    await user.click(await screen.findByText("María Gómez"));
+
+    // Image is rendered inline
+    const inlineImg = await screen.findByRole("img", { name: "pizarra.png" });
+    expect(inlineImg).toBeInTheDocument();
+
+    // Audio is rendered inline with controls
+    const audioEl = await screen.findByLabelText("nota-voz.mp3");
+    expect(audioEl.tagName).toBe("AUDIO");
+    expect(audioEl).toHaveAttribute("controls");
+
+    // Clicking the image opens the large image preview dialog
+    await user.click(screen.getByRole("button", { name: /ampliar imagen pizarra\.png/i }));
+    const dialog = await screen.findByRole("dialog", { name: /vista previa de imagen/i });
+    expect(within(dialog).getByRole("img", { name: "pizarra.png" })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: /cerrar vista previa/i }));
+    expect(screen.queryByRole("dialog", { name: /vista previa de imagen/i })).not.toBeInTheDocument();
+
+    // 3-dots menu on the message allows downloading the attachment
+    const menuButtons = screen.getAllByRole("button", { name: /opciones del mensaje/i });
+    expect(menuButtons.length).toBe(2);
+    await user.click(menuButtons[0]!);
+
+    const downloadItem = await screen.findByRole("menuitem", { name: /descargar/i });
+    const countBeforeClick = downloadedUrls.length;
+    await user.click(downloadItem);
+    await waitFor(() => {
+      expect(downloadedUrls.length).toBeGreaterThan(countBeforeClick);
+    });
+    expect(downloadedUrls).toContain("https://ucab.instructure.com/files/501/download");
+  });
 });
