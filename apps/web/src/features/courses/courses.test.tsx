@@ -251,7 +251,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
     await user.click(screen.getByRole("link", { name: /apariencia/i }));
     const blocksButton = screen.getByRole("button", { name: /bloques/i });
-    const listButton = screen.getByRole("button", { name: /lista/i });
+    const listButton = screen.getByRole("button", { name: /filas/i });
     expect(blocksButton).toHaveAttribute("aria-pressed", "true");
     expect(listButton).toHaveAttribute("aria-pressed", "false");
 
@@ -277,7 +277,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
 
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
     await user.click(screen.getByRole("link", { name: /apariencia/i }));
-    const tabsButton = screen.getByRole("button", { name: /pestañas/i });
+    const tabsButton = screen.getByRole("button", { name: /carpetas/i });
     await user.click(tabsButton);
     expect(tabsButton).toHaveAttribute("aria-pressed", "true");
 
