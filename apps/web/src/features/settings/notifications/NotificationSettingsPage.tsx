@@ -257,6 +257,22 @@ export function NotificationSettingsPage() {
     });
   }
 
+  function handleToggleFiles() {
+    const previous = getStoredPushPreferences();
+    const nextEnabled = !previous.fileNotificationsEnabled;
+    if (!ensureServerSyncEnabled(nextEnabled)) {
+      return;
+    }
+    const next: PushPreferences = {
+      ...previous,
+      fileNotificationsEnabled: nextEnabled,
+    };
+    setStoredPushPreferences(next);
+    void syncPreferencesToWorker(next, {
+      needsPushSubscription: nextEnabled && !hasSubscribedPush,
+    });
+  }
+
   function handleToggleReminders() {
     const previous = getStoredPushPreferences();
     const nextEnabled = !previous.remindersEnabled;
@@ -377,6 +393,12 @@ export function NotificationSettingsPage() {
           onToggle={handleToggleGrades}
         />
         <SwitchRow
+          id="push-files-switch"
+          label="Notificaciones de archivos"
+          checked={Boolean(preferences.fileNotificationsEnabled)}
+          onToggle={handleToggleFiles}
+        />
+        <SwitchRow
           id="push-messages-switch"
           label="Notificaciones de mensajes"
           checked={Boolean(preferences.messageNotificationsEnabled)}
@@ -424,6 +446,7 @@ export function NotificationSettingsPage() {
           }
           pushFeaturesEnabled={
             preferences.gradeNotificationsEnabled ||
+            Boolean(preferences.fileNotificationsEnabled) ||
             preferences.remindersEnabled ||
             Boolean(preferences.messageNotificationsEnabled)
           }

@@ -93,6 +93,7 @@ describe("preferencesStore", () => {
 
     expect(getStoredPushPreferences()).toEqual({
       gradeNotificationsEnabled: true,
+      fileNotificationsEnabled: false,
       remindersEnabled: false,
       reminderWindowsHours: [48, 24],
       calendarFeedEnabled: false,
@@ -101,6 +102,7 @@ describe("preferencesStore", () => {
 
     const next = {
       ...DEFAULT_PUSH_PREFERENCES,
+      fileNotificationsEnabled: true,
       remindersEnabled: true,
       calendarFeedEnabled: true,
     };

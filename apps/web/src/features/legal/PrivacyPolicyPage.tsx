@@ -91,9 +91,12 @@ export function PrivacyPolicyPage({ standalone = false }: PrivacyPolicyPageProps
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
             Solo si activas explícitamente el <strong>Almacenamiento remoto</strong> en Ajustes,
             nuestro servidor privado almacena tu identificador de usuario de Módulo 7 (
-            <code>user_id</code>, sin guardar tu token personal), marcas de última conexión y
-            lectura de novedades, eventos personalizados y colores de materias si habilitas el feed{" "}
-            <code>.ics</code>, eventos eliminados y tu suscripción Web Push para recordatorios.
+            <code>user_id</code>), marcas de última conexión y lectura de novedades, eventos
+            personalizados y colores de materias si habilitas el feed <code>.ics</code>, eventos
+            eliminados y tu suscripción Web Push para recordatorios. Únicamente si además activas
+            las notificaciones de calificaciones o de archivos, el servidor almacena tu token
+            personal cifrado con AES-256-GCM y los estados de notas/archivos de tus cursos favoritos
+            (y los elimina al desactivar esas opciones o el almacenamiento remoto).
           </p>
         </section>
 

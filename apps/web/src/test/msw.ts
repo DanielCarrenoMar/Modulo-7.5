@@ -208,6 +208,7 @@ export const defaultCanvasHandlers = [
       feedToken: null,
       preferences: {
         gradeNotificationsEnabled: false,
+        fileNotificationsEnabled: false,
         remindersEnabled: false,
         reminderWindowsHours: [168, 72, 24],
         calendarFeedEnabled: false,
@@ -225,6 +226,7 @@ export const defaultCanvasHandlers = [
       feedToken: null,
       preferences: {
         gradeNotificationsEnabled: false,
+        fileNotificationsEnabled: false,
         remindersEnabled: false,
         reminderWindowsHours: [168, 72, 24],
         calendarFeedEnabled: false,

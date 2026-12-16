@@ -4,6 +4,9 @@ import {
   isActiveCustomEvent,
   mergeCustomCalendarEvents,
   parseCustomEventIdFromUid,
+  type CanvasAssignment,
+  type CanvasCourse,
+  type CanvasFile,
   type CustomCalendarEvent,
   type PushPreferences,
   type WebPushSubscriptionPayload,
@@ -11,9 +14,17 @@ import {
 import { Hono, type Context } from "hono";
 import type { WorkerHonoEnv } from "../appEnv.ts";
 import type { StoredGlobalState, StoredUserRecord, WorkerStore } from "../db/repositories.ts";
-import type { WebPushDispatchMessage, WorkerEnv } from "../env.ts";
+import { resolveCanvasOrigin, type WebPushDispatchMessage, type WorkerEnv } from "../env.ts";
 import { requireCanvasAuth, requireStore } from "../middleware.ts";
-import { detectDueReminders } from "../services/gradeMonitor.ts";
+import { decryptCanvasToken, encryptCanvasToken } from "../security/tokenCrypto.ts";
+import { fetchCanvasJsonResult } from "../services/canvasUpstream.ts";
+import {
+  buildFilePushMessages,
+  detectFileUpdates,
+  type CourseCanvasFile,
+} from "../services/fileMonitor.ts";
+import { detectDueReminders, detectGradeUpdates } from "../services/gradeMonitor.ts";
+import { WebPushDeliveryError } from "../services/webPush.ts";
 
 const LAST_SEEN_THROTTLE_MS = 24 * 60 * 60 * 1000;
 
@@ -31,6 +42,7 @@ function resolveNextLastSeenAt(previousLastSeenAt: string | null, nowMs: number)
 
 const DEFAULT_PREFERENCES: PushPreferences = {
   gradeNotificationsEnabled: false,
+  fileNotificationsEnabled: false,
   remindersEnabled: false,
   reminderWindowsHours: [168, 72, 24],
   calendarFeedEnabled: false,
@@ -79,6 +91,8 @@ function normalizePreferences(
   return {
     gradeNotificationsEnabled:
       input?.gradeNotificationsEnabled ?? fallback.gradeNotificationsEnabled,
+    fileNotificationsEnabled:
+      input?.fileNotificationsEnabled ?? fallback.fileNotificationsEnabled ?? false,
     remindersEnabled: input?.remindersEnabled ?? fallback.remindersEnabled,
     reminderWindowsHours: Array.isArray(windows)
       ? windows.filter((value) => typeof value === "number" && Number.isFinite(value) && value > 0)
@@ -87,6 +101,25 @@ function normalizePreferences(
     messageNotificationsEnabled:
       input?.messageNotificationsEnabled ?? fallback.messageNotificationsEnabled ?? false,
   };
+}
+
+function wantsCanvasMonitoring(preferences: PushPreferences): boolean {
+  return Boolean(preferences.gradeNotificationsEnabled || preferences.fileNotificationsEnabled);
+}
+
+async function resolveMonitoringTokenUpdate(
+  preferences: PushPreferences,
+  pat: string,
+  existingEncryptedToken: string | null | undefined,
+  encryptionKey: string | undefined,
+): Promise<string | null> {
+  if (!wantsCanvasMonitoring(preferences)) {
+    return null;
+  }
+  if (!encryptionKey) {
+    return existingEncryptedToken ?? null;
+  }
+  return encryptCanvasToken(pat, encryptionKey);
 }
 
 function normalizeExpandedModules(input: unknown): Record<string, number[]> {
@@ -101,9 +134,7 @@ function normalizeExpandedModules(input: unknown): Record<string, number[]> {
     }
     const uniqueIds = Array.from(
       new Set(
-        moduleIds.filter(
-          (id): id is number => typeof id === "number" && Number.isFinite(id),
-        ),
+        moduleIds.filter((id): id is number => typeof id === "number" && Number.isFinite(id)),
       ),
     );
     if (uniqueIds.length > 0) {
@@ -158,6 +189,19 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
   const customEvents = mergeCustomCalendarEvents(existingCustomEvents, body.customEvents);
   const nowIso = Reflect.construct(Date, [nowMs]).toISOString();
 
+  const encryptedCanvasToken = await resolveMonitoringTokenUpdate(
+    preferences,
+    auth.pat,
+    existing?.encryptedCanvasToken,
+    c.env.TOKEN_ENCRYPTION_KEY,
+  );
+  const gradesSeededAt = preferences.gradeNotificationsEnabled
+    ? (existing?.gradesSeededAt ?? null)
+    : null;
+  const filesSeededAt = preferences.fileNotificationsEnabled
+    ? (existing?.filesSeededAt ?? null)
+    : null;
+
   const record: StoredUserRecord = {
     userId: auth.userId,
     subscription:
@@ -173,6 +217,9 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
       body.globalState !== undefined
         ? normalizeGlobalState(body.globalState)
         : (existing?.globalState ?? { expandedModules: {} }),
+    encryptedCanvasToken,
+    gradesSeededAt,
+    filesSeededAt,
     updatedAt: nowIso,
   };
 
@@ -180,6 +227,8 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
   await Promise.all([
     store.upsertCalendarEvents(auth.userId, customEvents, nowIso),
     store.addDeletedCanvasEventUids(auth.userId, deletedEventUids, nowIso),
+    ...(!preferences.gradeNotificationsEnabled ? [store.clearGradeStates(auth.userId)] : []),
+    ...(!preferences.fileNotificationsEnabled ? [store.clearFileStates(auth.userId)] : []),
   ]);
   const storedCustomEvents = await store.getCalendarEvents(auth.userId);
   return c.json({
@@ -239,6 +288,19 @@ pushAndCalendarRoutes.patch("/push/preferences", requireStore, requireCanvasAuth
     ? (existing.feedToken ?? generateOpaqueFeedToken())
     : null;
 
+  const encryptedCanvasToken = await resolveMonitoringTokenUpdate(
+    preferences,
+    auth.pat,
+    existing.encryptedCanvasToken,
+    c.env.TOKEN_ENCRYPTION_KEY,
+  );
+  const gradesSeededAt = preferences.gradeNotificationsEnabled
+    ? (existing.gradesSeededAt ?? null)
+    : null;
+  const filesSeededAt = preferences.fileNotificationsEnabled
+    ? (existing.filesSeededAt ?? null)
+    : null;
+
   const record: StoredUserRecord = {
     userId: auth.userId,
     subscription: existing.subscription,
@@ -250,10 +312,17 @@ pushAndCalendarRoutes.patch("/push/preferences", requireStore, requireCanvasAuth
     lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
     lastSeenActivityAt: existing.lastSeenActivityAt,
     globalState: existing.globalState ?? { expandedModules: {} },
+    encryptedCanvasToken,
+    gradesSeededAt,
+    filesSeededAt,
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   };
 
   await store.upsertUser(record);
+  await Promise.all([
+    ...(!preferences.gradeNotificationsEnabled ? [store.clearGradeStates(auth.userId)] : []),
+    ...(!preferences.fileNotificationsEnabled ? [store.clearFileStates(auth.userId)] : []),
+  ]);
   return c.json({ ok: true, enabled: true, feedToken, preferences });
 });
 
@@ -282,13 +351,27 @@ pushAndCalendarRoutes.get("/server-sync", requireStore, requireCanvasAuth, async
     });
   }
 
+  const preferences = normalizePreferences(existing.preferences);
   const nextLastSeenAt = resolveNextLastSeenAt(existing.lastSeenAt, nowMs);
+  const needsTokenRefresh =
+    wantsCanvasMonitoring(preferences) &&
+    Boolean(c.env.TOKEN_ENCRYPTION_KEY) &&
+    !existing.encryptedCanvasToken;
   let currentUpdatedAt = existing.updatedAt;
-  if (nextLastSeenAt !== existing.lastSeenAt) {
+  if (nextLastSeenAt !== existing.lastSeenAt || needsTokenRefresh) {
     currentUpdatedAt = Reflect.construct(Date, [nowMs]).toISOString();
+    const refreshedToken = needsTokenRefresh
+      ? await resolveMonitoringTokenUpdate(
+          preferences,
+          auth.pat,
+          existing.encryptedCanvasToken,
+          c.env.TOKEN_ENCRYPTION_KEY,
+        )
+      : (existing.encryptedCanvasToken ?? null);
     await store.upsertUser({
       ...existing,
       lastSeenAt: nextLastSeenAt,
+      encryptedCanvasToken: refreshedToken,
       updatedAt: currentUpdatedAt,
     });
   }
@@ -299,7 +382,6 @@ pushAndCalendarRoutes.get("/server-sync", requireStore, requireCanvasAuth, async
     store.getCalendarEvents(auth.userId),
     store.getDeletedCanvasEventUids(auth.userId),
   ]);
-  const preferences = normalizePreferences(existing.preferences);
 
   return c.json({
     ok: true,
@@ -612,57 +694,290 @@ pushAndCalendarRoutes.on(
   },
 );
 
-export async function runScheduledNotifications(
-  _env: WorkerEnv,
+async function dispatchPushSafely(
   store: WorkerStore,
-  _fetchImpl: typeof fetch,
+  user: StoredUserRecord,
+  message: WebPushDispatchMessage,
+  sendWebPush: (message: WebPushDispatchMessage) => Promise<void>,
+  nowIso: string,
+): Promise<{ delivered: boolean; subscriptionExpired: boolean }> {
+  try {
+    await sendWebPush(message);
+    return { delivered: true, subscriptionExpired: false };
+  } catch (error) {
+    if (error instanceof WebPushDeliveryError && (error.status === 404 || error.status === 410)) {
+      await store.upsertUser({
+        ...user,
+        subscription: null,
+        updatedAt: nowIso,
+      });
+      return { delivered: false, subscriptionExpired: true };
+    }
+    return { delivered: false, subscriptionExpired: false };
+  }
+}
+
+export async function runScheduledNotifications(
+  env: WorkerEnv,
+  store: WorkerStore,
+  fetchImpl: typeof fetch,
   sendWebPush: (message: WebPushDispatchMessage) => Promise<void>,
   nowMs: number,
 ): Promise<void> {
   const users = await store.listActiveUsers();
+  const nowIso = Reflect.construct(Date, [nowMs]).toISOString();
+  const canvasOrigin = resolveCanvasOrigin(env);
 
-  for (const user of users) {
-    const wantsReminders = user.preferences.remindersEnabled;
-    if (!wantsReminders || !user.subscription) {
+  for (const initialUser of users) {
+    let currentUser = initialUser;
+    if (!currentUser.subscription) {
       continue;
     }
 
-    const storedCustomEvents = await store.getCalendarEvents(user.userId);
-    const customEvents = customEventsToCalendarEvents(storedCustomEvents, {
-      now: nowMs,
-      courseColorById: user.courseColors,
-    });
-
-    const sentKeys = await store.getSentReminderKeys(user.userId);
-    const reminders = detectDueReminders(customEvents, sentKeys, {
-      now: nowMs,
-      remindersEnabled: true,
-      reminderWindowsHours: user.preferences.reminderWindowsHours,
-    });
-
-    for (const reminder of reminders) {
-      await sendWebPush({
-        subscription: user.subscription,
-        payload: {
-          kind: "due_reminder",
-          title: reminder.title,
-          body: reminder.body,
-          tag: `reminder-${reminder.reminderKey}`,
-          url: "/calendar",
-          data: {
-            eventUid: reminder.eventUid,
-            courseId: reminder.courseId,
-            windowHours: reminder.windowHours,
-          },
-        },
+    const preferences = normalizePreferences(currentUser.preferences);
+    if (preferences.remindersEnabled) {
+      const storedCustomEvents = await store.getCalendarEvents(currentUser.userId);
+      const customEvents = customEventsToCalendarEvents(storedCustomEvents, {
+        now: nowMs,
+        courseColorById: currentUser.courseColors,
       });
+
+      const sentKeys = await store.getSentReminderKeys(currentUser.userId);
+      const reminders = detectDueReminders(customEvents, sentKeys, {
+        now: nowMs,
+        remindersEnabled: true,
+        reminderWindowsHours: preferences.reminderWindowsHours,
+      });
+
+      const sentReminderKeys: string[] = [];
+      for (const reminder of reminders) {
+        if (!currentUser.subscription) {
+          break;
+        }
+        const outcome = await dispatchPushSafely(
+          store,
+          currentUser,
+          {
+            subscription: currentUser.subscription,
+            payload: {
+              kind: "due_reminder",
+              title: reminder.title,
+              body: reminder.body,
+              tag: `reminder-${reminder.reminderKey}`,
+              url: "/calendar",
+              data: {
+                eventUid: reminder.eventUid,
+                courseId: reminder.courseId,
+                windowHours: reminder.windowHours,
+              },
+            },
+          },
+          sendWebPush,
+          nowIso,
+        );
+        if (outcome.subscriptionExpired) {
+          currentUser = { ...currentUser, subscription: null, updatedAt: nowIso };
+          break;
+        }
+        if (outcome.delivered) {
+          sentReminderKeys.push(reminder.reminderKey);
+        }
+      }
+
+      if (sentReminderKeys.length > 0) {
+        await store.markRemindersSent(currentUser.userId, sentReminderKeys);
+      }
     }
 
-    if (reminders.length > 0) {
-      await store.markRemindersSent(
-        user.userId,
-        reminders.map((reminder) => reminder.reminderKey),
+    const wantsGrades = preferences.gradeNotificationsEnabled;
+    const wantsFiles = Boolean(preferences.fileNotificationsEnabled);
+    if (
+      (!wantsGrades && !wantsFiles) ||
+      !currentUser.subscription ||
+      !currentUser.encryptedCanvasToken ||
+      !env.TOKEN_ENCRYPTION_KEY
+    ) {
+      continue;
+    }
+
+    const pat = await decryptCanvasToken(
+      currentUser.encryptedCanvasToken,
+      env.TOKEN_ENCRYPTION_KEY,
+    );
+    if (!pat) {
+      continue;
+    }
+
+    const coursesResult = await fetchCanvasJsonResult<CanvasCourse[]>(
+      canvasOrigin,
+      "/api/v1/users/self/favorites/courses?per_page=100",
+      pat,
+      fetchImpl,
+    );
+    if (!coursesResult.ok) {
+      if (coursesResult.kind === "unauthorized") {
+        await store.upsertUser({
+          ...currentUser,
+          encryptedCanvasToken: null,
+          updatedAt: nowIso,
+        });
+      }
+      continue;
+    }
+
+    const favoriteCourses = coursesResult.data.filter(
+      (course) => course.workflow_state !== "completed" && course.workflow_state !== "deleted",
+    );
+    const courseNameById: Record<number, string> = {};
+    for (const course of favoriteCourses) {
+      courseNameById[course.id] = course.name || course.course_code || `Curso ${course.id}`;
+    }
+
+    if (wantsGrades && currentUser.subscription) {
+      const allAssignments: CanvasAssignment[] = [];
+      let authFailed = false;
+      for (const course of favoriteCourses) {
+        const assignmentsResult = await fetchCanvasJsonResult<CanvasAssignment[]>(
+          canvasOrigin,
+          `/api/v1/courses/${course.id}/assignments?per_page=100&include[]=submission&include[]=score_statistics`,
+          pat,
+          fetchImpl,
+        );
+        if (!assignmentsResult.ok) {
+          if (assignmentsResult.kind === "unauthorized") {
+            authFailed = true;
+            break;
+          }
+          continue;
+        }
+        allAssignments.push(...assignmentsResult.data);
+      }
+
+      if (authFailed) {
+        await store.upsertUser({
+          ...currentUser,
+          encryptedCanvasToken: null,
+          updatedAt: nowIso,
+        });
+        continue;
+      }
+
+      const previousGradeStates = await store.getGradeStates(currentUser.userId);
+      const gradeResult = detectGradeUpdates(
+        currentUser.userId,
+        allAssignments,
+        previousGradeStates,
+        courseNameById,
+        nowIso,
       );
+
+      if (!currentUser.gradesSeededAt) {
+        await store.upsertGradeStates(currentUser.userId, gradeResult.nextStates);
+        currentUser = { ...currentUser, gradesSeededAt: nowIso, updatedAt: nowIso };
+        await store.upsertUser(currentUser);
+      } else {
+        for (const update of gradeResult.updates) {
+          if (!currentUser.subscription) {
+            break;
+          }
+          const outcome = await dispatchPushSafely(
+            store,
+            currentUser,
+            {
+              subscription: currentUser.subscription,
+              payload: {
+                kind: "grade_update",
+                title: update.title,
+                body: update.body,
+                tag: `grade-${update.assignmentId}`,
+                url: `/courses/${update.courseId}`,
+                data: {
+                  courseId: update.courseId,
+                  assignmentId: update.assignmentId,
+                  scoreBase20: update.scoreBase20,
+                },
+              },
+            },
+            sendWebPush,
+            nowIso,
+          );
+          if (outcome.subscriptionExpired) {
+            currentUser = { ...currentUser, subscription: null, updatedAt: nowIso };
+            break;
+          }
+        }
+        await store.upsertGradeStates(currentUser.userId, gradeResult.nextStates);
+      }
+    }
+
+    if (wantsFiles && currentUser.subscription) {
+      const allCourseFiles: CourseCanvasFile[] = [];
+      let authFailed = false;
+      for (const course of favoriteCourses) {
+        const filesResult = await fetchCanvasJsonResult<CanvasFile[]>(
+          canvasOrigin,
+          `/api/v1/courses/${course.id}/files?per_page=100&sort=updated_at&order=desc`,
+          pat,
+          fetchImpl,
+        );
+        if (!filesResult.ok) {
+          if (filesResult.kind === "unauthorized") {
+            authFailed = true;
+            break;
+          }
+          // Canvas returns 403 when the instructor hides the Files tab for students.
+          continue;
+        }
+        for (const file of filesResult.data) {
+          allCourseFiles.push({ courseId: course.id, file });
+        }
+      }
+
+      if (authFailed) {
+        await store.upsertUser({
+          ...currentUser,
+          encryptedCanvasToken: null,
+          updatedAt: nowIso,
+        });
+        continue;
+      }
+
+      const previousFileStates = await store.getFileStates(currentUser.userId);
+      const fileResult = detectFileUpdates(
+        currentUser.userId,
+        allCourseFiles,
+        previousFileStates,
+        courseNameById,
+        nowIso,
+      );
+
+      if (!currentUser.filesSeededAt) {
+        await store.upsertFileStates(currentUser.userId, fileResult.nextStates);
+        currentUser = { ...currentUser, filesSeededAt: nowIso, updatedAt: nowIso };
+        await store.upsertUser(currentUser);
+      } else {
+        const pushPayloads = buildFilePushMessages(fileResult.updates);
+        for (const payload of pushPayloads) {
+          if (!currentUser.subscription) {
+            break;
+          }
+          const outcome = await dispatchPushSafely(
+            store,
+            currentUser,
+            {
+              subscription: currentUser.subscription,
+              payload,
+            },
+            sendWebPush,
+            nowIso,
+          );
+          if (outcome.subscriptionExpired) {
+            currentUser = { ...currentUser, subscription: null, updatedAt: nowIso };
+            break;
+          }
+        }
+        await store.upsertFileStates(currentUser.userId, fileResult.nextStates);
+      }
     }
   }
 }

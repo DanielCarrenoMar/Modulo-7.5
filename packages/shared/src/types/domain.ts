@@ -102,6 +102,7 @@ export interface SerializeSharedCalendarMessageInput {
 
 export interface PushPreferences {
   gradeNotificationsEnabled: boolean;
+  fileNotificationsEnabled?: boolean;
   remindersEnabled: boolean;
   reminderWindowsHours: number[];
   calendarFeedEnabled: boolean;

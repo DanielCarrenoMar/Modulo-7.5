@@ -9,6 +9,9 @@ CREATE TABLE IF NOT EXISTS users (
   last_seen_at TEXT,
   last_seen_activity_at TEXT,
   global_state_json TEXT NOT NULL DEFAULT '{}',
+  encrypted_canvas_token TEXT,
+  grades_seeded_at TEXT,
+  files_seeded_at TEXT,
   updated_at TEXT NOT NULL
 );
 
@@ -69,3 +72,18 @@ CREATE TABLE IF NOT EXISTS app_updates (
 
 CREATE INDEX IF NOT EXISTS idx_app_updates_published_at
   ON app_updates (published_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS file_states (
+  user_id TEXT NOT NULL,
+  file_id INTEGER NOT NULL,
+  course_id INTEGER NOT NULL,
+  display_name TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  file_updated_at TEXT,
+  state_hash TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, file_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_file_states_user_course
+  ON file_states (user_id, course_id);
