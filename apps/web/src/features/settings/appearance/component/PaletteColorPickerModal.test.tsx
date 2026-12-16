@@ -52,4 +52,28 @@ describe("PaletteColorPickerModal brightness slider", () => {
     fireEvent.click(screen.getByRole("button", { name: /guardar/i }));
     expect(onSave).toHaveBeenCalledWith("#bf0000");
   });
+
+  it("renders a color preview swatch on the left of the RGBA inputs that updates with the selected color", () => {
+    render(
+      <PaletteColorPickerModal
+        isOpen
+        label="Color de materia"
+        initialColor="#112233"
+        defaultColor="#112233"
+        onCancel={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    const swatch = screen.getByRole("img", { name: /color seleccionado/i });
+    const redInput = screen.getByLabelText("Rojo (R)");
+
+    expect(swatch.style.backgroundColor).toBe("rgb(17, 34, 51)");
+    expect(
+      Boolean(swatch.compareDocumentPosition(redInput) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    fireEvent.change(redInput, { target: { value: "255" } });
+    expect(swatch.style.backgroundColor).toBe("rgb(255, 34, 51)");
+  });
 });
