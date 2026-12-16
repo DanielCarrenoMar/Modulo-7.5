@@ -440,13 +440,7 @@ export function AppearanceSettingsPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="submit"
-                    className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
-                  >
-                    Guardar paleta
-                  </button>
+                <div className="flex items-center justify-between gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -456,6 +450,12 @@ export function AppearanceSettingsPage() {
                     className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)]"
                   >
                     Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+                  >
+                    Guardar paleta
                   </button>
                 </div>
               </form>
