@@ -15,6 +15,17 @@ export interface StoredGradeState {
   updatedAt: string;
 }
 
+export interface StoredFileState {
+  userId: string;
+  fileId: number;
+  courseId: number;
+  displayName: string;
+  size: number;
+  fileUpdatedAt: string | null;
+  stateHash: string;
+  updatedAt: string;
+}
+
 export interface StoredGlobalState {
   expandedModules?: Record<string, number[]>;
 }
@@ -30,6 +41,9 @@ export interface StoredUserRecord {
   lastSeenAt: string | null;
   lastSeenActivityAt: string | null;
   globalState?: StoredGlobalState;
+  encryptedCanvasToken?: string | null;
+  gradesSeededAt?: string | null;
+  filesSeededAt?: string | null;
   updatedAt: string;
 }
 
@@ -55,6 +69,10 @@ export interface WorkerStore {
   ): Promise<void>;
   getGradeStates(userId: string): Promise<StoredGradeState[]>;
   upsertGradeStates(userId: string, states: readonly StoredGradeState[]): Promise<void>;
+  clearGradeStates(userId: string): Promise<void>;
+  getFileStates(userId: string): Promise<StoredFileState[]>;
+  upsertFileStates(userId: string, states: readonly StoredFileState[]): Promise<void>;
+  clearFileStates(userId: string): Promise<void>;
   getSentReminderKeys(userId: string): Promise<string[]>;
   markRemindersSent(userId: string, reminderKeys: readonly string[]): Promise<void>;
   listAppUpdates(limit?: number): Promise<AppUpdateRecord[]>;
@@ -71,6 +89,20 @@ interface D1UserRow {
   last_seen_at: string | null;
   last_seen_activity_at: string | null;
   global_state_json: string;
+  encrypted_canvas_token: string | null;
+  grades_seeded_at: string | null;
+  files_seeded_at: string | null;
+  updated_at: string;
+}
+
+interface D1FileStateRow {
+  user_id: string;
+  file_id: number;
+  course_id: number;
+  display_name: string;
+  size: number;
+  file_updated_at: string | null;
+  state_hash: string;
   updated_at: string;
 }
 
@@ -148,6 +180,7 @@ function mapUserRow(row: D1UserRow): StoredUserRecord {
     subscription: parseJsonField<WebPushSubscriptionPayload | null>(row.subscription_json, null),
     preferences: parseJsonField<PushPreferences>(row.preferences_json, {
       gradeNotificationsEnabled: false,
+      fileNotificationsEnabled: false,
       remindersEnabled: false,
       reminderWindowsHours: [168, 72, 24],
       calendarFeedEnabled: false,
@@ -160,6 +193,9 @@ function mapUserRow(row: D1UserRow): StoredUserRecord {
     lastSeenAt: row.last_seen_at ?? null,
     lastSeenActivityAt: row.last_seen_activity_at ?? null,
     globalState: parseJsonField<StoredGlobalState>(row.global_state_json, {}),
+    encryptedCanvasToken: row.encrypted_canvas_token ?? null,
+    gradesSeededAt: row.grades_seeded_at ?? null,
+    filesSeededAt: row.files_seeded_at ?? null,
     updatedAt: row.updated_at,
   };
 }
@@ -213,8 +249,9 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
           `INSERT INTO users (
             user_id, subscription_json, preferences_json,
             feed_token, course_colors_json, custom_events_json, deleted_event_uids_json,
-            last_seen_at, last_seen_activity_at, global_state_json, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            last_seen_at, last_seen_activity_at, global_state_json,
+            encrypted_canvas_token, grades_seeded_at, files_seeded_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(user_id) DO UPDATE SET
             subscription_json = excluded.subscription_json,
             preferences_json = excluded.preferences_json,
@@ -225,6 +262,9 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
             last_seen_at = excluded.last_seen_at,
             last_seen_activity_at = excluded.last_seen_activity_at,
             global_state_json = excluded.global_state_json,
+            encrypted_canvas_token = excluded.encrypted_canvas_token,
+            grades_seeded_at = excluded.grades_seeded_at,
+            files_seeded_at = excluded.files_seeded_at,
             updated_at = excluded.updated_at`,
         )
         .bind(
@@ -238,6 +278,9 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
           record.lastSeenAt,
           record.lastSeenActivityAt,
           JSON.stringify(record.globalState ?? {}),
+          record.encryptedCanvasToken ?? null,
+          record.gradesSeededAt ?? null,
+          record.filesSeededAt ?? null,
           record.updatedAt,
         )
         .run();
@@ -246,6 +289,7 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
       await db.batch([
         db.prepare("DELETE FROM sent_reminders WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM grade_states WHERE user_id = ?").bind(userId),
+        db.prepare("DELETE FROM file_states WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM calendar_events WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM calendar_deleted_canvas_events WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM users WHERE user_id = ?").bind(userId),
@@ -370,6 +414,59 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
           ),
       );
       await db.batch(statements);
+    },
+    async clearGradeStates(userId) {
+      await db.prepare("DELETE FROM grade_states WHERE user_id = ?").bind(userId).run();
+    },
+    async getFileStates(userId) {
+      const result = await db
+        .prepare("SELECT * FROM file_states WHERE user_id = ?")
+        .bind(userId)
+        .all<D1FileStateRow>();
+      return result.results.map((row) => ({
+        userId: row.user_id,
+        fileId: row.file_id,
+        courseId: row.course_id,
+        displayName: row.display_name,
+        size: row.size,
+        fileUpdatedAt: row.file_updated_at,
+        stateHash: row.state_hash,
+        updatedAt: row.updated_at,
+      }));
+    },
+    async upsertFileStates(userId, states) {
+      if (states.length === 0) {
+        return;
+      }
+      const statements = states.map((state) =>
+        db
+          .prepare(
+            `INSERT INTO file_states (
+              user_id, file_id, course_id, display_name, size, file_updated_at, state_hash, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, file_id) DO UPDATE SET
+              course_id = excluded.course_id,
+              display_name = excluded.display_name,
+              size = excluded.size,
+              file_updated_at = excluded.file_updated_at,
+              state_hash = excluded.state_hash,
+              updated_at = excluded.updated_at`,
+          )
+          .bind(
+            userId,
+            state.fileId,
+            state.courseId,
+            state.displayName,
+            state.size,
+            state.fileUpdatedAt,
+            state.stateHash,
+            state.updatedAt,
+          ),
+      );
+      await db.batch(statements);
+    },
+    async clearFileStates(userId) {
+      await db.prepare("DELETE FROM file_states WHERE user_id = ?").bind(userId).run();
     },
     async getSentReminderKeys(userId) {
       const result = await db

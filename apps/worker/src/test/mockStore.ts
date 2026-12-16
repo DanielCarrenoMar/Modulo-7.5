@@ -3,7 +3,12 @@ import {
   type AppUpdateRecord,
   type CustomCalendarEvent,
 } from "@modulo7/shared";
-import type { WorkerStore, StoredGradeState, StoredUserRecord } from "../db/repositories.ts";
+import type {
+  WorkerStore,
+  StoredFileState,
+  StoredGradeState,
+  StoredUserRecord,
+} from "../db/repositories.ts";
 
 export interface InMemoryWorkerStore extends WorkerStore {
   setAppUpdates(updates: readonly AppUpdateRecord[]): void;
@@ -12,6 +17,7 @@ export interface InMemoryWorkerStore extends WorkerStore {
     calendarEventsByUser: Record<string, CustomCalendarEvent[]>;
     deletedCanvasEventUidsByUser: Record<string, string[]>;
     gradeStatesByUser: Record<string, StoredGradeState[]>;
+    fileStatesByUser: Record<string, StoredFileState[]>;
     sentRemindersByUser: Record<string, string[]>;
     appUpdates: AppUpdateRecord[];
   };
@@ -22,6 +28,7 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
   const calendarEventsByUser: Record<string, CustomCalendarEvent[]> = {};
   const deletedCanvasEventUidsByUser: Record<string, string[]> = {};
   const gradeStatesByUser: Record<string, StoredGradeState[]> = {};
+  const fileStatesByUser: Record<string, StoredFileState[]> = {};
   const sentRemindersByUser: Record<string, string[]> = {};
   let appUpdates: AppUpdateRecord[] = [];
 
@@ -53,6 +60,7 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
       Reflect.deleteProperty(calendarEventsByUser, userId);
       Reflect.deleteProperty(deletedCanvasEventUidsByUser, userId);
       Reflect.deleteProperty(gradeStatesByUser, userId);
+      Reflect.deleteProperty(fileStatesByUser, userId);
       Reflect.deleteProperty(sentRemindersByUser, userId);
     },
     async getCalendarEvents(userId) {
@@ -93,6 +101,18 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
     async upsertGradeStates(userId, states) {
       gradeStatesByUser[userId] = [...states];
     },
+    async clearGradeStates(userId) {
+      Reflect.deleteProperty(gradeStatesByUser, userId);
+    },
+    async getFileStates(userId) {
+      return [...(fileStatesByUser[userId] ?? [])];
+    },
+    async upsertFileStates(userId, states) {
+      fileStatesByUser[userId] = [...states];
+    },
+    async clearFileStates(userId) {
+      Reflect.deleteProperty(fileStatesByUser, userId);
+    },
     async getSentReminderKeys(userId) {
       return [...(sentRemindersByUser[userId] ?? [])];
     },
@@ -129,6 +149,7 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
         calendarEventsByUser: { ...calendarEventsByUser },
         deletedCanvasEventUidsByUser: { ...deletedCanvasEventUidsByUser },
         gradeStatesByUser: { ...gradeStatesByUser },
+        fileStatesByUser: { ...fileStatesByUser },
         sentRemindersByUser: { ...sentRemindersByUser },
         appUpdates: [...appUpdates],
       };

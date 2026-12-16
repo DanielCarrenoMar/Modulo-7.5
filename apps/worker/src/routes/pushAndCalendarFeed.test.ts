@@ -473,6 +473,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       feedToken: null,
       preferences: {
         gradeNotificationsEnabled: false,
+        fileNotificationsEnabled: false,
         remindersEnabled: false,
         reminderWindowsHours: [168, 72, 24],
         calendarFeedEnabled: false,
@@ -520,6 +521,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       feedToken,
       preferences: {
         gradeNotificationsEnabled: true,
+        fileNotificationsEnabled: false,
         remindersEnabled: false,
         reminderWindowsHours: [6],
         calendarFeedEnabled: true,
@@ -963,5 +965,250 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(newerPutRes.status).toBe(200);
     const newerPayload = (await newerPutRes.json()) as { customEvents: CustomCalendarEvent[] };
     expect(newerPayload.customEvents[0]?.title).toBe("Versión 3 (Actualizada)");
+  });
+
+  it("monitors favorite courses in scheduled cron for grades and grouped file updates, and cleans up on disable/401/410", async () => {
+    const store = createInMemoryWorkerStore();
+    const sentPushes: WebPushDispatchMessage[] = [];
+    const tokenKey = btoa("0123456789abcdef0123456789abcdef");
+    const envWithKey: WorkerEnv = {
+      ...baseEnv,
+      TOKEN_ENCRYPTION_KEY: tokenKey,
+    };
+
+    let currentNow = Date.parse("2026-12-16T12:00:00Z");
+    let assignmentsFor101: Array<Record<string, unknown>> = [];
+    let filesFor101: Array<Record<string, unknown>> = [
+      {
+        id: 500,
+        folder_id: 1,
+        display_name: "Programa.pdf",
+        filename: "Programa.pdf",
+        "content-type": "application/pdf",
+        url: "https://modulo7.ucab.edu.ve/files/500/download",
+        size: 1000,
+        updated_at: "2026-12-01T10:00:00Z",
+      },
+    ];
+    let canvasAuthValid = true;
+    let pushStatusToThrow: number | null = null;
+
+    const fetchImpl: typeof fetch = async (input) => {
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (!canvasAuthValid) {
+        return new Response("Unauthorized", { status: 401 });
+      }
+      if (url.endsWith("/api/v1/users/self/profile")) {
+        return new Response(JSON.stringify({ id: 40123 }), { status: 200 });
+      }
+      if (url.includes("/api/v1/users/self/favorites/courses")) {
+        return new Response(
+          JSON.stringify([
+            { id: 101, name: "Cálculo II", course_code: "MAT-201", workflow_state: "available" },
+            { id: 102, name: "Física I", course_code: "FIS-101", workflow_state: "available" },
+          ]),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/api/v1/courses/101/assignments")) {
+        return new Response(JSON.stringify(assignmentsFor101), { status: 200 });
+      }
+      if (url.includes("/api/v1/courses/102/assignments")) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.includes("/api/v1/courses/101/files")) {
+        return new Response(JSON.stringify(filesFor101), { status: 200 });
+      }
+      if (url.includes("/api/v1/courses/102/files")) {
+        return new Response("Forbidden", { status: 403 });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const sendWebPush = async (msg: WebPushDispatchMessage) => {
+      if (pushStatusToThrow !== null) {
+        const { WebPushDeliveryError } = await import("../services/webPush.ts");
+        throw new WebPushDeliveryError(pushStatusToThrow);
+      }
+      sentPushes.push(msg);
+    };
+
+    const worker = createWorkerHandler({
+      fetchImpl,
+      store,
+      sendWebPush,
+      now: () => currentNow,
+    });
+
+    // 1. Subscribe with both grade and file notifications enabled
+    const subRes = await worker.fetch(
+      createRequest("https://worker.test/push/subscribe", {
+        method: "POST",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          subscription: {
+            endpoint: "https://push.example.test/sub-monitor",
+            keys: { p256dh: "key", auth: "auth" },
+          },
+          preferences: {
+            gradeNotificationsEnabled: true,
+            fileNotificationsEnabled: true,
+            remindersEnabled: false,
+            reminderWindowsHours: [],
+            calendarFeedEnabled: false,
+          },
+        }),
+      }),
+      envWithKey,
+    );
+    expect(subRes.status).toBe(200);
+    const savedUser = await store.getUserById("40123");
+    expect(savedUser?.encryptedCanvasToken).toMatch(/^v1:/);
+
+    // 2. First cron run -> seeds grades (even when empty) and files without sending pushes
+    await worker.scheduled({} as ScheduledController, envWithKey);
+    expect(sentPushes).toHaveLength(0);
+    const seededUser = await store.getUserById("40123");
+    expect(seededUser?.gradesSeededAt).toBe("2026-12-16T12:00:00.000Z");
+    expect(seededUser?.filesSeededAt).toBe("2026-12-16T12:00:00.000Z");
+
+    // 3. Second cron run -> 1 new grade + 2 file updates in course 101 (grouped)
+    currentNow = Date.parse("2026-12-16T12:15:00Z");
+    assignmentsFor101 = [
+      {
+        id: 701,
+        course_id: 101,
+        name: "Parcial 1",
+        points_possible: 20,
+        submission: {
+          id: 99,
+          assignment_id: 701,
+          score: 18,
+          grade: "18",
+          graded_at: "2026-12-16T12:10:00Z",
+          submitted_at: "2026-12-15T12:00:00Z",
+          workflow_state: "graded",
+        },
+      },
+    ];
+    filesFor101 = [
+      {
+        id: 500,
+        folder_id: 1,
+        display_name: "Programa.pdf",
+        filename: "Programa.pdf",
+        "content-type": "application/pdf",
+        url: "https://modulo7.ucab.edu.ve/files/500/download",
+        size: 1500,
+        updated_at: "2026-12-16T12:10:00Z",
+      },
+      {
+        id: 501,
+        folder_id: 1,
+        display_name: "Guía 2.pdf",
+        filename: "Guía 2.pdf",
+        "content-type": "application/pdf",
+        url: "https://modulo7.ucab.edu.ve/files/501/download",
+        size: 2048,
+        updated_at: "2026-12-16T12:12:00Z",
+      },
+    ];
+
+    await worker.scheduled({} as ScheduledController, envWithKey);
+    expect(sentPushes).toHaveLength(2);
+    expect(sentPushes[0]?.payload).toMatchObject({
+      kind: "grade_update",
+      title: "Calificación: Cálculo II",
+      url: "/courses/101",
+    });
+    expect(sentPushes[1]?.payload).toMatchObject({
+      kind: "file_update",
+      title: "Archivos en Cálculo II",
+      body: "1 archivo nuevo y 1 actualizado",
+      url: "/courses/101",
+    });
+
+    // 4. Disabling both flags clears encryptedCanvasToken and states
+    const patchRes = await worker.fetch(
+      createRequest("https://worker.test/push/preferences", {
+        method: "PATCH",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          gradeNotificationsEnabled: false,
+          fileNotificationsEnabled: false,
+        }),
+      }),
+      envWithKey,
+    );
+    expect(patchRes.status).toBe(200);
+    const clearedUser = await store.getUserById("40123");
+    expect(clearedUser?.encryptedCanvasToken).toBeNull();
+    expect(clearedUser?.gradesSeededAt).toBeNull();
+    expect(clearedUser?.filesSeededAt).toBeNull();
+    expect(await store.getGradeStates("40123")).toHaveLength(0);
+    expect(await store.getFileStates("40123")).toHaveLength(0);
+
+    // 5. Re-enable, then 410 WebPush clears subscription, and 401 Canvas clears token
+    await worker.fetch(
+      createRequest("https://worker.test/push/preferences", {
+        method: "PATCH",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          gradeNotificationsEnabled: true,
+        }),
+      }),
+      envWithKey,
+    );
+    // Seed
+    await worker.scheduled({} as ScheduledController, envWithKey);
+    // Trigger 410 on next grade update
+    assignmentsFor101 = [
+      ...assignmentsFor101,
+      {
+        id: 702,
+        course_id: 101,
+        name: "Parcial 2",
+        points_possible: 20,
+        submission: {
+          id: 100,
+          assignment_id: 702,
+          score: 19,
+          grade: "19",
+          graded_at: "2026-12-16T12:20:00Z",
+          submitted_at: "2026-12-16T12:00:00Z",
+          workflow_state: "graded",
+        },
+      },
+    ];
+    pushStatusToThrow = 410;
+    await worker.scheduled({} as ScheduledController, envWithKey);
+    expect((await store.getUserById("40123"))?.subscription).toBeNull();
+
+    // Restore subscription, trigger 401 from Canvas
+    pushStatusToThrow = null;
+    const u = (await store.getUserById("40123"))!;
+    await store.upsertUser({
+      ...u,
+      subscription: {
+        endpoint: "https://push.example.test/sub-monitor",
+        keys: { p256dh: "key", auth: "auth" },
+      },
+    });
+    canvasAuthValid = false;
+    await worker.scheduled({} as ScheduledController, envWithKey);
+    expect((await store.getUserById("40123"))?.encryptedCanvasToken).toBeNull();
   });
 });

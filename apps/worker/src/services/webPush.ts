@@ -3,6 +3,16 @@ import type { WebPushDispatchMessage, WorkerEnv } from "../env.ts";
 const TEXT_ENCODER = new TextEncoder();
 const DEFAULT_RECORD_SIZE = 4096;
 
+export class WebPushDeliveryError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`Web Push delivery failed with status ${status}`);
+    this.name = "WebPushDeliveryError";
+    this.status = status;
+  }
+}
+
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
@@ -222,6 +232,6 @@ export async function dispatchWebPush(
   });
 
   if (!response.ok && response.status !== 201 && response.status !== 202) {
-    throw Error(`Web Push delivery failed with status ${response.status}`);
+    throw new WebPushDeliveryError(response.status);
   }
 }

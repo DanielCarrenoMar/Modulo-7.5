@@ -12,12 +12,13 @@ export interface WorkerEnv {
   GOOGLE_CLIENT_SECRET?: string;
   GOOGLE_REDIRECT_URI?: string;
   GOOGLE_CLOUD_PROJECT_ID?: string;
+  TOKEN_ENCRYPTION_KEY?: string;
 }
 
 export interface WebPushDispatchMessage {
   subscription: WebPushSubscriptionPayload;
   payload: {
-    kind: "grade_update" | "due_reminder" | "chat_message";
+    kind: "grade_update" | "file_update" | "due_reminder" | "chat_message";
     title: string;
     body: string;
     tag: string;
