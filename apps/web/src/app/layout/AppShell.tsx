@@ -1,4 +1,4 @@
-import { ArrowLeft, Bell, MagnifyingGlass } from "@phosphor-icons/react";
+import { ArrowLeft, Bell, DotsThreeVertical, MagnifyingGlass } from "@phosphor-icons/react";
 import {
   createContext,
   useCallback,
@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { matchPath, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
@@ -74,6 +75,38 @@ export function useHeaderTitle(title: string | undefined, desktopPrefix?: string
   useEffect(() => {
     return () => {
       context?.setTitleOverride(pathname, null);
+    };
+  }, [context, pathname]);
+}
+
+export interface HeaderMenuAction {
+  id: string;
+  label: string;
+  icon?: ReactNode;
+  onSelect: () => void;
+  disabled?: boolean;
+}
+
+interface HeaderActionsContextValue {
+  setActionsOverride: (targetPathname: string, actions: readonly HeaderMenuAction[] | null) => void;
+}
+
+const HeaderActionsContext = createContext<HeaderActionsContextValue | null>(null);
+
+export function useHeaderActions(actions: readonly HeaderMenuAction[] | undefined) {
+  const context = useContext(HeaderActionsContext);
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    if (!context) {
+      return;
+    }
+    context.setActionsOverride(pathname, actions && actions.length > 0 ? actions : null);
+  }, [context, pathname, actions]);
+
+  useEffect(() => {
+    return () => {
+      context?.setActionsOverride(pathname, null);
     };
   }, [context, pathname]);
 }
@@ -220,6 +253,12 @@ export function AppShell() {
     title: string;
     desktopPrefix?: string;
   } | null>(null);
+  const [actionsOverride, setActionsOverrideState] = useState<{
+    pathname: string;
+    actions: readonly HeaderMenuAction[];
+  } | null>(null);
+  const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(false);
+  const actionsMenuRef = useRef<HTMLDivElement | null>(null);
   const wasOnlineRef = useRef(isOnline);
 
   useEffect(() => {
@@ -310,6 +349,49 @@ export function AppShell() {
 
   const headerTitleContextValue = useMemo(() => ({ setTitleOverride }), [setTitleOverride]);
 
+  const setActionsOverride = useCallback(
+    (targetPathname: string, actions: readonly HeaderMenuAction[] | null) => {
+      setActionsOverrideState((prev) => {
+        if (!actions || actions.length === 0) {
+          return prev?.pathname === targetPathname ? null : prev;
+        }
+        return { pathname: targetPathname, actions };
+      });
+    },
+    [],
+  );
+
+  const headerActionsContextValue = useMemo(
+    () => ({ setActionsOverride }),
+    [setActionsOverride],
+  );
+
+  useEffect(() => {
+    setIsActionsMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!isActionsMenuOpen) {
+      return;
+    }
+    function handlePointerDown(event: MouseEvent) {
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(event.target as Node)) {
+        setIsActionsMenuOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsActionsMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isActionsMenuOpen]);
+
   const activeOverride = override && override.pathname === pathname ? override : null;
   const pageTitle = activeOverride ? (
     activeOverride.desktopPrefix ? (
@@ -324,6 +406,13 @@ export function AppShell() {
     getDefaultPageTitle(pathname)
   );
   const isRootTab = ROOT_TAB_PATHS.has(pathname);
+  const activeHeaderActions =
+    !isRootTab &&
+    actionsOverride &&
+    actionsOverride.pathname === pathname &&
+    actionsOverride.actions.length > 0
+      ? actionsOverride.actions
+      : null;
   const isChatRoute = pathname === "/chat" || Boolean(matchPath("/chat/:conversationId", pathname));
   const isSearchPage = pathname === "/search";
   const activeCourseId = getActiveCourseId(pathname);
@@ -453,7 +542,8 @@ export function AppShell() {
 
   return (
     <HeaderTitleContext value={headerTitleContextValue}>
-      <CalendarUndoProvider>
+      <HeaderActionsContext value={headerActionsContextValue}>
+        <CalendarUndoProvider>
         <div
           className={`bg-[var(--surface-bg)] text-[var(--text-primary)] lg:pl-64 xl:pl-72 ${
             isChatRoute
@@ -508,33 +598,84 @@ export function AppShell() {
                   <span aria-hidden="true" className="h-10 w-10 shrink-0" />
                 )}
 
-                <NavLink
-                  to="/activity"
-                  aria-label="Novedades"
-                  title="Novedades"
-                  onClick={(event) => {
-                    if (pathname === "/activity") {
-                      event.preventDefault();
-                      void navigate(lastNonActivityPathRef.current || "/");
+                {activeHeaderActions ? (
+                  <div ref={actionsMenuRef} className="relative">
+                    <button
+                      type="button"
+                      aria-label="Más opciones"
+                      title="Más opciones"
+                      aria-haspopup="menu"
+                      aria-expanded={isActionsMenuOpen}
+                      onClick={() => {
+                        setIsActionsMenuOpen((open) => !open);
+                      }}
+                      className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                        isActionsMenuOpen
+                          ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
+                          : "text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
+                      }`}
+                    >
+                      <DotsThreeVertical weight="bold" aria-hidden="true" className="h-5 w-5" />
+                    </button>
+
+                    {isActionsMenuOpen ? (
+                      <div
+                        role="menu"
+                        aria-label="Opciones de la página"
+                        className="absolute right-0 top-full z-50 mt-1.5 min-w-52 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-1.5 shadow-lg"
+                      >
+                        {activeHeaderActions.map((action) => (
+                          <button
+                            key={action.id}
+                            type="button"
+                            role="menuitem"
+                            disabled={action.disabled}
+                            onClick={() => {
+                              setIsActionsMenuOpen(false);
+                              action.onSelect();
+                            }}
+                            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-elevated)] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {action.icon ? (
+                              <span aria-hidden="true" className="shrink-0 text-[var(--text-secondary)]">
+                                {action.icon}
+                              </span>
+                            ) : null}
+                            <span className="truncate">{action.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <NavLink
+                    to="/activity"
+                    aria-label="Novedades"
+                    title="Novedades"
+                    onClick={(event) => {
+                      if (pathname === "/activity") {
+                        event.preventDefault();
+                        void navigate(lastNonActivityPathRef.current || "/");
+                      }
+                    }}
+                    className={({ isActive }) =>
+                      `relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                        isActive
+                          ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
+                          : "text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
+                      }`
                     }
-                  }}
-                  className={({ isActive }) =>
-                    `relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
-                      isActive
-                        ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
-                        : "text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
-                    }`
-                  }
-                >
-                  <Bell weight="bold" aria-hidden="true" className="h-5 w-5" />
-                  {hasUnreadActivity ? (
-                    <span
-                      data-testid="activity-unread-indicator"
-                      aria-hidden="true"
-                      className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[var(--brand-primary)]"
-                    />
-                  ) : null}
-                </NavLink>
+                  >
+                    <Bell weight="bold" aria-hidden="true" className="h-5 w-5" />
+                    {hasUnreadActivity ? (
+                      <span
+                        data-testid="activity-unread-indicator"
+                        aria-hidden="true"
+                        className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[var(--brand-primary)]"
+                      />
+                    ) : null}
+                  </NavLink>
+                )}
               </div>
             </div>
 
@@ -628,6 +769,7 @@ export function AppShell() {
           />
         </div>
       </CalendarUndoProvider>
+      </HeaderActionsContext>
     </HeaderTitleContext>
   );
 }

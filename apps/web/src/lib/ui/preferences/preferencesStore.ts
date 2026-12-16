@@ -18,6 +18,7 @@ const OFFLINE_SYNC_ENABLED_KEY = "modulo7:offline-sync-enabled";
 const OFFLINE_SYNC_ON_CELLULAR_KEY = "modulo7:offline-sync-on-cellular";
 const ACTIVE_PALETTE_ID_KEY = "modulo7:active-palette-id";
 const CUSTOM_PALETTES_KEY = "modulo7:custom-palettes";
+const COURSE_COLORS_KEY = "modulo7:course-colors";
 const SERVER_SYNC_ENABLED_KEY = "modulo7:server-sync-enabled";
 export const PUSH_PREFERENCES_KEY = "modulo7:push-preferences";
 
@@ -37,6 +38,7 @@ const EMPTY_SYNCED_PREFERENCES: SyncedPreferences = {
   expandedModules: EMPTY_EXPANDED_MODULES_MAP,
 };
 const EMPTY_PALETTES: readonly LocalPalette[] = [];
+const EMPTY_COURSE_COLORS: Readonly<Record<string, string>> = {};
 
 type StoreListener = () => void;
 
@@ -175,6 +177,28 @@ const customPalettesStore = createLocalStorageStore<readonly LocalPalette[]>({
     );
   },
   serialize: (palettes) => JSON.stringify(palettes),
+});
+
+const courseColorsStore = createLocalStorageStore<Readonly<Record<string, string>>>({
+  key: COURSE_COLORS_KEY,
+  fallback: EMPTY_COURSE_COLORS,
+  parse: (raw) => {
+    if (!raw) {
+      return EMPTY_COURSE_COLORS;
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return EMPTY_COURSE_COLORS;
+    }
+    const next: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === "string" && value.trim()) {
+        next[key] = value.trim();
+      }
+    }
+    return next;
+  },
+  serialize: (colors) => JSON.stringify(colors),
 });
 
 const pushPreferencesStore = createLocalStorageStore<PushPreferences>({
@@ -457,6 +481,14 @@ export function setStoredCustomPalettes(palettes: readonly LocalPalette[]): void
   customPalettesStore.set([...palettes]);
 }
 
+export function getStoredCourseColors(): Readonly<Record<string, string>> {
+  return courseColorsStore.getSnapshot();
+}
+
+export function setStoredCourseColors(colors: Readonly<Record<string, string>>): void {
+  courseColorsStore.set({ ...colors });
+}
+
 export function getStoredServerSyncEnabled(): boolean {
   return localStorage.getItem(SERVER_SYNC_ENABLED_KEY) === "1";
 }
@@ -479,6 +511,7 @@ export function getStoredDevicePreferences(): DevicePreferences {
     offlineSyncOnCellular: getStoredOfflineSyncOnCellular(),
     activePaletteId: getStoredActivePaletteId(),
     customPalettes: getStoredCustomPalettes(),
+    courseColors: getStoredCourseColors(),
     serverSyncEnabled: getStoredServerSyncEnabled(),
   };
 }
@@ -497,6 +530,7 @@ export function saveStoredDevicePreferences(patch: Partial<DevicePreferences>): 
   }
   if (patch.activePaletteId !== undefined) setStoredActivePaletteId(patch.activePaletteId);
   if (patch.customPalettes !== undefined) setStoredCustomPalettes(patch.customPalettes);
+  if (patch.courseColors !== undefined) setStoredCourseColors(patch.courseColors);
   if (patch.serverSyncEnabled !== undefined) setStoredServerSyncEnabled(patch.serverSyncEnabled);
   return getStoredDevicePreferences();
 }
@@ -539,6 +573,10 @@ export function useActivePaletteId(): string | null {
 
 export function useCustomPalettes(): readonly LocalPalette[] {
   return customPalettesStore.useStoreValue();
+}
+
+export function useCourseColorsPreference(): Readonly<Record<string, string>> {
+  return courseColorsStore.useStoreValue();
 }
 
 export function useServerSyncEnabled(): boolean {

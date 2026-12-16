@@ -22,14 +22,23 @@ function normalizeHexColor(value: string | undefined): string | null {
   return trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
 }
 
+export function resolveDefaultCourseColor(courseId: number): string {
+  const index = Math.abs(courseId) % FALLBACK_COURSE_COLORS.length;
+  return FALLBACK_COURSE_COLORS[index] ?? FALLBACK_COURSE_COLORS[0];
+}
+
 export function resolveCourseColor(
   courseId: number,
   customColors?: Record<string, string>,
+  localColors?: Readonly<Record<string, string>>,
 ): string {
+  const localColor = normalizeHexColor(localColors?.[`course_${courseId}`]);
+  if (localColor) {
+    return localColor;
+  }
   const canvasColor = normalizeHexColor(customColors?.[`course_${courseId}`]);
   if (canvasColor) {
     return canvasColor;
   }
-  const index = Math.abs(courseId) % FALLBACK_COURSE_COLORS.length;
-  return FALLBACK_COURSE_COLORS[index] ?? FALLBACK_COURSE_COLORS[0];
+  return resolveDefaultCourseColor(courseId);
 }

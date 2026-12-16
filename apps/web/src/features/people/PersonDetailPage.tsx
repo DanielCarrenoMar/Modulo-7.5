@@ -19,6 +19,7 @@ import {
 import { usePat } from "../../lib/auth/canvasSession.ts";
 import { createCanvasRepository } from "../../lib/canvas/canvasRepository.ts";
 import { useUserColors } from "../../lib/canvas/canvasService.ts";
+import { useCourseColorsPreference } from "../../lib/ui/preferences/preferencesStore.ts";
 import { useChatConversations } from "../../lib/domain/chatSharedService.ts";
 import { getOtherParticipant, isGroupConversation } from "../../lib/domain/chatUtils.ts";
 import { useUserProfile } from "../chat/chatService.ts";
@@ -150,6 +151,7 @@ export function PersonDetailPage() {
     enabled: Boolean(token),
   });
   const colorsQuery = useUserColors(token);
+  const localCourseColors = useCourseColorsPreference();
 
   const data = personQuery.data;
   const person = data?.person;
@@ -249,7 +251,11 @@ export function PersonDetailPage() {
         </h3>
         <ul className="space-y-2.5 md:grid md:grid-cols-2 md:gap-2.5 md:space-y-0">
           {data.sharedCourses.map(({ course, roleLabel }) => {
-            const accentColor = resolveCourseColor(course.id, colorsQuery.data?.custom_colors);
+            const accentColor = resolveCourseColor(
+              course.id,
+              colorsQuery.data?.custom_colors,
+              localCourseColors,
+            );
             return (
               <li key={course.id}>
                 <Link to={`/courses/${course.id}`} className="block">

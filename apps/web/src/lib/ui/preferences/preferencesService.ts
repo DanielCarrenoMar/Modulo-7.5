@@ -70,6 +70,22 @@ export function updateDevicePreferences(patch: Partial<DevicePreferences>): Devi
   return localPreferencesRepository.saveDevicePreferences(patch);
 }
 
+export function getCourseColorsPreference(): Readonly<Record<string, string>> {
+  return localPreferencesRepository.getDevicePreferences().courseColors;
+}
+
+export function setCourseColorPreference(
+  courseId: number,
+  hexColor: string,
+): Readonly<Record<string, string>> {
+  const current = localPreferencesRepository.getDevicePreferences().courseColors;
+  const next = {
+    ...current,
+    [`course_${courseId}`]: hexColor,
+  };
+  return localPreferencesRepository.saveDevicePreferences({ courseColors: next }).courseColors;
+}
+
 export async function toggleCourseExpandedModule(
   courseId: number,
   moduleId: number,

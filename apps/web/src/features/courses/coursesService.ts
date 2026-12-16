@@ -1,4 +1,4 @@
-import type { CanvasCourse } from "@modulo7/shared";
+import type { CanvasCourse, CanvasUserColorsResponse } from "@modulo7/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getQueryClient } from "../../app/queryClient.ts";
 import { createCanvasRepository } from "../../lib/canvas/canvasRepository.ts";
@@ -21,9 +21,15 @@ import {
   clearPendingDashboardPositions,
   saveDashboardPositions,
   saveFavoriteCourses,
+  saveMetaValue,
   savePendingDashboardPositions,
   setCourseFavoriteStatus,
 } from "../../lib/sync/db.ts";
+import {
+  getCourseColorsPreference,
+  setCourseColorPreference,
+  updateDevicePreferences,
+} from "../../lib/ui/preferences/preferencesService.ts";
 import { toast } from "../../lib/ui/toast/toastStore.ts";
 
 export interface ToggleFavoriteCourseVariables {
@@ -91,6 +97,77 @@ export function useToggleFavoriteCourseMutation(token: string) {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: canvasQueryKeys.favoriteCourses(token) });
       void queryClient.invalidateQueries({ queryKey: canvasQueryKeys.favoriteAssignments(token) });
+    },
+  });
+}
+
+export interface UpdateCourseColorVariables {
+  courseId: number;
+  hexColor: string;
+}
+
+function normalizeCanvasHexColor(hexColor: string): string {
+  const trimmed = hexColor.trim();
+  const withHash = trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+  // Canvas /users/self/colors expects 6-digit hex (#RRGGBB) without alpha.
+  if (withHash.length === 9) {
+    return withHash.slice(0, 7);
+  }
+  return withHash;
+}
+
+export function useUpdateCourseColorMutation(token: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ courseId, hexColor }: UpdateCourseColorVariables) => {
+      const normalized = normalizeCanvasHexColor(hexColor);
+      const response = await createCanvasRepository(token).updateCourseColor(courseId, normalized);
+      const current = queryClient.getQueryData<CanvasUserColorsResponse>(
+        canvasQueryKeys.userColors(token),
+      );
+      const nextColors: CanvasUserColorsResponse = {
+        custom_colors: {
+          ...(current?.custom_colors ?? {}),
+          [`course_${courseId}`]: normalized,
+        },
+      };
+      await saveMetaValue("userColors", nextColors);
+      return response;
+    },
+    onMutate: async ({ courseId, hexColor }) => {
+      const normalized = normalizeCanvasHexColor(hexColor);
+      await queryClient.cancelQueries({ queryKey: canvasQueryKeys.userColors(token) });
+
+      const previousColors = queryClient.getQueryData<CanvasUserColorsResponse>(
+        canvasQueryKeys.userColors(token),
+      );
+      const previousLocalColors = getCourseColorsPreference();
+
+      setCourseColorPreference(courseId, normalized);
+      queryClient.setQueryData<CanvasUserColorsResponse>(
+        canvasQueryKeys.userColors(token),
+        (current) => ({
+          custom_colors: {
+            ...(current?.custom_colors ?? {}),
+            [`course_${courseId}`]: normalized,
+          },
+        }),
+      );
+
+      return { previousColors, previousLocalColors };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previousColors !== undefined) {
+        queryClient.setQueryData(canvasQueryKeys.userColors(token), context.previousColors);
+      }
+      if (context?.previousLocalColors !== undefined) {
+        updateDevicePreferences({ courseColors: context.previousLocalColors });
+      }
+      toast.error("No se pudo actualizar el color de la materia. Intenta de nuevo.");
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: canvasQueryKeys.userColors(token) });
     },
   });
 }

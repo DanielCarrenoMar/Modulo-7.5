@@ -28,6 +28,7 @@ export interface DevicePreferences {
   offlineSyncOnCellular: boolean;
   activePaletteId: string | null;
   customPalettes: readonly LocalPalette[];
+  courseColors: Readonly<Record<string, string>>;
   serverSyncEnabled: boolean;
 }
 

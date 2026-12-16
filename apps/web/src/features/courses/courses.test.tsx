@@ -121,7 +121,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     expect(screen.queryByText("Bases de Datos I (Semestre Pasado)")).not.toBeInTheDocument();
   });
 
-  it("allows switching to 'Todos' and toggling a favorite optimistically", async () => {
+  it("places 'Favoritos' on the left, 'Todos' on the right, unifies the 'Todos' view with yellow border on favorites, and toggles favorite from the course 3-dots menu", async () => {
     const user = userEvent.setup();
     const deferred = createDeferred<Response>();
     let favoritesList = fixtureCourses.filter((course) => course.is_favorite);
@@ -142,6 +142,11 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     );
 
     await authenticateWithPat(user, "pat-fav-opt");
+
+    const filterGroup = screen.getByRole("group", { name: /filtrar materias/i });
+    const filterButtons = Array.from(filterGroup.querySelectorAll("button"));
+    expect(filterButtons.map((btn) => btn.textContent?.trim())).toEqual(["Favoritos", "Todos"]);
+
     await user.click(screen.getByRole("button", { name: /^todos$/i }));
 
     expect(screen.getByRole("button", { name: /^todos$/i })).toHaveAttribute(
@@ -152,20 +157,30 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
       "aria-pressed",
       "false",
     );
+    expect(screen.getByTestId("courses-blocks-view")).toBeInTheDocument();
     expect(await screen.findByText("Bases de Datos I (Semestre Pasado)")).toBeInTheDocument();
+    expect(screen.getByTestId("favorite-course-wrapper-101")).toHaveClass("border-amber-400");
+    expect(screen.queryByTestId("favorite-course-wrapper-99")).not.toBeInTheDocument();
 
-    const favButtonBefore = findFavoriteButtonForCourse("Bases de Datos I (Semestre Pasado)");
-    expect(favButtonBefore).toHaveAttribute("aria-pressed", "false");
+    await user.click(screen.getByText("Bases de Datos I (Semestre Pasado)"));
 
-    await user.click(favButtonBefore);
+    const moreOptionsButton = await screen.findByRole("button", { name: /más opciones/i });
+    expect(screen.queryByRole("link", { name: /novedades/i })).not.toBeInTheDocument();
+    await user.click(moreOptionsButton);
+
+    const markFavoriteItem = await screen.findByRole("menuitem", {
+      name: /marcar como favorita/i,
+    });
+    await user.click(markFavoriteItem);
 
     await waitFor(() => {
-      expect(findFavoriteButtonForCourse("Bases de Datos I (Semestre Pasado)")).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+      expect(postAuthHeader).toBe("Bearer pat-fav-opt");
     });
-    expect(postAuthHeader).toBe("Bearer pat-fav-opt");
+
+    await user.click(moreOptionsButton);
+    expect(
+      await screen.findByRole("menuitem", { name: /quitar de favoritos/i }),
+    ).toBeInTheDocument();
 
     deferred.resolve(
       HttpResponse.json({
@@ -174,12 +189,11 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
       }),
     );
 
-    await waitFor(() => {
-      expect(findFavoriteButtonForCourse("Bases de Datos I (Semestre Pasado)")).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-    });
+    await user.click(screen.getByRole("button", { name: /^volver$/i }));
+    await user.click(await screen.findByRole("button", { name: /^todos$/i }));
+    expect(await screen.findByTestId("favorite-course-wrapper-99")).toHaveClass(
+      "border-amber-400",
+    );
   });
 
   it("rolls back optimistic unfavorite and shows an error message when DELETE fails", async () => {
@@ -191,30 +205,28 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     );
 
     await authenticateWithPat(user, "pat-fav-rollback");
-    await user.click(screen.getByRole("button", { name: /^todos$/i }));
+    await user.click(await screen.findByText("Sistemas Distribuidos"));
 
-    await screen.findByText("Sistemas Distribuidos");
-    const toggle102 = findFavoriteButtonForCourse("Sistemas Distribuidos");
-    expect(toggle102).toHaveAttribute("aria-pressed", "true");
+    const moreOptionsButton = await screen.findByRole("button", { name: /más opciones/i });
+    await user.click(moreOptionsButton);
+    await user.click(await screen.findByRole("menuitem", { name: /quitar de favoritos/i }));
 
-    await user.click(toggle102);
-
-    await waitFor(() => {
-      expect(findFavoriteButtonForCourse("Sistemas Distribuidos")).toHaveAttribute(
-        "aria-pressed",
-        "false",
-      );
-    });
+    await user.click(moreOptionsButton);
+    expect(
+      await screen.findByRole("menuitem", { name: /marcar como favorita/i }),
+    ).toBeInTheDocument();
+    await user.click(moreOptionsButton);
 
     deferred.resolve(HttpResponse.json({ errors: [{ message: "Server error" }] }, { status: 500 }));
 
     await waitFor(() => {
-      expect(findFavoriteButtonForCourse("Sistemas Distribuidos")).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+      expect(screen.getByText(/no se pudo actualizar favoritos/i)).toBeInTheDocument();
     });
-    expect(screen.getByText(/no se pudo actualizar favoritos/i)).toBeInTheDocument();
+
+    await user.click(moreOptionsButton);
+    expect(
+      await screen.findByRole("menuitem", { name: /quitar de favoritos/i }),
+    ).toBeInTheDocument();
   });
 
   it("renders blocks view with course photos by default and lets the user switch to list view with left color bars from settings", async () => {

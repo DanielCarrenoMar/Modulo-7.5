@@ -1,21 +1,25 @@
+import type { CanvasCourse } from "@modulo7/shared";
 import { reorder } from "@atlaskit/pragmatic-drag-and-drop/reorder";
 import { useCallback, useEffect, useState } from "react";
 import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
 import { getPendingDashboardPositions } from "../../lib/sync/db.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
-import { useCoursesViewPreference } from "../../lib/ui/preferences/preferencesStore.ts";
+import {
+  useCourseColorsPreference,
+  useCoursesViewPreference,
+} from "../../lib/ui/preferences/preferencesStore.ts";
 import { toast } from "../../lib/ui/toast/toastStore.ts";
 import { useFavoriteCourses, useUserColors } from "../../lib/canvas/canvasService.ts";
 import {
   invalidateFavoriteCourses,
   revalidateAllCourses,
   revalidateFavoriteCoursesAndColors,
+  useAllCourses,
   useReorderCoursesMutation,
 } from "./coursesService.ts";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
 import { PullToRefresh } from "../../component/PullToRefresh.tsx";
-import { AllCoursesList } from "./component/AllCoursesList.tsx";
 import { CourseBlockCard } from "./component/CourseBlockCard.tsx";
 import { CourseListRow } from "./component/CourseListRow.tsx";
 import { CourseTabCard } from "./component/CourseTabCard.tsx";
@@ -26,15 +30,17 @@ import { useLongPressDragReorder } from "./useLongPressDragReorder.ts";
 type CourseFilter = "all" | "favorites";
 
 const COURSE_FILTER_OPTIONS: ReadonlyArray<{ value: CourseFilter; label: string }> = [
-  { value: "all", label: "Todos" },
   { value: "favorites", label: "Favoritos" },
+  { value: "all", label: "Todos" },
 ];
 
 export function CoursesDashboardPage() {
   const token = usePat() ?? "";
   const [courseFilter, setCourseFilter] = useState<CourseFilter>("favorites");
   const viewMode = useCoursesViewPreference();
+  const localCourseColors = useCourseColorsPreference();
   const favoritesQuery = useFavoriteCourses(token);
+  const allCoursesQuery = useAllCourses(token);
   const colorsQuery = useUserColors(token);
   const customColors = colorsQuery.data?.custom_colors;
 
@@ -94,8 +100,49 @@ export function CoursesDashboardPage() {
     };
   }, [token]);
 
-  const courses = favoritesQuery.data ?? [];
-  const canReorder = courseFilter === "favorites" && courses.length > 1;
+  const favoriteCourses = favoritesQuery.data ?? [];
+  const allCourses = allCoursesQuery.data ?? [];
+  const favoriteIds = favoritesQuery.data
+    ? new Set(favoritesQuery.data.map((course) => course.id))
+    : null;
+  const activeQuery = courseFilter === "all" ? allCoursesQuery : favoritesQuery;
+  const courses = courseFilter === "all" ? allCourses : favoriteCourses;
+  const canReorder = courseFilter === "favorites" && favoriteCourses.length > 1;
+
+  function isCourseFavorite(course: CanvasCourse): boolean {
+    if (favoriteIds !== null) {
+      return favoriteIds.has(course.id);
+    }
+    return Boolean(course.is_favorite);
+  }
+
+  function renderCourseCard(course: CanvasCourse) {
+    const color = resolveCourseColor(course.id, customColors, localCourseColors);
+    const card =
+      viewMode === "list" ? (
+        <CourseListRow course={course} color={color} />
+      ) : viewMode === "tabs" ? (
+        <CourseTabCard course={course} color={color} />
+      ) : (
+        <CourseBlockCard course={course} color={color} />
+      );
+
+    if (courseFilter === "all" && isCourseFavorite(course)) {
+      const favoriteBorderClass =
+        viewMode === "list"
+          ? "rounded-2xl border-2 border-amber-400 dark:border-amber-300"
+          : viewMode === "tabs"
+            ? "rounded-[24px] border-2 border-amber-400 dark:border-amber-300"
+            : "border-2 border-amber-400 dark:border-amber-300";
+      return (
+        <div data-testid={`favorite-course-wrapper-${course.id}`} className={favoriteBorderClass}>
+          {card}
+        </div>
+      );
+    }
+
+    return card;
+  }
   const {
     activeDragId,
     dragOverId,
@@ -154,94 +201,113 @@ export function CoursesDashboardPage() {
           })}
         </div>
 
-        {courseFilter === "all" ? (
-          <AllCoursesList token={token} customColors={customColors} />
-        ) : favoritesQuery.isPending ? (
-          <LoadingState label="Cargando materias favoritas..." />
-        ) : favoritesQuery.isError ? (
+        {activeQuery.isPending ? (
+          <LoadingState
+            label={
+              courseFilter === "all"
+                ? "Cargando listado de materias..."
+                : "Cargando materias favoritas..."
+            }
+          />
+        ) : activeQuery.isError ? (
           <EmptyState
-            title="No se pudieron cargar tus materias"
+            title={
+              courseFilter === "all"
+                ? "No se pudo cargar el listado de materias"
+                : "No se pudieron cargar tus materias"
+            }
             description="Verifica tu conexión o vuelve a intentar en unos segundos."
           />
         ) : courses.length === 0 ? (
           <EmptyState
-            title="Aún no tienes materias favoritas"
-            description="Explora «Todos» para seleccionar los cursos de tu semestre actual."
+            title={
+              courseFilter === "all"
+                ? "No hay materias activas registradas"
+                : "Aún no tienes materias favoritas"
+            }
+            description={
+              courseFilter === "all"
+                ? undefined
+                : "Explora «Todos» para ver todas tus materias."
+            }
           />
         ) : viewMode === "list" ? (
           <ul
             data-testid="courses-list-view"
             className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0 xl:grid-cols-3"
           >
-            {courses.map((course) => (
-              <DraggableCourseItem
-                key={course.id}
-                courseId={course.id}
-                canReorder={canReorder}
-                isDragging={activeDragId === course.id}
-                isDraggedOver={dragOverId === course.id}
-                dragOffset={activeDragId === course.id ? dragOffset : null}
-                registerItem={registerItem}
-                onPointerDown={handlePointerDown}
-                onClickCapture={handleClickCapture}
-                onContextMenu={handleContextMenu}
-              >
-                <CourseListRow
-                  course={course}
-                  color={resolveCourseColor(course.id, customColors)}
-                />
-              </DraggableCourseItem>
-            ))}
+            {courses.map((course) =>
+              canReorder ? (
+                <DraggableCourseItem
+                  key={course.id}
+                  courseId={course.id}
+                  canReorder={canReorder}
+                  isDragging={activeDragId === course.id}
+                  isDraggedOver={dragOverId === course.id}
+                  dragOffset={activeDragId === course.id ? dragOffset : null}
+                  registerItem={registerItem}
+                  onPointerDown={handlePointerDown}
+                  onClickCapture={handleClickCapture}
+                  onContextMenu={handleContextMenu}
+                >
+                  {renderCourseCard(course)}
+                </DraggableCourseItem>
+              ) : (
+                <li key={course.id}>{renderCourseCard(course)}</li>
+              ),
+            )}
           </ul>
         ) : viewMode === "tabs" ? (
           <ul
             data-testid="courses-tabs-view"
             className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4"
           >
-            {courses.map((course) => (
-              <DraggableCourseItem
-                key={course.id}
-                courseId={course.id}
-                canReorder={canReorder}
-                isDragging={activeDragId === course.id}
-                isDraggedOver={dragOverId === course.id}
-                dragOffset={activeDragId === course.id ? dragOffset : null}
-                registerItem={registerItem}
-                onPointerDown={handlePointerDown}
-                onClickCapture={handleClickCapture}
-                onContextMenu={handleContextMenu}
-              >
-                <CourseTabCard
-                  course={course}
-                  color={resolveCourseColor(course.id, customColors)}
-                />
-              </DraggableCourseItem>
-            ))}
+            {courses.map((course) =>
+              canReorder ? (
+                <DraggableCourseItem
+                  key={course.id}
+                  courseId={course.id}
+                  canReorder={canReorder}
+                  isDragging={activeDragId === course.id}
+                  isDraggedOver={dragOverId === course.id}
+                  dragOffset={activeDragId === course.id ? dragOffset : null}
+                  registerItem={registerItem}
+                  onPointerDown={handlePointerDown}
+                  onClickCapture={handleClickCapture}
+                  onContextMenu={handleContextMenu}
+                >
+                  {renderCourseCard(course)}
+                </DraggableCourseItem>
+              ) : (
+                <li key={course.id}>{renderCourseCard(course)}</li>
+              ),
+            )}
           </ul>
         ) : (
           <ul
             data-testid="courses-blocks-view"
             className="-mx-4 grid grid-cols-2 gap-0 sm:grid-cols-3 md:mx-0 lg:grid-cols-3 xl:grid-cols-4"
           >
-            {courses.map((course) => (
-              <DraggableCourseItem
-                key={course.id}
-                courseId={course.id}
-                canReorder={canReorder}
-                isDragging={activeDragId === course.id}
-                isDraggedOver={dragOverId === course.id}
-                dragOffset={activeDragId === course.id ? dragOffset : null}
-                registerItem={registerItem}
-                onPointerDown={handlePointerDown}
-                onClickCapture={handleClickCapture}
-                onContextMenu={handleContextMenu}
-              >
-                <CourseBlockCard
-                  course={course}
-                  color={resolveCourseColor(course.id, customColors)}
-                />
-              </DraggableCourseItem>
-            ))}
+            {courses.map((course) =>
+              canReorder ? (
+                <DraggableCourseItem
+                  key={course.id}
+                  courseId={course.id}
+                  canReorder={canReorder}
+                  isDragging={activeDragId === course.id}
+                  isDraggedOver={dragOverId === course.id}
+                  dragOffset={activeDragId === course.id ? dragOffset : null}
+                  registerItem={registerItem}
+                  onPointerDown={handlePointerDown}
+                  onClickCapture={handleClickCapture}
+                  onContextMenu={handleContextMenu}
+                >
+                  {renderCourseCard(course)}
+                </DraggableCourseItem>
+              ) : (
+                <li key={course.id}>{renderCourseCard(course)}</li>
+              ),
+            )}
           </ul>
         )}
       </section>

@@ -991,4 +991,45 @@ describe("course detail view, in-app sanitized content, and external redirects",
     );
     expect(screen.getByText("Unidad 1: Arquitectura y Requisitos")).toBeInTheDocument();
   });
+
+  it("replaces Novedades with a 3-dots menu on course pages and saves course color to Canvas and local preferences", async () => {
+    const user = userEvent.setup();
+    let putColorBody: { hexcode?: string } | undefined;
+
+    mswServer.use(
+      http.put("*/canvas/api/v1/users/self/colors/course_101", async ({ request }) => {
+        putColorBody = (await request.json()) as { hexcode?: string };
+        return HttpResponse.json({ hexcode: putColorBody.hexcode ?? "#2A7F62" });
+      }),
+    );
+
+    await openCourseDetail(user);
+
+    // On a submodule with actions configured, 3-dots replaces Novedades
+    expect(screen.queryByRole("link", { name: /novedades/i })).not.toBeInTheDocument();
+    const moreOptionsButton = await screen.findByRole("button", { name: /más opciones/i });
+    await user.click(moreOptionsButton);
+
+    await user.click(await screen.findByRole("menuitem", { name: /cambiar color/i }));
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /guardar/i }));
+
+    await waitFor(() => {
+      expect(putColorBody).toBeDefined();
+    });
+    const storedColors = JSON.parse(localStorage.getItem("modulo7:course-colors") ?? "{}") as Record<
+      string,
+      string
+    >;
+    expect(storedColors.course_101).toBe(putColorBody?.hexcode);
+
+    // Navigating to an assignment (submodule without actions) restores Novedades
+    await user.click(screen.getByRole("tab", { name: /^módulos$/i }));
+    await user.click(await screen.findByText("Unidad 1: Arquitectura y Requisitos"));
+    await user.click(getLinkOrButton(/Entrega 1: Documento de Requisitos/i));
+    expect(await screen.findByRole("heading", { name: /^tarea$/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /novedades/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /más opciones/i })).not.toBeInTheDocument();
+  });
 });

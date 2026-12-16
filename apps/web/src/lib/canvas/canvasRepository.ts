@@ -185,6 +185,15 @@ export function createCanvasRepository(token: string, repositoryOptions?: Canvas
     getUserColors(): Promise<CanvasUserColorsResponse> {
       return requestJson<CanvasUserColorsResponse>("/users/self/colors");
     },
+    updateCourseColor(courseId: number, hexcode: string): Promise<{ hexcode: string }> {
+      return requestJson<{ hexcode: string }>(`/users/self/colors/course_${courseId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ hexcode }),
+      });
+    },
     getDashboardPositions(): Promise<CanvasDashboardPositionsResponse> {
       return requestJson<CanvasDashboardPositionsResponse>("/users/self/dashboard_positions");
     },

@@ -9,10 +9,14 @@ import {
   type CanvasFile,
   type CanvasModule,
 } from "@modulo7/shared";
-import { ArrowUpRight, Notebook } from "@phosphor-icons/react";
-import { useCallback, useEffect, useState } from "react";
+import { ArrowUpRight, Notebook, Palette, Star } from "@phosphor-icons/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
+import {
+  useHeaderActions,
+  useHeaderTitle,
+  type HeaderMenuAction,
+} from "../../app/layout/AppShell.tsx";
 import { isCanvasApiError } from "../../lib/canvas/errors.ts";
 import { googleSession, useGoogleSession } from "../../lib/auth/googleSession.ts";
 import { driveRepository } from "../../lib/sync/driveRepository.ts";
@@ -29,6 +33,8 @@ import {
   useCourseFiles,
   useCourseModules,
   useCoursePeople,
+  useFavoriteCourses,
+  useUserColors,
 } from "../../lib/canvas/canvasService.ts";
 import { invalidateStorageUsage } from "../../lib/canvas/storageService.ts";
 import {
@@ -39,6 +45,8 @@ import {
   useCourseConferences,
   useCourseFrontPage,
   useCourseTabs,
+  useToggleFavoriteCourseMutation,
+  useUpdateCourseColorMutation,
 } from "./coursesService.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
 import {
@@ -48,6 +56,7 @@ import {
 } from "../../lib/ui/preferences/preferencesService.ts";
 import {
   useAutoDownloadLimitMb,
+  useCourseColorsPreference,
   useExpandedModules,
 } from "../../lib/ui/preferences/preferencesStore.ts";
 import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
@@ -65,6 +74,8 @@ import { FileItemRow } from "../../component/FileItemRow.tsx";
 import { ModuleItemIcon } from "../../component/ModuleItemIcon.tsx";
 import { PersonCard } from "../../component/PersonCard.tsx";
 import { formatFileTitleWithExtension } from "../../lib/domain/fileHelpers.ts";
+import { resolveCourseColor, resolveDefaultCourseColor } from "../../lib/domain/courseVisuals.ts";
+import { PaletteColorPickerModal } from "../settings/appearance/component/PaletteColorPickerModal.tsx";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { ModuleGroupCard } from "./component/ModuleGroupCard.tsx";
 import { SanitizedHtml } from "./component/SanitizedHtml.tsx";
@@ -525,8 +536,69 @@ export function CourseDetailPage() {
   const conferencesQuery = useCourseConferences(token, courseId, {
     enabled: currentSection === "conferences" && Number.isFinite(courseId),
   });
+  const favoritesQuery = useFavoriteCourses(token);
+  const colorsQuery = useUserColors(token);
+  const localCourseColors = useCourseColorsPreference();
+  const toggleFavoriteMutation = useToggleFavoriteCourseMutation(token);
+  const updateCourseColorMutation = useUpdateCourseColorMutation(token);
+  const [isColorPickerOpen, setIsColorPickerOpen] = useState(false);
+
+  const isCourseFavorite = favoritesQuery.data
+    ? favoritesQuery.data.some((item) => item.id === courseId)
+    : Boolean(courseQuery.data?.is_favorite);
+  const currentCourseColor = resolveCourseColor(
+    courseId,
+    colorsQuery.data?.custom_colors,
+    localCourseColors,
+  );
+  const defaultCourseColor = resolveDefaultCourseColor(courseId);
+
+  const headerActions = useMemo<readonly HeaderMenuAction[]>(() => {
+    if (!Number.isFinite(courseId) || courseId <= 0) {
+      return [];
+    }
+    return [
+      {
+        id: "toggle-favorite",
+        label: isCourseFavorite ? "Quitar de favoritos" : "Marcar como favorita",
+        icon: (
+          <Star
+            size={18}
+            weight={isCourseFavorite ? "fill" : "regular"}
+            className={isCourseFavorite ? "text-amber-500" : undefined}
+          />
+        ),
+        disabled: !courseQuery.data || toggleFavoriteMutation.isPending,
+        onSelect: () => {
+          if (!courseQuery.data) {
+            return;
+          }
+          toggleFavoriteMutation.mutate({
+            course: courseQuery.data,
+            nextFavorite: !isCourseFavorite,
+          });
+        },
+      },
+      {
+        id: "change-color",
+        label: "Cambiar color",
+        icon: <Palette size={18} weight="bold" />,
+        disabled: updateCourseColorMutation.isPending,
+        onSelect: () => {
+          setIsColorPickerOpen(true);
+        },
+      },
+    ];
+  }, [
+    courseId,
+    courseQuery.data,
+    isCourseFavorite,
+    toggleFavoriteMutation,
+    updateCourseColorMutation.isPending,
+  ]);
 
   useHeaderTitle(courseQuery.data?.name);
+  useHeaderActions(headerActions);
 
   useEffect(() => {
     if (!Number.isFinite(courseId)) {
@@ -911,6 +983,22 @@ export function CourseDetailPage() {
               ))}
             </div>
           )
+        ) : null}
+
+        {isColorPickerOpen ? (
+          <PaletteColorPickerModal
+            isOpen
+            label={courseQuery.data?.name ? `Color de ${courseQuery.data.name}` : "Color de materia"}
+            initialColor={currentCourseColor}
+            defaultColor={defaultCourseColor}
+            onCancel={() => {
+              setIsColorPickerOpen(false);
+            }}
+            onSave={(hexColor) => {
+              setIsColorPickerOpen(false);
+              updateCourseColorMutation.mutate({ courseId, hexColor });
+            }}
+          />
         ) : null}
       </section>
     </PullToRefresh>
