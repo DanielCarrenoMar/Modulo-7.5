@@ -917,9 +917,9 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     const msgRow = msgText.closest("#message-9701");
     expect(msgRow).not.toBeNull();
 
-    fireEvent.pointerDown(msgRow!, { clientX: 20, clientY: 100, button: 0, pointerId: 1 });
-    fireEvent.pointerMove(msgRow!, { clientX: 90, clientY: 102, pointerId: 1 });
-    fireEvent.pointerUp(msgRow!, { clientX: 90, clientY: 102, pointerId: 1 });
+    fireEvent.pointerDown(msgRow!, { clientX: 120, clientY: 100, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(msgRow!, { clientX: 50, clientY: 102, pointerId: 1 });
+    fireEvent.pointerUp(msgRow!, { clientX: 50, clientY: 102, pointerId: 1 });
 
     expect(await screen.findByText(/Respondiendo a María Gómez/i)).toBeInTheDocument();
     expect(screen.getAllByText("Desliza este mensaje para responder").length).toBeGreaterThanOrEqual(2);

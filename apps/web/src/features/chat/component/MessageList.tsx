@@ -164,9 +164,10 @@ export function MessageList({
       return;
     }
     const target = event.target as HTMLElement | null;
-    if (target?.closest("button, a, input, textarea, select, audio")) {
+    if (target?.closest("input, textarea, select, audio")) {
       return;
     }
+    const isInteractiveTarget = Boolean(target?.closest("button, a"));
     clearLongPressTimer();
     pressOriginRef.current = { x: event.clientX, y: event.clientY };
     swipeTrackRef.current = {
@@ -176,12 +177,14 @@ export function MessageList({
       active: false,
       cancelled: false,
     };
-    longPressTimerRef.current = window.setTimeout(() => {
-      longPressTimerRef.current = null;
-      pressOriginRef.current = null;
-      swipeTrackRef.current = null;
-      onStartSelectionWithMessage(messageId);
-    }, LONG_PRESS_DURATION_MS);
+    if (!isInteractiveTarget) {
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressTimerRef.current = null;
+        pressOriginRef.current = null;
+        swipeTrackRef.current = null;
+        onStartSelectionWithMessage(messageId);
+      }, LONG_PRESS_DURATION_MS);
+    }
   }
 
   function handleBubblePointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -204,11 +207,11 @@ export function MessageList({
         track.cancelled = true;
         return;
       }
-      if (dx < -SWIPE_REPLY_ACTIVATION_PX) {
+      if (dx > SWIPE_REPLY_ACTIVATION_PX) {
         track.cancelled = true;
         return;
       }
-      if (dx >= SWIPE_REPLY_ACTIVATION_PX && dx > Math.abs(dy)) {
+      if (dx <= -SWIPE_REPLY_ACTIVATION_PX && Math.abs(dx) > Math.abs(dy)) {
         track.active = true;
         try {
           event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -218,7 +221,7 @@ export function MessageList({
       }
     }
     if (track.active) {
-      const offsetX = Math.min(SWIPE_REPLY_MAX_OFFSET_PX, Math.max(0, dx));
+      const offsetX = Math.max(-SWIPE_REPLY_MAX_OFFSET_PX, Math.min(0, dx));
       setSwipeState({ messageId: track.messageId, offsetX });
     }
   }
@@ -228,7 +231,7 @@ export function MessageList({
     const track = swipeTrackRef.current;
     if (track?.active && track.messageId === msg.id) {
       const finalDx = event.clientX - track.startX;
-      if (finalDx >= SWIPE_REPLY_THRESHOLD_PX) {
+      if (finalDx <= -SWIPE_REPLY_THRESHOLD_PX) {
         onReplyToMessage(msg);
       }
     }
@@ -271,7 +274,7 @@ export function MessageList({
     <div className="relative min-h-0 min-w-0 flex-1 bg-[var(--surface-bg)]">
       <div
         ref={scrollContainerRef}
-        className="h-full overflow-x-hidden overflow-y-auto px-3 py-3 sm:px-4"
+        className="h-full overflow-x-hidden overflow-y-auto py-3"
         style={{
           backgroundImage:
             "radial-gradient(color-mix(in srgb, var(--brand-primary) 7%, transparent) 1px, transparent 1px)",
@@ -281,7 +284,7 @@ export function MessageList({
         {isPending ? (
           <LoadingState compact label="Cargando mensajes..." />
         ) : totalMessages === 0 ? (
-          <div className="flex h-full min-h-40 items-center justify-center">
+          <div className="flex h-full min-h-40 items-center justify-center px-3 sm:px-4">
             <p className="rounded-full border border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-xs text-[var(--text-secondary)] backdrop-blur-xs">
               {isNewDraftChat
                 ? `Envía un mensaje para iniciar la conversación con ${headerTitle}.`
@@ -289,7 +292,7 @@ export function MessageList({
             </p>
           </div>
         ) : (
-          <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col">
+          <div className="flex w-full min-w-0 flex-col">
             {dateGroups.map((group) => (
               <div
                 key={group.dayKey}
@@ -322,8 +325,8 @@ export function MessageList({
                       } rounded-r-2xl`;
 
                   const swipeOffset = swipeState?.messageId === msg.id ? swipeState.offsetX : 0;
-                  const isSwiping = swipeOffset > 0;
-                  const swipeReady = swipeOffset >= SWIPE_REPLY_THRESHOLD_PX;
+                  const isSwiping = swipeOffset < 0;
+                  const swipeReady = swipeOffset <= -SWIPE_REPLY_THRESHOLD_PX;
                   const attachments = msg.attachments ?? [];
                   const hasAttachments = attachments.length > 0;
                   const isMenuOpen = openMenuMessageId === msg.id;
@@ -341,20 +344,25 @@ export function MessageList({
                       }}
                       onPointerCancel={handleBubblePointerCancel}
                       onPointerLeave={handleBubblePointerLeave}
-                      className={`group relative flex min-w-0 touch-pan-y items-end rounded-xl px-1.5 py-0.5 transition-all duration-200 ease-out ${isFirstInGroup ? "mt-2" : "mt-0.5"} ${
-                        isMine ? "justify-end" : "justify-start"
-                      } ${isSelected ? "bg-[var(--brand-primary-soft)]/55" : ""} ${
-                        isHighlighted ? "ring-2 ring-[var(--brand-primary)]/60" : ""
-                      } ${selectionMode ? "cursor-pointer select-none" : ""}`}
+                      className={`group relative flex w-full min-w-0 touch-pan-y items-end px-4 py-0.5 transition-all duration-200 ease-out sm:px-5 ${isFirstInGroup ? "mt-2" : "mt-0.5"} ${
+                        isSelected ? "bg-[var(--brand-primary-soft)]/55" : ""
+                      } ${isHighlighted ? "ring-2 ring-[var(--brand-primary)]/60" : ""} ${
+                        selectionMode ? "cursor-pointer select-none" : ""
+                      }`}
                     >
+                      <div
+                        className={`relative mx-auto flex w-full min-w-0 max-w-3xl items-end ${
+                          isMine ? "justify-end" : "justify-start"
+                        }`}
+                      >
                       {isSwiping ? (
                         <span
                           aria-hidden="true"
                           style={{
-                            opacity: Math.min(1, swipeOffset / SWIPE_REPLY_THRESHOLD_PX),
+                            opacity: Math.min(1, Math.abs(swipeOffset) / SWIPE_REPLY_THRESHOLD_PX),
                             transform: `scale(${swipeReady ? 1.05 : 0.9})`,
                           }}
-                          className={`pointer-events-none absolute left-2 top-1/2 z-0 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full shadow-xs transition-colors ${
+                          className={`pointer-events-none absolute right-2 top-1/2 z-0 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full shadow-xs transition-colors ${
                             swipeReady
                               ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
                               : "border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)]"
@@ -577,6 +585,7 @@ export function MessageList({
                             })}
                           </div>
                         ) : null}
+                      </div>
                       </div>
                     </div>
                   );
