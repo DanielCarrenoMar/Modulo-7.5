@@ -221,7 +221,7 @@ export function CoursesDashboardPage() {
         ) : (
           <ul
             data-testid="courses-blocks-view"
-            className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4"
+            className="-mx-4 grid grid-cols-2 gap-0 sm:grid-cols-3 md:mx-0 lg:grid-cols-3 xl:grid-cols-4"
           >
             {courses.map((course) => (
               <DraggableCourseItem
