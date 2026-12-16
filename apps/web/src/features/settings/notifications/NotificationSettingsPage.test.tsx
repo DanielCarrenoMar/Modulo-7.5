@@ -82,6 +82,9 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
     const gradeSwitch = await screen.findByRole("switch", {
       name: /calificaciones|notas|push/i,
     });
+    const fileSwitch = screen.getByRole("switch", {
+      name: /archivos/i,
+    });
     const reminderSwitch = screen.getByRole("switch", {
       name: /recordatorios/i,
     });
@@ -90,6 +93,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
     });
 
     expect(gradeSwitch).toHaveAttribute("aria-checked", "false");
+    expect(fileSwitch).toHaveAttribute("aria-checked", "false");
     expect(reminderSwitch).toHaveAttribute("aria-checked", "false");
     expect(feedSwitch).toHaveAttribute("aria-checked", "false");
     expect(screen.queryByText(/webcal:\/\//i)).not.toBeInTheDocument();

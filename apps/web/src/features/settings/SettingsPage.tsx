@@ -53,12 +53,13 @@ import {
 } from "./component/SettingsShared.tsx";
 
 const SHARED_DATA_ITEMS = [
-  "Tu identificador de usuario de Módulo 7 (user_id, sin guardar tu token personal).",
+  "Tu identificador de usuario de Módulo 7 (user_id). Por defecto no se guarda tu token personal.",
   "Marca de última conexión (last_seen_at), actualizada como máximo cada 24h.",
   "Última lectura de novedades (last_seen_activity_at) para sincronizar no leídos entre dispositivos.",
   "Eventos personalizados del calendario y colores de materias si activas el feed suscribible (.ics).",
   "Lista de eventos del calendario eliminados para mantenerlos ocultos entre sesiones.",
   "Preferencias de alertas y suscripción Web Push si activas notificaciones o recordatorios.",
+  "Tu token personal cifrado (AES-256-GCM) y el estado de calificaciones/archivos de tus cursos favoritos únicamente si activas las notificaciones de calificaciones o de archivos (se borran al desactivarlas).",
 ] as const;
 
 function formatSettingsDateTime(isoTimestamp: string | null): string | undefined {
@@ -442,7 +443,8 @@ export function SettingsPage() {
                 Si desactivas el almacenamiento remoto, se borrarán permanentemente todos los datos
                 de tu usuario almacenados en el servidor (identificador user_id, marcas de
                 actividad, eventos personalizados sincronizados, eventos eliminados, colores de
-                materias, preferencias de notificaciones y feed .ics).
+                materias, preferencias de notificaciones, feed .ics y, si los habías activado, tu
+                token cifrado y estados de calificaciones/archivos).
               </p>
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                 Tus datos guardados localmente en este dispositivo no se verán afectados.

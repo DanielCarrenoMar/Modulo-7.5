@@ -26,6 +26,7 @@ export const DEFAULT_AUTO_DOWNLOAD_LIMIT_MB = 10;
 
 export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   gradeNotificationsEnabled: false,
+  fileNotificationsEnabled: false,
   remindersEnabled: false,
   reminderWindowsHours: [168, 72, 24],
   calendarFeedEnabled: false,
@@ -64,9 +65,7 @@ export function subscribeDevicePreferences(listener: StoreListener): () => void 
   };
 }
 
-export function toExpandedModulesPayload(
-  map: ExpandedModulesMap,
-): Record<string, number[]> {
+export function toExpandedModulesPayload(map: ExpandedModulesMap): Record<string, number[]> {
   const payload: Record<string, number[]> = {};
   for (const [courseKey, modules] of Object.entries(map)) {
     const ids = Object.keys(modules)
@@ -211,6 +210,7 @@ const pushPreferencesStore = createLocalStorageStore<PushPreferences>({
     const parsed = JSON.parse(raw) as Partial<PushPreferences>;
     return {
       gradeNotificationsEnabled: Boolean(parsed.gradeNotificationsEnabled),
+      fileNotificationsEnabled: Boolean(parsed.fileNotificationsEnabled),
       remindersEnabled:
         typeof parsed.remindersEnabled === "boolean"
           ? parsed.remindersEnabled
@@ -255,8 +255,7 @@ export function getExpandedModulesForCourse(courseId: number): Readonly<Record<n
     return EMPTY_EXPANDED_MODULES;
   }
   return (
-    syncedPreferencesStore.getSnapshot().expandedModules[String(courseId)] ??
-    EMPTY_EXPANDED_MODULES
+    syncedPreferencesStore.getSnapshot().expandedModules[String(courseId)] ?? EMPTY_EXPANDED_MODULES
   );
 }
 
@@ -552,11 +551,7 @@ export function useAutoDownloadLimitMb(): number {
 }
 
 export function useOfflineSyncEnabled(): boolean {
-  return useSyncExternalStore(
-    subscribeDevicePreferences,
-    getStoredOfflineSyncEnabled,
-    () => false,
-  );
+  return useSyncExternalStore(subscribeDevicePreferences, getStoredOfflineSyncEnabled, () => false);
 }
 
 export function useOfflineSyncOnCellular(): boolean {
@@ -580,11 +575,7 @@ export function useCourseColorsPreference(): Readonly<Record<string, string>> {
 }
 
 export function useServerSyncEnabled(): boolean {
-  return useSyncExternalStore(
-    subscribeDevicePreferences,
-    getStoredServerSyncEnabled,
-    () => false,
-  );
+  return useSyncExternalStore(subscribeDevicePreferences, getStoredServerSyncEnabled, () => false);
 }
 
 // --- Push preferences ---
