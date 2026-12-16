@@ -80,7 +80,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
     await user.click(screen.getByRole("link", { name: /notificaciones/i }));
 
     const gradeSwitch = await screen.findByRole("switch", {
-      name: /calificaciones|notas|push/i,
+      name: /calificaci[oó]n|calificaciones|notas|push/i,
     });
     const fileSwitch = screen.getByRole("switch", {
       name: /archivos/i,
@@ -224,7 +224,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
       await user.click(screen.getByRole("link", { name: /notificaciones/i }));
 
       const gradeSwitch = await screen.findByRole("switch", {
-        name: /calificaciones|notas|push/i,
+        name: /calificaci[oó]n|calificaciones|notas|push/i,
       });
       await user.click(gradeSwitch);
       await waitFor(() => {
@@ -323,7 +323,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
     await user.click(screen.getByRole("link", { name: /notificaciones/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole("switch", { name: /calificaciones|notas|push/i })).toHaveAttribute(
+      expect(screen.getByRole("switch", { name: /calificaci[oó]n|calificaciones|notas|push/i })).toHaveAttribute(
         "aria-checked",
         "true",
       );
