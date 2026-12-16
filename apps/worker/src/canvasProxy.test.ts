@@ -194,6 +194,9 @@ describe("worker Canvas API proxy and write-method allowlist", () => {
       { method: "POST", path: "/canvas/api/v1/courses/101/assignments" },
       { method: "POST", path: "/canvas/api/v1/courses/101/assignments/9001/submissions/999/files" },
       { method: "PUT", path: "/canvas/api/v1/courses/101/discussion_topics" },
+      { method: "PUT", path: "/canvas/api/v1/users/self/colors/course_abc" },
+      { method: "POST", path: "/canvas/api/v1/users/self/colors/course_4098" },
+      { method: "DELETE", path: "/canvas/api/v1/users/self/colors/course_4098" },
       { method: "PATCH", path: "/canvas/api/v1/courses/101" },
       { method: "DELETE", path: "/canvas/api/v1/courses/101/files/8001" },
     ];
@@ -639,5 +642,36 @@ describe("worker Canvas API proxy and write-method allowlist", () => {
     expect(msgRes.status).toBe(200);
     expect(sendWebPush).toHaveBeenCalledTimes(1);
     expect(sendWebPush.mock.calls[0]?.[0]?.payload.body).toBe("Respuesta limpia");
+  });
+
+  it("allows PUT /canvas/api/v1/users/self/colors/:assetString and forwards to Canvas", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      createResponse(JSON.stringify({ hexcode: "#112233" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const worker = createWorkerHandler({ fetchImpl });
+    const response = await worker.fetch(
+      createRequest("https://worker.test/canvas/api/v1/users/self/colors/course_4098", {
+        method: "PUT",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: "Bearer pat-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ hexcode: "#112233" }),
+      }),
+      env,
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ hexcode: "#112233" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const call = fetchImpl.mock.calls[0];
+    expect(extractRequestMethod(call?.[0], call?.[1])).toBe("PUT");
+    const upstreamUrl = URL.parse(extractRequestUrl(call?.[0]));
+    expect(upstreamUrl?.pathname).toBe("/api/v1/users/self/colors/course_4098");
   });
 });

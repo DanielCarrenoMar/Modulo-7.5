@@ -8,6 +8,7 @@ const CONVERSATION_ADD_MESSAGE_PATH_PATTERN =
   /^\/canvas\/api\/v1\/conversations\/(\d+)\/add_message$/;
 const CONVERSATION_ITEM_PATH_PATTERN = /^\/canvas\/api\/v1\/conversations\/(\d+)$/;
 const DASHBOARD_POSITIONS_PATH_PATTERN = /^\/canvas\/api\/v1\/users\/self\/dashboard_positions$/;
+const USER_COLOR_PATH_PATTERN = /^\/canvas\/api\/v1\/users\/self\/colors\/[a-z]+_\d+$/;
 const USER_FILES_UPLOAD_PREFLIGHT_PATH_PATTERN = /^\/canvas\/api\/v1\/users\/self\/files$/;
 
 export function isCanvasProxyMethodAllowed(method: string, pathname: string): boolean {
@@ -28,7 +29,8 @@ export function isCanvasProxyMethodAllowed(method: string, pathname: string): bo
   if (normalizedMethod === "PUT") {
     return (
       CONVERSATION_ITEM_PATH_PATTERN.test(pathname) ||
-      DASHBOARD_POSITIONS_PATH_PATTERN.test(pathname)
+      DASHBOARD_POSITIONS_PATH_PATTERN.test(pathname) ||
+      USER_COLOR_PATH_PATTERN.test(pathname)
     );
   }
   if (normalizedMethod === "DELETE") {
