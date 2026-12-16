@@ -74,7 +74,7 @@ import { FileItemRow } from "../../component/FileItemRow.tsx";
 import { ModuleItemIcon } from "../../component/ModuleItemIcon.tsx";
 import { PersonCard } from "../../component/PersonCard.tsx";
 import { formatFileTitleWithExtension } from "../../lib/domain/fileHelpers.ts";
-import { resolveCourseColor, resolveDefaultCourseColor } from "../../lib/domain/courseVisuals.ts";
+import { resolveCourseColor } from "../../lib/domain/courseVisuals.ts";
 import { PaletteColorPickerModal } from "../settings/appearance/component/PaletteColorPickerModal.tsx";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { ModuleGroupCard } from "./component/ModuleGroupCard.tsx";
@@ -551,7 +551,6 @@ export function CourseDetailPage() {
     colorsQuery.data?.custom_colors,
     localCourseColors,
   );
-  const defaultCourseColor = resolveDefaultCourseColor(courseId);
 
   const headerActions = useMemo<readonly HeaderMenuAction[]>(() => {
     if (!Number.isFinite(courseId) || courseId <= 0) {
@@ -990,7 +989,7 @@ export function CourseDetailPage() {
             isOpen
             label={courseQuery.data?.name ? `Color de ${courseQuery.data.name}` : "Color de materia"}
             initialColor={currentCourseColor}
-            defaultColor={defaultCourseColor}
+            defaultColor={currentCourseColor}
             onCancel={() => {
               setIsColorPickerOpen(false);
             }}

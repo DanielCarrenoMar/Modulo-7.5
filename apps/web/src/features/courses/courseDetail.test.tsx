@@ -4,7 +4,7 @@ import {
   fixtureModulesByCourse,
   fixturePagesByCourse,
 } from "@modulo7/shared/fixtures";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -1031,5 +1031,48 @@ describe("course detail view, in-app sanitized content, and external redirects",
     expect(await screen.findByRole("heading", { name: /^tarea$/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /novedades/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /más opciones/i })).not.toBeInTheDocument();
+  });
+
+  it("resets the course color to the initial editing color when clicking Por defecto", async () => {
+    const user = userEvent.setup();
+    let putColorBody: { hexcode?: string } | undefined;
+
+    localStorage.setItem("modulo7:course-colors", JSON.stringify({ course_101: "#123456" }));
+    mswServer.use(
+      http.put("*/canvas/api/v1/users/self/colors/course_101", async ({ request }) => {
+        putColorBody = (await request.json()) as { hexcode?: string };
+        return HttpResponse.json({ hexcode: putColorBody.hexcode ?? "#123456" });
+      }),
+    );
+
+    await openCourseDetail(user);
+
+    await user.click(await screen.findByRole("button", { name: /más opciones/i }));
+    await user.click(await screen.findByRole("menuitem", { name: /cambiar color/i }));
+
+    const dialog = await screen.findByRole("dialog");
+    const brightnessSlider = within(dialog).getByLabelText("Brillo");
+    const interactive = brightnessSlider.lastElementChild as HTMLElement;
+    vi.spyOn(interactive, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 10,
+      bottom: 220,
+      width: 10,
+      height: 220,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.mouseDown(interactive, { clientX: 5, clientY: 165 });
+    fireEvent.mouseUp(window);
+
+    await user.click(within(dialog).getByRole("button", { name: /por defecto/i }));
+
+    await user.click(within(dialog).getByRole("button", { name: /guardar/i }));
+    await waitFor(() => {
+      expect(putColorBody?.hexcode).toBe("#123456");
+    });
   });
 });
