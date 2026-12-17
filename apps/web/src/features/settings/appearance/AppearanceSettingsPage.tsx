@@ -1,4 +1,4 @@
-import { PencilSimple } from "@phosphor-icons/react";
+import { Folder, PencilSimple, Rows, SquaresFour, type Icon } from "@phosphor-icons/react";
 import type { CoursesViewMode } from "@modulo7/shared";
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { Drawer } from "vaul";
@@ -42,22 +42,22 @@ const LIGHT_PALETTE_TOKENS: PaletteCoreTokens =
 const COURSES_VIEW_OPTIONS: ReadonlyArray<{
   value: CoursesViewMode;
   label: string;
-  description: string;
+  icon: Icon;
 }> = [
   {
     value: "blocks",
     label: "Bloques",
-    description: "Carpetas con hojas y portada de cada materia.",
+    icon: SquaresFour,
   },
   {
     value: "tabs",
-    label: "Pestañas",
-    description: "Tarjetas suaves con pestaña.",
+    label: "Carpetas",
+    icon: Folder,
   },
   {
     value: "list",
-    label: "Lista",
-    description: "Filas compactas con barra de color.",
+    label: "Filas",
+    icon: Rows,
   },
 ];
 
@@ -279,6 +279,7 @@ export function AppearanceSettingsPage() {
         <div className="grid grid-cols-1 gap-2.5 p-4 sm:grid-cols-3">
           {COURSES_VIEW_OPTIONS.map((option) => {
             const isSelected = currentCoursesView === option.value;
+            const OptionIcon = option.icon;
             return (
               <button
                 key={option.value}
@@ -287,22 +288,19 @@ export function AppearanceSettingsPage() {
                 onClick={() => {
                   setStoredCoursesView(option.value);
                 }}
-                className={`rounded-xl border px-3 py-3 text-left transition ${
+                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-3 text-left transition ${
                   isSelected
                     ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
                     : "border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:border-[var(--brand-secondary)]"
                 }`}
               >
-                <span className="block text-sm font-semibold">{option.label}</span>
-                <span
-                  className={`mt-1 block text-[11px] ${
-                    isSelected
-                      ? "text-[var(--brand-primary-fg)]/85"
-                      : "text-[var(--text-secondary)]"
+                <span className="text-sm font-semibold">{option.label}</span>
+                <OptionIcon
+                  className={`h-4 w-4 shrink-0 ${
+                    isSelected ? "text-[var(--brand-primary-fg)]" : "text-[var(--text-secondary)]"
                   }`}
-                >
-                  {option.description}
-                </span>
+                  aria-hidden="true"
+                />
               </button>
             );
           })}
@@ -442,13 +440,7 @@ export function AppearanceSettingsPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="submit"
-                    className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
-                  >
-                    Guardar paleta
-                  </button>
+                <div className="flex items-center justify-between gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -458,6 +450,12 @@ export function AppearanceSettingsPage() {
                     className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)]"
                   >
                     Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
+                  >
+                    Guardar paleta
                   </button>
                 </div>
               </form>

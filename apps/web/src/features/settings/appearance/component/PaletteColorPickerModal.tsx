@@ -112,22 +112,32 @@ export function PaletteColorPickerModal({
         </p>
       </div>
 
-      <div className="grid grid-cols-4 gap-3 px-6 pt-3 pb-4">
-        {rgbaFields.map((field) => (
-          <input
-            key={field.key}
-            type="number"
-            min={0}
-            max={255}
-            inputMode="numeric"
-            aria-label={field.ariaLabel}
-            value={field.value}
-            onChange={(event) => {
-              updateChannel(field.key, event.target.value);
-            }}
-            className="w-full border-b border-[var(--surface-border)] bg-transparent pb-1.5 text-center text-base font-medium tabular-nums text-[var(--text-primary)] outline-none transition focus:border-[var(--brand-primary)]"
-          />
-        ))}
+      <div className="flex items-center gap-3 px-6 pt-3 pb-4">
+        <div
+          aria-label="Color seleccionado"
+          role="img"
+          className="h-9 w-9 shrink-0 rounded-lg border border-[var(--surface-border)] shadow-inner"
+          style={{
+            backgroundColor: `rgba(${clampByte(rgba.r)}, ${clampByte(rgba.g)}, ${clampByte(rgba.b)}, ${rgba.a})`,
+          }}
+        />
+        <div className="grid flex-1 grid-cols-4 gap-3">
+          {rgbaFields.map((field) => (
+            <input
+              key={field.key}
+              type="number"
+              min={0}
+              max={255}
+              inputMode="numeric"
+              aria-label={field.ariaLabel}
+              value={field.value}
+              onChange={(event) => {
+                updateChannel(field.key, event.target.value);
+              }}
+              className="w-full border-b border-[var(--surface-border)] bg-transparent pb-1.5 text-center text-base font-medium tabular-nums text-[var(--text-primary)] outline-none transition focus:border-[var(--brand-primary)]"
+            />
+          ))}
+        </div>
       </div>
 
       <div className="flex items-center justify-center gap-5 px-5 py-3">

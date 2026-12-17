@@ -388,19 +388,19 @@ export function NotificationSettingsPage() {
       <SettingsGroup title="Notificaciones">
         <SwitchRow
           id="push-grades-switch"
-          label="Notificaciones de calificaciones"
+          label="Notificar calificación"
           checked={preferences.gradeNotificationsEnabled}
           onToggle={handleToggleGrades}
         />
         <SwitchRow
           id="push-files-switch"
-          label="Notificaciones de archivos"
+          label="Notificar cambios en archivos"
           checked={Boolean(preferences.fileNotificationsEnabled)}
           onToggle={handleToggleFiles}
         />
         <SwitchRow
           id="push-messages-switch"
-          label="Notificaciones de mensajes"
+          label="Notificar mensajes"
           checked={Boolean(preferences.messageNotificationsEnabled)}
           onToggle={handleToggleMessages}
         />

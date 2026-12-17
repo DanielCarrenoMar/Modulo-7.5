@@ -7,8 +7,8 @@ import { Card } from "../../../component/Card.tsx";
 
 const COURSES_VIEW_OPTIONS: ReadonlyArray<{ value: CoursesViewMode; label: string }> = [
   { value: "blocks", label: "Bloques" },
-  { value: "tabs", label: "Pestañas" },
-  { value: "list", label: "Lista" },
+  { value: "tabs", label: "Carpetas" },
+  { value: "list", label: "Filas" },
 ];
 
 export function CoursesViewSection() {
