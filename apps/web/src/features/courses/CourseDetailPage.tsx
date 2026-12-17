@@ -539,7 +539,7 @@ export function CourseDetailPage() {
     { id: "home", label: "Inicio" },
     ...CONDITIONAL_COURSE_SECTIONS.filter((section) => {
       if (section.id === "people") {
-        return hasPeopleAccess;
+        return false;
       }
       if (section.id === "announcements") {
         return hasAnnouncementsTab && hasAnnouncements;
@@ -549,6 +549,7 @@ export function CourseDetailPage() {
     ...(activeDeliverables.length > 0
       ? [{ id: "deliverables" as const, label: "Pendientes" }]
       : []),
+    ...(hasPeopleAccess ? [{ id: "people" as const, label: "Personas" }] : []),
   ];
 
   const isRequestedSectionVisible =

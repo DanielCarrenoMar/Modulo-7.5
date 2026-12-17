@@ -168,9 +168,9 @@ describe("course detail view, in-app sanitized content, and external redirects",
         "Inicio",
         "Módulos",
         "Anuncios",
-        "Personas",
         "Conferencias",
         "Pendientes",
+        "Personas",
       ]);
       expect(screen.queryByRole("tab", { name: /programa|syllabus/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("tab", { name: /calificaciones|grades/i })).not.toBeInTheDocument();
@@ -234,6 +234,8 @@ describe("course detail view, in-app sanitized content, and external redirects",
 
     const peopleTab = await screen.findByRole("tab", { name: /^personas$/i });
     expect(peopleTab).toBeInTheDocument();
+    const fallbackTabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
+    expect(fallbackTabs[fallbackTabs.length - 1]).toBe("Personas");
 
     await openCourseSection(user, /^personas$/i);
     expect(await screen.findByText("María Rodríguez")).toBeInTheDocument();
