@@ -4,7 +4,6 @@ import {
   Wheel,
   hexToHsva,
   hsvaToHex,
-  hsvaToHexa,
   hsvaToRgba,
   rgbaToHsva,
   type HsvaColor,
@@ -23,7 +22,7 @@ export interface PaletteColorPickerModalProps {
 
 function safeHexToHsva(hex: string): HsvaColor {
   try {
-    return hexToHsva(hex);
+    return { ...hexToHsva(hex), a: 1 };
   } catch {
     return { h: 215, s: 69, v: 65, a: 1 };
   }
@@ -65,38 +64,35 @@ export function PaletteColorPickerModal({
   }
 
   const rgba = hsvaToRgba(hsva);
-  const alphaByte = clampByte(rgba.a * 255);
 
-  function updateChannel(channel: "r" | "g" | "b" | "a", rawValue: string) {
+  function updateChannel(channel: "r" | "g" | "b", rawValue: string) {
     const parsed = rawValue === "" ? 0 : Number.parseInt(rawValue, 10);
     const clamped = clampByte(parsed);
     const nextRgba = {
       r: channel === "r" ? clamped : clampByte(rgba.r),
       g: channel === "g" ? clamped : clampByte(rgba.g),
       b: channel === "b" ? clamped : clampByte(rgba.b),
-      a: channel === "a" ? clamped / 255 : rgba.a,
+      a: 1,
     };
     setHsva(rgbaToHsva(nextRgba));
   }
 
   function handleSave() {
-    const hex = hsva.a >= 0.995 ? hsvaToHex({ ...hsva, a: 1 }) : hsvaToHexa(hsva);
-    onSave(hex);
+    onSave(hsvaToHex({ ...hsva, a: 1 }));
   }
 
   function handleResetDefault() {
     setHsva(safeHexToHsva(defaultColor));
   }
 
-  const rgbaFields: ReadonlyArray<{
-    key: "r" | "g" | "b" | "a";
+  const rgbFields: ReadonlyArray<{
+    key: "r" | "g" | "b";
     ariaLabel: string;
     value: number;
   }> = [
     { key: "r", ariaLabel: "Rojo (R)", value: clampByte(rgba.r) },
     { key: "g", ariaLabel: "Verde (G)", value: clampByte(rgba.g) },
     { key: "b", ariaLabel: "Azul (B)", value: clampByte(rgba.b) },
-    { key: "a", ariaLabel: "Alfa (A)", value: alphaByte },
   ];
 
   return (
@@ -118,11 +114,11 @@ export function PaletteColorPickerModal({
           role="img"
           className="h-9 w-9 shrink-0 rounded-lg border border-[var(--surface-border)] shadow-inner"
           style={{
-            backgroundColor: `rgba(${clampByte(rgba.r)}, ${clampByte(rgba.g)}, ${clampByte(rgba.b)}, ${rgba.a})`,
+            backgroundColor: `rgb(${clampByte(rgba.r)}, ${clampByte(rgba.g)}, ${clampByte(rgba.b)})`,
           }}
         />
-        <div className="grid flex-1 grid-cols-4 gap-3">
-          {rgbaFields.map((field) => (
+        <div className="grid flex-1 grid-cols-3 gap-3">
+          {rgbFields.map((field) => (
             <input
               key={field.key}
               type="number"
@@ -154,36 +150,20 @@ export function PaletteColorPickerModal({
           }}
         />
 
-        <div className="flex items-center gap-4">
-          <Alpha
-            aria-label="Brillo"
-            hsva={{ ...hsva, a: hsva.v / 100 }}
-            direction="vertical"
-            width={10}
-            height={220}
-            radius={999}
-            background={`linear-gradient(to bottom, ${hsvaToHex({ ...hsva, v: 100, a: 1 })}, rgb(0, 0, 0))`}
-            innerProps={{ style: { touchAction: "none" } }}
-            pointer={SliderThumb}
-            onChange={(newBrightness) => {
-              setHsva((prev) => ({ ...prev, v: newBrightness.a * 100 }));
-            }}
-          />
-
-          <Alpha
-            aria-label="Opacidad"
-            hsva={hsva}
-            direction="vertical"
-            width={10}
-            height={220}
-            radius={999}
-            innerProps={{ style: { touchAction: "none" } }}
-            pointer={SliderThumb}
-            onChange={(newAlpha) => {
-              setHsva((prev) => ({ ...prev, ...newAlpha }));
-            }}
-          />
-        </div>
+        <Alpha
+          aria-label="Brillo"
+          hsva={{ ...hsva, a: hsva.v / 100 }}
+          direction="vertical"
+          width={10}
+          height={220}
+          radius={999}
+          background={`linear-gradient(to bottom, ${hsvaToHex({ ...hsva, v: 100, a: 1 })}, rgb(0, 0, 0))`}
+          innerProps={{ style: { touchAction: "none" } }}
+          pointer={SliderThumb}
+          onChange={(newBrightness) => {
+            setHsva((prev) => ({ ...prev, v: newBrightness.a * 100 }));
+          }}
+        />
       </div>
 
       <div className="mt-2 flex items-center justify-between border-t border-[var(--surface-border)] px-5 py-3.5">

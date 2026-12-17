@@ -53,7 +53,7 @@ describe("PaletteColorPickerModal brightness slider", () => {
     expect(onSave).toHaveBeenCalledWith("#bf0000");
   });
 
-  it("renders a color preview swatch on the left of the RGBA inputs that updates with the selected color", () => {
+  it("renders a color preview swatch on the left of the RGB inputs that updates with the selected color", () => {
     render(
       <PaletteColorPickerModal
         isOpen
@@ -75,5 +75,27 @@ describe("PaletteColorPickerModal brightness slider", () => {
 
     fireEvent.change(redInput, { target: { value: "255" } });
     expect(swatch.style.backgroundColor).toBe("rgb(255, 34, 51)");
+  });
+
+  it("does not render opacity controls and always saves an opaque hex color", () => {
+    const onSave = vi.fn();
+
+    render(
+      <PaletteColorPickerModal
+        isOpen
+        label="Primario"
+        initialColor="#11223380"
+        defaultColor="#112233"
+        onCancel={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+
+    expect(screen.getByLabelText("Brillo")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Opacidad")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Alfa (A)")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /guardar/i }));
+    expect(onSave).toHaveBeenCalledWith("#112233");
   });
 });
