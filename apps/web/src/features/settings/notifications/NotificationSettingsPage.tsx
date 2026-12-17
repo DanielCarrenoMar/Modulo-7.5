@@ -51,12 +51,17 @@ interface SwitchRowProps {
   label: string;
   description?: string;
   checked: boolean;
+  indented?: boolean;
   onToggle: () => void;
 }
 
-function SwitchRow({ id, label, description, checked, onToggle }: SwitchRowProps) {
+function SwitchRow({ id, label, description, checked, indented, onToggle }: SwitchRowProps) {
   return (
-    <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+    <div
+      className={`flex items-center justify-between gap-4 py-3.5 ${
+        indented ? "pl-8 pr-4" : "px-4"
+      }`}
+    >
       <div className="min-w-0 flex-1">
         <label htmlFor={id} className="block text-sm font-semibold text-[var(--text-primary)]">
           {label}
@@ -257,6 +262,22 @@ export function NotificationSettingsPage() {
     });
   }
 
+  function handleToggleAssignments() {
+    const previous = getStoredPushPreferences();
+    const nextEnabled = !previous.assignmentNotificationsEnabled;
+    if (!ensureServerSyncEnabled(nextEnabled)) {
+      return;
+    }
+    const next: PushPreferences = {
+      ...previous,
+      assignmentNotificationsEnabled: nextEnabled,
+    };
+    setStoredPushPreferences(next);
+    void syncPreferencesToWorker(next, {
+      needsPushSubscription: nextEnabled && !hasSubscribedPush,
+    });
+  }
+
   function handleToggleFiles() {
     const previous = getStoredPushPreferences();
     const nextEnabled = !previous.fileNotificationsEnabled;
@@ -387,26 +408,8 @@ export function NotificationSettingsPage() {
     <div className="space-y-4">
       <SettingsGroup title="Notificaciones">
         <SwitchRow
-          id="push-grades-switch"
-          label="Notificar calificación"
-          checked={preferences.gradeNotificationsEnabled}
-          onToggle={handleToggleGrades}
-        />
-        <SwitchRow
-          id="push-files-switch"
-          label="Notificar cambios en archivos"
-          checked={Boolean(preferences.fileNotificationsEnabled)}
-          onToggle={handleToggleFiles}
-        />
-        <SwitchRow
-          id="push-messages-switch"
-          label="Notificar mensajes"
-          checked={Boolean(preferences.messageNotificationsEnabled)}
-          onToggle={handleToggleMessages}
-        />
-        <SwitchRow
           id="push-reminders-switch"
-          label="Recordatorios de entrega"
+          label="Recordatorios"
           checked={preferences.remindersEnabled}
           onToggle={handleToggleReminders}
         />
@@ -437,6 +440,41 @@ export function NotificationSettingsPage() {
             </div>
           </div>
         ) : null}
+        <SwitchRow
+          id="push-grades-switch"
+          label="Calificaciones"
+          checked={preferences.gradeNotificationsEnabled}
+          onToggle={handleToggleGrades}
+        />
+        <div>
+          <div className="px-4 pt-3.5 pb-1">
+            <p className="text-sm font-semibold text-[var(--text-primary)]">
+              Cambios en módulos
+            </p>
+          </div>
+          <div className="divide-y divide-[var(--surface-border)]/50">
+            <SwitchRow
+              id="push-assignments-switch"
+              label="Tareas"
+              indented
+              checked={Boolean(preferences.assignmentNotificationsEnabled)}
+              onToggle={handleToggleAssignments}
+            />
+            <SwitchRow
+              id="push-files-switch"
+              label="Archivos"
+              indented
+              checked={Boolean(preferences.fileNotificationsEnabled)}
+              onToggle={handleToggleFiles}
+            />
+          </div>
+        </div>
+        <SwitchRow
+          id="push-messages-switch"
+          label="Notificar mensajes"
+          checked={Boolean(preferences.messageNotificationsEnabled)}
+          onToggle={handleToggleMessages}
+        />
         <NotificationPermissionGuide
           permissionState={permissionState}
           platform={platform}
@@ -446,6 +484,7 @@ export function NotificationSettingsPage() {
           }
           pushFeaturesEnabled={
             preferences.gradeNotificationsEnabled ||
+            Boolean(preferences.assignmentNotificationsEnabled) ||
             Boolean(preferences.fileNotificationsEnabled) ||
             preferences.remindersEnabled ||
             Boolean(preferences.messageNotificationsEnabled)

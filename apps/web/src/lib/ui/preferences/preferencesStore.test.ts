@@ -93,6 +93,7 @@ describe("preferencesStore", () => {
 
     expect(getStoredPushPreferences()).toEqual({
       gradeNotificationsEnabled: true,
+      assignmentNotificationsEnabled: false,
       fileNotificationsEnabled: false,
       remindersEnabled: false,
       reminderWindowsHours: [48, 24],

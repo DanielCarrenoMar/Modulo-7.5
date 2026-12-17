@@ -82,6 +82,9 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
     const gradeSwitch = await screen.findByRole("switch", {
       name: /calificaci[oó]n|calificaciones|notas|push/i,
     });
+    const assignmentSwitch = screen.getByRole("switch", {
+      name: /tareas/i,
+    });
     const fileSwitch = screen.getByRole("switch", {
       name: /archivos/i,
     });
@@ -93,9 +96,21 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
     });
 
     expect(gradeSwitch).toHaveAttribute("aria-checked", "false");
+    expect(assignmentSwitch).toHaveAttribute("aria-checked", "false");
     expect(fileSwitch).toHaveAttribute("aria-checked", "false");
     expect(reminderSwitch).toHaveAttribute("aria-checked", "false");
     expect(feedSwitch).toHaveAttribute("aria-checked", "false");
+
+    const switchIds = screen
+      .getAllByRole("switch")
+      .map((element) => element.getAttribute("id"));
+    expect(switchIds.slice(0, 5)).toEqual([
+      "push-reminders-switch",
+      "push-grades-switch",
+      "push-assignments-switch",
+      "push-files-switch",
+      "push-messages-switch",
+    ]);
     expect(screen.queryByText(/webcal:\/\//i)).not.toBeInTheDocument();
 
     // Trying to enable any option without server sync explains why and redirects to /settings

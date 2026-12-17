@@ -26,6 +26,7 @@ export const DEFAULT_AUTO_DOWNLOAD_LIMIT_MB = 10;
 
 export const DEFAULT_PUSH_PREFERENCES: PushPreferences = {
   gradeNotificationsEnabled: false,
+  assignmentNotificationsEnabled: false,
   fileNotificationsEnabled: false,
   remindersEnabled: false,
   reminderWindowsHours: [168, 72, 24],
@@ -210,6 +211,7 @@ const pushPreferencesStore = createLocalStorageStore<PushPreferences>({
     const parsed = JSON.parse(raw) as Partial<PushPreferences>;
     return {
       gradeNotificationsEnabled: Boolean(parsed.gradeNotificationsEnabled),
+      assignmentNotificationsEnabled: Boolean(parsed.assignmentNotificationsEnabled),
       fileNotificationsEnabled: Boolean(parsed.fileNotificationsEnabled),
       remindersEnabled:
         typeof parsed.remindersEnabled === "boolean"
