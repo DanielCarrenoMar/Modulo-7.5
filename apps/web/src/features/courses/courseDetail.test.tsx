@@ -348,15 +348,8 @@ describe("course detail view, in-app sanitized content, and external redirects",
     expect(await screen.findByText(/Subir el documento SRS en formato PDF/i)).toBeInTheDocument();
     expect(screen.getByText(/17\.50\s*\/\s*20/)).toBeInTheDocument();
 
-    const assignmentLink = screen
-      .getAllByRole("link")
-      .find(
-        (link) =>
-          link.getAttribute("href") === "https://modulo7.ucab.edu.ve/courses/101/assignments/9001",
-      );
-    expect(assignmentLink).toBeDefined();
-    expect(assignmentLink).toHaveAttribute("target", "_blank");
-    expect(assignmentLink?.getAttribute("rel") ?? "").toContain("noopener");
+    expect(screen.getByRole("button", { name: /^Entregar$/i })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Ver en Módulo 7/i })).not.toBeInTheDocument();
   });
 
   it("starts all module groups collapsed by default and allows expanding and collapsing each independently", async () => {

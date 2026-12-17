@@ -1,5 +1,5 @@
 import { formatBase20, toBase20, type AssignmentFieldDiff } from "@modulo7/shared";
-import { useCallback, useId, useState, type ChangeEvent, type DragEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { useParams } from "react-router";
 import { createCanvasRepository } from "../../lib/canvas/canvasRepository.ts";
 import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
@@ -11,6 +11,7 @@ import {
   useAssignmentDiffs,
   useCourseAssignments,
 } from "./coursesService.ts";
+import { Button } from "../../component/Button.tsx";
 import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
@@ -90,6 +91,7 @@ export function AssignmentDetailView() {
   const [rejectedMessages, setRejectedMessages] = useState<string[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const dragCounterRef = useRef(0);
 
   const assignmentsQuery = useCourseAssignments(token, courseId);
   const diffsQuery = useAssignmentDiffs(courseId, assignmentId, {
@@ -119,57 +121,107 @@ export function AssignmentDetailView() {
           .join(",")
       : undefined;
 
-  function enqueueFiles(incomingFiles: File[]) {
-    if (!assignment || incomingFiles.length === 0) {
+  const enqueueFiles = useCallback(
+    (incomingFiles: File[]) => {
+      if (!assignment || incomingFiles.length === 0) {
+        return;
+      }
+
+      const { validFiles, rejectedFiles } = validateAssignmentUploadFiles(
+        incomingFiles,
+        assignment.allowed_extensions,
+      );
+
+      if (rejectedFiles.length > 0) {
+        setRejectedMessages(rejectedFiles.map((entry) => `${entry.file.name}: ${entry.reason}`));
+      } else {
+        setRejectedMessages([]);
+      }
+
+      if (validFiles.length > 0) {
+        setQueue((prev) => [
+          ...prev,
+          ...validFiles.map((file) => ({
+            id: `${file.name}-${file.size}-${crypto.randomUUID()}`,
+            file,
+            status: "queued" as const,
+          })),
+        ]);
+      }
+    },
+    [assignment],
+  );
+
+  useEffect(() => {
+    if (!canOnlineUpload) {
+      dragCounterRef.current = 0;
+      setIsDragging(false);
       return;
     }
 
-    const { validFiles, rejectedFiles } = validateAssignmentUploadFiles(
-      incomingFiles,
-      assignment.allowed_extensions,
-    );
-
-    if (rejectedFiles.length > 0) {
-      setRejectedMessages(rejectedFiles.map((entry) => `${entry.file.name}: ${entry.reason}`));
-    } else {
-      setRejectedMessages([]);
+    function hasDraggedFiles(event: globalThis.DragEvent): boolean {
+      const types = event.dataTransfer?.types;
+      return Boolean(types && Array.from(types).includes("Files"));
     }
 
-    if (validFiles.length > 0) {
-      setQueue((prev) => [
-        ...prev,
-        ...validFiles.map((file) => ({
-          id: `${file.name}-${file.size}-${crypto.randomUUID()}`,
-          file,
-          status: "queued" as const,
-        })),
-      ]);
+    function handleWindowDragEnter(event: globalThis.DragEvent) {
+      if (!hasDraggedFiles(event)) {
+        return;
+      }
+      event.preventDefault();
+      dragCounterRef.current += 1;
+      setIsDragging(true);
     }
-  }
+
+    function handleWindowDragOver(event: globalThis.DragEvent) {
+      if (!hasDraggedFiles(event)) {
+        return;
+      }
+      event.preventDefault();
+    }
+
+    function handleWindowDragLeave(event: globalThis.DragEvent) {
+      if (!hasDraggedFiles(event)) {
+        return;
+      }
+      event.preventDefault();
+      dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+      if (dragCounterRef.current === 0) {
+        setIsDragging(false);
+      }
+    }
+
+    function handleWindowDrop(event: globalThis.DragEvent) {
+      if (!hasDraggedFiles(event)) {
+        return;
+      }
+      event.preventDefault();
+      dragCounterRef.current = 0;
+      setIsDragging(false);
+      if (isSubmitting) {
+        return;
+      }
+      const dropped = event.dataTransfer?.files ? Array.from(event.dataTransfer.files) : [];
+      enqueueFiles(dropped);
+    }
+
+    window.addEventListener("dragenter", handleWindowDragEnter);
+    window.addEventListener("dragover", handleWindowDragOver);
+    window.addEventListener("dragleave", handleWindowDragLeave);
+    window.addEventListener("drop", handleWindowDrop);
+
+    return () => {
+      window.removeEventListener("dragenter", handleWindowDragEnter);
+      window.removeEventListener("dragover", handleWindowDragOver);
+      window.removeEventListener("dragleave", handleWindowDragLeave);
+      window.removeEventListener("drop", handleWindowDrop);
+    };
+  }, [canOnlineUpload, enqueueFiles, isSubmitting]);
 
   function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
     const selected = event.currentTarget.files ? Array.from(event.currentTarget.files) : [];
     event.currentTarget.value = "";
     enqueueFiles(selected);
-  }
-
-  function handleDragOver(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    if (!isDragging) {
-      setIsDragging(true);
-    }
-  }
-
-  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    setIsDragging(false);
-  }
-
-  function handleDrop(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    setIsDragging(false);
-    const dropped = Array.from(event.dataTransfer.files);
-    enqueueFiles(dropped);
   }
 
   function handleRemoveQueuedFile(itemId: string) {
@@ -288,6 +340,70 @@ export function AssignmentDetailView() {
               </Card>
             ) : null}
 
+            {assignment.submission &&
+            (assignment.submission.submitted_at ||
+              assignment.submission.workflow_state !== "unsubmitted" ||
+              (assignment.submission.attachments?.length ?? 0) > 0) ? (
+              <Card className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                    Última entrega
+                  </h3>
+                  {assignment.submission.late ? (
+                    <span className="text-xs font-medium text-amber-600">Entrega tardía</span>
+                  ) : null}
+                </div>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Fecha de entrega:{" "}
+                  {assignment.submission.submitted_at
+                    ? (
+                        Reflect.construct(Date, [assignment.submission.submitted_at]) as Date
+                      ).toLocaleString("es-VE")
+                    : "Sin fecha registrada"}
+                </p>
+                {assignment.submission.attachments &&
+                assignment.submission.attachments.length > 0 ? (
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-[var(--text-primary)]">
+                      Archivos asociados:
+                    </p>
+                    <ul className="space-y-1.5">
+                      {assignment.submission.attachments.map((file) => (
+                        <li
+                          key={file.id}
+                          className="flex items-center justify-between gap-3 rounded-md border border-[var(--surface-border)] px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            {file.url ? (
+                              <a
+                                href={file.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="block truncate font-medium text-[var(--brand-secondary)] underline"
+                              >
+                                {file.display_name || file.filename}
+                              </a>
+                            ) : (
+                              <span className="block truncate font-medium text-[var(--text-primary)]">
+                                {file.display_name || file.filename}
+                              </span>
+                            )}
+                            {typeof file.size === "number" ? (
+                              <span className="text-[var(--text-secondary)]">
+                                {formatFileSize(file.size)}
+                              </span>
+                            ) : null}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <p className="text-xs text-[var(--text-secondary)]">Sin archivos adjuntos.</p>
+                )}
+              </Card>
+            ) : null}
+
             {canOnlineUpload ? (
               <Card className="space-y-4">
                 <div className="space-y-1">
@@ -305,13 +421,10 @@ export function AssignmentDetailView() {
                 </div>
 
                 <div
-                  onDragOver={handleDragOver}
-                  onDragLeave={handleDragLeave}
-                  onDrop={handleDrop}
                   className={`rounded-lg border-2 border-dashed p-4 text-center transition-colors ${
                     isDragging
-                      ? "border-[var(--accent-primary)] bg-[var(--surface-secondary)]"
-                      : "border-[var(--border-subtle)]"
+                      ? "border-[var(--brand-primary)] bg-[var(--surface-elevated)]"
+                      : "border-[var(--surface-border)]"
                   }`}
                 >
                   <label
@@ -376,29 +489,16 @@ export function AssignmentDetailView() {
                   </ul>
                 ) : null}
 
-                <div className="flex items-center justify-between gap-3">
-                  {assignment.html_url ? (
-                    <a
-                      href={assignment.html_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs font-medium text-[var(--brand-secondary)] underline"
-                    >
-                      Ver en Módulo 7
-                    </a>
-                  ) : (
-                    <span />
-                  )}
-                  <button
-                    type="button"
+                <div className="flex justify-end">
+                  <Button
+                    variant="primary"
                     disabled={queue.length === 0 || isSubmitting}
                     onClick={() => {
                       void handleSubmitFiles();
                     }}
-                    className="rounded-md bg-[var(--accent-primary)] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                   >
-                    {isSubmitting ? "Enviando entrega..." : "Enviar entrega"}
-                  </button>
+                    {isSubmitting ? "Enviando entrega..." : "Entregar"}
+                  </Button>
                 </div>
               </Card>
             ) : (
@@ -412,6 +512,21 @@ export function AssignmentDetailView() {
           </div>
         )}
       </section>
+      {isDragging && canOnlineUpload ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl border-2 border-dashed border-[var(--brand-primary)] bg-[var(--surface-card)] p-8 text-center shadow-xl">
+            <p className="text-base font-semibold text-[var(--text-primary)]">
+              Suelta los archivos aquí
+            </p>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Se agregarán a la cola de entrega
+            </p>
+          </div>
+        </div>
+      ) : null}
     </PullToRefresh>
   );
 }

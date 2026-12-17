@@ -1,5 +1,5 @@
 import type { CanvasAssignment } from "@modulo7/shared";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -253,6 +253,75 @@ describe("multi-file assignment upload: allowed_extensions validation, client or
         "href",
         "https://modulo7.ucab.edu.ve/courses/101/assignments/5002",
       );
+    });
+
+    it("accepts files dropped anywhere on the window and displays the latest submission with date and attachments", async () => {
+      setStoredPat("valid-pat-token");
+
+      const assignmentWithSubmission: CanvasAssignment = {
+        id: 5003,
+        course_id: 101,
+        name: "Proyecto con Entrega Previa",
+        description: "<p>Sube la versión final.</p>",
+        due_at: "2099-05-10T23:59:00Z",
+        points_possible: 20,
+        submission_types: ["online_upload"],
+        allowed_extensions: ["pdf"],
+        html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/5003",
+        updated_at: "2026-04-01T10:00:00Z",
+        published: true,
+        submission: {
+          id: 88001,
+          assignment_id: 5003,
+          score: null,
+          grade: null,
+          graded_at: null,
+          submitted_at: "2026-12-16T15:30:00Z",
+          workflow_state: "submitted",
+          attachments: [
+            {
+              id: 301,
+              display_name: "borrador-v1.pdf",
+              filename: "borrador-v1.pdf",
+              "content-type": "application/pdf",
+              url: "https://modulo7.ucab.edu.ve/files/301/download",
+              size: 2048,
+            },
+          ],
+        },
+      };
+
+      mswServer.use(
+        http.get("*/canvas/api/v1/courses/101/assignments", () =>
+          HttpResponse.json([assignmentWithSubmission]),
+        ),
+      );
+
+      window.history.replaceState({}, "", "/courses/101/assignments/5003");
+      render(<App />);
+
+      await screen.findByText("Proyecto con Entrega Previa");
+
+      expect(screen.getByText("Última entrega")).toBeInTheDocument();
+      expect(screen.getByText(/Fecha de entrega:/i)).toBeInTheDocument();
+      const attachmentLink = screen.getByRole("link", { name: "borrador-v1.pdf" });
+      expect(attachmentLink).toHaveAttribute(
+        "href",
+        "https://modulo7.ucab.edu.ve/files/301/download",
+      );
+
+      const droppedFile = createTestFile("entrega-final.pdf", "%PDF-1.7", "application/pdf");
+      const dataTransfer = {
+        types: ["Files"],
+        files: [droppedFile],
+      };
+
+      fireEvent.dragEnter(window, { dataTransfer });
+      expect(screen.getByText("Suelta los archivos aquí")).toBeInTheDocument();
+
+      fireEvent.drop(window, { dataTransfer });
+      expect(screen.queryByText("Suelta los archivos aquí")).not.toBeInTheDocument();
+      expect(await screen.findByText("entrega-final.pdf")).toBeInTheDocument();
     });
   });
 });
