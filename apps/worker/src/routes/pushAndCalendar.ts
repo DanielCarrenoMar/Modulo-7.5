@@ -19,6 +19,10 @@ import { requireCanvasAuth, requireStore } from "../middleware.ts";
 import { decryptCanvasToken, encryptCanvasToken } from "../security/tokenCrypto.ts";
 import { fetchCanvasJsonResult } from "../services/canvasUpstream.ts";
 import {
+  buildAssignmentPushMessages,
+  detectAssignmentUpdates,
+} from "../services/assignmentMonitor.ts";
+import {
   buildFilePushMessages,
   detectFileUpdates,
   type CourseCanvasFile,
@@ -42,6 +46,7 @@ function resolveNextLastSeenAt(previousLastSeenAt: string | null, nowMs: number)
 
 const DEFAULT_PREFERENCES: PushPreferences = {
   gradeNotificationsEnabled: false,
+  assignmentNotificationsEnabled: false,
   fileNotificationsEnabled: false,
   remindersEnabled: false,
   reminderWindowsHours: [168, 72, 24],
@@ -91,6 +96,8 @@ function normalizePreferences(
   return {
     gradeNotificationsEnabled:
       input?.gradeNotificationsEnabled ?? fallback.gradeNotificationsEnabled,
+    assignmentNotificationsEnabled:
+      input?.assignmentNotificationsEnabled ?? fallback.assignmentNotificationsEnabled ?? false,
     fileNotificationsEnabled:
       input?.fileNotificationsEnabled ?? fallback.fileNotificationsEnabled ?? false,
     remindersEnabled: input?.remindersEnabled ?? fallback.remindersEnabled,
@@ -104,7 +111,11 @@ function normalizePreferences(
 }
 
 function wantsCanvasMonitoring(preferences: PushPreferences): boolean {
-  return Boolean(preferences.gradeNotificationsEnabled || preferences.fileNotificationsEnabled);
+  return Boolean(
+    preferences.gradeNotificationsEnabled ||
+      preferences.assignmentNotificationsEnabled ||
+      preferences.fileNotificationsEnabled,
+  );
 }
 
 async function resolveMonitoringTokenUpdate(
@@ -198,6 +209,9 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
   const gradesSeededAt = preferences.gradeNotificationsEnabled
     ? (existing?.gradesSeededAt ?? null)
     : null;
+  const assignmentsSeededAt = preferences.assignmentNotificationsEnabled
+    ? (existing?.assignmentsSeededAt ?? null)
+    : null;
   const filesSeededAt = preferences.fileNotificationsEnabled
     ? (existing?.filesSeededAt ?? null)
     : null;
@@ -219,6 +233,7 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
         : (existing?.globalState ?? { expandedModules: {} }),
     encryptedCanvasToken,
     gradesSeededAt,
+    assignmentsSeededAt,
     filesSeededAt,
     updatedAt: nowIso,
   };
@@ -228,6 +243,9 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
     store.upsertCalendarEvents(auth.userId, customEvents, nowIso),
     store.addDeletedCanvasEventUids(auth.userId, deletedEventUids, nowIso),
     ...(!preferences.gradeNotificationsEnabled ? [store.clearGradeStates(auth.userId)] : []),
+    ...(!preferences.assignmentNotificationsEnabled
+      ? [store.clearAssignmentStates(auth.userId)]
+      : []),
     ...(!preferences.fileNotificationsEnabled ? [store.clearFileStates(auth.userId)] : []),
   ]);
   const storedCustomEvents = await store.getCalendarEvents(auth.userId);
@@ -297,6 +315,9 @@ pushAndCalendarRoutes.patch("/push/preferences", requireStore, requireCanvasAuth
   const gradesSeededAt = preferences.gradeNotificationsEnabled
     ? (existing.gradesSeededAt ?? null)
     : null;
+  const assignmentsSeededAt = preferences.assignmentNotificationsEnabled
+    ? (existing.assignmentsSeededAt ?? null)
+    : null;
   const filesSeededAt = preferences.fileNotificationsEnabled
     ? (existing.filesSeededAt ?? null)
     : null;
@@ -314,6 +335,7 @@ pushAndCalendarRoutes.patch("/push/preferences", requireStore, requireCanvasAuth
     globalState: existing.globalState ?? { expandedModules: {} },
     encryptedCanvasToken,
     gradesSeededAt,
+    assignmentsSeededAt,
     filesSeededAt,
     updatedAt: Reflect.construct(Date, [nowMs]).toISOString(),
   };
@@ -321,6 +343,9 @@ pushAndCalendarRoutes.patch("/push/preferences", requireStore, requireCanvasAuth
   await store.upsertUser(record);
   await Promise.all([
     ...(!preferences.gradeNotificationsEnabled ? [store.clearGradeStates(auth.userId)] : []),
+    ...(!preferences.assignmentNotificationsEnabled
+      ? [store.clearAssignmentStates(auth.userId)]
+      : []),
     ...(!preferences.fileNotificationsEnabled ? [store.clearFileStates(auth.userId)] : []),
   ]);
   return c.json({ ok: true, enabled: true, feedToken, preferences });
@@ -790,9 +815,10 @@ export async function runScheduledNotifications(
     }
 
     const wantsGrades = preferences.gradeNotificationsEnabled;
+    const wantsAssignments = Boolean(preferences.assignmentNotificationsEnabled);
     const wantsFiles = Boolean(preferences.fileNotificationsEnabled);
     if (
-      (!wantsGrades && !wantsFiles) ||
+      (!wantsGrades && !wantsAssignments && !wantsFiles) ||
       !currentUser.subscription ||
       !currentUser.encryptedCanvasToken ||
       !env.TOKEN_ENCRYPTION_KEY
@@ -833,7 +859,7 @@ export async function runScheduledNotifications(
       courseNameById[course.id] = course.name || course.course_code || `Curso ${course.id}`;
     }
 
-    if (wantsGrades && currentUser.subscription) {
+    if ((wantsGrades || wantsAssignments) && currentUser.subscription) {
       const allAssignments: CanvasAssignment[] = [];
       let authFailed = false;
       for (const course of favoriteCourses) {
@@ -862,51 +888,92 @@ export async function runScheduledNotifications(
         continue;
       }
 
-      const previousGradeStates = await store.getGradeStates(currentUser.userId);
-      const gradeResult = detectGradeUpdates(
-        currentUser.userId,
-        allAssignments,
-        previousGradeStates,
-        courseNameById,
-        nowIso,
-      );
+      if (wantsGrades && currentUser.subscription) {
+        const previousGradeStates = await store.getGradeStates(currentUser.userId);
+        const gradeResult = detectGradeUpdates(
+          currentUser.userId,
+          allAssignments,
+          previousGradeStates,
+          courseNameById,
+          nowIso,
+        );
 
-      if (!currentUser.gradesSeededAt) {
-        await store.upsertGradeStates(currentUser.userId, gradeResult.nextStates);
-        currentUser = { ...currentUser, gradesSeededAt: nowIso, updatedAt: nowIso };
-        await store.upsertUser(currentUser);
-      } else {
-        for (const update of gradeResult.updates) {
-          if (!currentUser.subscription) {
-            break;
-          }
-          const outcome = await dispatchPushSafely(
-            store,
-            currentUser,
-            {
-              subscription: currentUser.subscription,
-              payload: {
-                kind: "grade_update",
-                title: update.title,
-                body: update.body,
-                tag: `grade-${update.assignmentId}`,
-                url: `/courses/${update.courseId}`,
-                data: {
-                  courseId: update.courseId,
-                  assignmentId: update.assignmentId,
-                  scoreBase20: update.scoreBase20,
+        if (!currentUser.gradesSeededAt) {
+          await store.upsertGradeStates(currentUser.userId, gradeResult.nextStates);
+          currentUser = { ...currentUser, gradesSeededAt: nowIso, updatedAt: nowIso };
+          await store.upsertUser(currentUser);
+        } else {
+          for (const update of gradeResult.updates) {
+            if (!currentUser.subscription) {
+              break;
+            }
+            const outcome = await dispatchPushSafely(
+              store,
+              currentUser,
+              {
+                subscription: currentUser.subscription,
+                payload: {
+                  kind: "grade_update",
+                  title: update.title,
+                  body: update.body,
+                  tag: `grade-${update.assignmentId}`,
+                  url: `/courses/${update.courseId}`,
+                  data: {
+                    courseId: update.courseId,
+                    assignmentId: update.assignmentId,
+                    scoreBase20: update.scoreBase20,
+                  },
                 },
               },
-            },
-            sendWebPush,
-            nowIso,
-          );
-          if (outcome.subscriptionExpired) {
-            currentUser = { ...currentUser, subscription: null, updatedAt: nowIso };
-            break;
+              sendWebPush,
+              nowIso,
+            );
+            if (outcome.subscriptionExpired) {
+              currentUser = { ...currentUser, subscription: null, updatedAt: nowIso };
+              break;
+            }
           }
+          await store.upsertGradeStates(currentUser.userId, gradeResult.nextStates);
         }
-        await store.upsertGradeStates(currentUser.userId, gradeResult.nextStates);
+      }
+
+      if (wantsAssignments && currentUser.subscription) {
+        const previousAssignmentStates = await store.getAssignmentStates(currentUser.userId);
+        const assignmentResult = detectAssignmentUpdates(
+          currentUser.userId,
+          allAssignments,
+          previousAssignmentStates,
+          courseNameById,
+          nowIso,
+        );
+
+        if (!currentUser.assignmentsSeededAt) {
+          await store.upsertAssignmentStates(currentUser.userId, assignmentResult.nextStates);
+          currentUser = { ...currentUser, assignmentsSeededAt: nowIso, updatedAt: nowIso };
+          await store.upsertUser(currentUser);
+        } else {
+          const pushPayloads = buildAssignmentPushMessages(assignmentResult.updates);
+          for (const payload of pushPayloads) {
+            if (!currentUser.subscription) {
+              break;
+            }
+            const outcome = await dispatchPushSafely(
+              store,
+              currentUser,
+              {
+                subscription: currentUser.subscription,
+                payload,
+              },
+              sendWebPush,
+              nowIso,
+            );
+            if (outcome.subscriptionExpired) {
+              currentUser = { ...currentUser, subscription: null, updatedAt: nowIso };
+              break;
+            }
+          }
+          await store.upsertAssignmentStates(currentUser.userId, assignmentResult.nextStates);
+        }
       }
     }
 

@@ -5,6 +5,7 @@ import {
 } from "@modulo7/shared";
 import type {
   WorkerStore,
+  StoredAssignmentState,
   StoredFileState,
   StoredGradeState,
   StoredUserRecord,
@@ -17,6 +18,7 @@ export interface InMemoryWorkerStore extends WorkerStore {
     calendarEventsByUser: Record<string, CustomCalendarEvent[]>;
     deletedCanvasEventUidsByUser: Record<string, string[]>;
     gradeStatesByUser: Record<string, StoredGradeState[]>;
+    assignmentStatesByUser: Record<string, StoredAssignmentState[]>;
     fileStatesByUser: Record<string, StoredFileState[]>;
     sentRemindersByUser: Record<string, string[]>;
     appUpdates: AppUpdateRecord[];
@@ -28,6 +30,7 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
   const calendarEventsByUser: Record<string, CustomCalendarEvent[]> = {};
   const deletedCanvasEventUidsByUser: Record<string, string[]> = {};
   const gradeStatesByUser: Record<string, StoredGradeState[]> = {};
+  const assignmentStatesByUser: Record<string, StoredAssignmentState[]> = {};
   const fileStatesByUser: Record<string, StoredFileState[]> = {};
   const sentRemindersByUser: Record<string, string[]> = {};
   let appUpdates: AppUpdateRecord[] = [];
@@ -60,6 +63,7 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
       Reflect.deleteProperty(calendarEventsByUser, userId);
       Reflect.deleteProperty(deletedCanvasEventUidsByUser, userId);
       Reflect.deleteProperty(gradeStatesByUser, userId);
+      Reflect.deleteProperty(assignmentStatesByUser, userId);
       Reflect.deleteProperty(fileStatesByUser, userId);
       Reflect.deleteProperty(sentRemindersByUser, userId);
     },
@@ -113,6 +117,15 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
     async clearFileStates(userId) {
       Reflect.deleteProperty(fileStatesByUser, userId);
     },
+    async getAssignmentStates(userId) {
+      return [...(assignmentStatesByUser[userId] ?? [])];
+    },
+    async upsertAssignmentStates(userId, states) {
+      assignmentStatesByUser[userId] = [...states];
+    },
+    async clearAssignmentStates(userId) {
+      Reflect.deleteProperty(assignmentStatesByUser, userId);
+    },
     async getSentReminderKeys(userId) {
       return [...(sentRemindersByUser[userId] ?? [])];
     },
@@ -149,6 +162,7 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
         calendarEventsByUser: { ...calendarEventsByUser },
         deletedCanvasEventUidsByUser: { ...deletedCanvasEventUidsByUser },
         gradeStatesByUser: { ...gradeStatesByUser },
+        assignmentStatesByUser: { ...assignmentStatesByUser },
         fileStatesByUser: { ...fileStatesByUser },
         sentRemindersByUser: { ...sentRemindersByUser },
         appUpdates: [...appUpdates],

@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
   global_state_json TEXT NOT NULL DEFAULT '{}',
   encrypted_canvas_token TEXT,
   grades_seeded_at TEXT,
+  assignments_seeded_at TEXT,
   files_seeded_at TEXT,
   updated_at TEXT NOT NULL
 );
@@ -87,3 +88,19 @@ CREATE TABLE IF NOT EXISTS file_states (
 
 CREATE INDEX IF NOT EXISTS idx_file_states_user_course
   ON file_states (user_id, course_id);
+
+CREATE TABLE IF NOT EXISTS assignment_states (
+  user_id TEXT NOT NULL,
+  assignment_id INTEGER NOT NULL,
+  course_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  due_at TEXT,
+  points_possible REAL,
+  assignment_updated_at TEXT,
+  state_hash TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, assignment_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_assignment_states_user_course
+  ON assignment_states (user_id, course_id);

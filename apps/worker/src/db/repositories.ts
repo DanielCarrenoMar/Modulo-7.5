@@ -26,6 +26,18 @@ export interface StoredFileState {
   updatedAt: string;
 }
 
+export interface StoredAssignmentState {
+  userId: string;
+  assignmentId: number;
+  courseId: number;
+  name: string;
+  dueAt: string | null;
+  pointsPossible: number | null;
+  assignmentUpdatedAt: string | null;
+  stateHash: string;
+  updatedAt: string;
+}
+
 export interface StoredGlobalState {
   expandedModules?: Record<string, number[]>;
 }
@@ -43,6 +55,7 @@ export interface StoredUserRecord {
   globalState?: StoredGlobalState;
   encryptedCanvasToken?: string | null;
   gradesSeededAt?: string | null;
+  assignmentsSeededAt?: string | null;
   filesSeededAt?: string | null;
   updatedAt: string;
 }
@@ -73,6 +86,9 @@ export interface WorkerStore {
   getFileStates(userId: string): Promise<StoredFileState[]>;
   upsertFileStates(userId: string, states: readonly StoredFileState[]): Promise<void>;
   clearFileStates(userId: string): Promise<void>;
+  getAssignmentStates(userId: string): Promise<StoredAssignmentState[]>;
+  upsertAssignmentStates(userId: string, states: readonly StoredAssignmentState[]): Promise<void>;
+  clearAssignmentStates(userId: string): Promise<void>;
   getSentReminderKeys(userId: string): Promise<string[]>;
   markRemindersSent(userId: string, reminderKeys: readonly string[]): Promise<void>;
   listAppUpdates(limit?: number): Promise<AppUpdateRecord[]>;
@@ -91,7 +107,20 @@ interface D1UserRow {
   global_state_json: string;
   encrypted_canvas_token: string | null;
   grades_seeded_at: string | null;
+  assignments_seeded_at: string | null;
   files_seeded_at: string | null;
+  updated_at: string;
+}
+
+interface D1AssignmentStateRow {
+  user_id: string;
+  assignment_id: number;
+  course_id: number;
+  name: string;
+  due_at: string | null;
+  points_possible: number | null;
+  assignment_updated_at: string | null;
+  state_hash: string;
   updated_at: string;
 }
 
@@ -180,6 +209,7 @@ function mapUserRow(row: D1UserRow): StoredUserRecord {
     subscription: parseJsonField<WebPushSubscriptionPayload | null>(row.subscription_json, null),
     preferences: parseJsonField<PushPreferences>(row.preferences_json, {
       gradeNotificationsEnabled: false,
+      assignmentNotificationsEnabled: false,
       fileNotificationsEnabled: false,
       remindersEnabled: false,
       reminderWindowsHours: [168, 72, 24],
@@ -195,6 +225,7 @@ function mapUserRow(row: D1UserRow): StoredUserRecord {
     globalState: parseJsonField<StoredGlobalState>(row.global_state_json, {}),
     encryptedCanvasToken: row.encrypted_canvas_token ?? null,
     gradesSeededAt: row.grades_seeded_at ?? null,
+    assignmentsSeededAt: row.assignments_seeded_at ?? null,
     filesSeededAt: row.files_seeded_at ?? null,
     updatedAt: row.updated_at,
   };
@@ -250,8 +281,8 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
             user_id, subscription_json, preferences_json,
             feed_token, course_colors_json, custom_events_json, deleted_event_uids_json,
             last_seen_at, last_seen_activity_at, global_state_json,
-            encrypted_canvas_token, grades_seeded_at, files_seeded_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            encrypted_canvas_token, grades_seeded_at, assignments_seeded_at, files_seeded_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(user_id) DO UPDATE SET
             subscription_json = excluded.subscription_json,
             preferences_json = excluded.preferences_json,
@@ -264,6 +295,7 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
             global_state_json = excluded.global_state_json,
             encrypted_canvas_token = excluded.encrypted_canvas_token,
             grades_seeded_at = excluded.grades_seeded_at,
+            assignments_seeded_at = excluded.assignments_seeded_at,
             files_seeded_at = excluded.files_seeded_at,
             updated_at = excluded.updated_at`,
         )
@@ -280,6 +312,7 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
           JSON.stringify(record.globalState ?? {}),
           record.encryptedCanvasToken ?? null,
           record.gradesSeededAt ?? null,
+          record.assignmentsSeededAt ?? null,
           record.filesSeededAt ?? null,
           record.updatedAt,
         )
@@ -289,6 +322,7 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
       await db.batch([
         db.prepare("DELETE FROM sent_reminders WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM grade_states WHERE user_id = ?").bind(userId),
+        db.prepare("DELETE FROM assignment_states WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM file_states WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM calendar_events WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM calendar_deleted_canvas_events WHERE user_id = ?").bind(userId),
@@ -467,6 +501,59 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
     },
     async clearFileStates(userId) {
       await db.prepare("DELETE FROM file_states WHERE user_id = ?").bind(userId).run();
+    },
+    async getAssignmentStates(userId) {
+      const result = await db
+        .prepare("SELECT * FROM assignment_states WHERE user_id = ?")
+        .bind(userId)
+        .all<D1AssignmentStateRow>();
+      return result.results.map((row) => ({
+        userId: row.user_id,
+        assignmentId: row.assignment_id,
+        courseId: row.course_id,
+        name: row.name,
+        dueAt: row.due_at,
+        pointsPossible: row.points_possible,
+        assignmentUpdatedAt: row.assignment_updated_at,
+        stateHash: row.state_hash,
+        updatedAt: row.updated_at,
+      }));
+    },
+    async upsertAssignmentStates(userId, states) {
+      if (states.length === 0) {
+        return;
+      }
+      const statements = states.map((state) =>
+        db
+          .prepare(
+            `INSERT INTO assignment_states (
+              user_id, assignment_id, course_id, name, due_at, points_possible, assignment_updated_at, state_hash, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, assignment_id) DO UPDATE SET
+              course_id = excluded.course_id,
+              name = excluded.name,
+              due_at = excluded.due_at,
+              points_possible = excluded.points_possible,
+              assignment_updated_at = excluded.assignment_updated_at,
+              state_hash = excluded.state_hash,
+              updated_at = excluded.updated_at`,
+          )
+          .bind(
+            userId,
+            state.assignmentId,
+            state.courseId,
+            state.name,
+            state.dueAt,
+            state.pointsPossible,
+            state.assignmentUpdatedAt,
+            state.stateHash,
+            state.updatedAt,
+          ),
+      );
+      await db.batch(statements);
+    },
+    async clearAssignmentStates(userId) {
+      await db.prepare("DELETE FROM assignment_states WHERE user_id = ?").bind(userId).run();
     },
     async getSentReminderKeys(userId) {
       const result = await db

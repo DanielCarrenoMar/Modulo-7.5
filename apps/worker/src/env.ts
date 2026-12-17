@@ -18,7 +18,7 @@ export interface WorkerEnv {
 export interface WebPushDispatchMessage {
   subscription: WebPushSubscriptionPayload;
   payload: {
-    kind: "grade_update" | "file_update" | "due_reminder" | "chat_message";
+    kind: "grade_update" | "assignment_update" | "file_update" | "due_reminder" | "chat_message";
     title: string;
     body: string;
     tag: string;

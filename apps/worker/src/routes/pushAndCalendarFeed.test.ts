@@ -473,6 +473,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       feedToken: null,
       preferences: {
         gradeNotificationsEnabled: false,
+        assignmentNotificationsEnabled: false,
         fileNotificationsEnabled: false,
         remindersEnabled: false,
         reminderWindowsHours: [168, 72, 24],
@@ -521,6 +522,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
       feedToken,
       preferences: {
         gradeNotificationsEnabled: true,
+        assignmentNotificationsEnabled: false,
         fileNotificationsEnabled: false,
         remindersEnabled: false,
         reminderWindowsHours: [6],
@@ -1210,5 +1212,131 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     canvasAuthValid = false;
     await worker.scheduled({} as ScheduledController, envWithKey);
     expect((await store.getUserById("40123"))?.encryptedCanvasToken).toBeNull();
+  });
+
+  it("monitors favorite courses in scheduled cron for new and updated assignments, and cleans up on disable", async () => {
+    const store = createInMemoryWorkerStore();
+    const sentPushes: WebPushDispatchMessage[] = [];
+    const encryptionKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+    let canvasAssignments: Array<Record<string, unknown>> = [
+      {
+        id: 801,
+        course_id: 101,
+        name: "Taller 1",
+        due_at: "2026-12-20T23:59:00Z",
+        points_possible: 20,
+        updated_at: "2026-12-16T10:00:00Z",
+        published: true,
+      },
+    ];
+
+    const tokenKey = btoa("0123456789abcdef0123456789abcdef");
+    const envWithKey: WorkerEnv = {
+      ...baseEnv,
+      TOKEN_ENCRYPTION_KEY: tokenKey,
+    };
+    const currentNow = Date.parse("2026-12-16T12:00:00Z");
+
+    const worker = createWorkerHandler({
+      store,
+      now: () => currentNow,
+      sendWebPush: async (message) => {
+        sentPushes.push(message);
+      },
+      fetchImpl: async (input) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.endsWith("/api/v1/users/self/profile")) {
+          return new Response(JSON.stringify({ id: 40123, name: "Estudiante" }), { status: 200 });
+        }
+        if (url.includes("/api/v1/users/self/favorites/courses")) {
+          return new Response(
+            JSON.stringify([{ id: 101, name: "Cálculo II", workflow_state: "available" }]),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/api/v1/courses/101/assignments")) {
+          return new Response(JSON.stringify(canvasAssignments), { status: 200 });
+        }
+        return new Response("Not found", { status: 404 });
+      },
+    });
+
+    await worker.fetch(
+      createRequest("https://worker.test/push/subscribe", {
+        method: "POST",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          subscription: {
+            endpoint: "https://push.example.test/sub-assignments",
+            keys: { p256dh: "key", auth: "auth" },
+          },
+          preferences: {
+            gradeNotificationsEnabled: false,
+            assignmentNotificationsEnabled: true,
+            fileNotificationsEnabled: false,
+            remindersEnabled: false,
+            reminderWindowsHours: [24],
+            calendarFeedEnabled: false,
+          },
+        }),
+      }),
+      envWithKey,
+    );
+
+    // 1. Initial cron seeds assignment_states without sending push
+    await worker.scheduled({} as ScheduledController, envWithKey);
+    expect(sentPushes).toHaveLength(0);
+    const seededUser = await store.getUserById("40123");
+    expect(seededUser?.assignmentsSeededAt).toBe("2026-12-16T12:00:00.000Z");
+    expect(await store.getAssignmentStates("40123")).toHaveLength(1);
+
+    // 2. New assignment appears on second cron -> sends push
+    canvasAssignments = [
+      ...canvasAssignments,
+      {
+        id: 802,
+        course_id: 101,
+        name: "Proyecto Final",
+        due_at: "2026-12-28T23:59:00Z",
+        points_possible: 30,
+        updated_at: "2026-12-16T12:05:00Z",
+        published: true,
+      },
+    ];
+    await worker.scheduled({} as ScheduledController, envWithKey);
+    expect(sentPushes).toHaveLength(1);
+    expect(sentPushes[0]?.payload).toMatchObject({
+      kind: "assignment_update",
+      title: "Nueva tarea: Cálculo II",
+      body: "Proyecto Final",
+      url: "/courses/101/assignments/802",
+    });
+
+    // 3. Disabling clears token and assignment states
+    const patchRes = await worker.fetch(
+      createRequest("https://worker.test/push/preferences", {
+        method: "PATCH",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          assignmentNotificationsEnabled: false,
+        }),
+      }),
+      envWithKey,
+    );
+    expect(patchRes.status).toBe(200);
+    const clearedUser = await store.getUserById("40123");
+    expect(clearedUser?.encryptedCanvasToken).toBeNull();
+    expect(clearedUser?.assignmentsSeededAt).toBeNull();
+    expect(await store.getAssignmentStates("40123")).toHaveLength(0);
   });
 });
