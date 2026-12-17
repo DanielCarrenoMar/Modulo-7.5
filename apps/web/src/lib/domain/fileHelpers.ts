@@ -190,6 +190,18 @@ export function formatBytes(bytes: number): string {
   return `${megabytes.toFixed(2)} MB`;
 }
 
+export function downloadBlob(blob: Blob, displayName: string): void {
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.setAttribute("href", objectUrl);
+  anchor.setAttribute("download", displayName);
+  anchor.style.display = "none";
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(objectUrl);
+}
+
 export async function shareOrDownloadBlob(
   blob: Blob,
   displayName: string,
@@ -214,15 +226,7 @@ export async function shareOrDownloadBlob(
     return;
   }
 
-  const objectUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.setAttribute("href", objectUrl);
-  anchor.setAttribute("download", displayName);
-  anchor.style.display = "none";
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(objectUrl);
+  downloadBlob(blob, displayName);
 }
 
 export interface OrderedCourseFile {

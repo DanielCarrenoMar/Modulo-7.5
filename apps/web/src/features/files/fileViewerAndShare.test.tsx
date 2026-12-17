@@ -531,4 +531,77 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
     });
     expect(screen.getByRole("button", { name: /archivo anterior/i })).toBeDisabled();
   });
+
+  it("applies the parent course's header accent color to the file viewer header", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "modulo7:course-colors",
+      JSON.stringify({ course_101: "#E0492B" }),
+    );
+    mswServer.use(
+      http.get("*/canvas/api/v1/files/9001/download*", () =>
+        HttpResponse.arrayBuffer(createMinimalPdfBytes().slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        }),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    await openCourse101FirstModule(user);
+    await user.click(getLinkOrButton(/Guía de Arquitectura Limpia\.pdf/i));
+
+    const banner = await screen.findByRole("banner");
+    await waitFor(() => {
+      expect(banner).toHaveAttribute("data-header-accent", "#E0492B");
+    });
+  });
+
+  it("downloads the file directly from the header 3-dots menu", async () => {
+    const user = userEvent.setup();
+    const shareMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: shareMock,
+    });
+
+    const createObjectUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:mock-download");
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, "revokeObjectURL")
+      .mockImplementation(() => {});
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/files/9001/download*", () =>
+        HttpResponse.arrayBuffer(createMinimalPdfBytes().slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        }),
+      ),
+    );
+
+    try {
+      await authenticateWithPat(user);
+      await openCourse101FirstModule(user);
+      await user.click(getLinkOrButton(/Guía de Arquitectura Limpia\.pdf/i));
+      await screen.findByRole("button", { name: /abrir\s*\/\s*compartir/i });
+
+      const banner = screen.getByRole("banner");
+      const moreButton = within(banner).getByRole("button", { name: /más opciones/i });
+      await user.click(moreButton);
+
+      const downloadItem = await screen.findByRole("menuitem", { name: /descargar/i });
+      await user.click(downloadItem);
+
+      expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+      expect(shareMock).not.toHaveBeenCalled();
+    } finally {
+      createObjectUrlSpy.mockRestore();
+      revokeObjectUrlSpy.mockRestore();
+      anchorClickSpy.mockRestore();
+      Reflect.deleteProperty(navigator, "share");
+    }
+  });
 });

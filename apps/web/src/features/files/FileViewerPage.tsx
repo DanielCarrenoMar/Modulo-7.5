@@ -1,14 +1,20 @@
 import type { CanvasFile } from "@modulo7/shared";
-import { CaretLeft, CaretRight } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, DownloadSimple } from "@phosphor-icons/react";
 import { Component, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
-import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
+import {
+  useHeaderAccentColor,
+  useHeaderActions,
+  useHeaderTitle,
+  type HeaderMenuAction,
+} from "../../app/layout/AppShell.tsx";
 import { createCanvasRepository } from "../../lib/canvas/canvasRepository.ts";
 import {
   invalidateCourseCachedFileIds,
   useCourseDetail,
   useCourseFiles,
   useCourseModules,
+  useUserColors,
 } from "../../lib/canvas/canvasService.ts";
 import { invalidateStorageUsage } from "../../lib/canvas/storageService.ts";
 import { useFileViewerResource } from "./filesService.ts";
@@ -16,12 +22,16 @@ import { isChunkLoadError, lazyWithChunkRecovery } from "../../lib/platform/chun
 import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
 import { getStoredFileBlob, getStoredFileById, type StoredFileBlob } from "../../lib/sync/db.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
-import { useAutoDownloadLimitMb } from "../../lib/ui/preferences/preferencesStore.ts";
+import {
+  useAutoDownloadLimitMb,
+  useCourseColorsPreference,
+} from "../../lib/ui/preferences/preferencesStore.ts";
 import {
   clearActiveDocument,
   setActiveDocument,
   setActiveDocumentPdfPage,
 } from "../../lib/mcp/activeDocumentStore.ts";
+import { resolveCourseColor } from "../../lib/domain/courseVisuals.ts";
 import { recordRecentFile } from "../../lib/domain/recentFilesStore.ts";
 import { downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
 import { toast } from "../../lib/ui/toast/toastStore.ts";
@@ -103,6 +113,7 @@ class DocumentViewerErrorBoundary extends Component<
 }
 import {
   classifyFileKind,
+  downloadBlob,
   formatBytes,
   getOrderedCourseFiles,
   readBlobForDocViewer,
@@ -391,6 +402,8 @@ export function FileViewerPage() {
   const filesQuery = useCourseFiles(token, courseId, {
     enabled: Number.isFinite(courseId),
   });
+  const colorsQuery = useUserColors(token);
+  const localCourseColors = useCourseColorsPreference();
 
   const orderedFiles = useMemo(
     () => getOrderedCourseFiles(courseId, modulesQuery.data ?? [], filesQuery.data?.files ?? []),
@@ -430,7 +443,44 @@ export function FileViewerPage() {
 
   const fileKind = resource ? classifyFileKind(resource.mimeType, resource.displayName) : null;
   const courseName = courseQuery.data?.name?.trim();
+  const currentCourseColor = Number.isFinite(courseId)
+    ? resolveCourseColor(courseId, colorsQuery.data?.custom_colors, localCourseColors)
+    : null;
   useHeaderTitle(resource?.displayName, courseName || undefined);
+  useHeaderAccentColor(currentCourseColor);
+
+  const canDownloadFile = Boolean(
+    resource?.blob || (resource?.fileMeta && token && !isManualDownloading),
+  );
+
+  const headerActions = useMemo<readonly HeaderMenuAction[]>(() => {
+    if (!resource) {
+      return [];
+    }
+    return [
+      {
+        id: "download-file",
+        label: "Descargar",
+        icon: <DownloadSimple size={18} weight="bold" />,
+        disabled: !canDownloadFile,
+        onSelect: () => {
+          if (resource.blob) {
+            try {
+              downloadBlob(resource.blob, resource.displayName);
+            } catch {
+              toast.error("No se pudo descargar el archivo.");
+            }
+            return;
+          }
+          void handleManualDownload();
+        },
+      },
+    ];
+    // handleManualDownload reads current component state/query on invocation
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canDownloadFile, resource]);
+
+  useHeaderActions(headerActions);
 
   useEffect(() => {
     if (!resource?.displayName || !Number.isFinite(courseId) || !Number.isFinite(fileId)) {
