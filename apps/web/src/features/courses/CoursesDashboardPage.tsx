@@ -24,6 +24,7 @@ import { CourseBlockCard } from "./component/CourseBlockCard.tsx";
 import { CourseListRow } from "./component/CourseListRow.tsx";
 import { CourseTabCard } from "./component/CourseTabCard.tsx";
 import { DraggableCourseItem } from "./component/DraggableCourseItem.tsx";
+import { RecentFilesSection } from "./component/RecentFilesSection.tsx";
 import { resolveCourseColor } from "../../lib/domain/courseVisuals.ts";
 import { useLongPressDragReorder } from "./useLongPressDragReorder.ts";
 
@@ -310,6 +311,10 @@ export function CoursesDashboardPage() {
             )}
           </ul>
         )}
+
+        {!activeQuery.isPending ? (
+          <RecentFilesSection courses={allCourses.length > 0 ? allCourses : favoriteCourses} />
+        ) : null}
       </section>
     </PullToRefresh>
   );

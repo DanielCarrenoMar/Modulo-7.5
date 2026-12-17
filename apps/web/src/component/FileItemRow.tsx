@@ -5,6 +5,7 @@ import { ModuleItemIcon } from "./ModuleItemIcon.tsx";
 interface FileItemRowProps {
   title: string;
   href?: string;
+  linkAriaLabel?: string;
   subtitle?: string;
   showDownload?: boolean;
   isDownloading?: boolean;
@@ -17,6 +18,7 @@ interface FileItemRowProps {
 export function FileItemRow({
   title,
   href,
+  linkAriaLabel,
   subtitle,
   showDownload = false,
   isDownloading = false,
@@ -54,6 +56,7 @@ export function FileItemRow({
       {href ? (
         <Link
           to={href}
+          aria-label={linkAriaLabel}
           className="flex min-w-0 flex-1 items-center gap-2.5 font-medium transition hover:text-[var(--brand-secondary)]"
         >
           {content}

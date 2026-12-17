@@ -22,6 +22,7 @@ import {
   setActiveDocument,
   setActiveDocumentPdfPage,
 } from "../../lib/mcp/activeDocumentStore.ts";
+import { recordRecentFile } from "../../lib/domain/recentFilesStore.ts";
 import { downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
 import { toast } from "../../lib/ui/toast/toastStore.ts";
 import { Card } from "../../component/Card.tsx";
@@ -430,6 +431,18 @@ export function FileViewerPage() {
   const fileKind = resource ? classifyFileKind(resource.mimeType, resource.displayName) : null;
   const courseName = courseQuery.data?.name?.trim();
   useHeaderTitle(resource?.displayName, courseName || undefined);
+
+  useEffect(() => {
+    if (!resource?.displayName || !Number.isFinite(courseId) || !Number.isFinite(fileId)) {
+      return;
+    }
+    recordRecentFile({
+      fileId,
+      courseId,
+      displayName: resource.displayName,
+      courseName: courseName || undefined,
+    });
+  }, [courseId, courseName, fileId, resource?.displayName]);
 
   async function handleManualDownload() {
     if (!resource?.fileMeta || !token || isManualDownloading) {
