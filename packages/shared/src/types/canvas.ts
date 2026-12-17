@@ -137,6 +137,7 @@ export interface CanvasSubmission {
   workflow_state: "submitted" | "unsubmitted" | "graded" | "pending_review";
   late?: boolean;
   missing?: boolean;
+  attachments?: CanvasFile[];
 }
 
 export interface CanvasAssignment {
