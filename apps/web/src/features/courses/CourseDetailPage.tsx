@@ -560,13 +560,7 @@ export function CourseDetailPage() {
       {
         id: "toggle-favorite",
         label: isCourseFavorite ? "Quitar de favoritos" : "Marcar como favorita",
-        icon: (
-          <Star
-            size={18}
-            weight={isCourseFavorite ? "fill" : "regular"}
-            className={isCourseFavorite ? "text-amber-500" : undefined}
-          />
-        ),
+        icon: <Star size={18} weight="bold" />,
         disabled: !courseQuery.data || toggleFavoriteMutation.isPending,
         onSelect: () => {
           if (!courseQuery.data) {
