@@ -4,8 +4,8 @@ import { useState } from "react";
 import { notebookRepository } from "../notebookRepository.ts";
 import { Button } from "../../../component/Button.tsx";
 import { Card } from "../../../component/Card.tsx";
-import { FileItemRow } from "../../../component/FileItemRow.tsx";
 import { ChevronDownIcon } from "../../../component/ModuleItemIcon.tsx";
+import { StorageFileRow } from "../../../component/StorageFileRow.tsx";
 
 export interface NotebookModalFileItem {
   file: CanvasFile;
@@ -30,19 +30,6 @@ interface NotebookExportModalProps {
   onConfirm: (selectedFiles: CanvasFile[], notebookName: string) => void;
 }
 
-function formatFileSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return "";
-  }
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 interface SelectableFileRowProps {
   item: NotebookModalFileItem;
   isSelected: boolean;
@@ -51,15 +38,13 @@ interface SelectableFileRowProps {
 }
 
 /**
- * Envuelve FileItemRow para hacerlo seleccionable mediante checkbox,
- * reutilizando los mismos íconos de tipo de archivo de la sección Módulos.
+ * Envuelve StorageFileRow para hacerlo seleccionable mediante checkbox,
+ * unificando la vista de archivo con su extensión y peso.
  */
 function SelectableFileRow({ item, isSelected, isDisabled, onToggle }: SelectableFileRowProps) {
   const { file, isCached } = item;
   const checkboxId = `notebook-file-${file.id}`;
   const displayName = file.display_name || file.filename || `Archivo ${file.id}`;
-  const sizeLabel = formatFileSize(file.size);
-  const subtitle = `${isCached ? "Descargado" : "Sin descargar"}${sizeLabel ? ` · ${sizeLabel}` : ""}`;
 
   return (
     <label
@@ -67,11 +52,14 @@ function SelectableFileRow({ item, isSelected, isDisabled, onToggle }: Selectabl
       aria-label={displayName}
       className={`block rounded-xl transition ${isDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
     >
-      <FileItemRow
+      <StorageFileRow
         as="div"
-        title={displayName}
-        subtitle={subtitle}
-        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm text-[var(--text-primary)] transition ${
+        name={displayName}
+        mimeType={file["content-type"]}
+        subtitle={isCached ? "Descargado" : "Sin descargar"}
+        sizeBytes={file.size > 0 ? file.size : null}
+        titleClassName="truncate text-sm font-medium text-[var(--text-primary)]"
+        className={`flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-sm text-[var(--text-primary)] transition ${
           isSelected
             ? "border-[var(--brand-primary)] bg-[var(--brand-primary-soft)]/30"
             : "border-[var(--surface-border)] bg-[var(--surface-elevated)] hover:border-[var(--brand-primary)]/50"

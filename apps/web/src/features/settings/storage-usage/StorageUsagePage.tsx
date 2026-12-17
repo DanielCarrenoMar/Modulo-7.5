@@ -1,5 +1,6 @@
-import { CaretDown, CaretUp, File, FilePdf, FileText, Image, Trash } from "@phosphor-icons/react";
+import { CaretDown, CaretUp, Trash } from "@phosphor-icons/react";
 import { useState } from "react";
+import { StorageFileRow } from "../../../component/StorageFileRow.tsx";
 import { invalidateOfflineQueries, useStorageUsage } from "../settingsService.ts";
 import {
   clearAllFileDownloads,
@@ -54,48 +55,6 @@ function classifyFileCategory(item: StoredFileStorageUsage): "documents" | "imag
     return "documents";
   }
   return "other";
-}
-
-function renderFileTypeIcon(item: StoredFileStorageUsage) {
-  const mime = item.mimeType.toLowerCase();
-  if (item.kind === "image" || mime.startsWith("image/")) {
-    return (
-      <span
-        aria-hidden="true"
-        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-      >
-        <Image weight="fill" className="h-4 w-4" />
-      </span>
-    );
-  }
-  if (mime.includes("pdf")) {
-    return (
-      <span
-        aria-hidden="true"
-        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400"
-      >
-        <FilePdf weight="fill" className="h-4 w-4" />
-      </span>
-    );
-  }
-  if (mime.includes("text") || mime.includes("word") || mime.includes("document")) {
-    return (
-      <span
-        aria-hidden="true"
-        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400"
-      >
-        <FileText weight="fill" className="h-4 w-4" />
-      </span>
-    );
-  }
-  return (
-    <span
-      aria-hidden="true"
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400"
-    >
-      <File weight="fill" className="h-4 w-4" />
-    </span>
-  );
 }
 
 function StorageDonutChart({
@@ -397,34 +356,29 @@ export function StorageUsagePage() {
                           className="divide-y divide-[var(--surface-border)]/50"
                         >
                           {entry.files.map((file) => (
-                            <li
+                            <StorageFileRow
                               key={file.id}
-                              className="flex items-center justify-between gap-2.5 py-2"
-                            >
-                              {renderFileTypeIcon(file)}
-                              <div className="min-w-0 flex-1">
-                                <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                                  {file.name}
-                                </p>
-                                <p className="text-[11px] font-medium text-[var(--brand-secondary)]">
-                                  {formatStorageBytes(file.sizeBytes)}
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                aria-label={`Borrar ${file.name}`}
-                                onClick={() => {
-                                  void handleClearSingleFile(file);
-                                }}
-                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
-                              >
-                                <Trash
-                                  weight="regular"
-                                  aria-hidden="true"
-                                  className="h-3.5 w-3.5"
-                                />
-                              </button>
-                            </li>
+                              name={file.name}
+                              mimeType={file.mimeType}
+                              kind={file.kind}
+                              sizeBytes={file.sizeBytes}
+                              trailing={
+                                <button
+                                  type="button"
+                                  aria-label={`Borrar ${file.name}`}
+                                  onClick={() => {
+                                    void handleClearSingleFile(file);
+                                  }}
+                                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                                >
+                                  <Trash
+                                    weight="regular"
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5"
+                                  />
+                                </button>
+                              }
+                            />
                           ))}
                         </ul>
                       </div>
@@ -439,30 +393,29 @@ export function StorageUsagePage() {
               className="divide-y divide-[var(--surface-border)]/60 overflow-hidden rounded-2xl border border-[var(--surface-border)]/80 bg-[var(--surface-card)] shadow-xs"
             >
               {allFiles.map((file) => (
-                <li key={file.id} className="flex items-center justify-between gap-2.5 px-4 py-3">
-                  {renderFileTypeIcon(file)}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                      {file.name}
-                    </p>
-                    <p className="truncate text-xs text-[var(--text-secondary)]">
-                      {file.courseName}
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-xs font-semibold text-[var(--brand-secondary)]">
-                    {formatStorageBytes(file.sizeBytes)}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Borrar ${file.name}`}
-                    onClick={() => {
-                      void handleClearSingleFile(file);
-                    }}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
-                  >
-                    <Trash weight="regular" aria-hidden="true" className="h-4 w-4" />
-                  </button>
-                </li>
+                <StorageFileRow
+                  key={file.id}
+                  name={file.name}
+                  mimeType={file.mimeType}
+                  kind={file.kind}
+                  subtitle={file.courseName}
+                  sizeBytes={file.sizeBytes}
+                  sizePosition="trailing"
+                  className="flex items-center justify-between gap-2.5 px-4 py-3"
+                  titleClassName="truncate text-sm font-semibold text-[var(--text-primary)]"
+                  trailing={
+                    <button
+                      type="button"
+                      aria-label={`Borrar ${file.name}`}
+                      onClick={() => {
+                        void handleClearSingleFile(file);
+                      }}
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                    >
+                      <Trash weight="regular" aria-hidden="true" className="h-4 w-4" />
+                    </button>
+                  }
+                />
               ))}
             </ul>
           )}

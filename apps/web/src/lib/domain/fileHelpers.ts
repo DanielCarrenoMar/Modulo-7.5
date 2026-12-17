@@ -175,7 +175,7 @@ export async function readBlobForDocViewer(
   return objectUrl ?? undefined;
 }
 
-export function formatBytes(bytes: number): string {
+export function formatStorageBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
     return "0 B";
   }
@@ -187,7 +187,11 @@ export function formatBytes(bytes: number): string {
     return `${kilobytes.toFixed(kilobytes >= 100 ? 0 : 1)} KB`;
   }
   const megabytes = kilobytes / 1024;
-  return `${megabytes.toFixed(2)} MB`;
+  if (megabytes < 1024) {
+    return `${megabytes.toFixed(megabytes >= 100 ? 1 : 2)} MB`;
+  }
+  const gigabytes = megabytes / 1024;
+  return `${gigabytes.toFixed(2)} GB`;
 }
 
 export function downloadBlob(blob: Blob, displayName: string): void {

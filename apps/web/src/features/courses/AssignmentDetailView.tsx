@@ -16,6 +16,7 @@ import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
 import { PullToRefresh } from "../../component/PullToRefresh.tsx";
+import { StorageFileRow } from "../../component/StorageFileRow.tsx";
 import { validateAssignmentUploadFiles } from "./assignmentUploadValidation.ts";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { SanitizedHtml } from "./component/SanitizedHtml.tsx";
@@ -35,16 +36,6 @@ function isAssignmentLocked(lockAt?: string | null): boolean {
   }
   const timestamp = Date.parse(lockAt);
   return Number.isFinite(timestamp) && timestamp <= Date.now();
-}
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function formatUploadStatus(status: UploadItemStatus): string {
@@ -369,32 +360,19 @@ export function AssignmentDetailView() {
                     </p>
                     <ul className="space-y-1.5">
                       {assignment.submission.attachments.map((file) => (
-                        <li
+                        <StorageFileRow
                           key={file.id}
+                          name={file.display_name || file.filename}
+                          mimeType={file["content-type"]}
+                          sizeBytes={typeof file.size === "number" ? file.size : null}
+                          href={file.url}
                           className="flex items-center justify-between gap-3 rounded-md border border-[var(--surface-border)] px-3 py-2 text-xs"
-                        >
-                          <div className="min-w-0 flex-1">
-                            {file.url ? (
-                              <a
-                                href={file.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="block truncate font-medium text-[var(--brand-secondary)] underline"
-                              >
-                                {file.display_name || file.filename}
-                              </a>
-                            ) : (
-                              <span className="block truncate font-medium text-[var(--text-primary)]">
-                                {file.display_name || file.filename}
-                              </span>
-                            )}
-                            {typeof file.size === "number" ? (
-                              <span className="text-[var(--text-secondary)]">
-                                {formatFileSize(file.size)}
-                              </span>
-                            ) : null}
-                          </div>
-                        </li>
+                          titleClassName={
+                            file.url
+                              ? "block truncate font-medium text-[var(--brand-secondary)] underline"
+                              : "block truncate font-medium text-[var(--text-primary)]"
+                          }
+                        />
                       ))}
                     </ul>
                   </div>
@@ -463,28 +441,25 @@ export function AssignmentDetailView() {
                 {queue.length > 0 ? (
                   <ul className="space-y-2">
                     {queue.map((item) => (
-                      <li
+                      <StorageFileRow
                         key={item.id}
+                        name={item.file.name}
+                        mimeType={item.file.type}
+                        sizeBytes={item.file.size}
+                        subtitle={`${formatUploadStatus(item.status)}${item.errorMessage ? ` (${item.errorMessage})` : ""}`}
                         className="flex items-center justify-between gap-3 rounded-md border border-[var(--border-subtle)] px-3 py-2 text-xs"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium text-[var(--text-primary)]">
-                            {item.file.name}
-                          </p>
-                          <p className="text-[var(--text-secondary)]">
-                            {formatFileSize(item.file.size)} · {formatUploadStatus(item.status)}
-                            {item.errorMessage ? ` (${item.errorMessage})` : ""}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={isSubmitting}
-                          onClick={() => handleRemoveQueuedFile(item.id)}
-                          className="rounded px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
-                        >
-                          Quitar
-                        </button>
-                      </li>
+                        titleClassName="truncate font-medium text-[var(--text-primary)]"
+                        trailing={
+                          <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() => handleRemoveQueuedFile(item.id)}
+                            className="rounded px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            Quitar
+                          </button>
+                        }
+                      />
                     ))}
                   </ul>
                 ) : null}

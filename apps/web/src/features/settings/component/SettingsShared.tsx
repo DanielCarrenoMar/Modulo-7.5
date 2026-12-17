@@ -1,25 +1,9 @@
 import { CaretRight, type Icon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { formatStorageBytes } from "../../../lib/domain/fileHelpers.ts";
 
-export function formatStorageBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return "0 B";
-  }
-  if (bytes < 1024) {
-    return `${Math.round(bytes)} B`;
-  }
-  const kilobytes = bytes / 1024;
-  if (kilobytes < 1024) {
-    return `${kilobytes.toFixed(kilobytes >= 100 ? 0 : 1)} KB`;
-  }
-  const megabytes = kilobytes / 1024;
-  if (megabytes < 1024) {
-    return `${megabytes.toFixed(megabytes >= 100 ? 1 : 2)} MB`;
-  }
-  const gigabytes = megabytes / 1024;
-  return `${gigabytes.toFixed(2)} GB`;
-}
+export { formatStorageBytes };
 
 export function formatStorageParts(bytes: number): { value: string; unit: string } {
   const formatted = formatStorageBytes(bytes);

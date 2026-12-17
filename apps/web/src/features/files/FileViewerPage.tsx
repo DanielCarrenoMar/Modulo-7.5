@@ -114,22 +114,15 @@ class DocumentViewerErrorBoundary extends Component<
 import {
   classifyFileKind,
   downloadBlob,
-  formatBytes,
   getOrderedCourseFiles,
   readBlobForDocViewer,
   resolveDocViewerFileType,
   safeCreateObjectUrl,
   shareOrDownloadBlob,
 } from "../../lib/domain/fileHelpers.ts";
+import { StorageFileRow } from "../../component/StorageFileRow.tsx";
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
-
-function formatSizeMb(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return "0.00 MB";
-  }
-  return `${(bytes / BYTES_PER_MEGABYTE).toFixed(2)} MB`;
-}
 
 interface LoadedFileResource {
   displayName: string;
@@ -638,15 +631,15 @@ export function FileViewerPage() {
         </Card>
       ) : !resource.blob && resource.requiresManualDownload ? (
         <Card className="space-y-3">
-          <div>
-            <h2 className="text-base font-semibold text-[var(--text-primary)]">
-              {resource.displayName}
-            </h2>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Peso: {formatSizeMb(resource.sizeBytes)} • Supera el límite de sincronización
-              automática ({autoDownloadLimitMb} MB)
-            </p>
-          </div>
+          <StorageFileRow
+            as="div"
+            name={resource.displayName}
+            mimeType={resource.mimeType}
+            sizeBytes={resource.sizeBytes}
+            subtitle={`Supera el límite de sincronización automática (${autoDownloadLimitMb} MB)`}
+            className="flex items-start gap-3"
+            titleClassName="text-base font-semibold text-[var(--text-primary)]"
+          />
           <button
             type="button"
             disabled={isManualDownloading}
@@ -664,13 +657,16 @@ export function FileViewerPage() {
           description="Conéctate a internet para descargar este archivo y consultarlo offline."
         />
       ) : fileKind === "shareable" ? (
-        <Card className="space-y-2">
-          <h2 className="text-base font-semibold text-[var(--text-primary)]">
-            {resource.displayName}
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            {formatBytes(resource.sizeBytes)} • Disponible sin conexión
-          </p>
+        <Card>
+          <StorageFileRow
+            as="div"
+            name={resource.displayName}
+            mimeType={resource.mimeType}
+            sizeBytes={resource.sizeBytes}
+            subtitle="Disponible sin conexión"
+            className="flex items-start gap-3"
+            titleClassName="text-base font-semibold text-[var(--text-primary)]"
+          />
         </Card>
       ) : fileKind ? (
         <DocumentViewerErrorBoundary
