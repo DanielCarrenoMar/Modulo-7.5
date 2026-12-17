@@ -140,6 +140,30 @@ export function useHeaderAccentColor(color: string | null | undefined) {
   }, [context, pathname]);
 }
 
+interface HeaderBackToContextValue {
+  setBackToOverride: (targetPathname: string, backTo: string | null) => void;
+}
+
+const HeaderBackToContext = createContext<HeaderBackToContextValue | null>(null);
+
+export function useHeaderBackTo(backTo: string | null | undefined) {
+  const context = useContext(HeaderBackToContext);
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    if (!context) {
+      return;
+    }
+    context.setBackToOverride(pathname, backTo ?? null);
+  }, [context, pathname, backTo]);
+
+  useEffect(() => {
+    return () => {
+      context?.setBackToOverride(pathname, null);
+    };
+  }, [context, pathname]);
+}
+
 const ROOT_TAB_PATHS = new Set(["/", "/calendar", "/chat", "/settings"]);
 
 function getDefaultPageTitle(pathname: string): string {
@@ -290,6 +314,10 @@ export function AppShell() {
     pathname: string;
     color: string;
   } | null>(null);
+  const [backToOverride, setBackToOverrideState] = useState<{
+    pathname: string;
+    backTo: string;
+  } | null>(null);
   const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(false);
   const actionsMenuRef = useRef<HTMLDivElement | null>(null);
   const wasOnlineRef = useRef(isOnline);
@@ -414,6 +442,23 @@ export function AppShell() {
   const headerAccentColorContextValue = useMemo(
     () => ({ setAccentColorOverride }),
     [setAccentColorOverride],
+  );
+
+  const setBackToOverride = useCallback((targetPathname: string, backTo: string | null) => {
+    setBackToOverrideState((prev) => {
+      if (!backTo) {
+        return prev?.pathname === targetPathname ? null : prev;
+      }
+      if (prev && prev.pathname === targetPathname && prev.backTo === backTo) {
+        return prev;
+      }
+      return { pathname: targetPathname, backTo };
+    });
+  }, []);
+
+  const headerBackToContextValue = useMemo(
+    () => ({ setBackToOverride }),
+    [setBackToOverride],
   );
 
   useEffect(() => {
@@ -597,7 +642,14 @@ export function AppShell() {
     return timestamps.some((ts) => ts > lastSeenActivityMs);
   })();
 
+  const activeBackToOverride =
+    backToOverride && backToOverride.pathname === pathname ? backToOverride.backTo : null;
+
   function handleBack() {
+    if (activeBackToOverride) {
+      void navigate(activeBackToOverride);
+      return;
+    }
     if (locationKey !== "default") {
       void navigate(-1);
       return;
@@ -619,6 +671,7 @@ export function AppShell() {
     <HeaderTitleContext value={headerTitleContextValue}>
       <HeaderActionsContext value={headerActionsContextValue}>
         <HeaderAccentColorContext value={headerAccentColorContextValue}>
+        <HeaderBackToContext value={headerBackToContextValue}>
         <CalendarUndoProvider>
         <div
           className={`bg-[var(--surface-bg)] text-[var(--text-primary)] lg:pl-64 xl:pl-72 ${
@@ -855,6 +908,7 @@ export function AppShell() {
           />
         </div>
       </CalendarUndoProvider>
+      </HeaderBackToContext>
       </HeaderAccentColorContext>
       </HeaderActionsContext>
     </HeaderTitleContext>

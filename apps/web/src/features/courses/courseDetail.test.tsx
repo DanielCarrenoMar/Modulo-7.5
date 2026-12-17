@@ -1106,4 +1106,18 @@ describe("course detail view, in-app sanitized content, and external redirects",
       "#2A7F62",
     );
   });
+
+  it("navigates directly to My Courses (/) from the course header back button instead of history back", async () => {
+    const user = userEvent.setup();
+
+    await openCourseDetail(user);
+    await openCourseSection(user, /módulos/i);
+    await screen.findByText("Unidad 1: Arquitectura y Requisitos");
+
+    const banner = screen.getByRole("banner");
+    await user.click(within(banner).getByRole("button", { name: /^volver$/i }));
+
+    await screen.findByRole("heading", { name: /mis materias/i });
+    expect(window.location.pathname).toBe("/");
+  });
 });

@@ -26,6 +26,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import {
   useHeaderAccentColor,
   useHeaderActions,
+  useHeaderBackTo,
   useHeaderTitle,
   type HeaderMenuAction,
 } from "../../app/layout/AppShell.tsx";
@@ -667,6 +668,7 @@ export function CourseDetailPage() {
   useHeaderTitle(courseQuery.data?.name);
   useHeaderActions(headerActions);
   useHeaderAccentColor(currentCourseColor);
+  useHeaderBackTo("/");
 
   useEffect(() => {
     if (!Number.isFinite(courseId)) {
