@@ -9,10 +9,22 @@ import {
   type CanvasFile,
   type CanvasModule,
 } from "@modulo7/shared";
-import { ArrowUpRight, Notebook, Palette, Star } from "@phosphor-icons/react";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import {
+  ArrowUpRight,
+  Books,
+  CheckSquare,
+  DownloadSimple,
+  House,
+  Megaphone,
+  Palette,
+  Star,
+  Users,
+  VideoCamera,
+} from "@phosphor-icons/react";
+import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
+  useHeaderAccentColor,
   useHeaderActions,
   useHeaderTitle,
   type HeaderMenuAction,
@@ -74,7 +86,11 @@ import { FileItemRow } from "../../component/FileItemRow.tsx";
 import { ModuleItemIcon } from "../../component/ModuleItemIcon.tsx";
 import { PersonCard } from "../../component/PersonCard.tsx";
 import { formatFileTitleWithExtension } from "../../lib/domain/fileHelpers.ts";
-import { resolveCourseColor } from "../../lib/domain/courseVisuals.ts";
+import {
+  buildCourseHeaderGradient,
+  isLightCourseColor,
+  resolveCourseColor,
+} from "../../lib/domain/courseVisuals.ts";
 import { PaletteColorPickerModal } from "../settings/appearance/component/PaletteColorPickerModal.tsx";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { ModuleGroupCard } from "./component/ModuleGroupCard.tsx";
@@ -114,6 +130,28 @@ function parseCourseSection(value: string | undefined): CourseSection | null {
 
 function getCourseSectionPath(courseId: number, section: CourseSection): string {
   return section === "home" ? `/courses/${courseId}` : `/courses/${courseId}/${section}`;
+}
+
+function renderSectionTabIcon(section: CourseSection) {
+  const iconProps = {
+    weight: "bold" as const,
+    "aria-hidden": true as const,
+    className: "h-4 w-4 shrink-0",
+  };
+  switch (section) {
+    case "home":
+      return <House {...iconProps} />;
+    case "modules":
+      return <Books {...iconProps} />;
+    case "announcements":
+      return <Megaphone {...iconProps} />;
+    case "people":
+      return <Users {...iconProps} />;
+    case "conferences":
+      return <VideoCamera {...iconProps} />;
+    case "deliverables":
+      return <CheckSquare {...iconProps} />;
+  }
 }
 
 function findAvailableTab(
@@ -628,6 +666,7 @@ export function CourseDetailPage() {
 
   useHeaderTitle(courseQuery.data?.name);
   useHeaderActions(headerActions);
+  useHeaderAccentColor(currentCourseColor);
 
   useEffect(() => {
     if (!Number.isFinite(courseId)) {
@@ -715,42 +754,69 @@ export function CourseDetailPage() {
     await revalidateCourseDetail(token, courseId);
   }, [courseId, token]);
 
+  const courseHeaderGradient = buildCourseHeaderGradient(currentCourseColor);
+  const isLightColor = isLightCourseColor(currentCourseColor);
+  const courseShellStyle = {
+    "--course-color": currentCourseColor,
+  } as CSSProperties;
+  const alignedContainerClass =
+    "mx-auto max-w-md md:max-w-2xl lg:max-w-4xl px-4 lg:mx-0 lg:max-w-none lg:px-10 xl:max-w-none xl:px-12";
+
   return (
     <PullToRefresh onRefresh={handleRefresh}>
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Secciones del curso">
-            {visibleSections.map((tab) => {
-              const isSelected = currentSection === tab.id;
-              return (
-                <Link
-                  key={tab.id}
-                  to={getCourseSectionPath(courseId, tab.id)}
-                  role="tab"
-                  aria-selected={isSelected}
-                  className={`rounded-xl px-3.5 py-2 text-xs font-medium transition ${
-                    isSelected
-                      ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                      : "border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--brand-secondary)]"
-                  }`}
-                >
-                  {tab.label}
-                </Link>
-              );
-            })}
+      <section
+        data-testid="course-detail-shell"
+        data-course-color={currentCourseColor}
+        data-course-light={isLightColor ? "true" : undefined}
+        style={courseShellStyle}
+        className="course-folder-shell"
+      >
+        <div
+          data-testid="course-folder-banner"
+          style={{ background: courseHeaderGradient }}
+          className="pt-1.5"
+        >
+          <div className={alignedContainerClass}>
+            <div
+              className="course-folder-tablist flex flex-nowrap items-end overflow-x-auto pr-4"
+              role="tablist"
+              aria-label="Secciones del curso"
+            >
+              {visibleSections.map((tab) => {
+                const isSelected = currentSection === tab.id;
+                return (
+                  <Link
+                    key={tab.id}
+                    to={getCourseSectionPath(courseId, tab.id)}
+                    role="tab"
+                    aria-selected={isSelected}
+                    className="course-folder-tab focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                  >
+                    <span className="relative z-10 inline-flex items-center gap-1.5">
+                      {isSelected ? renderSectionTabIcon(tab.id) : null}
+                      <span>{tab.label}</span>
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
           </div>
 
-          <Button
-            variant="secondary"
-            disabled={isPreparingNotebookModal || isExportingNotebook}
-            icon={<Notebook className="h-4 w-4 text-[var(--brand-primary)]" />}
-            onClick={() => {
-              void handleOpenNotebookModal();
-            }}
-          >
-            {isExportingNotebook ? "Creando cuaderno..." : "Exportar a Notebook"}
-          </Button>
-        </div>
+          <div className="-mt-px rounded-t-[20px] bg-[var(--surface-bg)]">
+            <div className={`${alignedContainerClass} space-y-4 pt-3.5 pb-6 lg:pt-5 lg:pb-8`}>
+              <div className="flex justify-end">
+                <Button
+                  variant="secondary"
+                  className="course-notebook-btn"
+                  disabled={isPreparingNotebookModal || isExportingNotebook}
+                  icon={<DownloadSimple weight="bold" className="h-4 w-4" />}
+                  onClick={() => {
+                    void handleOpenNotebookModal();
+                  }}
+                >
+                  {isExportingNotebook ? "Creando cuaderno..." : "Exportar a Notebook"}
+                </Button>
+              </div>
 
         {isNotebookModalOpen ? (
           <NotebookExportModal
@@ -1029,6 +1095,9 @@ export function CourseDetailPage() {
             }}
           />
         ) : null}
+            </div>
+          </div>
+        </div>
       </section>
     </PullToRefresh>
   );

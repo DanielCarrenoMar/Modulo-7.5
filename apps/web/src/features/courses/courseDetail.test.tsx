@@ -1075,4 +1075,35 @@ describe("course detail view, in-app sanitized content, and external redirects",
       expect(putColorBody?.hexcode).toBe("#123456");
     });
   });
+
+  it("applies each course's color to the header and folder-tab shell and clears it when leaving", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "modulo7:course-colors",
+      JSON.stringify({ course_101: "#E0492B", course_102: "#2A7F62" }),
+    );
+
+    await openCourseDetail(user);
+
+    const banner = screen.getByRole("banner");
+    expect(banner).toHaveAttribute("data-header-accent", "#E0492B");
+    expect(screen.getByTestId("course-detail-shell")).toHaveAttribute(
+      "data-course-color",
+      "#E0492B",
+    );
+
+    await user.click(within(banner).getByRole("button", { name: /volver/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("banner")).not.toHaveAttribute("data-header-accent");
+    });
+
+    await user.click(getLinkOrButton(/Sistemas Distribuidos/i));
+    await screen.findByRole("tab", { name: /^inicio$/i });
+
+    expect(screen.getByRole("banner")).toHaveAttribute("data-header-accent", "#2A7F62");
+    expect(screen.getByTestId("course-detail-shell")).toHaveAttribute(
+      "data-course-color",
+      "#2A7F62",
+    );
+  });
 });

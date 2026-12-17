@@ -326,3 +326,124 @@
     animation: none;
   }
 }
+
+/* Course detail colored folder tabs & tinted actions */
+.course-folder-shell {
+  --course-accent-text: color-mix(in srgb, var(--course-color) 82%, #000000);
+}
+
+.course-folder-shell[data-course-light="true"] {
+  --course-accent-text: color-mix(in srgb, var(--course-color) 58%, #000000);
+}
+
+.dark .course-folder-shell,
+.dark .course-folder-shell[data-course-light="true"] {
+  --course-accent-text: color-mix(in srgb, var(--course-color) 65%, #ffffff);
+}
+
+.course-folder-tablist {
+  scrollbar-width: none;
+}
+
+.course-folder-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.course-folder-tab {
+  --tab-bg: color-mix(in srgb, #ffffff 66%, var(--course-color));
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+  height: 2.25rem;
+  padding: 0 1.45rem 0 0.95rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--course-color) 64%, #000000);
+  z-index: 10;
+  transition: color 150ms ease, height 150ms ease;
+}
+
+.course-folder-tab + .course-folder-tab {
+  margin-left: -0.2rem;
+}
+
+.course-folder-tab::before {
+  content: "";
+  position: absolute;
+  inset: 0 28px 0 0;
+  border-top-left-radius: 12px;
+  background: var(--tab-bg);
+  transition: background-color 150ms ease;
+  z-index: 0;
+}
+
+.course-folder-tab::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 2px;
+  width: 34px;
+  border-top-right-radius: 10px;
+  background: var(--tab-bg);
+  transform: skewX(18deg);
+  transform-origin: bottom left;
+  transition: background-color 150ms ease;
+  z-index: 0;
+}
+
+.course-folder-tab:hover {
+  --tab-bg: color-mix(in srgb, #ffffff 78%, var(--course-color));
+}
+
+.dark .course-folder-tab {
+  --tab-bg: color-mix(in srgb, var(--surface-card) 58%, var(--course-color));
+  color: color-mix(in srgb, #ffffff 86%, var(--course-color));
+}
+
+.dark .course-folder-tab:hover {
+  --tab-bg: color-mix(in srgb, var(--surface-card) 72%, var(--course-color));
+}
+
+.course-folder-tab[aria-selected="true"],
+.dark .course-folder-tab[aria-selected="true"] {
+  --tab-bg: var(--surface-bg);
+  height: 2.625rem;
+  padding: 0 1.55rem 0 1rem;
+  color: var(--course-accent-text);
+  font-weight: 700;
+  z-index: 20;
+  filter: drop-shadow(0 -2px 4px rgba(0, 0, 0, 0.06));
+}
+
+.course-folder-tab[aria-selected="true"]:hover,
+.dark .course-folder-tab[aria-selected="true"]:hover {
+  --tab-bg: var(--surface-bg);
+}
+
+.course-notebook-btn {
+  background-color: color-mix(in srgb, var(--course-color) 8%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--course-color) 38%, var(--surface-border));
+  color: var(--course-accent-text);
+}
+
+.course-notebook-btn:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--course-color) 15%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--course-color) 55%, var(--surface-border));
+  color: var(--course-accent-text);
+}
+
+.dark .course-notebook-btn {
+  background-color: color-mix(in srgb, var(--course-color) 16%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--course-color) 42%, var(--surface-border));
+  color: var(--course-accent-text);
+}
+
+.dark .course-notebook-btn:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--course-color) 24%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--course-color) 60%, var(--surface-border));
+  color: var(--course-accent-text);
+}

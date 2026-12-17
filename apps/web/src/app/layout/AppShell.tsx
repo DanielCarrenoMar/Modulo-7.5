@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -52,6 +53,10 @@ import {
   setCustomCalendarEventsCache,
   setDeletedCalendarEventUidsCache,
 } from "../../lib/sync/calendarSyncService.ts";
+import {
+  buildCourseHeaderGradient,
+  isLightCourseColor,
+} from "../../lib/domain/courseVisuals.ts";
 import { useChatConversations } from "../../lib/domain/chatSharedService.ts";
 import { BottomNav } from "./BottomNav.tsx";
 
@@ -107,6 +112,30 @@ export function useHeaderActions(actions: readonly HeaderMenuAction[] | undefine
   useEffect(() => {
     return () => {
       context?.setActionsOverride(pathname, null);
+    };
+  }, [context, pathname]);
+}
+
+interface HeaderAccentColorContextValue {
+  setAccentColorOverride: (targetPathname: string, color: string | null) => void;
+}
+
+const HeaderAccentColorContext = createContext<HeaderAccentColorContextValue | null>(null);
+
+export function useHeaderAccentColor(color: string | null | undefined) {
+  const context = useContext(HeaderAccentColorContext);
+  const { pathname } = useLocation();
+
+  useLayoutEffect(() => {
+    if (!context) {
+      return;
+    }
+    context.setAccentColorOverride(pathname, color ?? null);
+  }, [context, pathname, color]);
+
+  useLayoutEffect(() => {
+    return () => {
+      context?.setAccentColorOverride(pathname, null);
     };
   }, [context, pathname]);
 }
@@ -257,6 +286,10 @@ export function AppShell() {
     pathname: string;
     actions: readonly HeaderMenuAction[];
   } | null>(null);
+  const [accentColorOverride, setAccentColorOverrideState] = useState<{
+    pathname: string;
+    color: string;
+  } | null>(null);
   const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(false);
   const actionsMenuRef = useRef<HTMLDivElement | null>(null);
   const wasOnlineRef = useRef(isOnline);
@@ -366,6 +399,23 @@ export function AppShell() {
     [setActionsOverride],
   );
 
+  const setAccentColorOverride = useCallback((targetPathname: string, color: string | null) => {
+    setAccentColorOverrideState((prev) => {
+      if (!color) {
+        return prev?.pathname === targetPathname ? null : prev;
+      }
+      if (prev && prev.pathname === targetPathname && prev.color === color) {
+        return prev;
+      }
+      return { pathname: targetPathname, color };
+    });
+  }, []);
+
+  const headerAccentColorContextValue = useMemo(
+    () => ({ setAccentColorOverride }),
+    [setAccentColorOverride],
+  );
+
   useEffect(() => {
     setIsActionsMenuOpen(false);
   }, [pathname]);
@@ -413,6 +463,31 @@ export function AppShell() {
     actionsOverride.actions.length > 0
       ? actionsOverride.actions
       : null;
+  const activeHeaderColor =
+    !isRootTab && accentColorOverride && accentColorOverride.pathname === pathname
+      ? accentColorOverride.color
+      : null;
+  const isLightHeaderColor = activeHeaderColor ? isLightCourseColor(activeHeaderColor) : false;
+  const headerBackButtonClass = activeHeaderColor
+    ? isLightHeaderColor
+      ? "border-slate-900/15 bg-white/45 text-slate-900 hover:bg-white/65"
+      : "border-white/25 bg-white/15 text-white hover:bg-white/25"
+    : "border-[var(--surface-border)]/80 bg-[var(--surface-card)] text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]";
+  const headerTitleClass = activeHeaderColor
+    ? isLightHeaderColor
+      ? "text-slate-900"
+      : "text-white"
+    : "text-[var(--text-primary)]";
+  const headerIconIdleClass = activeHeaderColor
+    ? isLightHeaderColor
+      ? "text-slate-900 hover:bg-slate-900/10"
+      : "text-white hover:bg-white/20"
+    : "text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]";
+  const headerIconActiveClass = activeHeaderColor
+    ? isLightHeaderColor
+      ? "bg-slate-900/15 text-slate-900"
+      : "bg-white/25 text-white"
+    : "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]";
   const isChatRoute = pathname === "/chat" || Boolean(matchPath("/chat/:conversationId", pathname));
   const isSearchPage = pathname === "/search";
   const activeCourseId = getActiveCourseId(pathname);
@@ -543,6 +618,7 @@ export function AppShell() {
   return (
     <HeaderTitleContext value={headerTitleContextValue}>
       <HeaderActionsContext value={headerActionsContextValue}>
+        <HeaderAccentColorContext value={headerAccentColorContextValue}>
         <CalendarUndoProvider>
         <div
           className={`bg-[var(--surface-bg)] text-[var(--text-primary)] lg:pl-64 xl:pl-72 ${
@@ -551,7 +627,19 @@ export function AppShell() {
               : "min-h-dvh pb-24 lg:pb-0"
           }`}
         >
-          <header className="sticky top-0 z-30 border-b border-[var(--surface-border)]/75 bg-[var(--surface-card)]/85 backdrop-blur-xl">
+          <header
+            data-header-accent={activeHeaderColor ?? undefined}
+            style={
+              activeHeaderColor
+                ? { background: buildCourseHeaderGradient(activeHeaderColor) }
+                : undefined
+            }
+            className={
+              activeHeaderColor
+                ? "sticky top-0 z-30"
+                : "sticky top-0 z-30 border-b border-[var(--surface-border)]/75 bg-[var(--surface-card)]/85 backdrop-blur-xl"
+            }
+          >
             <div
               className={`mx-auto flex ${contentWidth} items-center justify-between gap-3 px-4 py-3 lg:py-4 ${DESKTOP_CONTAINER_CLASS}`}
             >
@@ -568,11 +656,11 @@ export function AppShell() {
                     type="button"
                     aria-label="Volver"
                     onClick={handleBack}
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--surface-border)]/80 bg-[var(--surface-card)] text-[var(--text-primary)] shadow-xs transition hover:bg-[var(--surface-elevated)] active:scale-95"
+                    className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border shadow-xs transition active:scale-95 ${headerBackButtonClass}`}
                   >
                     <ArrowLeft weight="bold" aria-hidden="true" className="h-4 w-4" />
                   </button>
-                  <h1 className="truncate text-lg font-bold tracking-tight text-[var(--text-primary)]">
+                  <h1 className={`truncate text-lg font-bold tracking-tight ${headerTitleClass}`}>
                     {pageTitle}
                   </h1>
                 </div>
@@ -586,9 +674,7 @@ export function AppShell() {
                     title="Buscar"
                     className={({ isActive }) =>
                       `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
-                        isActive
-                          ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
-                          : "text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
+                        isActive ? headerIconActiveClass : headerIconIdleClass
                       }`
                     }
                   >
@@ -610,9 +696,7 @@ export function AppShell() {
                         setIsActionsMenuOpen((open) => !open);
                       }}
                       className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
-                        isActionsMenuOpen
-                          ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
-                          : "text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
+                        isActionsMenuOpen ? headerIconActiveClass : headerIconIdleClass
                       }`}
                     >
                       <DotsThreeVertical weight="bold" aria-hidden="true" className="h-5 w-5" />
@@ -747,7 +831,9 @@ export function AppShell() {
             className={
               isChatRoute
                 ? "min-h-0 w-full flex-1 overflow-hidden p-0"
-                : `mx-auto ${contentWidth} px-4 py-4 lg:py-6 ${DESKTOP_CONTAINER_CLASS}`
+                : activeHeaderColor
+                  ? "w-full p-0"
+                  : `mx-auto ${contentWidth} px-4 py-4 lg:py-6 ${DESKTOP_CONTAINER_CLASS}`
             }
           >
             <Outlet />
@@ -769,6 +855,7 @@ export function AppShell() {
           />
         </div>
       </CalendarUndoProvider>
+      </HeaderAccentColorContext>
       </HeaderActionsContext>
     </HeaderTitleContext>
   );
