@@ -2,7 +2,7 @@ import type { CanvasCourse } from "@modulo7/shared";
 import { createCanvasRepository } from "../canvas/canvasRepository.ts";
 import { runWithConcurrency } from "../canvas/requestScheduler.ts";
 import { driveRepository } from "./driveRepository.ts";
-import { setLastSyncedAt, setSyncInProgress } from "../platform/connectivity.ts";
+import { getLastSyncedAt, setLastSyncedAt, setSyncInProgress } from "../platform/connectivity.ts";
 import { saveFavoriteCourses, saveMetaValue } from "./db.ts";
 import { syncCalendarEventsWithWorker } from "./calendarSync.ts";
 import { fetchOrderedFavoriteCourses, syncSingleFavoriteCourse } from "./courseSync.ts";
@@ -90,13 +90,32 @@ function runFavoriteCoursesSync(
   return promise;
 }
 
+const AUTO_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
+
+function shouldSkipAutoSync(trigger: OfflineSyncTrigger): boolean {
+  if (trigger !== "auto") {
+    return false;
+  }
+  const lastSyncedAt = getLastSyncedAt();
+  if (!lastSyncedAt) {
+    return false;
+  }
+  const elapsed = Date.now() - Date.parse(lastSyncedAt);
+  return Number.isFinite(elapsed) && elapsed >= 0 && elapsed < AUTO_SYNC_COOLDOWN_MS;
+}
+
 export function syncFavoriteCourseDetailsInBackground(
   token: string,
   favoriteCourses: readonly CanvasCourse[],
   options?: OfflineSyncOptions,
 ): Promise<void> {
   const trigger = options?.trigger ?? "auto";
-  if (!token || !canRunOfflineSync(trigger) || favoriteCourses.length === 0) {
+  if (
+    !token ||
+    !canRunOfflineSync(trigger) ||
+    shouldSkipAutoSync(trigger) ||
+    favoriteCourses.length === 0
+  ) {
     return Promise.resolve();
   }
   return runFavoriteCoursesSync(
@@ -112,7 +131,7 @@ export function syncFavoriteCoursesOffline(
   options?: OfflineSyncOptions,
 ): Promise<CanvasCourse[]> {
   const trigger = options?.trigger ?? "auto";
-  if (!token || !canRunOfflineSync(trigger)) {
+  if (!token || !canRunOfflineSync(trigger) || shouldSkipAutoSync(trigger)) {
     return Promise.resolve([]);
   }
   return runFavoriteCoursesSync(token, trigger, () => fetchOrderedFavoriteCourses(token), true);

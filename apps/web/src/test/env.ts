@@ -1,4 +1,5 @@
 import { closeModulo7Db } from "../lib/sync/db.ts";
+import { setLastSyncedAt } from "../lib/platform/connectivity.ts";
 
 type MediaQueryListener = (event: MediaQueryListEvent) => void;
 
@@ -179,6 +180,7 @@ function deleteDatabaseAsync(name: string): Promise<void> {
 
 export async function clearIndexedDbDatabases(): Promise<void> {
   closeModulo7Db();
+  setLastSyncedAt(null);
   if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") {
     return;
   }

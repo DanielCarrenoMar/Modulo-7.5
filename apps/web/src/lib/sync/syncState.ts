@@ -3,6 +3,7 @@ import {
   clearDownloadProgress,
   getNavigatorOnline,
   isCellularConnection,
+  setLastSyncedAt,
   setSyncInProgress,
 } from "../platform/connectivity.ts";
 import { onDatabaseReset } from "./db.ts";
@@ -83,4 +84,5 @@ export function cancelInFlightAutoOfflineSync(): void {
 
 onDatabaseReset(() => {
   cancelInFlightOfflineSync();
+  setLastSyncedAt(null);
 });
