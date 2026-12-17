@@ -58,6 +58,7 @@ describe("preferencesStore", () => {
       expandedModules: {
         "101": { 5: true, 2: true },
       },
+      recentFiles: [],
     });
     expect(localStorage.getItem(SYNCED_PREFERENCES_STORAGE_KEY)).toBe(
       JSON.stringify({ expandedModules: { "101": [2, 5] } }),

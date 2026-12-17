@@ -2,6 +2,7 @@ import type { CoursesViewMode, PushPreferences, ThemePreference } from "@modulo7
 import { useSyncExternalStore } from "react";
 import { getStoredPat, subscribePat } from "../../auth/canvasSession.ts";
 import { isInstalledWebApp, subscribeInstalledWebApp } from "../../platform/connectivity.ts";
+import { clearRecentFiles } from "../../domain/recentFilesStore.ts";
 import { createLocalStorageStore } from "../../sync/localStorageStore.ts";
 import type { LocalPalette } from "../theme/palettes.ts";
 import type {
@@ -38,6 +39,7 @@ const EMPTY_EXPANDED_MODULES: Readonly<Record<number, true>> = {};
 const EMPTY_EXPANDED_MODULES_MAP: ExpandedModulesMap = {};
 const EMPTY_SYNCED_PREFERENCES: SyncedPreferences = {
   expandedModules: EMPTY_EXPANDED_MODULES_MAP,
+  recentFiles: [],
 };
 const EMPTY_PALETTES: readonly LocalPalette[] = [];
 const EMPTY_COURSE_COLORS: Readonly<Record<string, string>> = {};
@@ -138,7 +140,7 @@ function parseSyncedPreferences(raw: string | null): SyncedPreferences {
   if (expandedModules === EMPTY_EXPANDED_MODULES_MAP) {
     return EMPTY_SYNCED_PREFERENCES;
   }
-  return { expandedModules };
+  return { expandedModules, recentFiles: [] };
 }
 
 function serializeSyncedPreferences(prefs: SyncedPreferences): string | null {
@@ -236,7 +238,7 @@ export function setStoredSyncedPreferences(preferences: SyncedPreferences): void
   if (normalized === EMPTY_EXPANDED_MODULES_MAP) {
     syncedPreferencesStore.clear();
   } else {
-    syncedPreferencesStore.set({ expandedModules: normalized });
+    syncedPreferencesStore.set({ expandedModules: normalized, recentFiles: [] });
   }
 }
 
@@ -249,7 +251,7 @@ export function getExpandedModulesMap(): ExpandedModulesMap {
 }
 
 export function setExpandedModulesMap(nextMap: ExpandedModulesMap): void {
-  setStoredSyncedPreferences({ expandedModules: nextMap });
+  setStoredSyncedPreferences({ expandedModules: nextMap, recentFiles: [] });
 }
 
 export function getExpandedModulesForCourse(courseId: number): Readonly<Record<number, true>> {
@@ -382,6 +384,7 @@ if (typeof window !== "undefined") {
     const hasPat = getStoredPat() !== null;
     if (hadPat && !hasPat) {
       clearStoredSyncedPreferences();
+      clearRecentFiles();
     }
     hadPat = hasPat;
   });

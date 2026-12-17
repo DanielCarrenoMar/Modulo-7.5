@@ -1,5 +1,13 @@
 import type { PushPreferences } from "@modulo7/shared";
 import { getStoredPat, setStoredFeedToken } from "../../auth/canvasSession.ts";
+import {
+  areRecentFilesEqual,
+  getRecentFiles,
+  mergeRecentFiles,
+  recordRecentFile,
+  type RecentFileEntry,
+  type RecordRecentFileInput,
+} from "../../domain/recentFilesStore.ts";
 import { getNavigatorOnline } from "../../platform/connectivity.ts";
 import {
   clearExpandedModulesForCourseInStore,
@@ -60,9 +68,13 @@ async function pushSyncedPreferencesIfEnabled(token?: string): Promise<void> {
   }
 }
 
-export function getSyncedPreferencesPayload(): { expandedModules: Record<string, number[]> } {
+export function getSyncedPreferencesPayload(): {
+  expandedModules: Record<string, number[]>;
+  recentFiles: RecentFileEntry[];
+} {
   return {
     expandedModules: toExpandedModulesPayload(getExpandedModulesMap()),
+    recentFiles: [...getRecentFiles()],
   };
 }
 
@@ -132,6 +144,18 @@ export async function pruneCoursesExpandedModules(
   }
 }
 
+export async function recordRecentFilePreference(
+  input: RecordRecentFileInput,
+  token?: string,
+): Promise<void> {
+  const before = getRecentFiles();
+  recordRecentFile(input);
+  const after = getRecentFiles();
+  if (!areRecentFilesEqual(before, after)) {
+    await pushSyncedPreferencesIfEnabled(token);
+  }
+}
+
 async function runSyncPreferencesWithWorker(token: string): Promise<SyncedPreferences> {
   const local = await localPreferencesRepository.getSyncedPreferences();
   if (!token || !getNavigatorOnline()) {
@@ -151,10 +175,30 @@ async function runSyncPreferencesWithWorker(token: string): Promise<SyncedPrefer
       return local.preferences;
     }
 
+    const mergedRecentFiles = mergeRecentFiles(
+      local.preferences.recentFiles,
+      remote.preferences.recentFiles,
+    );
+    const mergedPreferences: SyncedPreferences = {
+      expandedModules: remote.preferences.expandedModules,
+      recentFiles: mergedRecentFiles,
+    };
+
     setStoredServerSyncEnabled(true);
-    setPendingSync(false);
-    await localPreferencesRepository.saveSyncedPreferences(remote.preferences);
-    return remote.preferences;
+    await localPreferencesRepository.saveSyncedPreferences(mergedPreferences);
+
+    if (!areRecentFilesEqual(mergedRecentFiles, remote.preferences.recentFiles)) {
+      try {
+        await remotePreferencesRepository.saveSyncedPreferences(mergedPreferences);
+        setPendingSync(false);
+      } catch {
+        setPendingSync(true);
+      }
+    } else {
+      setPendingSync(false);
+    }
+
+    return mergedPreferences;
   } catch {
     return local.preferences;
   }

@@ -47,6 +47,79 @@ function normalizeRecentFileEntry(raw: unknown): RecentFileEntry | null {
     : { fileId, courseId, displayName, openedAt };
 }
 
+export function normalizeRecentFiles(rawList: unknown): readonly RecentFileEntry[] {
+  if (!Array.isArray(rawList)) {
+    return EMPTY_RECENT_FILES;
+  }
+
+  const byFileId = new Map<number, RecentFileEntry>();
+  for (const item of rawList) {
+    const entry = normalizeRecentFileEntry(item);
+    if (!entry) {
+      continue;
+    }
+    const existing = byFileId.get(entry.fileId);
+    if (!existing) {
+      byFileId.set(entry.fileId, entry);
+      continue;
+    }
+    const existingMs = Date.parse(existing.openedAt);
+    const nextMs = Date.parse(entry.openedAt);
+    const isNewer =
+      Number.isFinite(nextMs) && Number.isFinite(existingMs)
+        ? nextMs > existingMs
+        : entry.openedAt > existing.openedAt;
+    if (isNewer) {
+      byFileId.set(entry.fileId, entry);
+    }
+  }
+
+  const normalized = Array.from(byFileId.values())
+    .sort((a, b) => {
+      const aMs = Date.parse(a.openedAt);
+      const bMs = Date.parse(b.openedAt);
+      if (Number.isFinite(aMs) && Number.isFinite(bMs) && aMs !== bMs) {
+        return bMs - aMs;
+      }
+      return b.openedAt.localeCompare(a.openedAt);
+    })
+    .slice(0, MAX_RECENT_FILES);
+
+  return normalized.length > 0 ? normalized : EMPTY_RECENT_FILES;
+}
+
+export function mergeRecentFiles(
+  local: readonly RecentFileEntry[],
+  remote: readonly RecentFileEntry[],
+): readonly RecentFileEntry[] {
+  return normalizeRecentFiles([...local, ...remote]);
+}
+
+export function areRecentFilesEqual(
+  a: readonly RecentFileEntry[],
+  b: readonly RecentFileEntry[],
+): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i];
+    const right = b[i];
+    if (
+      !left ||
+      !right ||
+      left.fileId !== right.fileId ||
+      left.courseId !== right.courseId ||
+      left.displayName !== right.displayName ||
+      left.courseName !== right.courseName ||
+      left.openedAt !== right.openedAt
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function parseRecentFiles(raw: string | null): readonly RecentFileEntry[] {
   if (!raw) {
     return EMPTY_RECENT_FILES;
@@ -118,6 +191,15 @@ export function recordRecentFile(input: RecordRecentFileInput): void {
   const remaining = current.filter((entry) => entry.fileId !== input.fileId);
   const next = [nextEntry, ...remaining].slice(0, MAX_RECENT_FILES);
   recentFilesStore.set(next);
+}
+
+export function setRecentFiles(entries: readonly RecentFileEntry[]): void {
+  const normalized = normalizeRecentFiles(entries);
+  if (normalized.length === 0) {
+    recentFilesStore.clear();
+  } else {
+    recentFilesStore.set(normalized);
+  }
 }
 
 export function clearRecentFiles(): void {

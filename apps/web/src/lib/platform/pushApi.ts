@@ -4,6 +4,7 @@ import type {
   WebPushSubscriptionPayload,
 } from "@modulo7/shared";
 import { isInstalledWebApp } from "./connectivity.ts";
+import type { RecentFileEntry } from "../domain/recentFilesStore.ts";
 
 function getWorkerBaseUrl(): string {
   const configured = import.meta.env.VITE_WORKER_BASE_URL;
@@ -224,9 +225,7 @@ export async function subscribePushOnWorker(
     courseColors?: Record<number, string>;
     customEvents?: CustomCalendarEvent[];
     deletedEventUids?: string[];
-    globalState?: {
-      expandedModules?: Record<string, number[]>;
-    };
+    globalState?: GlobalStatePayload;
   },
 ): Promise<PushSyncResponse> {
   return workerJsonRequest<PushSyncResponse>("/push/subscribe", token, "POST", payload);
@@ -297,6 +296,7 @@ export async function deleteCalendarEventOnWorker(
 
 export interface GlobalStatePayload {
   expandedModules?: Record<string, number[]>;
+  recentFiles?: RecentFileEntry[];
 }
 
 export interface GlobalStateSyncResponse {

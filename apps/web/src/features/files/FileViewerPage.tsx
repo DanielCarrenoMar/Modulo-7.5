@@ -32,7 +32,7 @@ import {
   setActiveDocumentPdfPage,
 } from "../../lib/mcp/activeDocumentStore.ts";
 import { resolveCourseColor } from "../../lib/domain/courseVisuals.ts";
-import { recordRecentFile } from "../../lib/domain/recentFilesStore.ts";
+import { recordRecentFilePreference } from "../../lib/ui/preferences/preferencesService.ts";
 import { downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
 import { toast } from "../../lib/ui/toast/toastStore.ts";
 import { Card } from "../../component/Card.tsx";
@@ -486,13 +486,16 @@ export function FileViewerPage() {
     if (!resource?.displayName || !Number.isFinite(courseId) || !Number.isFinite(fileId)) {
       return;
     }
-    recordRecentFile({
-      fileId,
-      courseId,
-      displayName: resource.displayName,
-      courseName: courseName || undefined,
-    });
-  }, [courseId, courseName, fileId, resource?.displayName]);
+    void recordRecentFilePreference(
+      {
+        fileId,
+        courseId,
+        displayName: resource.displayName,
+        courseName: courseName || undefined,
+      },
+      token,
+    );
+  }, [courseId, courseName, fileId, resource?.displayName, token]);
 
   async function handleManualDownload() {
     if (!resource?.fileMeta || !token || isManualDownloading) {

@@ -4,6 +4,7 @@ import type {
   PushPreferences,
   ThemePreference,
 } from "@modulo7/shared";
+import type { RecentFileEntry } from "../../domain/recentFilesStore.ts";
 import type { LocalPalette } from "../theme/palettes.ts";
 
 export type ExpandedModulesMap = Readonly<Record<string, Readonly<Record<number, true>>>>;
@@ -15,6 +16,7 @@ export type PreferencesRepositorySource = "local" | "remote";
  */
 export interface SyncedPreferences {
   expandedModules: ExpandedModulesMap;
+  recentFiles: readonly RecentFileEntry[];
 }
 
 /**

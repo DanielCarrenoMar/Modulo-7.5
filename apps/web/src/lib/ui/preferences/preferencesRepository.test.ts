@@ -24,11 +24,27 @@ describe("preferencesRepository", () => {
 
     const savedSynced = await localPreferencesRepository.saveSyncedPreferences({
       expandedModules: { "101": { 12: true, 15: true } },
+      recentFiles: [
+        {
+          fileId: 50,
+          courseId: 101,
+          displayName: "Syllabus.pdf",
+          openedAt: "2026-04-01T10:00:00.000Z",
+        },
+      ],
     });
     expect(savedSynced).toEqual({
       synced: true,
       preferences: {
         expandedModules: { "101": { 12: true, 15: true } },
+        recentFiles: [
+          {
+            fileId: 50,
+            courseId: 101,
+            displayName: "Syllabus.pdf",
+            openedAt: "2026-04-01T10:00:00.000Z",
+          },
+        ],
       },
     });
 
@@ -50,7 +66,7 @@ describe("preferencesRepository", () => {
     localPreferencesRepository.clearSyncedPreferences();
     expect(await localPreferencesRepository.getSyncedPreferences()).toEqual({
       synced: true,
-      preferences: { expandedModules: {} },
+      preferences: { expandedModules: {}, recentFiles: [] },
     });
     expect(localPreferencesRepository.getDevicePreferences()).toMatchObject({
       theme: "dark",
@@ -75,24 +91,72 @@ describe("preferencesRepository", () => {
         HttpResponse.json({
           ok: true,
           synced: true,
-          state: { expandedModules: { "303": [7, 9] } },
+          state: {
+            expandedModules: { "303": [7, 9] },
+            recentFiles: [
+              {
+                fileId: 88,
+                courseId: 303,
+                displayName: "Apuntes.pdf",
+                openedAt: "2026-04-05T12:00:00.000Z",
+              },
+            ],
+          },
         }),
       ),
     );
 
     const saved = await remotePreferencesRepository.saveSyncedPreferences({
       expandedModules: { "101": { 20: true, 10: true } },
+      recentFiles: [
+        {
+          fileId: 10,
+          courseId: 101,
+          displayName: "Guia.pdf",
+          openedAt: "2026-04-04T12:00:00.000Z",
+        },
+      ],
     });
-    expect(remotePayload).toEqual({ expandedModules: { "101": [10, 20] } });
+    expect(remotePayload).toEqual({
+      expandedModules: { "101": [10, 20] },
+      recentFiles: [
+        {
+          fileId: 10,
+          courseId: 101,
+          displayName: "Guia.pdf",
+          openedAt: "2026-04-04T12:00:00.000Z",
+        },
+      ],
+    });
     expect(saved).toEqual({
       synced: true,
-      preferences: { expandedModules: { "101": { 10: true, 20: true } } },
+      preferences: {
+        expandedModules: { "101": { 10: true, 20: true } },
+        recentFiles: [
+          {
+            fileId: 10,
+            courseId: 101,
+            displayName: "Guia.pdf",
+            openedAt: "2026-04-04T12:00:00.000Z",
+          },
+        ],
+      },
     });
 
     const loaded = await remotePreferencesRepository.getSyncedPreferences();
     expect(loaded).toEqual({
       synced: true,
-      preferences: { expandedModules: { "303": { 7: true, 9: true } } },
+      preferences: {
+        expandedModules: { "303": { 7: true, 9: true } },
+        recentFiles: [
+          {
+            fileId: 88,
+            courseId: 303,
+            displayName: "Apuntes.pdf",
+            openedAt: "2026-04-05T12:00:00.000Z",
+          },
+        ],
+      },
     });
   });
 });

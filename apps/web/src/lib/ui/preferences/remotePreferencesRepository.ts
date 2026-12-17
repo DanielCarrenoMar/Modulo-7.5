@@ -1,5 +1,6 @@
 import type { PushPreferences } from "@modulo7/shared";
 import { getStoredPat } from "../../auth/canvasSession.ts";
+import { normalizeRecentFiles } from "../../domain/recentFilesStore.ts";
 import {
   getGlobalStateFromWorker,
   getPushPreferencesFromWorker,
@@ -26,6 +27,7 @@ async function getSyncedPreferences(): Promise<PreferencesSnapshot> {
     synced: Boolean(response.synced),
     preferences: {
       expandedModules: fromExpandedModulesPayload(response.state?.expandedModules ?? {}),
+      recentFiles: normalizeRecentFiles(response.state?.recentFiles),
     },
   };
 }
@@ -34,13 +36,16 @@ async function saveSyncedPreferences(
   preferences: SyncedPreferences,
 ): Promise<PreferencesSnapshot> {
   const token = getStoredPat() ?? "";
+  const normalizedRecentFiles = normalizeRecentFiles(preferences.recentFiles);
   const response = await updateGlobalStateOnWorker(token, {
     expandedModules: toExpandedModulesPayload(preferences.expandedModules),
+    recentFiles: [...normalizedRecentFiles],
   });
   return {
     synced: response.synced ?? true,
     preferences: {
       expandedModules: fromExpandedModulesPayload(response.state?.expandedModules ?? {}),
+      recentFiles: normalizeRecentFiles(response.state?.recentFiles),
     },
   };
 }

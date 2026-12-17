@@ -8,6 +8,7 @@ import {
   getSyncedPreferencesPayload,
   pruneCoursesExpandedModules,
   reconcileCourseExpandedModules,
+  recordRecentFilePreference,
   resetLocalPushPreferences,
   saveLocalPushPreferences,
   saveRemotePushPreferences,
@@ -16,6 +17,7 @@ import {
   toggleCourseExpandedModule,
   updateDevicePreferences,
 } from "./preferencesService.ts";
+import { getRecentFiles, recordRecentFile, type RecentFileEntry } from "../../domain/recentFilesStore.ts";
 import {
   clearStoredSyncedPreferences,
   DEFAULT_PUSH_PREFERENCES,
@@ -28,7 +30,10 @@ import {
 } from "./preferencesStore.ts";
 
 describe("preferencesService", () => {
-  let remoteState: { expandedModules?: Record<string, number[]> } = { expandedModules: {} };
+  let remoteState: { expandedModules?: Record<string, number[]>; recentFiles?: RecentFileEntry[] } = {
+    expandedModules: {},
+    recentFiles: [],
+  };
   let putCalls = 0;
 
   beforeEach(() => {
@@ -36,7 +41,7 @@ describe("preferencesService", () => {
     clearStoredSyncedPreferences();
     setStoredPat("test-pat-token");
     setStoredServerSyncEnabled(true);
-    remoteState = { expandedModules: {} };
+    remoteState = { expandedModules: {}, recentFiles: [] };
     putCalls = 0;
 
     mswServer.use(
@@ -50,9 +55,9 @@ describe("preferencesService", () => {
       http.put("*/global-state", async ({ request }) => {
         putCalls += 1;
         const body = (await request.json()) as {
-          state?: { expandedModules?: Record<string, number[]> };
+          state?: { expandedModules?: Record<string, number[]>; recentFiles?: RecentFileEntry[] };
         };
-        remoteState = body.state ?? { expandedModules: {} };
+        remoteState = body.state ?? { expandedModules: {}, recentFiles: [] };
         return HttpResponse.json({
           ok: true,
           synced: true,
@@ -85,19 +90,40 @@ describe("preferencesService", () => {
     await toggleCourseExpandedModule(101, 20);
     await toggleCourseExpandedModule(202, 30);
 
-    expect(remoteState).toEqual({ expandedModules: { "101": [10, 20], "202": [30] } });
+    expect(remoteState).toEqual({ expandedModules: { "101": [10, 20], "202": [30] }, recentFiles: [] });
     expect(getSyncedPreferencesPayload()).toEqual({
       expandedModules: { "101": [10, 20], "202": [30] },
+      recentFiles: [],
     });
 
     await reconcileCourseExpandedModules(101, [10]);
-    expect(remoteState).toEqual({ expandedModules: { "101": [10], "202": [30] } });
+    expect(remoteState).toEqual({ expandedModules: { "101": [10], "202": [30] }, recentFiles: [] });
 
     await pruneCoursesExpandedModules([101]);
-    expect(remoteState).toEqual({ expandedModules: { "101": [10] } });
+    expect(remoteState).toEqual({ expandedModules: { "101": [10] }, recentFiles: [] });
 
     await clearCourseExpandedModules(101);
-    expect(remoteState).toEqual({ expandedModules: {} });
+    expect(remoteState).toEqual({ expandedModules: {}, recentFiles: [] });
+
+    await recordRecentFilePreference({
+      fileId: 77,
+      courseId: 101,
+      displayName: "Clase1.pdf",
+      courseName: "Calculo",
+      openedAt: "2026-04-10T10:00:00.000Z",
+    });
+    expect(remoteState).toEqual({
+      expandedModules: {},
+      recentFiles: [
+        {
+          fileId: 77,
+          courseId: 101,
+          displayName: "Clase1.pdf",
+          courseName: "Calculo",
+          openedAt: "2026-04-10T10:00:00.000Z",
+        },
+      ],
+    });
   });
 
   it("queues pending sync on push failure and flushes on next worker sync", async () => {
@@ -108,15 +134,15 @@ describe("preferencesService", () => {
     );
 
     await toggleCourseExpandedModule(101, 55);
-    expect(remoteState).toEqual({ expandedModules: {} });
+    expect(remoteState).toEqual({ expandedModules: {}, recentFiles: [] });
     expect(localStorage.getItem("modulo7:preferences-pending-sync")).toBe("1");
 
     mswServer.use(
       http.put("*/global-state", async ({ request }) => {
         const body = (await request.json()) as {
-          state?: { expandedModules?: Record<string, number[]> };
+          state?: { expandedModules?: Record<string, number[]>; recentFiles?: RecentFileEntry[] };
         };
-        remoteState = body.state ?? { expandedModules: {} };
+        remoteState = body.state ?? { expandedModules: {}, recentFiles: [] };
         return HttpResponse.json({
           ok: true,
           synced: true,
@@ -126,17 +152,61 @@ describe("preferencesService", () => {
     );
 
     const synced = await syncPreferencesWithWorker("test-pat-token");
-    expect(remoteState).toEqual({ expandedModules: { "101": [55] } });
-    expect(synced).toEqual({ expandedModules: { "101": { 55: true } } });
+    expect(remoteState).toEqual({ expandedModules: { "101": [55] }, recentFiles: [] });
+    expect(synced).toEqual({ expandedModules: { "101": { 55: true } }, recentFiles: [] });
+  });
+
+  it("merges local and remote recent files by most recent openedAt on worker sync", async () => {
+    recordRecentFile({
+      fileId: 1,
+      courseId: 101,
+      displayName: "LocalNewer.pdf",
+      openedAt: "2026-04-12T10:00:00.000Z",
+    });
+    remoteState = {
+      expandedModules: { "999": [9] },
+      recentFiles: [
+        {
+          fileId: 1,
+          courseId: 101,
+          displayName: "LocalOlder.pdf",
+          openedAt: "2026-04-10T10:00:00.000Z",
+        },
+        {
+          fileId: 2,
+          courseId: 202,
+          displayName: "RemoteNewest.pdf",
+          openedAt: "2026-04-13T10:00:00.000Z",
+        },
+      ],
+    };
+
+    const synced = await syncPreferencesWithWorker("test-pat-token");
+    expect(synced.recentFiles).toEqual([
+      {
+        fileId: 2,
+        courseId: 202,
+        displayName: "RemoteNewest.pdf",
+        openedAt: "2026-04-13T10:00:00.000Z",
+      },
+      {
+        fileId: 1,
+        courseId: 101,
+        displayName: "LocalNewer.pdf",
+        openedAt: "2026-04-12T10:00:00.000Z",
+      },
+    ]);
+    expect(getRecentFiles()).toEqual(synced.recentFiles);
+    expect(remoteState.recentFiles).toEqual(synced.recentFiles);
   });
 
   it("overwrites only synced preferences from worker while preserving device preferences", async () => {
     updateDevicePreferences({ theme: "dark", autoDownloadLimitMb: 25 });
     setExpandedModulesMap({ "101": { 1: true } });
-    remoteState = { expandedModules: { "999": [9] } };
+    remoteState = { expandedModules: { "999": [9] }, recentFiles: [] };
 
     const synced = await syncPreferencesWithWorker("test-pat-token");
-    expect(synced).toEqual({ expandedModules: { "999": { 9: true } } });
+    expect(synced).toEqual({ expandedModules: { "999": { 9: true } }, recentFiles: [] });
     expect(getExpandedModulesMap()).toEqual({ "999": { 9: true } });
     expect(getStoredDevicePreferences()).toMatchObject({
       theme: "dark",

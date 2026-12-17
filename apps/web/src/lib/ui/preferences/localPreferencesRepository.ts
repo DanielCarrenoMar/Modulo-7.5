@@ -1,5 +1,6 @@
 import type { PushPreferences } from "@modulo7/shared";
 import { getStoredFeedToken } from "../../auth/canvasSession.ts";
+import { clearRecentFiles, getRecentFiles, setRecentFiles } from "../../domain/recentFilesStore.ts";
 import {
   clearStoredSyncedPreferences,
   getStoredDevicePreferences,
@@ -22,7 +23,10 @@ import type {
 async function getSyncedPreferences(): Promise<PreferencesSnapshot> {
   return {
     synced: getStoredServerSyncEnabled(),
-    preferences: getStoredSyncedPreferences(),
+    preferences: {
+      expandedModules: getStoredSyncedPreferences().expandedModules,
+      recentFiles: getRecentFiles(),
+    },
   };
 }
 
@@ -30,9 +34,13 @@ async function saveSyncedPreferences(
   preferences: SyncedPreferences,
 ): Promise<PreferencesSnapshot> {
   setStoredSyncedPreferences(preferences);
+  setRecentFiles(preferences.recentFiles);
   return {
     synced: getStoredServerSyncEnabled(),
-    preferences: getStoredSyncedPreferences(),
+    preferences: {
+      expandedModules: getStoredSyncedPreferences().expandedModules,
+      recentFiles: getRecentFiles(),
+    },
   };
 }
 
@@ -46,6 +54,7 @@ function saveDevicePreferences(patch: Partial<DevicePreferences>): DevicePrefere
 
 function clearSyncedPreferences(): void {
   clearStoredSyncedPreferences();
+  clearRecentFiles();
 }
 
 function getPushPreferences(): Promise<PushPreferencesSnapshot> {

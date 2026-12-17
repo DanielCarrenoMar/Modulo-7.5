@@ -262,17 +262,17 @@ export const defaultCanvasHandlers = [
     HttpResponse.json({
       ok: true,
       synced: false,
-      state: { expandedModules: {} },
+      state: { expandedModules: {}, recentFiles: [] },
     }),
   ),
   http.put("*/global-state", async ({ request }) => {
     const body = (await request.json().catch(() => ({}))) as {
-      state?: { expandedModules?: Record<string, number[]> };
+      state?: { expandedModules?: Record<string, number[]>; recentFiles?: unknown[] };
     };
     return HttpResponse.json({
       ok: true,
       synced: true,
-      state: body.state ?? { expandedModules: {} },
+      state: body.state ?? { expandedModules: {}, recentFiles: [] },
     });
   }),
   http.get("*/app-updates", () => HttpResponse.json({ updates: [] })),
