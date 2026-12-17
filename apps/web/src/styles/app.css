@@ -357,13 +357,14 @@
   justify-content: center;
   flex-shrink: 0;
   white-space: nowrap;
+  width: 8.625rem;
   height: 2.25rem;
   padding: 0 1.45rem 0 0.95rem;
   font-size: 0.8125rem;
   font-weight: 600;
   color: color-mix(in srgb, var(--course-color) 64%, #000000);
   z-index: 10;
-  transition: color 150ms ease, height 150ms ease;
+  transition: color 150ms ease, height 150ms ease, width 150ms ease;
 }
 
 .course-folder-tab + .course-folder-tab {
@@ -411,8 +412,8 @@
 .course-folder-tab[aria-selected="true"],
 .dark .course-folder-tab[aria-selected="true"] {
   --tab-bg: var(--surface-bg);
+  width: 10rem;
   height: 2.625rem;
-  padding: 0 1.55rem 0 1rem;
   color: var(--course-accent-text);
   font-weight: 700;
   z-index: 20;
