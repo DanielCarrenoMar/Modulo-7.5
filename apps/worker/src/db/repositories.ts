@@ -38,8 +38,17 @@ export interface StoredAssignmentState {
   updatedAt: string;
 }
 
+export interface StoredRecentFileEntry {
+  fileId: number;
+  courseId: number;
+  displayName: string;
+  courseName?: string;
+  openedAt: string;
+}
+
 export interface StoredGlobalState {
   expandedModules?: Record<string, number[]>;
+  recentFiles?: StoredRecentFileEntry[];
 }
 
 export interface StoredUserRecord {

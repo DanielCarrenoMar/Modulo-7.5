@@ -13,7 +13,12 @@ import {
 } from "@modulo7/shared";
 import { Hono, type Context } from "hono";
 import type { WorkerHonoEnv } from "../appEnv.ts";
-import type { StoredGlobalState, StoredUserRecord, WorkerStore } from "../db/repositories.ts";
+import type {
+  StoredGlobalState,
+  StoredRecentFileEntry,
+  StoredUserRecord,
+  WorkerStore,
+} from "../db/repositories.ts";
 import { resolveCanvasOrigin, type WebPushDispatchMessage, type WorkerEnv } from "../env.ts";
 import { requireCanvasAuth, requireStore } from "../middleware.ts";
 import { decryptCanvasToken, encryptCanvasToken } from "../security/tokenCrypto.ts";
@@ -155,13 +160,75 @@ function normalizeExpandedModules(input: unknown): Record<string, number[]> {
   return normalized;
 }
 
+const MAX_STORED_RECENT_FILES = 4;
+
+function normalizeRecentFiles(input: unknown): StoredRecentFileEntry[] {
+  if (!Array.isArray(input)) {
+    return [];
+  }
+  const byFileId = new Map<number, StoredRecentFileEntry>();
+  for (const item of input) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      continue;
+    }
+    const candidate = item as Record<string, unknown>;
+    const fileId = typeof candidate.fileId === "number" ? candidate.fileId : Number.NaN;
+    const courseId = typeof candidate.courseId === "number" ? candidate.courseId : Number.NaN;
+    const displayName =
+      typeof candidate.displayName === "string" ? candidate.displayName.trim() : "";
+    const courseName =
+      typeof candidate.courseName === "string" && candidate.courseName.trim().length > 0
+        ? candidate.courseName.trim()
+        : undefined;
+    const openedAt =
+      typeof candidate.openedAt === "string" && candidate.openedAt.trim().length > 0
+        ? candidate.openedAt.trim()
+        : "";
+
+    if (!Number.isFinite(fileId) || !Number.isFinite(courseId) || !displayName || !openedAt) {
+      continue;
+    }
+
+    const entry: StoredRecentFileEntry = courseName
+      ? { fileId, courseId, displayName, courseName, openedAt }
+      : { fileId, courseId, displayName, openedAt };
+
+    const existing = byFileId.get(fileId);
+    if (!existing) {
+      byFileId.set(fileId, entry);
+      continue;
+    }
+    const existingMs = Date.parse(existing.openedAt);
+    const nextMs = Date.parse(entry.openedAt);
+    const isNewer =
+      Number.isFinite(nextMs) && Number.isFinite(existingMs)
+        ? nextMs > existingMs
+        : entry.openedAt > existing.openedAt;
+    if (isNewer) {
+      byFileId.set(fileId, entry);
+    }
+  }
+
+  return Array.from(byFileId.values())
+    .sort((a, b) => {
+      const aMs = Date.parse(a.openedAt);
+      const bMs = Date.parse(b.openedAt);
+      if (Number.isFinite(aMs) && Number.isFinite(bMs) && aMs !== bMs) {
+        return bMs - aMs;
+      }
+      return b.openedAt.localeCompare(a.openedAt);
+    })
+    .slice(0, MAX_STORED_RECENT_FILES);
+}
+
 function normalizeGlobalState(input: unknown): StoredGlobalState {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
-    return { expandedModules: {} };
+    return { expandedModules: {}, recentFiles: [] };
   }
-  const raw = input as { expandedModules?: unknown };
+  const raw = input as { expandedModules?: unknown; recentFiles?: unknown };
   return {
     expandedModules: normalizeExpandedModules(raw.expandedModules),
+    recentFiles: normalizeRecentFiles(raw.recentFiles),
   };
 }
 
@@ -230,7 +297,7 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
     globalState:
       body.globalState !== undefined
         ? normalizeGlobalState(body.globalState)
-        : (existing?.globalState ?? { expandedModules: {} }),
+        : (existing?.globalState ?? { expandedModules: {}, recentFiles: [] }),
     encryptedCanvasToken,
     gradesSeededAt,
     assignmentsSeededAt,
@@ -332,7 +399,7 @@ pushAndCalendarRoutes.patch("/push/preferences", requireStore, requireCanvasAuth
     deletedEventUids: mergeUniqueEventUids(existing.deletedEventUids),
     lastSeenAt: resolveNextLastSeenAt(existing.lastSeenAt, nowMs),
     lastSeenActivityAt: existing.lastSeenActivityAt,
-    globalState: existing.globalState ?? { expandedModules: {} },
+    globalState: existing.globalState ?? { expandedModules: {}, recentFiles: [] },
     encryptedCanvasToken,
     gradesSeededAt,
     assignmentsSeededAt,
@@ -472,7 +539,7 @@ pushAndCalendarRoutes.get("/global-state", requireStore, requireCanvasAuth, asyn
     return c.json({
       ok: true,
       synced: false,
-      state: { expandedModules: {} },
+      state: { expandedModules: {}, recentFiles: [] },
     });
   }
 
@@ -508,7 +575,7 @@ pushAndCalendarRoutes.put("/global-state", requireStore, requireCanvasAuth, asyn
     return c.json({ error: "Invalid global state payload" }, 400);
   }
 
-  const stateObj = body.state as { expandedModules?: unknown };
+  const stateObj = body.state as { expandedModules?: unknown; recentFiles?: unknown };
   if (
     stateObj.expandedModules !== undefined &&
     (stateObj.expandedModules === null ||
@@ -516,6 +583,9 @@ pushAndCalendarRoutes.put("/global-state", requireStore, requireCanvasAuth, asyn
       Array.isArray(stateObj.expandedModules))
   ) {
     return c.json({ error: "Invalid expandedModules map" }, 400);
+  }
+  if (stateObj.recentFiles !== undefined && !Array.isArray(stateObj.recentFiles)) {
+    return c.json({ error: "Invalid recentFiles list" }, 400);
   }
 
   const existing = await store.getUserById(auth.userId);

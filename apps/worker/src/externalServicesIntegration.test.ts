@@ -293,7 +293,7 @@ describe("S3, S4, S5: opt-in persistence, 24h last_seen_at throttle, last_seen_a
     expect(await initialGet.json()).toEqual({
       ok: true,
       synced: false,
-      state: { expandedModules: {} },
+      state: { expandedModules: {}, recentFiles: [] },
     });
 
     const unsubscribedPut = await worker.fetch(
@@ -355,7 +355,30 @@ describe("S3, S4, S5: opt-in persistence, 24h last_seen_at throttle, last_seen_a
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          state: { expandedModules: { "101": [10, 20, 10], "202": [5], invalid: [1] } },
+          state: {
+            expandedModules: { "101": [10, 20, 10], "202": [5], invalid: [1] },
+            recentFiles: [
+              {
+                fileId: 11,
+                courseId: 101,
+                displayName: "Guia.pdf",
+                openedAt: "2026-04-01T10:00:00.000Z",
+              },
+              {
+                fileId: 11,
+                courseId: 101,
+                displayName: "Guia.pdf",
+                openedAt: "2026-04-02T10:00:00.000Z",
+              },
+              {
+                fileId: 22,
+                courseId: 202,
+                displayName: "Resumen.pdf",
+                courseName: "Algebra",
+                openedAt: "2026-04-03T10:00:00.000Z",
+              },
+            ],
+          },
         }),
       }),
       baseEnv,
@@ -364,7 +387,24 @@ describe("S3, S4, S5: opt-in persistence, 24h last_seen_at throttle, last_seen_a
     expect(await validPut.json()).toEqual({
       ok: true,
       synced: true,
-      state: { expandedModules: { "101": [10, 20], "202": [5] } },
+      state: {
+        expandedModules: { "101": [10, 20], "202": [5] },
+        recentFiles: [
+          {
+            fileId: 22,
+            courseId: 202,
+            displayName: "Resumen.pdf",
+            courseName: "Algebra",
+            openedAt: "2026-04-03T10:00:00.000Z",
+          },
+          {
+            fileId: 11,
+            courseId: 101,
+            displayName: "Guia.pdf",
+            openedAt: "2026-04-02T10:00:00.000Z",
+          },
+        ],
+      },
     });
 
     const syncedGet = await worker.fetch(
@@ -381,7 +421,24 @@ describe("S3, S4, S5: opt-in persistence, 24h last_seen_at throttle, last_seen_a
     expect(await syncedGet.json()).toEqual({
       ok: true,
       synced: true,
-      state: { expandedModules: { "101": [10, 20], "202": [5] } },
+      state: {
+        expandedModules: { "101": [10, 20], "202": [5] },
+        recentFiles: [
+          {
+            fileId: 22,
+            courseId: 202,
+            displayName: "Resumen.pdf",
+            courseName: "Algebra",
+            openedAt: "2026-04-03T10:00:00.000Z",
+          },
+          {
+            fileId: 11,
+            courseId: 101,
+            displayName: "Guia.pdf",
+            openedAt: "2026-04-02T10:00:00.000Z",
+          },
+        ],
+      },
     });
   });
 });
