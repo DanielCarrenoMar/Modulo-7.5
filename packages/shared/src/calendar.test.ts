@@ -5,6 +5,9 @@ import {
   buildGoogleCalendarUrl,
   buildIcsDataUrl,
   customEventsToCalendarEvents,
+  extractHtmlAttachments,
+  formatCalendarAttachmentsLabel,
+  formatCalendarCardDueDate,
   formatCalendarDaysRemaining,
   formatCalendarDueDate,
   formatUtcMinus4DateInput,
@@ -433,5 +436,40 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
     expect(formatUtcMinus4TimeInput("2026-12-15")).toBe("");
     expect(formatUtcMinus4TimeInput("2026-12-15T00:00:00-04:00")).toBe("");
     expect(formatUtcMinus4TimeInput("2026-12-15T14:30:00-04:00")).toBe("14:30");
+  });
+
+  it("formats concise card due dates and extracts HTML file attachments while decoding entities", () => {
+    expect(formatCalendarCardDueDate("2026-12-19T23:59:00-04:00")).toBe("Sáb 19 dic • 11:59 PM");
+    expect(formatCalendarCardDueDate("2026-12-15")).toBe("Mar 15 dic");
+    expect(formatCalendarCardDueDate("2026-12-16T14:30:00-04:00")).toBe("Mié 16 dic • 2:30 PM");
+
+    const pdfHtml =
+      '<p>Buenas Noches: Adjunto Guía&nbsp;&nbsp;<a class="instructure_file_link" title="Practica Nro. 3.pdf" href="https://modulo7.ucab.edu.ve/courses/101/files/456?wrap=1">Practica Nro. 3.pdf</a></p>';
+    expect(extractHtmlAttachments(pdfHtml)).toEqual({ total: 1, pdfCount: 1 });
+    expect(formatCalendarAttachmentsLabel({ total: 1, pdfCount: 1 })).toBe("1 PDF adjunto");
+    expect(formatCalendarAttachmentsLabel({ total: 2, pdfCount: 2 })).toBe("2 PDFs adjuntos");
+    expect(formatCalendarAttachmentsLabel({ total: 1, pdfCount: 0 })).toBe("1 archivo adjunto");
+    expect(formatCalendarAttachmentsLabel({ total: 2, pdfCount: 1 })).toBe("2 archivos adjuntos");
+
+    const events = assignmentsToCalendarEvents(
+      [
+        {
+          id: 9950,
+          course_id: 101,
+          name: "Informe Práctica Nro. 3",
+          description: pdfHtml,
+          due_at: "2026-12-19T23:59:00-04:00",
+          points_possible: 20,
+          html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/9950",
+          updated_at: "2026-12-10T00:00:00Z",
+          published: true,
+        },
+      ],
+      courseNameById,
+      { now: Date.parse("2026-12-18T12:00:00-04:00") },
+    );
+
+    expect(events[0]?.attachments).toEqual({ total: 1, pdfCount: 1 });
+    expect(events[0]?.description).not.toContain("&nbsp;");
   });
 });

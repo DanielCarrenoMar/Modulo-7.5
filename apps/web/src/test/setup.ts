@@ -119,6 +119,7 @@ vi.mock("@phosphor-icons/react", () => {
     "TextB",
     "TextItalic",
     "TextStrikethrough",
+    "Timer",
     "Trash",
     "Users",
     "UsersThree",

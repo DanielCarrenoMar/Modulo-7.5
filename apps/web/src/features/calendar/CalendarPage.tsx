@@ -1,6 +1,6 @@
 import {
+  formatCalendarCardDueDate,
   formatCalendarDaysRemaining,
-  formatCalendarDueDate,
   getCalendarDaysRemaining,
   groupCalendarEventsByWeek,
 } from "@modulo7/shared";
@@ -250,36 +250,45 @@ export function CalendarPage() {
           </div>
         ) : (
           <div className="space-y-5">
-            {weekGroups.map((group) => (
-              <div key={group.key} className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <h2 className="shrink-0 text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
-                    {group.label}
-                  </h2>
-                  <div aria-hidden="true" className="h-px flex-1 bg-[var(--surface-border)]" />
+            {weekGroups.map((group) => {
+              const count = group.events.length;
+              const pendingLabel = count === 1 ? "1 tarea pendiente" : `${count} tareas pendientes`;
+
+              return (
+                <div key={group.key} className="space-y-3">
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="shrink-0 text-xs font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
+                      {group.label}
+                    </h2>
+                    <span className="shrink-0 rounded-full bg-[var(--surface-elevated)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+                      {pendingLabel}
+                    </span>
+                    <div aria-hidden="true" className="h-px flex-1 bg-[var(--surface-border)]" />
+                  </div>
+
+                  <ul className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
+                    {group.events.map((event) => {
+                      const formattedDueDate = formatCalendarCardDueDate(event.dueAt);
+                      const daysRemaining = getCalendarDaysRemaining(event.dueAt, nowMs);
+                      const daysRemainingLabel =
+                        daysRemaining !== null ? formatCalendarDaysRemaining(daysRemaining) : null;
+
+                      return (
+                        <li key={event.uid} className="md:h-full">
+                          <SwipeableCalendarEventCard
+                            event={event}
+                            formattedDueDate={formattedDueDate}
+                            daysRemaining={daysRemaining}
+                            daysRemainingLabel={daysRemainingLabel}
+                            onDelete={requestDeleteEvent}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </div>
-
-                <ul className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
-                  {group.events.map((event) => {
-                    const formattedDueDate = formatCalendarDueDate(event.dueAt);
-                    const daysRemaining = getCalendarDaysRemaining(event.dueAt, nowMs);
-                    const daysRemainingLabel =
-                      daysRemaining !== null ? formatCalendarDaysRemaining(daysRemaining) : null;
-
-                    return (
-                      <li key={event.uid} className="md:h-full">
-                        <SwipeableCalendarEventCard
-                          event={event}
-                          formattedDueDate={formattedDueDate}
-                          daysRemainingLabel={daysRemainingLabel}
-                          onDelete={requestDeleteEvent}
-                        />
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

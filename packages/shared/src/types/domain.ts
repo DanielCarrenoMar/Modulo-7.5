@@ -54,6 +54,11 @@ export interface AssignmentDiffRecord {
   changes: AssignmentFieldDiff[];
 }
 
+export interface CalendarEventAttachmentSummary {
+  total: number;
+  pdfCount: number;
+}
+
 export interface CalendarDeadlineEvent {
   uid: string;
   courseId: number;
@@ -65,6 +70,7 @@ export interface CalendarDeadlineEvent {
   source: "canvas_assignment" | "custom_event";
   weightPercent?: number;
   color?: string;
+  attachments?: CalendarEventAttachmentSummary;
 }
 
 export interface CustomCalendarEvent {

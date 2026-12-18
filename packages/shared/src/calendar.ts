@@ -1,6 +1,7 @@
 import type { CanvasAssignment } from "./types/canvas.ts";
 import type {
   CalendarDeadlineEvent,
+  CalendarEventAttachmentSummary,
   CustomCalendarEvent,
   SerializeSharedCalendarMessageInput,
   SharedCalendarEventPayload,
@@ -36,6 +37,21 @@ const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const ONE_WEEK_MS = 7 * ONE_DAY_MS;
 const UTC_MINUS_4_OFFSET_MS = 4 * 60 * 60 * 1000;
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const SPANISH_SHORT_WEEKDAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"] as const;
+const SPANISH_SHORT_MONTHS = [
+  "ene",
+  "feb",
+  "mar",
+  "abr",
+  "may",
+  "jun",
+  "jul",
+  "ago",
+  "sep",
+  "oct",
+  "nov",
+  "dic",
+] as const;
 const SPANISH_MONTHS = [
   "enero",
   "febrero",
@@ -170,12 +186,109 @@ function foldIcsLine(line: string): string {
   return chunks.join("\r\n");
 }
 
+const FILE_EXTENSION_PATTERN =
+  /\.(pdf|docx?|xlsx?|pptx?|zip|rar|7z|csv|txt|png|jpe?g|webp|mp4|mp3)(?:$|[?#])/i;
+const PDF_EXTENSION_PATTERN = /\.pdf(?:$|[?#])/i;
+
+function decodeHtmlEntities(raw: string): string {
+  return raw
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_match, dec: string) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : " ";
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : " ";
+    });
+}
+
+function extractHtmlAttribute(attrs: string, name: string): string {
+  const pattern = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i");
+  const match = attrs.match(pattern);
+  const rawValue = match?.[1] ?? match?.[2] ?? match?.[3] ?? "";
+  return decodeHtmlEntities(rawValue).trim();
+}
+
+export function extractHtmlAttachments(
+  rawHtml: string | null | undefined,
+): CalendarEventAttachmentSummary | undefined {
+  if (!rawHtml) {
+    return undefined;
+  }
+
+  const anchorPattern = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+  const seenKeys = new Set<string>();
+  let total = 0;
+  let pdfCount = 0;
+
+  let match: RegExpExecArray | null = anchorPattern.exec(rawHtml);
+  while (match !== null) {
+    const attrs = match[1] ?? "";
+    const innerText = decodeHtmlEntities((match[2] ?? "").replace(/<[^>]+>/g, " "))
+      .replace(/\s+/g, " ")
+      .trim();
+    const className = extractHtmlAttribute(attrs, "class");
+    const href = extractHtmlAttribute(attrs, "href");
+    const title = extractHtmlAttribute(attrs, "title");
+    const apiEndpoint = extractHtmlAttribute(attrs, "data-api-endpoint");
+    const apiReturnType = extractHtmlAttribute(attrs, "data-api-returntype");
+
+    const fileIdMatch = (apiEndpoint || href).match(/\/files\/(\d+)/i);
+    const isCanvasFileLink =
+      /\binstructure_file_link\b/i.test(className) ||
+      /^file$/i.test(apiReturnType) ||
+      fileIdMatch !== null;
+    const hasFileExtension =
+      FILE_EXTENSION_PATTERN.test(href) ||
+      FILE_EXTENSION_PATTERN.test(title) ||
+      FILE_EXTENSION_PATTERN.test(innerText);
+
+    if (isCanvasFileLink || hasFileExtension) {
+      const dedupeKey = fileIdMatch?.[1]
+        ? `file:${fileIdMatch[1]}`
+        : (href || title || innerText).toLowerCase();
+      if (dedupeKey && !seenKeys.has(dedupeKey)) {
+        seenKeys.add(dedupeKey);
+        total += 1;
+        if (
+          PDF_EXTENSION_PATTERN.test(title) ||
+          PDF_EXTENSION_PATTERN.test(innerText) ||
+          PDF_EXTENSION_PATTERN.test(href)
+        ) {
+          pdfCount += 1;
+        }
+      }
+    }
+
+    match = anchorPattern.exec(rawHtml);
+  }
+
+  return total > 0 ? { total, pdfCount } : undefined;
+}
+
+export function formatCalendarAttachmentsLabel(
+  attachments: CalendarEventAttachmentSummary | null | undefined,
+): string | null {
+  if (!attachments || attachments.total <= 0) {
+    return null;
+  }
+  if (attachments.pdfCount === attachments.total) {
+    return attachments.total === 1 ? "1 PDF adjunto" : `${attachments.total} PDFs adjuntos`;
+  }
+  return attachments.total === 1 ? "1 archivo adjunto" : `${attachments.total} archivos adjuntos`;
+}
+
 function stripHtmlTags(rawHtml: string | null | undefined): string | undefined {
   if (!rawHtml) {
     return undefined;
   }
-  const text = rawHtml
-    .replace(/<[^>]+>/g, " ")
+  const text = decodeHtmlEntities(rawHtml.replace(/<[^>]+>/g, " "))
     .replace(/\s+/g, " ")
     .trim();
   return text.length > 0 ? text : undefined;
@@ -203,6 +316,7 @@ export function assignmentsToCalendarEvents(
 
     const courseName = courseNameById[assignment.course_id] ?? `Curso ${assignment.course_id}`;
     const description = stripHtmlTags(assignment.description);
+    const attachments = extractHtmlAttachments(assignment.description);
     const color = options?.courseColorById?.[assignment.course_id];
 
     const event: CalendarDeadlineEvent = {
@@ -214,6 +328,7 @@ export function assignmentsToCalendarEvents(
       url: assignment.html_url,
       source: "canvas_assignment",
       ...(description ? { description } : {}),
+      ...(attachments ? { attachments } : {}),
       ...(color ? { color } : {}),
     };
 
@@ -794,6 +909,32 @@ export function formatCalendarDueDate(isoDate: string): string {
     minute: "2-digit",
   });
   return `${formattedDate}, ${timeText}`;
+}
+
+/**
+ * Formats a deadline timestamp concisely for calendar cards in UTC-4,
+ * e.g. `Sáb 19 dic • 11:59 PM` (omitting time when unconfigured / midnight).
+ */
+export function formatCalendarCardDueDate(isoDate: string): string {
+  const timestamp = parseTimestamp(isoDate);
+  if (timestamp === null) {
+    return "";
+  }
+  const shifted = Reflect.construct(Date, [timestamp - UTC_MINUS_4_OFFSET_MS]) as Date;
+  const weekday = SPANISH_SHORT_WEEKDAYS[shifted.getUTCDay()] ?? "";
+  const day = shifted.getUTCDate();
+  const month = SPANISH_SHORT_MONTHS[shifted.getUTCMonth()] ?? "";
+  const datePart = `${weekday} ${day} ${month}`;
+
+  const hours = shifted.getUTCHours();
+  const minutes = shifted.getUTCMinutes();
+  const seconds = shifted.getUTCSeconds();
+  if (hours === 0 && minutes === 0 && seconds === 0) {
+    return datePart;
+  }
+  const period = hours >= 12 ? "PM" : "AM";
+  const hour12 = hours % 12 || 12;
+  return `${datePart} • ${hour12}:${padTwo(minutes)} ${period}`;
 }
 
 function getUtcMinus4CalendarDayMs(timestampMs: number): number {

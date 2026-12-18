@@ -40,7 +40,8 @@ describe("calendar editing, days remaining, and week separators", () => {
             id: 9901,
             course_id: 101,
             name: "Quiz de Hoy",
-            description: "<p>Traer calculadora</p>",
+            description:
+              '<p>Traer calculadora&nbsp;<a class="instructure_file_link" href="https://modulo7.ucab.edu.ve/courses/101/files/701">Guia.pdf</a></p>',
             due_at: todayIso,
             points_possible: 20,
             html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/9901",
@@ -78,10 +79,12 @@ describe("calendar editing, days remaining, and week separators", () => {
     await user.click(screen.getByRole("link", { name: /calendario/i }));
 
     await screen.findByText("Quiz de Hoy");
-    expect(screen.getByText("Traer calculadora")).toBeInTheDocument();
+    expect(screen.queryByText(/Traer calculadora/i)).not.toBeInTheDocument();
+    expect(screen.getByText("1 PDF adjunto")).toBeInTheDocument();
     expect(screen.getByText("Hoy")).toBeInTheDocument();
     expect(screen.getByText("Faltan 7 días")).toBeInTheDocument();
     expect(screen.getByText("Faltan 14 días")).toBeInTheDocument();
+    expect(screen.getAllByText("1 tarea pendiente")).toHaveLength(3);
 
     expect(screen.getByRole("heading", { name: "Esta semana" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Próxima semana" })).toBeInTheDocument();
@@ -150,13 +153,14 @@ describe("calendar editing, days remaining, and week separators", () => {
     await screen.findByRole("heading", { name: "Calendario de entregas" });
     expect(await screen.findByText("Parcial I Reprogramado")).toBeInTheDocument();
     expect(screen.getByText("25%")).toBeInTheDocument();
-    expect(screen.getByText("Temas 1 al 4, aula 203")).toBeInTheDocument();
     expect(screen.getByText("Faltan 10 días")).toBeInTheDocument();
 
     await waitFor(() => {
       expect(
-        syncedPayloads.some((payload) =>
-          JSON.stringify(payload).includes("Parcial I Reprogramado"),
+        syncedPayloads.some(
+          (payload) =>
+            JSON.stringify(payload).includes("Parcial I Reprogramado") &&
+            JSON.stringify(payload).includes("Temas 1 al 4, aula 203"),
         ),
       ).toBe(true);
     });

@@ -364,7 +364,9 @@
   font-weight: 600;
   color: color-mix(in srgb, var(--course-color) 64%, #000000);
   z-index: 10;
-  transition: color 150ms ease, height 150ms ease;
+  transition:
+    color 150ms ease,
+    height 150ms ease;
 }
 
 .course-folder-tab + .course-folder-tab {
@@ -433,4 +435,15 @@
 
 .recent-file-row:hover {
   border-left-color: var(--course-color);
+}
+
+/* Calendar event course pill */
+.calendar-course-pill {
+  background-color: color-mix(in srgb, var(--course-accent) 13%, transparent);
+  color: color-mix(in srgb, var(--course-accent) 78%, #000000);
+}
+
+.dark .calendar-course-pill {
+  background-color: color-mix(in srgb, var(--course-accent) 20%, transparent);
+  color: color-mix(in srgb, var(--course-accent) 72%, #ffffff);
 }

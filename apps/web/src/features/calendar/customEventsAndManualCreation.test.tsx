@@ -50,7 +50,7 @@ describe("S4: Custom calendar events and manual event creation in CalendarEventD
     await screen.findByRole("heading", { name: "Calendario de entregas" });
     expect(await screen.findByText("Taller Presencial")).toBeInTheDocument();
     expect(screen.getByText(/20%/)).toBeInTheDocument();
-    expect(screen.getByText(/Martes,?\s*15\/12\/2026/i)).toBeInTheDocument();
+    expect(screen.getByText(/Mar 15 dic/i)).toBeInTheDocument();
     expect(screen.queryByText(/vence:/i)).not.toBeInTheDocument();
 
     // Verify persistence across app remount
@@ -130,7 +130,7 @@ describe("S4: Custom calendar events and manual event creation in CalendarEventD
 
     await screen.findByRole("heading", { name: "Calendario de entregas" });
     expect(await screen.findByText("Defensa de Proyecto")).toBeInTheDocument();
-    expect(screen.getByText(/Miércoles,?\s*16\/12\/2026,\s*2:30/i)).toBeInTheDocument();
+    expect(screen.getByText(/Mié 16 dic\s*•\s*2:30 PM/i)).toBeInTheDocument();
     expect(screen.queryByText(/vence:/i)).not.toBeInTheDocument();
   });
 });

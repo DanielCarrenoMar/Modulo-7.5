@@ -1,12 +1,19 @@
-import type { CalendarDeadlineEvent } from "@modulo7/shared";
-import { Clock, Percent, Trash } from "@phosphor-icons/react";
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { formatCalendarAttachmentsLabel, type CalendarDeadlineEvent } from "@modulo7/shared";
+import { CalendarBlank, CaretRight, Paperclip, Percent, Timer, Trash } from "@phosphor-icons/react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 import { Link, useLocation } from "react-router";
-import { Card } from "../../../component/Card.tsx";
 
 interface SwipeableCalendarEventCardProps {
   event: CalendarDeadlineEvent;
   formattedDueDate: string;
+  daysRemaining: number | null;
   daysRemainingLabel: string | null;
   onDelete: (event: CalendarDeadlineEvent) => void;
 }
@@ -18,9 +25,23 @@ const MAX_SWIPE_PX = 160;
 const DRAG_ACTIVATION_PX = 8;
 const SLIDE_OUT_DURATION_MS = 240;
 
+function getCountdownPillToneClass(daysRemaining: number | null): string {
+  if (daysRemaining === null) {
+    return "bg-[var(--surface-elevated)] text-[var(--text-secondary)]";
+  }
+  if (daysRemaining <= 1) {
+    return "bg-red-100/90 text-red-700 dark:bg-red-500/20 dark:text-red-300";
+  }
+  if (daysRemaining <= 7) {
+    return "bg-amber-100/90 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300";
+  }
+  return "bg-[var(--brand-primary)]/15 text-[var(--brand-primary)] dark:bg-[var(--brand-primary)]/20 dark:text-[var(--brand-primary)]";
+}
+
 export function SwipeableCalendarEventCard({
   event,
   formattedDueDate,
+  daysRemaining,
   daysRemainingLabel,
   onDelete,
 }: SwipeableCalendarEventCardProps) {
@@ -138,6 +159,10 @@ export function SwipeableCalendarEventCard({
     }
   }
 
+  const accentColor = event.color ?? "var(--brand-primary)";
+  const attachmentLabel = formatCalendarAttachmentsLabel(event.attachments);
+  const countdownToneClass = getCountdownPillToneClass(daysRemaining);
+
   return (
     <div
       data-testid={`swipeable-event-${event.uid}`}
@@ -176,52 +201,95 @@ export function SwipeableCalendarEventCard({
           onClick={handleLinkClick}
           className="block rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] md:h-full"
         >
-          <Card className="flex items-stretch gap-3 border-1 transition hover:border-[var(--brand-primary)]/60 md:h-full">
+          <div className="flex items-stretch gap-3.5 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 shadow-xs transition hover:border-[var(--brand-primary)]/50 md:h-full">
             <span
               aria-hidden="true"
               className="w-1 shrink-0 rounded-full"
-              style={{ backgroundColor: event.color ?? "var(--brand-primary)" }}
+              style={{ backgroundColor: accentColor }}
             />
-            <div className="flex min-w-0 flex-1 flex-col justify-between gap-2.5">
-              <div>
+            <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2 md:pr-8">
-                  <p className="min-w-0 truncate text-xs text-[var(--text-secondary)]">
-                    {formattedDueDate}
-                  </p>
                   <span
-                    className="max-w-[45%] shrink-0 truncate text-xs font-medium text-[var(--text-secondary)]"
-                    style={event.color ? { color: event.color } : undefined}
+                    className="calendar-course-pill inline-flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs leading-none font-semibold"
+                    style={{ "--course-accent": accentColor } as CSSProperties}
                   >
-                    {event.courseName}
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: accentColor }}
+                    />
+                    <span className="truncate">{event.courseName}</span>
                   </span>
+
+                  {daysRemainingLabel ? (
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs leading-none font-semibold ${countdownToneClass}`}
+                    >
+                      <Timer weight="bold" aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      <span>{daysRemainingLabel}</span>
+                    </span>
+                  ) : null}
                 </div>
 
-                <p className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
+                <p className="text-base leading-snug font-bold text-[var(--text-primary)]">
                   {event.title}
                 </p>
-
-                {event.description ? (
-                  <p className="mt-1 line-clamp-3 whitespace-pre-line text-xs text-[var(--text-secondary)]">
-                    {event.description}
-                  </p>
-                ) : null}
-
-                {typeof event.weightPercent === "number" ? (
-                  <p className="mt-1.5 flex items-center gap-1.5 text-xs leading-none text-[var(--text-secondary)]">
-                    <Percent weight="bold" aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                    <span>{event.weightPercent}%</span>
-                  </p>
-                ) : null}
               </div>
 
-              {daysRemainingLabel ? (
-                <p className="inline-flex w-fit items-center gap-1.5 rounded-full bg-[var(--brand-primary)]/12 px-2.5 py-1 text-xs leading-none font-semibold text-[var(--brand-primary)]">
-                  <Clock weight="bold" aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                  <span>{daysRemainingLabel}</span>
-                </p>
-              ) : null}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] text-[var(--text-secondary)] sm:gap-2 sm:text-xs">
+                  <span className="inline-flex shrink-0 items-center gap-1 font-medium whitespace-nowrap sm:gap-1.5">
+                    <CalendarBlank
+                      weight="regular"
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4"
+                    />
+                    <span>{formattedDueDate}</span>
+                  </span>
+
+                  {attachmentLabel ? (
+                    <>
+                      <span aria-hidden="true" className="shrink-0 opacity-60">
+                        •
+                      </span>
+                      <span className="inline-flex min-w-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text-primary)_11%,var(--surface-card))] px-2.5 py-1.5 leading-none font-medium text-[var(--text-primary)] sm:gap-1.5 sm:px-3">
+                        <Paperclip
+                          weight="bold"
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]"
+                        />
+                        <span className="truncate">{attachmentLabel}</span>
+                      </span>
+                    </>
+                  ) : null}
+
+                  {typeof event.weightPercent === "number" ? (
+                    <>
+                      <span aria-hidden="true" className="shrink-0 opacity-60">
+                        •
+                      </span>
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text-primary)_11%,var(--surface-card))] px-2.5 py-1.5 leading-none font-medium text-[var(--text-primary)] sm:px-3">
+                        <Percent
+                          weight="bold"
+                          aria-hidden="true"
+                          className="h-3 w-3 shrink-0 text-[var(--text-secondary)]"
+                        />
+                        <span>{event.weightPercent}%</span>
+                      </span>
+                    </>
+                  ) : null}
+                </div>
+
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--surface-border)] text-[var(--text-secondary)] transition group-hover:border-[var(--brand-primary)]/50 group-hover:text-[var(--brand-primary)] sm:h-7 sm:w-7"
+                >
+                  <CaretRight weight="bold" className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                </span>
+              </div>
             </div>
-          </Card>
+          </div>
         </Link>
 
         <button
@@ -233,7 +301,7 @@ export function SwipeableCalendarEventCard({
             mouseEvent.stopPropagation();
             triggerAnimatedDelete();
           }}
-          className="absolute top-3 right-3 z-20 hidden h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] opacity-70 transition hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 md:inline-flex"
+          className="absolute top-3.5 right-3.5 z-20 hidden h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[var(--text-secondary)] opacity-70 transition hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 md:inline-flex"
         >
           <Trash weight="bold" aria-hidden="true" className="h-4 w-4" />
         </button>
