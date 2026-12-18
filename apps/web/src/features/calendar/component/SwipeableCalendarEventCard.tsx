@@ -237,8 +237,8 @@ export function SwipeableCalendarEventCard({
                 </p>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] text-[var(--text-secondary)] sm:gap-2 sm:text-xs">
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-[11px] text-[var(--text-secondary)] sm:gap-2 sm:text-xs">
                   <span className="inline-flex shrink-0 items-center gap-1 font-medium whitespace-nowrap sm:gap-1.5">
                     <CalendarBlank
                       weight="regular"

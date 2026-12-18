@@ -106,7 +106,7 @@ export function CalendarPage() {
 
   return (
     <PullToRefresh onRefresh={refreshCalendarEvents}>
-      <section className="space-y-4">
+      <section className="min-w-0 space-y-4 overflow-x-clip">
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button
             variant="secondary"
@@ -256,14 +256,17 @@ export function CalendarPage() {
 
               return (
                 <div key={group.key} className="space-y-3">
-                  <div className="flex items-center gap-2.5">
-                    <h2 className="shrink-0 text-xs font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <h2 className="min-w-0 truncate text-xs font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
                       {group.label}
                     </h2>
-                    <span className="shrink-0 rounded-full bg-[var(--surface-elevated)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+                    <span className="shrink-0 rounded-full bg-[var(--surface-elevated)] px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-[var(--text-secondary)]">
                       {pendingLabel}
                     </span>
-                    <div aria-hidden="true" className="h-px flex-1 bg-[var(--surface-border)]" />
+                    <div
+                      aria-hidden="true"
+                      className="h-px min-w-3 flex-1 bg-[var(--surface-border)]"
+                    />
                   </div>
 
                   <ul className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
