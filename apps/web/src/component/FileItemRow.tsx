@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Link } from "react-router";
 import { ModuleItemIcon } from "./ModuleItemIcon.tsx";
 
@@ -13,6 +13,8 @@ interface FileItemRowProps {
   as?: "li" | "div";
   trailing?: ReactNode;
   className?: string;
+  style?: CSSProperties;
+  dataCourseColor?: string;
 }
 
 export function FileItemRow({
@@ -26,6 +28,8 @@ export function FileItemRow({
   as = "li",
   trailing,
   className,
+  style,
+  dataCourseColor,
 }: FileItemRowProps) {
   const Container = as;
   const content = (
@@ -48,6 +52,8 @@ export function FileItemRow({
 
   return (
     <Container
+      style={style}
+      data-course-color={dataCourseColor}
       className={
         className ??
         "flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-2.5 text-sm text-[var(--text-primary)]"

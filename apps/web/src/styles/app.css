@@ -424,3 +424,13 @@
 .dark .course-folder-tab[aria-selected="true"]:hover {
   --tab-bg: var(--surface-bg);
 }
+
+/* Course-colored curved left bar on recent file rows */
+.recent-file-row {
+  border-left-width: 4px;
+  border-left-color: var(--course-color);
+}
+
+.recent-file-row:hover {
+  border-left-color: var(--course-color);
+}

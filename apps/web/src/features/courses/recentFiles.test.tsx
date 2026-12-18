@@ -168,4 +168,46 @@ describe("dashboard recent files section", () => {
       await screen.findByRole("heading", { name: /Resumen Unidad 4\.pdf/i }),
     ).toBeInTheDocument();
   });
+
+  it("displays a course-colored left bar on each recent file row", async () => {
+    const user = userEvent.setup();
+    mswServer.use(
+      http.get("*/canvas/api/v1/users/self/colors", () =>
+        HttpResponse.json({
+          custom_colors: {
+            course_101: "#D62927",
+            course_102: "#7C3AED",
+          },
+        }),
+      ),
+    );
+
+    await authenticateWithPat(user, "pat-recent-colors");
+
+    recordRecentFile({
+      fileId: 9101,
+      courseId: 101,
+      displayName: "Ingles IT Week 1.pdf",
+      courseName: "Inglés",
+    });
+    recordRecentFile({
+      fileId: 9102,
+      courseId: 102,
+      displayName: "Introduccion.pdf",
+      courseName: "Redes de Comunicación de Datos",
+    });
+
+    const recentSection = await screen.findByTestId("recent-files-section");
+    const items = await within(recentSection).findAllByRole("listitem");
+    expect(items).toHaveLength(2);
+
+    await waitFor(() => {
+      expect(items[0]).toHaveAttribute("data-course-color", "#7C3AED");
+      expect(items[1]).toHaveAttribute("data-course-color", "#D62927");
+    });
+    expect(items[0]).toHaveClass("recent-file-row");
+    expect(items[1]).toHaveClass("recent-file-row");
+    expect(items[0]?.style.getPropertyValue("--course-color")).toBe("#7C3AED");
+    expect(items[1]?.style.getPropertyValue("--course-color")).toBe("#D62927");
+  });
 });

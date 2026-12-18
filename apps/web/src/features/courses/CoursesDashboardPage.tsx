@@ -190,11 +190,10 @@ export function CoursesDashboardPage() {
                 onClick={() => {
                   setCourseFilter(option.value);
                 }}
-                className={`inline-flex items-center justify-center rounded-full border px-3.5 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-secondary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-bg)] ${
-                  isActive
-                    ? "border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
-                    : "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--brand-secondary)]/50 hover:text-[var(--text-primary)]"
-                }`}
+                className={`inline-flex items-center justify-center rounded-full border px-3.5 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-secondary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-bg)] ${isActive
+                  ? "border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
+                  : "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--brand-secondary)]/50 hover:text-[var(--text-primary)]"
+                  }`}
               >
                 {option.label}
               </button>
@@ -313,7 +312,11 @@ export function CoursesDashboardPage() {
         )}
 
         {!activeQuery.isPending ? (
-          <RecentFilesSection courses={allCourses.length > 0 ? allCourses : favoriteCourses} />
+          <RecentFilesSection
+            courses={allCourses.length > 0 ? allCourses : favoriteCourses}
+            customColors={customColors}
+            localCourseColors={localCourseColors}
+          />
         ) : null}
       </section>
     </PullToRefresh>
