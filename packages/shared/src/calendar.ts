@@ -967,15 +967,30 @@ export function formatCalendarDaysRemaining(daysRemaining: number): string {
     return "Hoy";
   }
   if (daysRemaining === 1) {
-    return "Falta 1 día";
+    return "Mañana";
   }
   if (daysRemaining > 1) {
-    return `Faltan ${daysRemaining} días`;
+    return `En ${daysRemaining} días`;
   }
   if (daysRemaining === -1) {
     return "Venció hace 1 día";
   }
   return `Venció hace ${Math.abs(daysRemaining)} días`;
+}
+
+export function prependCalendarDaysRemaining(
+  formattedDate: string,
+  isoDate: string,
+  now?: number,
+): string {
+  if (!formattedDate) {
+    return "";
+  }
+  const daysRemaining = getCalendarDaysRemaining(isoDate, now);
+  if (daysRemaining === null) {
+    return formattedDate;
+  }
+  return `${formatCalendarDaysRemaining(daysRemaining)} · ${formattedDate}`;
 }
 
 export function groupCalendarEventsByWeek(

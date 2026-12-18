@@ -82,8 +82,8 @@ describe("calendar editing, days remaining, and week separators", () => {
     expect(screen.queryByText(/Traer calculadora/i)).not.toBeInTheDocument();
     expect(screen.getByText("1 PDF adjunto")).toBeInTheDocument();
     expect(screen.getByText("Hoy")).toBeInTheDocument();
-    expect(screen.getByText("Faltan 7 días")).toBeInTheDocument();
-    expect(screen.getByText("Faltan 14 días")).toBeInTheDocument();
+    expect(screen.getByText("En 7 días")).toBeInTheDocument();
+    expect(screen.getByText("En 14 días")).toBeInTheDocument();
     expect(screen.getAllByText("1 tarea pendiente")).toHaveLength(3);
 
     expect(screen.getByRole("heading", { name: "Esta semana" })).toBeInTheDocument();
@@ -153,7 +153,7 @@ describe("calendar editing, days remaining, and week separators", () => {
     await screen.findByRole("heading", { name: "Calendario de entregas" });
     expect(await screen.findByText("Parcial I Reprogramado")).toBeInTheDocument();
     expect(screen.getByText("25%")).toBeInTheDocument();
-    expect(screen.getByText("Faltan 10 días")).toBeInTheDocument();
+    expect(screen.getByText("En 10 días")).toBeInTheDocument();
 
     await waitFor(() => {
       expect(

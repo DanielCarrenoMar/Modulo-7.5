@@ -4,6 +4,7 @@ import {
   formatUtcMinus4TimeInput,
   isCustomEventUid,
   normalizeDateOnlyToUtcMinus4,
+  prependCalendarDaysRemaining,
   type CalendarDeadlineEvent,
   type CustomCalendarEvent,
 } from "@modulo7/shared";
@@ -312,7 +313,7 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
   const location = useLocation();
   const navigate = useNavigate();
   const backTo = getSafeBackToPath(location.state) ?? "/calendar";
-  const { events, strategy, favoriteCourses, isLoading, saveEventEdit, createCustomEvent } =
+  const { events, nowMs, strategy, favoriteCourses, isLoading, saveEventEdit, createCustomEvent } =
     useCalendarEvents();
   const { pendingDeletionUids, requestDeleteEvent } = useCalendarUndo();
 
@@ -428,7 +429,7 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
           <div>
             <p className="text-xs font-medium text-[var(--text-secondary)]">Fecha y hora</p>
             <p className="mt-1 text-sm text-[var(--text-primary)]">
-              {formatCalendarDueDate(event.dueAt)}
+              {prependCalendarDaysRemaining(formatCalendarDueDate(event.dueAt), event.dueAt, nowMs)}
             </p>
           </div>
 

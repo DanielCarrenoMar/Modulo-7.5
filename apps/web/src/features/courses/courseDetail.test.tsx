@@ -799,7 +799,7 @@ describe("course detail view, in-app sanitized content, and external redirects",
       expect(firstDeliverable).toHaveTextContent("Calificado");
       expect(firstDeliverable).not.toHaveTextContent(/vence/i);
       expect(firstDeliverable).toHaveTextContent(
-        /(Lunes|Martes|Miércoles|Jueves|Viernes|Sábado|Domingo)/i,
+        /(Hoy|Mañana|En \d+ días|Venció hace \d+ días?) · (Lunes|Martes|Miércoles|Jueves|Viernes|Sábado|Domingo)/i,
       );
 
       const secondDeliverable = screen.getByRole("link", {

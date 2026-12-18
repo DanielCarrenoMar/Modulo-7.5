@@ -3,6 +3,7 @@ import {
   formatCalendarDaysRemaining,
   getCalendarDaysRemaining,
   groupCalendarEventsByWeek,
+  prependCalendarDaysRemaining,
 } from "@modulo7/shared";
 import { Plus, SlidersHorizontal } from "@phosphor-icons/react";
 import { useState } from "react";
@@ -271,7 +272,11 @@ export function CalendarPage() {
 
                   <ul className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
                     {group.events.map((event) => {
-                      const formattedDueDate = formatCalendarCardDueDate(event.dueAt);
+                      const formattedDueDate = prependCalendarDaysRemaining(
+                        formatCalendarCardDueDate(event.dueAt),
+                        event.dueAt,
+                        nowMs,
+                      );
                       const daysRemaining = getCalendarDaysRemaining(event.dueAt, nowMs);
                       const daysRemainingLabel =
                         daysRemaining !== null ? formatCalendarDaysRemaining(daysRemaining) : null;

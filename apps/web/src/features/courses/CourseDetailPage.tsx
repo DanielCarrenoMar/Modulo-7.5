@@ -2,6 +2,7 @@ import {
   classifyModuleItem,
   formatCalendarDueDate,
   MODULO7_ORIGIN,
+  prependCalendarDaysRemaining,
   sanitizeExternalUrl,
   type CanvasAssignment,
   type CanvasConference,
@@ -298,11 +299,15 @@ function getDeliverableStatusLabel(assignment: CanvasAssignment): string {
   return "Pendiente";
 }
 
-function formatDeliverableDueDate(dueAt: string | null): string {
+function formatDeliverableDueDate(dueAt: string | null, nowMs: number): string {
   if (!dueAt) {
     return "Sin fecha límite";
   }
-  return formatCalendarDueDate(dueAt) || "Sin fecha límite";
+  const formatted = formatCalendarDueDate(dueAt);
+  if (!formatted) {
+    return "Sin fecha límite";
+  }
+  return prependCalendarDaysRemaining(formatted, dueAt, nowMs);
 }
 
 export function CourseDetailPage() {
@@ -1091,7 +1096,7 @@ export function CourseDetailPage() {
                           {assignment.name}
                         </h3>
                         <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                          {formatDeliverableDueDate(assignment.due_at)}
+                          {formatDeliverableDueDate(assignment.due_at, nowMs)}
                           {typeof assignment.points_possible === "number" &&
                           assignment.points_possible > 0
                             ? ` · ${assignment.points_possible} pts`
