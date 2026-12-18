@@ -182,6 +182,7 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
     const ics = generateIcsCalendar(events, {
       calendarName: "Módulo 7 — Entregas",
       dtStamp: "2026-11-26T12:00:00Z",
+      now: Date.parse("2026-11-26T12:00:00Z"),
     });
 
     expect(ics.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true);
@@ -281,7 +282,10 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
       source: "canvas_assignment",
     };
 
-    const dataUrl = buildIcsDataUrl([event], { dtStamp: "2026-11-26T12:00:00Z" });
+    const dataUrl = buildIcsDataUrl([event], {
+      dtStamp: "2026-11-26T12:00:00Z",
+      now: Date.parse("2026-11-26T12:00:00Z"),
+    });
     expect(dataUrl.startsWith("data:text/calendar;charset=utf-8,")).toBe(true);
     const decoded = decodeURIComponent(dataUrl.slice("data:text/calendar;charset=utf-8,".length));
     expect(decoded).toContain("BEGIN:VCALENDAR");
@@ -305,7 +309,10 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
           source: "canvas_assignment",
         },
       ],
-      { dtStamp: "2026-11-26T12:00:00Z" },
+      {
+        dtStamp: "2026-11-26T12:00:00Z",
+        now: Date.parse("2026-11-26T12:00:00Z"),
+      },
     );
 
     expect(ics).toContain("PRODID:-//Modulo 7//Calendario de Entregas//ES\r\n");

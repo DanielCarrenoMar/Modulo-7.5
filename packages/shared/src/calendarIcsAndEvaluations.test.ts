@@ -61,6 +61,7 @@ describe("Shared calendar ICS & AI evaluations: RFC 7986 color mapper, AI evalua
 
     const ics = generateIcsCalendar(events, {
       dtStamp: "2026-11-26T12:00:00Z",
+      now: Date.parse("2026-11-26T12:00:00Z"),
     });
 
     const colorLines = ics.split("\r\n").filter((line) => line.startsWith("COLOR:"));
