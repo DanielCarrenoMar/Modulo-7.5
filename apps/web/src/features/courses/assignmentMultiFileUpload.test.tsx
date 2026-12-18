@@ -192,6 +192,7 @@ describe("multi-file assignment upload: allowed_extensions validation, client or
       render(<App />);
 
       await screen.findByText("Entrega Multiarchivo: Arquitectura");
+      expect(screen.getByText("Intentos: 0 (ilimitados)")).toBeInTheDocument();
 
       const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement | null;
       expect(fileInput).not.toBeNull();
@@ -267,12 +268,14 @@ describe("multi-file assignment upload: allowed_extensions validation, client or
         points_possible: 20,
         submission_types: ["online_upload"],
         allowed_extensions: ["pdf"],
+        allowed_attempts: 3,
         html_url: "https://modulo7.ucab.edu.ve/courses/101/assignments/5003",
         updated_at: "2026-04-01T10:00:00Z",
         published: true,
         submission: {
           id: 88001,
           assignment_id: 5003,
+          attempt: 1,
           score: null,
           grade: null,
           graded_at: null,
@@ -302,6 +305,7 @@ describe("multi-file assignment upload: allowed_extensions validation, client or
 
       await screen.findByText("Proyecto con Entrega Previa");
 
+      expect(screen.getByText("Intentos: 1 de 3")).toBeInTheDocument();
       expect(screen.getByText("Última entrega")).toBeInTheDocument();
       expect(screen.getByText(/Fecha de entrega:/i)).toBeInTheDocument();
       const attachmentLink = screen.getByRole("link", { name: "borrador-v1.pdf" });

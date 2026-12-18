@@ -1,4 +1,9 @@
-import { formatBase20, toBase20, type AssignmentFieldDiff } from "@modulo7/shared";
+import {
+  formatBase20,
+  toBase20,
+  type AssignmentFieldDiff,
+  type CanvasAssignment,
+} from "@modulo7/shared";
 import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { useParams } from "react-router";
 import { createCanvasRepository } from "../../lib/canvas/canvasRepository.ts";
@@ -36,6 +41,21 @@ function isAssignmentLocked(lockAt?: string | null): boolean {
   }
   const timestamp = Date.parse(lockAt);
   return Number.isFinite(timestamp) && timestamp <= Date.now();
+}
+
+function getSubmissionAttemptsLabel(assignment: CanvasAssignment): string {
+  const submission = assignment.submission;
+  const attemptsUsed =
+    typeof submission?.attempt === "number" && submission.attempt >= 0
+      ? submission.attempt
+      : submission && (submission.submitted_at || submission.workflow_state !== "unsubmitted")
+        ? 1
+        : 0;
+  const allowedAttempts = assignment.allowed_attempts;
+  if (typeof allowedAttempts === "number" && allowedAttempts > 0) {
+    return `Intentos: ${attemptsUsed} de ${allowedAttempts}`;
+  }
+  return `Intentos: ${attemptsUsed} (ilimitados)`;
 }
 
 function formatUploadStatus(status: UploadItemStatus): string {
@@ -388,6 +408,9 @@ export function AssignmentDetailView() {
                   <h3 className="text-sm font-semibold text-[var(--text-primary)]">
                     Entrega de archivos
                   </h3>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    {getSubmissionAttemptsLabel(assignment)}
+                  </p>
                   {assignment.allowed_extensions && assignment.allowed_extensions.length > 0 ? (
                     <p className="text-xs text-[var(--text-secondary)]">
                       Extensiones permitidas:{" "}

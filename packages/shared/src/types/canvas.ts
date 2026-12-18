@@ -130,6 +130,7 @@ export interface CanvasScoreStatistics {
 export interface CanvasSubmission {
   id: number;
   assignment_id: number;
+  attempt?: number | null;
   score: number | null;
   grade: string | null;
   graded_at: string | null;
@@ -152,6 +153,7 @@ export interface CanvasAssignment {
   grading_type?: "pass_fail" | "percent" | "letter_grade" | "gpa_scale" | "points" | "not_graded";
   submission_types?: string[];
   allowed_extensions?: string[];
+  allowed_attempts?: number;
   is_quiz_assignment?: boolean;
   quiz_id?: number;
   html_url: string;
