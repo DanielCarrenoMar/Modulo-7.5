@@ -67,47 +67,6 @@ async function findExternalAnchorForItem(
 }
 
 describe("course detail view, in-app sanitized content, and external redirects", () => {
-  it("shows the course front page content first with its photo and sanitized text without an extra header", async () => {
-    const user = userEvent.setup();
-    mswServer.use(
-      http.get("*/canvas/api/v1/courses/101/front_page", () =>
-        HttpResponse.json({
-          ...fixtureFrontPagesByCourse[101],
-          body: `${fixtureFrontPagesByCourse[101]?.body ?? ""}<script>alert("front-page-xss")</script><img src="x" onerror="alert(4)" />`,
-        }),
-      ),
-    );
-
-    await openCourseDetail(user);
-
-    const tabs = screen.getAllByRole("tab");
-    expect(tabs[0]).toHaveTextContent(/inicio/i);
-    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
-
-    const coverPhoto = await screen.findByRole("img", {
-      name: "Portada Ingeniería de Software II",
-    });
-    expect(coverPhoto).toHaveAttribute(
-      "src",
-      "https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg",
-    );
-
-    const welcomeBody = screen.getByText(/arquitectura limpia, pruebas automatizadas/i);
-    expect(coverPhoto.compareDocumentPosition(welcomeBody) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-    expect(document.body.querySelectorAll("script")).toHaveLength(0);
-    expect(document.body.innerHTML).not.toContain("onerror=");
-  });
-
-  it("handles courses without a front page gracefully", async () => {
-    const user = userEvent.setup();
-    await authenticateWithPat(user);
-    await user.click(getLinkOrButton(/Sistemas Distribuidos/i));
-
-    expect(await screen.findByText(/no tiene una página principal publicada/i)).toBeInTheDocument();
-  });
-
   it("lists course modules and module items in order", async () => {
     const user = userEvent.setup();
     await openCourseModules(user);

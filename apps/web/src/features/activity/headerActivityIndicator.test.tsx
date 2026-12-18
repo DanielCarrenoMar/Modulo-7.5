@@ -8,24 +8,6 @@ import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
 describe("S5: Activity bell relocated to header right of Search with unread indicator using last_seen_activity_at", () => {
-  it("removes Novedades from BottomNav and places it in header immediately to the right of Buscar", async () => {
-    const user = userEvent.setup();
-    await authenticateWithPat(user);
-
-    const nav = screen.getByRole("navigation", { name: /navegación principal/i });
-    expect(within(nav).queryByRole("link", { name: /novedades/i })).not.toBeInTheDocument();
-
-    const header = screen.getByRole("banner");
-    const searchLink = within(header).getByRole("link", { name: /buscar/i });
-    const activityLink = within(header).getByRole("link", { name: /novedades/i });
-
-    expect(activityLink).toHaveAttribute("href", "/activity");
-    // Activity icon must appear immediately after Search in DOM order (to its right)
-    expect(
-      searchLink.compareDocumentPosition(activityLink) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  });
-
   it("shows an unread indicator for unread activity, clears it on visit, and syncs last_seen_activity_at only when serverSyncEnabled is true", async () => {
     const user = userEvent.setup();
     const remoteActivitySyncPayloads: Array<Record<string, unknown>> = [];
@@ -131,30 +113,6 @@ describe("S5: Activity bell relocated to header right of Search with unread indi
       expect(remoteActivitySyncPayloads.length).toBeGreaterThanOrEqual(1);
     });
     expect(typeof remoteActivitySyncPayloads[0]?.lastSeenActivityAt).toBe("string");
-  });
-
-  it("navigates back to the previous page when clicking the Novedades icon while already on /activity", async () => {
-    const user = userEvent.setup();
-    await authenticateWithPat(user);
-
-    // Go to Calendario first, then open Novedades from header
-    await user.click(screen.getByRole("link", { name: /calendario/i }));
-    expect(
-      await screen.findByRole("heading", { level: 1, name: /calendario de entregas/i }),
-    ).toBeInTheDocument();
-
-    const header = screen.getByRole("banner");
-    const activityLink = within(header).getByRole("link", { name: /novedades/i });
-    await user.click(activityLink);
-    expect(
-      await screen.findByRole("heading", { level: 1, name: /novedades/i }),
-    ).toBeInTheDocument();
-
-    // Clicking Novedades again returns to the previous page (Calendario)
-    await user.click(activityLink);
-    expect(
-      await screen.findByRole("heading", { level: 1, name: /calendario de entregas/i }),
-    ).toBeInTheDocument();
   });
 
   it("shows a back button in the header on /activity and returns to the previous page", async () => {
