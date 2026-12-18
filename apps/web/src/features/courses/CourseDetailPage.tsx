@@ -820,13 +820,11 @@ export function CourseDetailPage() {
                     to={getCourseSectionPath(courseId, tab.id)}
                     role="tab"
                     aria-selected={isSelected}
-                    aria-label={tab.label}
-                    title={isSelected ? undefined : tab.label}
                     className="course-folder-tab focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
                   >
                     <span className="relative z-10 inline-flex items-center gap-1.5">
-                      {renderSectionTabIcon(tab.id)}
-                      {isSelected ? <span>{tab.label}</span> : null}
+                      {isSelected ? renderSectionTabIcon(tab.id) : null}
+                      <span>{tab.label}</span>
                     </span>
                   </Link>
                 );

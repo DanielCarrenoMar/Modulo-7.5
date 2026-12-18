@@ -122,7 +122,7 @@ describe("course detail view, in-app sanitized content, and external redirects",
 
       await screen.findByRole("tab", { name: /^conferencias$/i });
       await screen.findByRole("tab", { name: /^pendientes$/i });
-      const fullTabs = screen.getAllByRole("tab").map((tab) => tab.getAttribute("aria-label"));
+      const fullTabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
       expect(fullTabs).toEqual([
         "Inicio",
         "Módulos",
@@ -139,7 +139,7 @@ describe("course detail view, in-app sanitized content, and external redirects",
       await screen.findByRole("tab", { name: /^módulos$/i });
       await screen.findByRole("tab", { name: /^pendientes$/i });
 
-      const limitedTabs = screen.getAllByRole("tab").map((tab) => tab.getAttribute("aria-label"));
+      const limitedTabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
       expect(limitedTabs).toEqual(["Inicio", "Módulos", "Pendientes"]);
       expect(screen.queryByRole("tab", { name: /anuncios/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("tab", { name: /personas/i })).not.toBeInTheDocument();
@@ -193,7 +193,7 @@ describe("course detail view, in-app sanitized content, and external redirects",
 
     const peopleTab = await screen.findByRole("tab", { name: /^personas$/i });
     expect(peopleTab).toBeInTheDocument();
-    const fallbackTabs = screen.getAllByRole("tab").map((tab) => tab.getAttribute("aria-label"));
+    const fallbackTabs = screen.getAllByRole("tab").map((tab) => tab.textContent?.trim());
     expect(fallbackTabs[fallbackTabs.length - 1]).toBe("Personas");
 
     await openCourseSection(user, /^personas$/i);
@@ -1073,42 +1073,5 @@ describe("course detail view, in-app sanitized content, and external redirects",
 
     await screen.findByRole("heading", { name: /mis materias/i });
     expect(window.location.pathname).toBe("/");
-  });
-
-  it("shows icon and label on the selected course tab and icon only on unselected tabs", async () => {
-    const user = userEvent.setup();
-    await openCourseDetail(user);
-
-    const homeTab = screen.getByRole("tab", { name: /^inicio$/i });
-    const modulesTab = await screen.findByRole("tab", { name: /^módulos$/i });
-
-    expect(homeTab).toHaveAttribute("aria-selected", "true");
-    expect(homeTab.querySelector("svg")).not.toBeNull();
-    expect(homeTab.textContent?.trim()).toBe("Inicio");
-
-    expect(modulesTab).toHaveAttribute("aria-selected", "false");
-    expect(modulesTab.querySelector("svg")).not.toBeNull();
-    expect(modulesTab.textContent?.trim()).toBe("");
-    expect(modulesTab).toHaveAttribute("title", "Módulos");
-
-    await user.click(modulesTab);
-
-    await waitFor(() => {
-      expect(screen.getByRole("tab", { name: /^módulos$/i })).toHaveAttribute(
-        "aria-selected",
-        "true",
-      );
-    });
-
-    const selectedModulesTab = screen.getByRole("tab", { name: /^módulos$/i });
-    const unselectedHomeTab = screen.getByRole("tab", { name: /^inicio$/i });
-
-    expect(selectedModulesTab.querySelector("svg")).not.toBeNull();
-    expect(selectedModulesTab.textContent?.trim()).toBe("Módulos");
-    expect(selectedModulesTab).not.toHaveAttribute("title");
-
-    expect(unselectedHomeTab.querySelector("svg")).not.toBeNull();
-    expect(unselectedHomeTab.textContent?.trim()).toBe("");
-    expect(unselectedHomeTab).toHaveAttribute("title", "Inicio");
   });
 });
