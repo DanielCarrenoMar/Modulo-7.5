@@ -21,7 +21,15 @@ import {
   Users,
   VideoCamera,
 } from "@phosphor-icons/react";
-import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
   useHeaderAccentColor,
@@ -757,6 +765,24 @@ export function CourseDetailPage() {
     await revalidateCourseDetail(token, courseId);
   }, [courseId, token]);
 
+  const tabListRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const container = tabListRef.current;
+    if (!container) {
+      return;
+    }
+    const activeTab = container.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!activeTab || typeof activeTab.scrollIntoView !== "function") {
+      return;
+    }
+    activeTab.scrollIntoView({
+      behavior: "smooth",
+      inline: "center",
+      block: "nearest",
+    });
+  }, [currentSection, visibleSections.length]);
+
   const courseHeaderGradient = buildCourseHeaderGradient(currentCourseColor);
   const isLightColor = isLightCourseColor(currentCourseColor);
   const courseShellStyle = {
@@ -781,7 +807,8 @@ export function CourseDetailPage() {
         >
           <div className={alignedContainerClass}>
             <div
-              className="course-folder-tablist flex flex-nowrap items-end overflow-x-auto pr-4"
+              ref={tabListRef}
+              className="course-folder-tablist flex flex-nowrap items-end overflow-x-auto scroll-px-4 pr-4"
               role="tablist"
               aria-label="Secciones del curso"
             >
@@ -810,9 +837,8 @@ export function CourseDetailPage() {
               <div className="flex justify-end">
                 <Button
                   variant="secondary"
-                  className="course-notebook-btn"
                   disabled={isPreparingNotebookModal || isExportingNotebook}
-                  icon={<DownloadSimple weight="bold" className="h-4 w-4" />}
+                  icon={<DownloadSimple weight="bold" className="h-4 w-4 text-[var(--brand-primary)]" />}
                   onClick={() => {
                     void handleOpenNotebookModal();
                   }}
