@@ -26,16 +26,13 @@ const DRAG_ACTIVATION_PX = 8;
 const SLIDE_OUT_DURATION_MS = 240;
 
 function getCountdownPillToneClass(daysRemaining: number | null): string {
-  if (daysRemaining === null) {
-    return "bg-[var(--surface-elevated)] text-[var(--text-secondary)]";
+  if (daysRemaining === null || daysRemaining < 0) {
+    return "bg-transparent text-[var(--text-secondary)]";
   }
   if (daysRemaining <= 1) {
-    return "bg-red-100/90 text-red-700 dark:bg-red-500/20 dark:text-red-300";
+    return "bg-[var(--brand-primary)]/15 text-[var(--brand-primary)] dark:bg-[var(--brand-primary)]/20 dark:text-[var(--brand-primary)]";
   }
-  if (daysRemaining <= 7) {
-    return "bg-amber-100/90 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300";
-  }
-  return "bg-[var(--brand-primary)]/15 text-[var(--brand-primary)] dark:bg-[var(--brand-primary)]/20 dark:text-[var(--brand-primary)]";
+  return "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]";
 }
 
 export function SwipeableCalendarEventCard({
