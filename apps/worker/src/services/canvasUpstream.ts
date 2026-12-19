@@ -47,6 +47,8 @@ export async function forwardCanvasApiRequest(
   return fetchImpl(targetUrl.toString(), init);
 }
 
+const CANVAS_JSON_TIMEOUT_MS = 10_000;
+
 export async function fetchCanvasJsonResult<T>(
   canvasOrigin: string,
   path: string,
@@ -61,6 +63,7 @@ export async function fetchCanvasJsonResult<T>(
         authorization: `Bearer ${pat}`,
         accept: "application/json",
       }),
+      signal: AbortSignal.timeout(CANVAS_JSON_TIMEOUT_MS),
     });
   } catch {
     return { ok: false, kind: "network_error" };

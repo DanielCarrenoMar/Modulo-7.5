@@ -372,7 +372,7 @@ export function generateIcsCalendar(
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    `PRODID:${prodId}`,
+    `PRODID:${stripControlChars(prodId)}`,
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `NAME:${escapeIcsText(calendarName)}`,
@@ -395,7 +395,7 @@ export function generateIcsCalendar(
     const icsColor = mapCourseColorToIcsColor(event.color);
 
     lines.push("BEGIN:VEVENT");
-    lines.push(`UID:${event.uid}`);
+    lines.push(`UID:${stripControlChars(event.uid)}`);
     lines.push(`DTSTAMP:${dtStamp}`);
     lines.push(`DTSTART;VALUE=DATE:${start}`);
     lines.push(`DTEND;VALUE=DATE:${end}`);
@@ -404,7 +404,7 @@ export function generateIcsCalendar(
       lines.push(`DESCRIPTION:${escapeIcsText(event.description)}`);
     }
     if (event.url) {
-      lines.push(`URL:${event.url}`);
+      lines.push(`URL:${stripControlChars(event.url)}`);
     }
     if (icsColor) {
       lines.push(`COLOR:${icsColor}`);

@@ -304,6 +304,10 @@ export async function handleCanvasProxy(c: Context<WorkerHonoEnv>): Promise<Resp
         responseHeaders.set(headerName, value);
       }
     }
+    responseHeaders.set("Vary", "Authorization, Origin");
+    if (c.req.header("Authorization")) {
+      responseHeaders.set("Cache-Control", "private, no-cache");
+    }
 
     const endpointKind = classifyUserEndpoint(upstreamPath);
     const contentType = upstreamResponse.headers.get("content-type") ?? "";

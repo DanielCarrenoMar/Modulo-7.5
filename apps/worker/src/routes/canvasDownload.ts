@@ -103,6 +103,10 @@ export async function handleCanvasDownload(c: Context<WorkerHonoEnv>): Promise<R
       }
       responseHeaders.set("X-Content-Type-Options", "nosniff");
       responseHeaders.set("Content-Security-Policy", "default-src 'none'; sandbox");
+      responseHeaders.set("Vary", "Authorization, Origin");
+      if (incomingAuth) {
+        responseHeaders.set("Cache-Control", "private, no-cache");
+      }
 
       const contentType = responseHeaders.get("content-type")?.trim() ?? "";
       if (ACTIVE_CONTENT_TYPE_PATTERN.test(contentType)) {

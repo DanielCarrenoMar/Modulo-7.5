@@ -1,3 +1,4 @@
+import { sanitizeExternalUrl } from "@modulo7/shared";
 import { File, FilePdf, FileText, Image } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { formatStorageBytes, getFileExtension } from "../lib/domain/fileHelpers.ts";
@@ -105,13 +106,22 @@ export function StorageFileRow({
       ? [subtitle, formattedSize].filter(Boolean).join(" · ")
       : (subtitle ?? "");
 
+  const trimmedHref = href?.trim() ?? "";
+  const isRelativePath = trimmedHref.startsWith("/") && !trimmedHref.startsWith("//");
+  const safeHref = trimmedHref ? sanitizeExternalUrl(trimmedHref, "") : null;
+  const resolvedHref = isRelativePath
+    ? trimmedHref
+    : /^https?:\/\//i.test(trimmedHref) && safeHref
+      ? safeHref
+      : null;
+
   return (
     <Container className={className ?? "flex items-center justify-between gap-2.5 py-2"}>
       {renderFileTypeIcon(name, mimeType, kind)}
       <div className="min-w-0 flex-1">
-        {href ? (
+        {resolvedHref ? (
           <a
-            href={href}
+            href={resolvedHref}
             target="_blank"
             rel="noopener noreferrer"
             className={

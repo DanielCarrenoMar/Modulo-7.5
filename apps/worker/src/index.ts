@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { WorkerHonoEnv } from "./appEnv.ts";
 import { createD1WorkerStore, type WorkerStore } from "./db/repositories.ts";
 import type { WebPushDispatchMessage, WorkerEnv, WorkerHandlerDeps } from "./env.ts";
@@ -51,8 +52,21 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
   app.route("/google-drive/auth", googleDriveAuthRoutes);
   app.route("/notebook", notebookRoutes);
 
-  app.post("/ai/proxy", requireCanvasAuth, handleAiProxy);
+  const jsonSyncBodyLimit = bodyLimit({
+    maxSize: 512 * 1024,
+    onError: (c) => c.json({ error: "Payload Too Large" }, 413),
+  });
+  const aiProxyBodyLimit = bodyLimit({
+    maxSize: 2 * 1024 * 1024,
+    onError: (c) => c.json({ error: "Payload Too Large" }, 413),
+  });
+
+  app.post("/ai/proxy", aiProxyBodyLimit, requireCanvasAuth, handleAiProxy);
   app.all("/ai/proxy", methodNotAllowed);
+
+  app.use("/push/subscribe", jsonSyncBodyLimit);
+  app.use("/calendar/events", jsonSyncBodyLimit);
+  app.use("/global-state", jsonSyncBodyLimit);
 
   app.get("/canvas/download", handleCanvasDownload);
   app.all("/canvas/download", methodNotAllowed);

@@ -70,6 +70,21 @@ registerRoute(
   "GET",
 );
 
+function resolveSafeNotificationUrl(rawUrl: unknown): string {
+  if (typeof rawUrl !== "string" || !rawUrl.trim()) {
+    return "/";
+  }
+  try {
+    const parsed = new URL(rawUrl.trim(), self.location.origin);
+    if (parsed.origin !== self.location.origin) {
+      return "/";
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return "/";
+  }
+}
+
 self.addEventListener("push", (event) => {
   const raw = event.data ? event.data.text() : "";
   let payload: PushPayload = {};
@@ -87,7 +102,7 @@ self.addEventListener("push", (event) => {
     typeof payload.body === "string" && payload.body
       ? payload.body
       : "Tienes una nueva actualización.";
-  const targetUrl = typeof payload.url === "string" && payload.url ? payload.url : "/";
+  const targetUrl = resolveSafeNotificationUrl(payload.url);
   const extraData =
     payload.data && typeof payload.data === "object"
       ? (payload.data as Record<string, unknown>)
@@ -110,8 +125,7 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const notificationData = event.notification.data as { url?: unknown } | null | undefined;
-  const targetUrl =
-    notificationData && typeof notificationData.url === "string" ? notificationData.url : "/";
+  const targetUrl = resolveSafeNotificationUrl(notificationData?.url);
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
