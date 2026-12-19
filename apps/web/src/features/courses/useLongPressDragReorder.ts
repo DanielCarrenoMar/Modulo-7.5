@@ -19,6 +19,13 @@ interface DragSession {
   isDragging: boolean;
 }
 
+export interface DragOriginRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 interface UseLongPressDragReorderOptions {
   enabled: boolean;
   onReorderById: (sourceId: number, targetId: number) => void;
@@ -31,6 +38,7 @@ export function useLongPressDragReorder({
   const [activeDragId, setActiveDragId] = useState<number | null>(null);
   const [dragOverId, setDragOverId] = useState<number | null>(null);
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null);
+  const [dragOriginRect, setDragOriginRect] = useState<DragOriginRect | null>(null);
 
   const itemRefs = useRef<Map<number, HTMLLIElement>>(new Map());
   const sessionRef = useRef<DragSession | null>(null);
@@ -49,6 +57,7 @@ export function useLongPressDragReorder({
     setActiveDragId(null);
     setDragOverId(null);
     setDragOffset(null);
+    setDragOriginRect(null);
   }, []);
 
   const findTargetCourseId = useCallback((clientX: number, clientY: number, sourceId: number) => {
@@ -203,6 +212,17 @@ export function useLongPressDragReorder({
         suppressClickRef.current = true;
         setActiveDragId(courseId);
         setDragOffset({ x: 0, y: 0 });
+        const rect = itemRefs.current.get(courseId)?.getBoundingClientRect();
+        setDragOriginRect(
+          rect && rect.width > 0 && rect.height > 0
+            ? {
+                left: rect.left,
+                top: rect.top,
+                width: rect.width,
+                height: rect.height,
+              }
+            : null,
+        );
 
         if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
           navigator.vibrate(15);
@@ -246,6 +266,7 @@ export function useLongPressDragReorder({
     activeDragId,
     dragOverId,
     dragOffset,
+    dragOriginRect,
     registerItem,
     handlePointerDown,
     handleClickCapture,

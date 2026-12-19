@@ -148,6 +148,7 @@ export function CoursesDashboardPage() {
     activeDragId,
     dragOverId,
     dragOffset,
+    dragOriginRect,
     registerItem,
     handlePointerDown,
     handleClickCapture,
@@ -245,6 +246,7 @@ export function CoursesDashboardPage() {
                   isDragging={activeDragId === course.id}
                   isDraggedOver={dragOverId === course.id}
                   dragOffset={activeDragId === course.id ? dragOffset : null}
+                  dragOriginRect={activeDragId === course.id ? dragOriginRect : null}
                   registerItem={registerItem}
                   onPointerDown={handlePointerDown}
                   onClickCapture={handleClickCapture}
@@ -271,6 +273,7 @@ export function CoursesDashboardPage() {
                   isDragging={activeDragId === course.id}
                   isDraggedOver={dragOverId === course.id}
                   dragOffset={activeDragId === course.id ? dragOffset : null}
+                  dragOriginRect={activeDragId === course.id ? dragOriginRect : null}
                   registerItem={registerItem}
                   onPointerDown={handlePointerDown}
                   onClickCapture={handleClickCapture}
@@ -297,6 +300,7 @@ export function CoursesDashboardPage() {
                   isDragging={activeDragId === course.id}
                   isDraggedOver={dragOverId === course.id}
                   dragOffset={activeDragId === course.id ? dragOffset : null}
+                  dragOriginRect={activeDragId === course.id ? dragOriginRect : null}
                   registerItem={registerItem}
                   onPointerDown={handlePointerDown}
                   onClickCapture={handleClickCapture}
