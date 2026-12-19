@@ -1,4 +1,4 @@
-﻿import { MODULO7_SETTINGS_URL } from "@modulo7/shared";
+﻿import { MODULO7_SETTINGS_URL, PAT_TUTORIAL_YOUTUBE_URL } from "@modulo7/shared";
 import { fixtureCourses, fixtureProfile } from "@modulo7/shared/fixtures";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -34,6 +34,11 @@ describe("PAT onboarding, authentication guard, and logout", () => {
       .getAllByRole("link")
       .find((link) => link.getAttribute("href") === MODULO7_SETTINGS_URL);
     expect(settingsLink).toBeDefined();
+
+    const tutorialLink = screen.getByRole("link", { name: /ver tutorial en youtube/i });
+    expect(tutorialLink).toHaveAttribute("href", PAT_TUTORIAL_YOUTUBE_URL);
+    expect(tutorialLink).toHaveAttribute("target", "_blank");
+    expect(tutorialLink).toHaveAttribute("rel", "noopener noreferrer");
 
     await waitFor(() => {
       expect(profileRequests).not.toHaveBeenCalled();

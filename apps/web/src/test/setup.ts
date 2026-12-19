@@ -126,6 +126,7 @@ vi.mock("@phosphor-icons/react", () => {
     "VideoCamera",
     "WarningCircle",
     "X",
+    "YoutubeLogo",
   ] as const;
 
   const exportsMap: Record<string, unknown> = { __esModule: true };

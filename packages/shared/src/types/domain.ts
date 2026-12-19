@@ -7,6 +7,8 @@ export const MODULO7_ORIGIN = "https://modulo7.ucab.edu.ve" as const;
 export const MODULO7_SETTINGS_URL =
   `${MODULO7_ORIGIN}/profile/settings#register_service_mount_point` as const;
 
+export const PAT_TUTORIAL_YOUTUBE_URL = "https://youtu.be/ujF56UDGsX8" as const;
+
 export const ALLOWED_DOWNLOAD_HOST_PATTERNS = [
   /^modulo7\.ucab\.edu\.ve$/i,
   /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.instructure\.com$/i,

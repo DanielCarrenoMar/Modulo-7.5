@@ -1,4 +1,5 @@
-﻿import { MODULO7_SETTINGS_URL } from "@modulo7/shared";
+﻿import { MODULO7_SETTINGS_URL, PAT_TUTORIAL_YOUTUBE_URL } from "@modulo7/shared";
+import { YoutubeLogo } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 
 function ExternalIcon() {
@@ -53,7 +54,25 @@ function Step({
 /** Visual step-by-step guide that mirrors what the user sees in Módulo 7 (Canvas). */
 export function PatSteps() {
   return (
-    <>
+    <div className="space-y-4">
+      <a
+        href={PAT_TUTORIAL_YOUTUBE_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[#FF0000]/40 hover:bg-[#FF0000]/5"
+      >
+        <span className="flex items-center gap-2">
+          <YoutubeLogo
+            size={18}
+            weight="fill"
+            className="shrink-0 text-[#FF0000]"
+            aria-hidden="true"
+          />
+          <span>Ver tutorial en YouTube</span>
+        </span>
+        <ExternalIcon />
+      </a>
+
       <ol className="text-xs text-[var(--text-secondary)]">
         <Step n={1} title="Entra a configuración en tu perfil en Módulo 7">
           <a
@@ -89,6 +108,6 @@ export function PatSteps() {
 
         <Step n={4} title="Pégalo aquí abajo" last />
       </ol>
-    </>
+    </div>
   );
 }
