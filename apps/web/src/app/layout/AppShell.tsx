@@ -22,7 +22,10 @@ import {
 } from "../../lib/platform/connectivity.ts";
 import { RenewTokenModal } from "../../features/auth/component/RenewTokenModal.tsx";
 import { CalendarUndoProvider } from "../../features/calendar/CalendarUndoContext.tsx";
-import { getNotificationPermissionState, showLocalNotification } from "../../lib/platform/pushApi.ts";
+import {
+  getNotificationPermissionState,
+  showLocalNotification,
+} from "../../lib/platform/pushApi.ts";
 import { setStoredPat, usePat, usePatExpired } from "../../lib/auth/canvasSession.ts";
 import {
   useOfflineSyncEnabled,
@@ -53,10 +56,7 @@ import {
   setCustomCalendarEventsCache,
   setDeletedCalendarEventUidsCache,
 } from "../../lib/sync/calendarSyncService.ts";
-import {
-  buildCourseHeaderGradient,
-  isLightCourseColor,
-} from "../../lib/domain/courseVisuals.ts";
+import { buildCourseHeaderGradient, isLightCourseColor } from "../../lib/domain/courseVisuals.ts";
 import { useChatConversations } from "../../lib/domain/chatSharedService.ts";
 import { BottomNav } from "./BottomNav.tsx";
 
@@ -180,6 +180,7 @@ function getDefaultPageTitle(pathname: string): string {
   if (pathname === "/settings/google-drive") return "Servicios de Google";
   if (pathname === "/settings/notifications") return "Notificaciones y calendario";
   if (pathname === "/settings/ai") return "IA";
+  if (pathname === "/settings/wrapped") return "Wrapped";
   if (pathname === "/settings/privacy") return "Sesión y privacidad";
   if (pathname === "/settings/about") return "Acerca de la app";
   if (pathname === "/settings/privacy-policy" || pathname === "/privacy") {
@@ -422,10 +423,7 @@ export function AppShell() {
     [],
   );
 
-  const headerActionsContextValue = useMemo(
-    () => ({ setActionsOverride }),
-    [setActionsOverride],
-  );
+  const headerActionsContextValue = useMemo(() => ({ setActionsOverride }), [setActionsOverride]);
 
   const setAccentColorOverride = useCallback((targetPathname: string, color: string | null) => {
     setAccentColorOverrideState((prev) => {
@@ -456,10 +454,7 @@ export function AppShell() {
     });
   }, []);
 
-  const headerBackToContextValue = useMemo(
-    () => ({ setBackToOverride }),
-    [setBackToOverride],
-  );
+  const headerBackToContextValue = useMemo(() => ({ setBackToOverride }), [setBackToOverride]);
 
   useEffect(() => {
     setIsActionsMenuOpen(false);
@@ -671,245 +666,259 @@ export function AppShell() {
     <HeaderTitleContext value={headerTitleContextValue}>
       <HeaderActionsContext value={headerActionsContextValue}>
         <HeaderAccentColorContext value={headerAccentColorContextValue}>
-        <HeaderBackToContext value={headerBackToContextValue}>
-        <CalendarUndoProvider>
-        <div
-          className={`bg-[var(--surface-bg)] text-[var(--text-primary)] lg:pl-64 xl:pl-72 ${
-            isChatRoute
-              ? "flex h-dvh flex-col overflow-hidden pb-20 lg:pb-0"
-              : "min-h-dvh pb-24 lg:pb-0"
-          }`}
-        >
-          <header
-            data-header-accent={activeHeaderColor ?? undefined}
-            style={
-              activeHeaderColor
-                ? { background: buildCourseHeaderGradient(activeHeaderColor) }
-                : undefined
-            }
-            className={
-              activeHeaderColor
-                ? "sticky top-0 z-30"
-                : "sticky top-0 z-30 border-b border-[var(--surface-border)]/75 bg-[var(--surface-card)]/85 backdrop-blur-xl"
-            }
-          >
-            <div
-              className={`mx-auto flex ${contentWidth} items-center justify-between gap-3 px-4 py-3 lg:py-4 ${DESKTOP_CONTAINER_CLASS}`}
-            >
-              {isRootTab ? (
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <Modulo7Logo className="h-7 w-7 shrink-0 text-[var(--text-primary)] lg:hidden" />
-                  <h1 className="truncate text-xl font-bold tracking-tight text-[var(--text-primary)] lg:text-2xl">
-                    {pageTitle}
-                  </h1>
-                </div>
-              ) : (
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <button
-                    type="button"
-                    aria-label="Volver"
-                    onClick={handleBack}
-                    className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border shadow-xs transition active:scale-95 ${headerBackButtonClass}`}
-                  >
-                    <ArrowLeft weight="bold" aria-hidden="true" className="h-4 w-4" />
-                  </button>
-                  <h1 className={`truncate text-lg font-bold tracking-tight ${headerTitleClass}`}>
-                    {pageTitle}
-                  </h1>
-                </div>
-              )}
-
-              <div className="flex shrink-0 items-center gap-1">
-                {!isSearchPage ? (
-                  <NavLink
-                    to={searchLinkTarget}
-                    aria-label="Buscar"
-                    title="Buscar"
-                    className={({ isActive }) =>
-                      `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
-                        isActive ? headerIconActiveClass : headerIconIdleClass
-                      }`
-                    }
-                  >
-                    <MagnifyingGlass weight="bold" aria-hidden="true" className="h-5 w-5" />
-                  </NavLink>
-                ) : (
-                  <span aria-hidden="true" className="h-10 w-10 shrink-0" />
-                )}
-
-                {activeHeaderActions ? (
-                  <div ref={actionsMenuRef} className="relative">
-                    <button
-                      type="button"
-                      aria-label="Más opciones"
-                      title="Más opciones"
-                      aria-haspopup="menu"
-                      aria-expanded={isActionsMenuOpen}
-                      onClick={() => {
-                        setIsActionsMenuOpen((open) => !open);
-                      }}
-                      className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
-                        isActionsMenuOpen ? headerIconActiveClass : headerIconIdleClass
-                      }`}
-                    >
-                      <DotsThreeVertical weight="bold" aria-hidden="true" className="h-5 w-5" />
-                    </button>
-
-                    {isActionsMenuOpen ? (
-                      <div
-                        role="menu"
-                        aria-label="Opciones de la página"
-                        className="absolute right-0 top-full z-50 mt-1.5 min-w-52 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-1.5 shadow-lg"
-                      >
-                        {activeHeaderActions.map((action) => (
-                          <button
-                            key={action.id}
-                            type="button"
-                            role="menuitem"
-                            disabled={action.disabled}
-                            onClick={() => {
-                              setIsActionsMenuOpen(false);
-                              action.onSelect();
-                            }}
-                            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-elevated)] disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            {action.icon ? (
-                              <span aria-hidden="true" className="shrink-0 text-[var(--text-secondary)]">
-                                {action.icon}
-                              </span>
-                            ) : null}
-                            <span className="truncate">{action.label}</span>
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : (
-                  <NavLink
-                    to="/activity"
-                    aria-label="Novedades"
-                    title="Novedades"
-                    onClick={(event) => {
-                      if (pathname === "/activity") {
-                        event.preventDefault();
-                        void navigate(lastNonActivityPathRef.current || "/");
-                      }
-                    }}
-                    className={({ isActive }) =>
-                      `relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
-                        isActive
-                          ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
-                          : "text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
-                      }`
-                    }
-                  >
-                    <Bell weight="bold" aria-hidden="true" className="h-5 w-5" />
-                    {hasUnreadActivity ? (
-                      <span
-                        data-testid="activity-unread-indicator"
-                        aria-hidden="true"
-                        className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[var(--brand-primary)]"
-                      />
-                    ) : null}
-                  </NavLink>
-                )}
-              </div>
-            </div>
-
-            {!isOnline ? (
+          <HeaderBackToContext value={headerBackToContextValue}>
+            <CalendarUndoProvider>
               <div
-                aria-live="polite"
-                className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
+                className={`bg-[var(--surface-bg)] text-[var(--text-primary)] lg:pl-64 xl:pl-72 ${
+                  isChatRoute
+                    ? "flex h-dvh flex-col overflow-hidden pb-20 lg:pb-0"
+                    : "min-h-dvh pb-24 lg:pb-0"
+                }`}
               >
-                <span className="inline-flex shrink-0 items-center gap-1.5 font-medium">
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--danger)]" />
-                  <span>Sin conexión</span>
-                </span>
-                {lastSyncedLabel ? (
-                  <span className="truncate text-right">
-                    Última sincronización: {lastSyncedLabel}
-                  </span>
-                ) : null}
-              </div>
-            ) : activeDownload ? (
-              <div
-                aria-live="polite"
-                className={`mx-auto ${contentWidth} space-y-1 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[var(--text-primary)]">
-                    <span
-                      aria-hidden="true"
-                      className="h-2 w-2 animate-pulse rounded-full bg-emerald-500"
-                    />
-                    <span>
-                      {activeDownload.kind === "drive_upload" ? "Subiendo a Drive" : "Descargando"}
-                    </span>
-                  </span>
-                  <span className="min-w-0 truncate text-right" title={activeDownload.name}>
-                    {activeDownload.name}
-                  </span>
-                </div>
-                <progress
-                  aria-label={
-                    activeDownload.kind === "drive_upload"
-                      ? `Subiendo a Drive ${activeDownload.name}`
-                      : `Descargando ${activeDownload.name}`
+                <header
+                  data-header-accent={activeHeaderColor ?? undefined}
+                  style={
+                    activeHeaderColor
+                      ? { background: buildCourseHeaderGradient(activeHeaderColor) }
+                      : undefined
                   }
-                  max={100}
-                  value={activeDownload.percent ?? undefined}
-                  className="block h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-elevated)] [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-[var(--brand-primary)] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-[var(--surface-elevated)] [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-[var(--brand-primary)] [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-150"
+                  className={
+                    activeHeaderColor
+                      ? "sticky top-0 z-30"
+                      : "sticky top-0 z-30 border-b border-[var(--surface-border)]/75 bg-[var(--surface-card)]/85 backdrop-blur-xl"
+                  }
+                >
+                  <div
+                    className={`mx-auto flex ${contentWidth} items-center justify-between gap-3 px-4 py-3 lg:py-4 ${DESKTOP_CONTAINER_CLASS}`}
+                  >
+                    {isRootTab ? (
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Modulo7Logo className="h-7 w-7 shrink-0 text-[var(--text-primary)] lg:hidden" />
+                        <h1 className="truncate text-xl font-bold tracking-tight text-[var(--text-primary)] lg:text-2xl">
+                          {pageTitle}
+                        </h1>
+                      </div>
+                    ) : (
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <button
+                          type="button"
+                          aria-label="Volver"
+                          onClick={handleBack}
+                          className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border shadow-xs transition active:scale-95 ${headerBackButtonClass}`}
+                        >
+                          <ArrowLeft weight="bold" aria-hidden="true" className="h-4 w-4" />
+                        </button>
+                        <h1
+                          className={`truncate text-lg font-bold tracking-tight ${headerTitleClass}`}
+                        >
+                          {pageTitle}
+                        </h1>
+                      </div>
+                    )}
+
+                    <div className="flex shrink-0 items-center gap-1">
+                      {!isSearchPage ? (
+                        <NavLink
+                          to={searchLinkTarget}
+                          aria-label="Buscar"
+                          title="Buscar"
+                          className={({ isActive }) =>
+                            `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                              isActive ? headerIconActiveClass : headerIconIdleClass
+                            }`
+                          }
+                        >
+                          <MagnifyingGlass weight="bold" aria-hidden="true" className="h-5 w-5" />
+                        </NavLink>
+                      ) : (
+                        <span aria-hidden="true" className="h-10 w-10 shrink-0" />
+                      )}
+
+                      {activeHeaderActions ? (
+                        <div ref={actionsMenuRef} className="relative">
+                          <button
+                            type="button"
+                            aria-label="Más opciones"
+                            title="Más opciones"
+                            aria-haspopup="menu"
+                            aria-expanded={isActionsMenuOpen}
+                            onClick={() => {
+                              setIsActionsMenuOpen((open) => !open);
+                            }}
+                            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                              isActionsMenuOpen ? headerIconActiveClass : headerIconIdleClass
+                            }`}
+                          >
+                            <DotsThreeVertical
+                              weight="bold"
+                              aria-hidden="true"
+                              className="h-5 w-5"
+                            />
+                          </button>
+
+                          {isActionsMenuOpen ? (
+                            <div
+                              role="menu"
+                              aria-label="Opciones de la página"
+                              className="absolute right-0 top-full z-50 mt-1.5 min-w-52 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-1.5 shadow-lg"
+                            >
+                              {activeHeaderActions.map((action) => (
+                                <button
+                                  key={action.id}
+                                  type="button"
+                                  role="menuitem"
+                                  disabled={action.disabled}
+                                  onClick={() => {
+                                    setIsActionsMenuOpen(false);
+                                    action.onSelect();
+                                  }}
+                                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-elevated)] disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {action.icon ? (
+                                    <span
+                                      aria-hidden="true"
+                                      className="shrink-0 text-[var(--text-secondary)]"
+                                    >
+                                      {action.icon}
+                                    </span>
+                                  ) : null}
+                                  <span className="truncate">{action.label}</span>
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <NavLink
+                          to="/activity"
+                          aria-label="Novedades"
+                          title="Novedades"
+                          onClick={(event) => {
+                            if (pathname === "/activity") {
+                              event.preventDefault();
+                              void navigate(lastNonActivityPathRef.current || "/");
+                            }
+                          }}
+                          className={({ isActive }) =>
+                            `relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                              isActive
+                                ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
+                                : "text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
+                            }`
+                          }
+                        >
+                          <Bell weight="bold" aria-hidden="true" className="h-5 w-5" />
+                          {hasUnreadActivity ? (
+                            <span
+                              data-testid="activity-unread-indicator"
+                              aria-hidden="true"
+                              className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[var(--brand-primary)]"
+                            />
+                          ) : null}
+                        </NavLink>
+                      )}
+                    </div>
+                  </div>
+
+                  {!isOnline ? (
+                    <div
+                      aria-live="polite"
+                      className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
+                    >
+                      <span className="inline-flex shrink-0 items-center gap-1.5 font-medium">
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 rounded-full bg-[var(--danger)]"
+                        />
+                        <span>Sin conexión</span>
+                      </span>
+                      {lastSyncedLabel ? (
+                        <span className="truncate text-right">
+                          Última sincronización: {lastSyncedLabel}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : activeDownload ? (
+                    <div
+                      aria-live="polite"
+                      className={`mx-auto ${contentWidth} space-y-1 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                          <span
+                            aria-hidden="true"
+                            className="h-2 w-2 animate-pulse rounded-full bg-emerald-500"
+                          />
+                          <span>
+                            {activeDownload.kind === "drive_upload"
+                              ? "Subiendo a Drive"
+                              : "Descargando"}
+                          </span>
+                        </span>
+                        <span className="min-w-0 truncate text-right" title={activeDownload.name}>
+                          {activeDownload.name}
+                        </span>
+                      </div>
+                      <progress
+                        aria-label={
+                          activeDownload.kind === "drive_upload"
+                            ? `Subiendo a Drive ${activeDownload.name}`
+                            : `Descargando ${activeDownload.name}`
+                        }
+                        max={100}
+                        value={activeDownload.percent ?? undefined}
+                        className="block h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-elevated)] [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-[var(--brand-primary)] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-[var(--surface-elevated)] [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-[var(--brand-primary)] [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-150"
+                      />
+                    </div>
+                  ) : null}
+
+                  {patExpired ? (
+                    <output
+                      aria-live="polite"
+                      className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--danger-border)]/70 bg-[var(--danger-soft)] px-4 py-1.5 text-[11px] text-[var(--danger)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
+                    >
+                      <span className="font-medium">Tu token de Módulo 7 venció</span>
+                      <button
+                        type="button"
+                        onClick={() => setDismissedForToken(null)}
+                        className="shrink-0 font-semibold underline"
+                      >
+                        Renovar
+                      </button>
+                    </output>
+                  ) : null}
+                </header>
+
+                <main
+                  className={
+                    isChatRoute
+                      ? "min-h-0 w-full flex-1 overflow-hidden p-0"
+                      : activeHeaderColor
+                        ? "w-full p-0"
+                        : `mx-auto ${contentWidth} px-4 py-4 lg:py-6 ${DESKTOP_CONTAINER_CLASS}`
+                  }
+                >
+                  <Outlet />
+                </main>
+
+                <BottomNav hasUnreadChat={hasUnreadChat} unreadChatCount={unreadChatCount} />
+
+                <RenewTokenModal
+                  open={patExpired && !renewModalDismissed}
+                  onDismiss={() => setDismissedForToken(token)}
+                  onRenewed={() => {
+                    setDismissedForToken(null);
+                    void invalidateAllQueries();
+                  }}
+                  onLogout={() => {
+                    setStoredPat(null);
+                    clearQueryCache();
+                  }}
                 />
               </div>
-            ) : null}
-
-            {patExpired ? (
-              <output
-                aria-live="polite"
-                className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--danger-border)]/70 bg-[var(--danger-soft)] px-4 py-1.5 text-[11px] text-[var(--danger)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
-              >
-                <span className="font-medium">Tu token de Módulo 7 venció</span>
-                <button
-                  type="button"
-                  onClick={() => setDismissedForToken(null)}
-                  className="shrink-0 font-semibold underline"
-                >
-                  Renovar
-                </button>
-              </output>
-            ) : null}
-          </header>
-
-          <main
-            className={
-              isChatRoute
-                ? "min-h-0 w-full flex-1 overflow-hidden p-0"
-                : activeHeaderColor
-                  ? "w-full p-0"
-                  : `mx-auto ${contentWidth} px-4 py-4 lg:py-6 ${DESKTOP_CONTAINER_CLASS}`
-            }
-          >
-            <Outlet />
-          </main>
-
-          <BottomNav hasUnreadChat={hasUnreadChat} unreadChatCount={unreadChatCount} />
-
-          <RenewTokenModal
-            open={patExpired && !renewModalDismissed}
-            onDismiss={() => setDismissedForToken(token)}
-            onRenewed={() => {
-              setDismissedForToken(null);
-              void invalidateAllQueries();
-            }}
-            onLogout={() => {
-              setStoredPat(null);
-              clearQueryCache();
-            }}
-          />
-        </div>
-      </CalendarUndoProvider>
-      </HeaderBackToContext>
-      </HeaderAccentColorContext>
+            </CalendarUndoProvider>
+          </HeaderBackToContext>
+        </HeaderAccentColorContext>
       </HeaderActionsContext>
     </HeaderTitleContext>
   );

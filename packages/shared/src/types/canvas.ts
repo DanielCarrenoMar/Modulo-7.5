@@ -110,6 +110,7 @@ export interface CanvasAnnouncement {
   message: string;
   posted_at: string | null;
   delayed_post_at?: string | null;
+  context_code?: string;
   html_url?: string;
   author?: {
     id?: number;
