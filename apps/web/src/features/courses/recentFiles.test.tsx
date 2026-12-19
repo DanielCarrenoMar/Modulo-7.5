@@ -12,7 +12,7 @@ describe("dashboard recent files section", () => {
     const user = userEvent.setup();
     await authenticateWithPat(user, "pat-recent-empty");
 
-    const coursesList = await screen.findByTestId("courses-blocks-view");
+    const coursesList = await screen.findByTestId("courses-tabs-view");
     const recentSection = await screen.findByTestId("recent-files-section");
     expect(
       Boolean(
@@ -118,7 +118,7 @@ describe("dashboard recent files section", () => {
       });
     }
 
-    const coursesList = await screen.findByTestId("courses-blocks-view");
+    const coursesList = await screen.findByTestId("courses-tabs-view");
     const recentSection = await screen.findByTestId("recent-files-section");
 
     // Verify recent files section is rendered below the course cards

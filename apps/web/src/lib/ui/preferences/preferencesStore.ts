@@ -410,7 +410,7 @@ export function getStoredCoursesView(): CoursesViewMode {
   if (value === "blocks" || value === "tabs" || value === "list") {
     return value;
   }
-  return "blocks";
+  return "tabs";
 }
 
 export function setStoredCoursesView(viewMode: CoursesViewMode): void {
@@ -544,7 +544,7 @@ export function useThemePreference(): ThemePreference {
 }
 
 export function useCoursesViewPreference(): CoursesViewMode {
-  return useSyncExternalStore(subscribeDevicePreferences, getStoredCoursesView, () => "blocks");
+  return useSyncExternalStore(subscribeDevicePreferences, getStoredCoursesView, () => "tabs");
 }
 
 export function useAutoDownloadLimitMb(): number {

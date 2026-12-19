@@ -157,7 +157,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
       "aria-pressed",
       "false",
     );
-    expect(screen.getByTestId("courses-blocks-view")).toBeInTheDocument();
+    expect(screen.getByTestId("courses-tabs-view")).toBeInTheDocument();
     expect(await screen.findByText("Bases de Datos I (Semestre Pasado)")).toBeInTheDocument();
     expect(screen.getByTestId("favorite-course-wrapper-101")).toHaveClass("border-amber-400");
     expect(screen.queryByTestId("favorite-course-wrapper-99")).not.toBeInTheDocument();
@@ -229,11 +229,12 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders blocks view with course photos by default and lets the user switch to list view with left color bars from settings", async () => {
+  it("renders tabs (folders) view with course photos by default and lets the user switch between list, tabs, and blocks from settings", async () => {
     const user = userEvent.setup();
     const firstRender = await authenticateWithPat(user, "pat-view-mode");
 
-    expect(screen.getByTestId("courses-blocks-view")).toBeInTheDocument();
+    expect(screen.getByTestId("courses-tabs-view")).toBeInTheDocument();
+    expect(screen.queryByTestId("courses-blocks-view")).not.toBeInTheDocument();
     expect(screen.queryByTestId("courses-list-view")).not.toBeInTheDocument();
 
     const coursePhoto = screen.getByRole("img", { name: "Ingeniería de Software II" });
@@ -243,7 +244,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("course-block-header-102")).toHaveStyle({
+      expect(screen.getByTestId("course-tab-frame-102")).toHaveStyle({
         backgroundColor: "rgb(194, 94, 0)",
       });
     });
@@ -251,8 +252,10 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
     await user.click(screen.getByRole("link", { name: /apariencia/i }));
     const blocksButton = screen.getByRole("button", { name: /bloques/i });
+    const tabsButtonInitial = screen.getByRole("button", { name: /carpetas/i });
     const listButton = screen.getByRole("button", { name: /filas/i });
-    expect(blocksButton).toHaveAttribute("aria-pressed", "true");
+    expect(tabsButtonInitial).toHaveAttribute("aria-pressed", "true");
+    expect(blocksButton).toHaveAttribute("aria-pressed", "false");
     expect(listButton).toHaveAttribute("aria-pressed", "false");
 
     await user.click(listButton);
@@ -260,7 +263,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
 
     await user.click(screen.getByRole("link", { name: /inicio|materias/i }));
     expect(await screen.findByTestId("courses-list-view")).toBeInTheDocument();
-    expect(screen.queryByTestId("courses-blocks-view")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("courses-tabs-view")).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByTestId("course-color-bar-101")).toHaveStyle({
@@ -304,6 +307,11 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     await user.click(screen.getByRole("button", { name: /bloques/i }));
     await user.click(screen.getByRole("link", { name: /inicio|materias/i }));
     expect(await screen.findByTestId("courses-blocks-view")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("course-block-header-102")).toHaveStyle({
+        backgroundColor: "rgb(194, 94, 0)",
+      });
+    });
   });
 
   it("preserves Canvas course order across reloads for favorites and all courses", async () => {
@@ -321,7 +329,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     );
 
     const firstRender = await authenticateWithPat(user, "pat-course-order");
-    const listBeforeReload = await screen.findByTestId("courses-blocks-view");
+    const listBeforeReload = await screen.findByTestId("courses-tabs-view");
     const itemsBefore = Array.from(listBeforeReload.querySelectorAll("li")).map(
       (li) => li.textContent ?? "",
     );
@@ -331,7 +339,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     firstRender.unmount();
     render(<App />);
 
-    const listAfterReload = await screen.findByTestId("courses-blocks-view");
+    const listAfterReload = await screen.findByTestId("courses-tabs-view");
     const itemsAfter = Array.from(listAfterReload.querySelectorAll("li")).map(
       (li) => li.textContent ?? "",
     );
@@ -627,7 +635,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     const user = userEvent.setup();
     await authenticateWithPat(user, "pat-stored-positions");
 
-    const listOnStartup = await screen.findByTestId("courses-blocks-view");
+    const listOnStartup = await screen.findByTestId("courses-tabs-view");
     const itemsBeforeNetwork = Array.from(listOnStartup.querySelectorAll("li")).map(
       (li) => li.textContent ?? "",
     );
