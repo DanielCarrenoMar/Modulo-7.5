@@ -545,7 +545,10 @@ export function AppShell() {
           <span aria-hidden="true" className="shrink-0">
             ·
           </span>
-          <span className="min-w-0 truncate">Última sincronización: {lastSyncedLabel}</span>
+          <span className="min-w-0 truncate">
+            <span className="hidden sm:inline">Última sincronización: </span>
+            {lastSyncedLabel}
+          </span>
         </>
       ) : null}
     </div>
