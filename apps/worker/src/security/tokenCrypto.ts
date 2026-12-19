@@ -2,7 +2,8 @@ const TEXT_ENCODER = new TextEncoder();
 const TEXT_DECODER = new TextDecoder();
 const AES_GCM_IV_BYTES = 12;
 const KEY_BYTES = 32;
-const TOKEN_PREFIX = "v1:";
+const TOKEN_PREFIX_V1 = "v1:";
+const TOKEN_PREFIX_V2 = "v2:";
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const buffer = new ArrayBuffer(bytes.byteLength);
@@ -41,31 +42,52 @@ async function importAesKey(
 
 /**
  * Encrypts a Canvas PAT using AES-256-GCM and a random 12-byte IV.
+ * When `aad` (e.g. `userId`) is provided, uses version `v2:` binding the ciphertext to that context.
  */
-export async function encryptCanvasToken(plaintext: string, base64Key: string): Promise<string> {
+export async function encryptCanvasToken(
+  plaintext: string,
+  base64Key: string,
+  aad?: string,
+): Promise<string> {
   const key = await importAesKey(base64Key, ["encrypt"]);
   const iv = crypto.getRandomValues(new Uint8Array(AES_GCM_IV_BYTES));
+  const algorithm =
+    aad !== undefined && aad.length > 0
+      ? {
+          name: "AES-GCM" as const,
+          iv: toArrayBuffer(iv),
+          additionalData: toArrayBuffer(TEXT_ENCODER.encode(aad)),
+        }
+      : {
+          name: "AES-GCM" as const,
+          iv: toArrayBuffer(iv),
+        };
   const ciphertext = new Uint8Array(
-    await crypto.subtle.encrypt(
-      { name: "AES-GCM", iv: toArrayBuffer(iv) },
-      key,
-      toArrayBuffer(TEXT_ENCODER.encode(plaintext)),
-    ),
+    await crypto.subtle.encrypt(algorithm, key, toArrayBuffer(TEXT_ENCODER.encode(plaintext))),
   );
-  return `${TOKEN_PREFIX}${bytesToBase64(iv)}.${bytesToBase64(ciphertext)}`;
+  const prefix = aad !== undefined && aad.length > 0 ? TOKEN_PREFIX_V2 : TOKEN_PREFIX_V1;
+  return `${prefix}${bytesToBase64(iv)}.${bytesToBase64(ciphertext)}`;
 }
 
 /**
  * Decrypts a Canvas PAT encrypted with `encryptCanvasToken`, returning null on error.
+ * `v2:` tokens strictly require the matching `aad` (`userId`); legacy `v1:` tokens remain readable.
  */
 export async function decryptCanvasToken(
   encoded: string,
   base64Key: string,
+  aad?: string,
 ): Promise<string | null> {
-  if (!encoded.startsWith(TOKEN_PREFIX)) {
+  const isV2 = encoded.startsWith(TOKEN_PREFIX_V2);
+  const isV1 = encoded.startsWith(TOKEN_PREFIX_V1);
+  if (!isV2 && !isV1) {
     return null;
   }
-  const body = encoded.slice(TOKEN_PREFIX.length);
+  if (isV2 && (!aad || aad.length === 0)) {
+    return null;
+  }
+  const prefixLength = isV2 ? TOKEN_PREFIX_V2.length : TOKEN_PREFIX_V1.length;
+  const body = encoded.slice(prefixLength);
   const dotIndex = body.indexOf(".");
   if (dotIndex <= 0 || dotIndex === body.length - 1) {
     return null;
@@ -77,11 +99,18 @@ export async function decryptCanvasToken(
       return null;
     }
     const key = await importAesKey(base64Key, ["decrypt"]);
-    const decrypted = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: toArrayBuffer(iv) },
-      key,
-      toArrayBuffer(ciphertext),
-    );
+    const algorithm =
+      isV2 && aad
+        ? {
+            name: "AES-GCM" as const,
+            iv: toArrayBuffer(iv),
+            additionalData: toArrayBuffer(TEXT_ENCODER.encode(aad)),
+          }
+        : {
+            name: "AES-GCM" as const,
+            iv: toArrayBuffer(iv),
+          };
+    const decrypted = await crypto.subtle.decrypt(algorithm, key, toArrayBuffer(ciphertext));
     return TEXT_DECODER.decode(decrypted);
   } catch {
     return null;

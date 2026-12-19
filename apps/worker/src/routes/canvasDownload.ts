@@ -16,6 +16,8 @@ const SAFE_DOWNLOAD_HEADERS = [
   "content-length",
   "cache-control",
 ] as const;
+const ACTIVE_CONTENT_TYPE_PATTERN =
+  /^(?:text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/xml|application\/xml|text\/javascript|application\/javascript)\b/i;
 
 function isDirectCorsDownloadHost(targetUrl: URL): boolean {
   const hostname = targetUrl.hostname.toLowerCase();
@@ -98,6 +100,18 @@ export async function handleCanvasDownload(c: Context<WorkerHonoEnv>): Promise<R
         if (value !== null) {
           responseHeaders.set(headerName, value);
         }
+      }
+      responseHeaders.set("X-Content-Type-Options", "nosniff");
+      responseHeaders.set("Content-Security-Policy", "default-src 'none'; sandbox");
+
+      const contentType = responseHeaders.get("content-type")?.trim() ?? "";
+      if (ACTIVE_CONTENT_TYPE_PATTERN.test(contentType)) {
+        const existingDisposition = responseHeaders.get("content-disposition") ?? "";
+        const filenameMatch = existingDisposition.match(/filename\*?=[^;]+/i);
+        responseHeaders.set(
+          "Content-Disposition",
+          filenameMatch ? `attachment; ${filenameMatch[0]}` : "attachment",
+        );
       }
 
       return c.newResponse(upstreamResponse.body, {

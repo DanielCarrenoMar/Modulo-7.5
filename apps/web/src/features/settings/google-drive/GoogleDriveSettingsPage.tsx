@@ -66,7 +66,7 @@ export function GoogleDriveSettingsPage() {
 
     const expectedState = googleSession.getOAuthState();
     const returnedState = searchParams.get("state");
-    if (expectedState && returnedState !== expectedState) {
+    if (!expectedState || !returnedState || returnedState !== expectedState) {
       googleSession.clearOAuthState();
       setPendingDriveDuplication(false);
       setSearchParams({}, { replace: true });

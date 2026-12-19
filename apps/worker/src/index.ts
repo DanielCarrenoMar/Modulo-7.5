@@ -8,7 +8,6 @@ import { handleGetAppUpdates } from "./routes/appUpdates.ts";
 import { handleCanvasDownload } from "./routes/canvasDownload.ts";
 import { handleCanvasProxy } from "./routes/canvasProxy.ts";
 import { handleCanvasUpload } from "./routes/canvasUpload.ts";
-import { handleCronTrigger } from "./routes/cronTrigger.ts";
 import { googleDriveAuthRoutes } from "./routes/googleDriveAuth.ts";
 import { handleHealth } from "./routes/health.ts";
 import { notebookRoutes } from "./routes/notebookProxy.ts";
@@ -48,9 +47,6 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
 
   app.get("/health", handleHealth);
   app.get("/app-updates", requireStore, handleGetAppUpdates);
-
-  app.post("/internal/cron/trigger", handleCronTrigger);
-  app.all("/internal/cron/trigger", methodNotAllowed);
 
   app.route("/google-drive/auth", googleDriveAuthRoutes);
   app.route("/notebook", notebookRoutes);

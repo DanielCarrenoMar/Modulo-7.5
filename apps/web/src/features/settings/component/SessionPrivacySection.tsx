@@ -1,11 +1,9 @@
-import { setStoredPat } from "../../../lib/auth/canvasSession.ts";
-import { clearQueryCache } from "../settingsService.ts";
+import { logoutAndWipeLocalData } from "../../../lib/auth/sessionLogout.ts";
 import { Card } from "../../../component/Card.tsx";
 
 export function SessionPrivacySection() {
   function handleLogout() {
-    setStoredPat(null);
-    clearQueryCache();
+    void logoutAndWipeLocalData();
   }
 
   return (
@@ -13,7 +11,8 @@ export function SessionPrivacySection() {
       <div>
         <h3 className="text-sm font-semibold text-[var(--text-primary)]">Sesión y privacidad</h3>
         <p className="text-xs text-[var(--text-secondary)]">
-          Al cerrar sesión se elimina tu token de acceso personal de este dispositivo.
+          Al cerrar sesión se elimina tu token, los datos offline y las sesiones locales de este
+          dispositivo.
         </p>
       </div>
       <button
@@ -21,7 +20,7 @@ export function SessionPrivacySection() {
         onClick={handleLogout}
         className="w-full rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-4 py-2.5 text-sm font-semibold text-[var(--danger)] transition hover:brightness-95 dark:hover:brightness-110"
       >
-        Cerrar sesión y borrar token
+        Cerrar sesión y borrar datos locales
       </button>
     </Card>
   );

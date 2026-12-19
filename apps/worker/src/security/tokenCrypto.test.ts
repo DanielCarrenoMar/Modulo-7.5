@@ -33,4 +33,14 @@ describe("tokenCrypto", () => {
       /TOKEN_ENCRYPTION_KEY/,
     );
   });
+
+  it("binds v2 ciphertext to AAD (userId) and rejects wrong or missing AAD", async () => {
+    const pat = "10293~aad-bound-token";
+    const encrypted = await encryptCanvasToken(pat, VALID_KEY_BASE64, "user-42");
+
+    expect(encrypted).toMatch(/^v2:[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/);
+    await expect(decryptCanvasToken(encrypted, VALID_KEY_BASE64, "user-42")).resolves.toBe(pat);
+    await expect(decryptCanvasToken(encrypted, VALID_KEY_BASE64, "user-99")).resolves.toBeNull();
+    await expect(decryptCanvasToken(encrypted, VALID_KEY_BASE64)).resolves.toBeNull();
+  });
 });

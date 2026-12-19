@@ -47,6 +47,7 @@ describe("worker /canvas/download anti-SSRF proxy", () => {
       "https://169.254.169.254/latest/meta-data",
       "https://modulo7.ucab.edu.ve.evil.com/phish.pdf",
       "https://evilinstructure.com/phish.pdf",
+      "https://instructure-uploads-evil.s3.amazonaws.com/phish.html",
     ];
 
     for (const target of blockedUrls) {
@@ -319,5 +320,31 @@ describe("worker /canvas/download anti-SSRF proxy", () => {
     }
 
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("sets nosniff, sandbox CSP, and forces attachment disposition on active content types", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      createResponse("<script>alert(1)</script>", {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Disposition": 'inline; filename="page.html"',
+        },
+      }),
+    );
+    const worker = createWorkerHandler({ fetchImpl });
+
+    const response = await worker.fetch(
+      createRequest(
+        `https://worker.test/canvas/download?url=${encodeURIComponent("https://instructure-uploads.s3.amazonaws.com/account_1/page.html")}`,
+        { headers: { Origin: "http://localhost:5173" } },
+      ),
+      env,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("Content-Security-Policy")).toBe("default-src 'none'; sandbox");
+    expect(response.headers.get("Content-Disposition")).toBe('attachment; filename="page.html"');
   });
 });

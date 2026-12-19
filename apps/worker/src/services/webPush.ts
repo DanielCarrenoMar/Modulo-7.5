@@ -2,6 +2,72 @@ import type { WebPushDispatchMessage, WorkerEnv } from "../env.ts";
 
 const TEXT_ENCODER = new TextEncoder();
 const DEFAULT_RECORD_SIZE = 4096;
+const WEB_PUSH_FETCH_TIMEOUT_MS = 10_000;
+const ALLOWED_WEB_PUSH_HOST_PATTERNS = [
+  /^fcm\.googleapis\.com$/i,
+  /^android\.googleapis\.com$/i,
+  /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.push\.services\.mozilla\.com$/i,
+  /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.notify\.windows\.com$/i,
+  /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.push\.apple\.com$/i,
+] as const;
+
+export type WebPushValidationResult = { ok: true; endpoint: URL } | { ok: false; error: string };
+
+export function validateWebPushSubscription(subscription: unknown): WebPushValidationResult {
+  if (!subscription || typeof subscription !== "object" || Array.isArray(subscription)) {
+    return { ok: false, error: "Invalid Web Push subscription payload" };
+  }
+
+  const candidate = subscription as {
+    endpoint?: unknown;
+    keys?: { p256dh?: unknown; auth?: unknown } | null;
+  };
+
+  if (typeof candidate.endpoint !== "string" || !candidate.endpoint.trim()) {
+    return { ok: false, error: "Missing Web Push endpoint" };
+  }
+
+  const parsedEndpoint = URL.parse(candidate.endpoint.trim());
+  if (!parsedEndpoint) {
+    return { ok: false, error: "Malformed Web Push endpoint URL" };
+  }
+
+  if (parsedEndpoint.protocol !== "https:") {
+    return { ok: false, error: "Web Push endpoint must use HTTPS" };
+  }
+
+  if (parsedEndpoint.username || parsedEndpoint.password || parsedEndpoint.port) {
+    return { ok: false, error: "Web Push endpoint must not include credentials or explicit port" };
+  }
+
+  const hostname = parsedEndpoint.hostname.toLowerCase();
+  if (!ALLOWED_WEB_PUSH_HOST_PATTERNS.some((pattern) => pattern.test(hostname))) {
+    return { ok: false, error: "Web Push endpoint host is not allowed" };
+  }
+
+  if (!candidate.keys || typeof candidate.keys !== "object" || Array.isArray(candidate.keys)) {
+    return { ok: false, error: "Missing Web Push encryption keys" };
+  }
+
+  if (typeof candidate.keys.p256dh !== "string" || typeof candidate.keys.auth !== "string") {
+    return { ok: false, error: "Invalid Web Push encryption key types" };
+  }
+
+  try {
+    const p256dhBytes = base64UrlDecode(candidate.keys.p256dh);
+    if (p256dhBytes.byteLength !== 65 || p256dhBytes[0] !== 0x04) {
+      return { ok: false, error: "Invalid Web Push p256dh public key" };
+    }
+    const authBytes = base64UrlDecode(candidate.keys.auth);
+    if (authBytes.byteLength !== 16) {
+      return { ok: false, error: "Invalid Web Push auth secret" };
+    }
+  } catch {
+    return { ok: false, error: "Malformed Web Push encryption keys" };
+  }
+
+  return { ok: true, endpoint: parsedEndpoint };
+}
 
 export class WebPushDeliveryError extends Error {
   readonly status: number;
@@ -204,10 +270,15 @@ export async function dispatchWebPush(
     throw Error("VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must be configured for Web Push delivery");
   }
 
+  const validation = validateWebPushSubscription(message.subscription);
+  if (!validation.ok) {
+    throw Error(validation.error);
+  }
+
   const vapidSubject = env.VAPID_SUBJECT?.trim() || "mailto:soporte@modulo7.ucab.edu.ve";
   const nowSeconds = Math.floor(Date.now() / 1000);
   const authorization = await createVapidAuthorizationHeader(
-    message.subscription.endpoint,
+    validation.endpoint.toString(),
     env.VAPID_PUBLIC_KEY,
     env.VAPID_PRIVATE_KEY,
     vapidSubject,
@@ -220,7 +291,7 @@ export async function dispatchWebPush(
     message.subscription.keys.auth,
   );
 
-  const response = await fetchImpl(message.subscription.endpoint, {
+  const response = await fetchImpl(validation.endpoint.toString(), {
     method: "POST",
     headers: {
       Authorization: authorization,
@@ -229,6 +300,8 @@ export async function dispatchWebPush(
       TTL: "86400",
     },
     body: toArrayBuffer(encryptedBody),
+    redirect: "manual",
+    signal: AbortSignal.timeout(WEB_PUSH_FETCH_TIMEOUT_MS),
   });
 
   if (!response.ok && response.status !== 201 && response.status !== 202) {

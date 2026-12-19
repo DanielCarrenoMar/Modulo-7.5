@@ -13,7 +13,7 @@ import { createInMemoryWorkerStore } from "../test/mockStore.ts";
 const TEST_PAT = "7042~ucabPushSecretToken987654";
 
 const SAMPLE_SUBSCRIPTION: WebPushSubscriptionPayload = {
-  endpoint: "https://push.example.test/subscriptions/sub-1",
+  endpoint: "https://fcm.googleapis.com/fcm/send/sub-1",
   keys: {
     p256dh:
       "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM",
@@ -1053,10 +1053,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          subscription: {
-            endpoint: "https://push.example.test/sub-monitor",
-            keys: { p256dh: "key", auth: "auth" },
-          },
+          subscription: SAMPLE_SUBSCRIPTION,
           preferences: {
             gradeNotificationsEnabled: true,
             fileNotificationsEnabled: true,
@@ -1070,7 +1067,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     );
     expect(subRes.status).toBe(200);
     const savedUser = await store.getUserById("40123");
-    expect(savedUser?.encryptedCanvasToken).toMatch(/^v1:/);
+    expect(savedUser?.encryptedCanvasToken).toMatch(/^v2:/);
 
     // 2. First cron run -> seeds grades (even when empty) and files without sending pushes
     await worker.scheduled({} as ScheduledController, envWithKey);
@@ -1272,10 +1269,7 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          subscription: {
-            endpoint: "https://push.example.test/sub-assignments",
-            keys: { p256dh: "key", auth: "auth" },
-          },
+          subscription: SAMPLE_SUBSCRIPTION,
           preferences: {
             gradeNotificationsEnabled: false,
             assignmentNotificationsEnabled: true,

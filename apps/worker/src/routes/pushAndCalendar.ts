@@ -33,7 +33,7 @@ import {
   type CourseCanvasFile,
 } from "../services/fileMonitor.ts";
 import { detectDueReminders, detectGradeUpdates } from "../services/gradeMonitor.ts";
-import { WebPushDeliveryError } from "../services/webPush.ts";
+import { validateWebPushSubscription, WebPushDeliveryError } from "../services/webPush.ts";
 
 const LAST_SEEN_THROTTLE_MS = 24 * 60 * 60 * 1000;
 
@@ -118,14 +118,15 @@ function normalizePreferences(
 function wantsCanvasMonitoring(preferences: PushPreferences): boolean {
   return Boolean(
     preferences.gradeNotificationsEnabled ||
-      preferences.assignmentNotificationsEnabled ||
-      preferences.fileNotificationsEnabled,
+    preferences.assignmentNotificationsEnabled ||
+    preferences.fileNotificationsEnabled,
   );
 }
 
 async function resolveMonitoringTokenUpdate(
   preferences: PushPreferences,
   pat: string,
+  userId: string,
   existingEncryptedToken: string | null | undefined,
   encryptionKey: string | undefined,
 ): Promise<string | null> {
@@ -135,7 +136,7 @@ async function resolveMonitoringTokenUpdate(
   if (!encryptionKey) {
     return existingEncryptedToken ?? null;
   }
-  return encryptCanvasToken(pat, encryptionKey);
+  return encryptCanvasToken(pat, encryptionKey, userId);
 }
 
 function normalizeExpandedModules(input: unknown): Record<string, number[]> {
@@ -253,6 +254,13 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
     return c.json({ error: "Invalid JSON body" }, 400);
   }
 
+  if (body.subscription !== undefined && body.subscription !== null) {
+    const subscriptionValidation = validateWebPushSubscription(body.subscription);
+    if (!subscriptionValidation.ok) {
+      return c.json({ error: subscriptionValidation.error }, 400);
+    }
+  }
+
   const [existing, existingCustomEvents, existingDeletedUids] = await Promise.all([
     store.getUserById(auth.userId),
     store.getCalendarEvents(auth.userId),
@@ -270,6 +278,7 @@ pushAndCalendarRoutes.post("/push/subscribe", requireStore, requireCanvasAuth, a
   const encryptedCanvasToken = await resolveMonitoringTokenUpdate(
     preferences,
     auth.pat,
+    auth.userId,
     existing?.encryptedCanvasToken,
     c.env.TOKEN_ENCRYPTION_KEY,
   );
@@ -376,6 +385,7 @@ pushAndCalendarRoutes.patch("/push/preferences", requireStore, requireCanvasAuth
   const encryptedCanvasToken = await resolveMonitoringTokenUpdate(
     preferences,
     auth.pat,
+    auth.userId,
     existing.encryptedCanvasToken,
     c.env.TOKEN_ENCRYPTION_KEY,
   );
@@ -456,6 +466,7 @@ pushAndCalendarRoutes.get("/server-sync", requireStore, requireCanvasAuth, async
       ? await resolveMonitoringTokenUpdate(
           preferences,
           auth.pat,
+          auth.userId,
           existing.encryptedCanvasToken,
           c.env.TOKEN_ENCRYPTION_KEY,
         )
@@ -899,6 +910,7 @@ export async function runScheduledNotifications(
     const pat = await decryptCanvasToken(
       currentUser.encryptedCanvasToken,
       env.TOKEN_ENCRYPTION_KEY,
+      currentUser.userId,
     );
     if (!pat) {
       continue;
