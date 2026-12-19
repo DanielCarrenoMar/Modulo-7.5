@@ -4,10 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
-import {
-  getStoredCustomEvents,
-  saveCustomEvents,
-} from "../../lib/sync/db.ts";
+import { getStoredCustomEvents, saveCustomEvents } from "../../lib/sync/db.ts";
 import {
   authenticateWithPat,
   setNavigatorOnline,

@@ -101,9 +101,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
     expect(reminderSwitch).toHaveAttribute("aria-checked", "false");
     expect(feedSwitch).toHaveAttribute("aria-checked", "false");
 
-    const switchIds = screen
-      .getAllByRole("switch")
-      .map((element) => element.getAttribute("id"));
+    const switchIds = screen.getAllByRole("switch").map((element) => element.getAttribute("id"));
     expect(switchIds.slice(0, 5)).toEqual([
       "push-reminders-switch",
       "push-grades-switch",
@@ -338,10 +336,9 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
     await user.click(screen.getByRole("link", { name: /notificaciones/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole("switch", { name: /calificaci[oó]n|calificaciones|notas|push/i })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      );
+      expect(
+        screen.getByRole("switch", { name: /calificaci[oó]n|calificaciones|notas|push/i }),
+      ).toHaveAttribute("aria-checked", "true");
       expect(screen.getByRole("switch", { name: /recordatorios/i })).toHaveAttribute(
         "aria-checked",
         "false",

@@ -63,8 +63,12 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
     const user = userEvent.setup();
     const firstRender = await authenticateWithPat(user);
     await user.click(getLinkOrButton(/ajustes/i));
-    const firstLocalStorageLink = await screen.findByRole("link", { name: /almacenamiento local/i });
-    expect(within(firstLocalStorageLink).getByText(/\d{1,2}\/\d{1,2}\/\d{2,4}/)).toBeInTheDocument();
+    const firstLocalStorageLink = await screen.findByRole("link", {
+      name: /almacenamiento local/i,
+    });
+    expect(
+      within(firstLocalStorageLink).getByText(/\d{1,2}\/\d{1,2}\/\d{2,4}/),
+    ).toBeInTheDocument();
 
     firstRender.unmount();
     setNavigatorOnline(false);
@@ -80,8 +84,12 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
     const secondLocalStorageLink = await screen.findByRole("link", {
       name: /almacenamiento local/i,
     });
-    expect(within(secondLocalStorageLink).getByText(/\d{1,2}\/\d{1,2}\/\d{2,4}/)).toBeInTheDocument();
-    expect(within(secondLocalStorageLink).queryByText(/última sincronización/i)).not.toBeInTheDocument();
+    expect(
+      within(secondLocalStorageLink).getByText(/\d{1,2}\/\d{1,2}\/\d{2,4}/),
+    ).toBeInTheDocument();
+    expect(
+      within(secondLocalStorageLink).queryByText(/última sincronización/i),
+    ).not.toBeInTheDocument();
     expect(await screen.findAllByText(/última sincronización:/i)).toHaveLength(1);
   });
 

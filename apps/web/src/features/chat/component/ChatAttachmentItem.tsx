@@ -7,27 +7,9 @@ import {
 
 export type AttachmentKind = "image" | "audio" | "file";
 
-const IMAGE_EXTENSIONS = new Set([
-  "png",
-  "jpg",
-  "jpeg",
-  "gif",
-  "webp",
-  "svg",
-  "avif",
-  "bmp",
-]);
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"]);
 
-const AUDIO_EXTENSIONS = new Set([
-  "mp3",
-  "wav",
-  "ogg",
-  "m4a",
-  "aac",
-  "opus",
-  "webm",
-  "flac",
-]);
+const AUDIO_EXTENSIONS = new Set(["mp3", "wav", "ogg", "m4a", "aac", "opus", "webm", "flac"]);
 
 function extractExtension(rawName: string | undefined): string {
   if (!rawName) {
@@ -69,12 +51,9 @@ function useAttachmentMediaUrl(
   token: string,
   enabled: boolean,
 ): { mediaUrl: string | null; isLoading: boolean } {
-  const isDirectUrl =
-    attachment.url.startsWith("blob:") || attachment.url.startsWith("data:");
+  const isDirectUrl = attachment.url.startsWith("blob:") || attachment.url.startsWith("data:");
   const needsFetch = enabled && !isDirectUrl && Boolean(token);
-  const [resolved, setResolved] = useState<{ sourceUrl: string; mediaUrl: string } | null>(
-    null,
-  );
+  const [resolved, setResolved] = useState<{ sourceUrl: string; mediaUrl: string } | null>(null);
 
   useEffect(() => {
     if (!needsFetch) {
@@ -147,8 +126,7 @@ export function ChatAttachmentItem({
   const { mediaUrl, isLoading } = useAttachmentMediaUrl(attachment, token, isMedia);
   const [mediaError, setMediaError] = useState(false);
 
-  const fileName =
-    attachment.display_name || attachment.filename || `Archivo #${attachment.id}`;
+  const fileName = attachment.display_name || attachment.filename || `Archivo #${attachment.id}`;
 
   if (kind === "image" && !mediaError) {
     if (isLoading || !mediaUrl) {

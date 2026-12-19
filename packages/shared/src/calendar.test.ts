@@ -345,15 +345,15 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
     expect(getCalendarDaysRemaining("2026-11-28T12:00:00-04:00", now)).toBe(-3);
     expect(formatCalendarDaysRemaining(-3)).toBe("Venció hace 3 días");
 
-    expect(
-      prependCalendarDaysRemaining("Mié 2 dic", "2026-12-02T00:00:00-04:00", now),
-    ).toBe("Mañana · Mié 2 dic");
-    expect(
-      prependCalendarDaysRemaining("Dom 6 dic", "2026-12-06T12:00:00-04:00", now),
-    ).toBe("En 5 días · Dom 6 dic");
-    expect(
-      prependCalendarDaysRemaining("Mar 1 dic", "2026-12-01T23:59:00-04:00", now),
-    ).toBe("Hoy · Mar 1 dic");
+    expect(prependCalendarDaysRemaining("Mié 2 dic", "2026-12-02T00:00:00-04:00", now)).toBe(
+      "Mañana · Mié 2 dic",
+    );
+    expect(prependCalendarDaysRemaining("Dom 6 dic", "2026-12-06T12:00:00-04:00", now)).toBe(
+      "En 5 días · Dom 6 dic",
+    );
+    expect(prependCalendarDaysRemaining("Mar 1 dic", "2026-12-01T23:59:00-04:00", now)).toBe(
+      "Hoy · Mar 1 dic",
+    );
   });
 
   it("groups calendar events by Monday-based week separators", () => {

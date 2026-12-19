@@ -30,9 +30,7 @@ async function getSyncedPreferences(): Promise<PreferencesSnapshot> {
   };
 }
 
-async function saveSyncedPreferences(
-  preferences: SyncedPreferences,
-): Promise<PreferencesSnapshot> {
+async function saveSyncedPreferences(preferences: SyncedPreferences): Promise<PreferencesSnapshot> {
   setStoredSyncedPreferences(preferences);
   setRecentFiles(preferences.recentFiles);
   return {

@@ -20,10 +20,7 @@ import {
 } from "@modulo7/shared";
 import { getStoredPat, setPatExpired } from "../auth/canvasSession.ts";
 import { createCanvasApiError, isCanvasApiError } from "./errors.ts";
-import {
-  scheduleCanvasRequest,
-  type CanvasRequestPriority,
-} from "./requestScheduler.ts";
+import { scheduleCanvasRequest, type CanvasRequestPriority } from "./requestScheduler.ts";
 
 export interface CanvasRepositoryOptions {
   priority?: CanvasRequestPriority;

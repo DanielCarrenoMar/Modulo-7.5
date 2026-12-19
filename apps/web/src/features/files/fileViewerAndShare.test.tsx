@@ -534,10 +534,7 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
 
   it("applies the parent course's header accent color to the file viewer header", async () => {
     const user = userEvent.setup();
-    localStorage.setItem(
-      "modulo7:course-colors",
-      JSON.stringify({ course_101: "#E0492B" }),
-    );
+    localStorage.setItem("modulo7:course-colors", JSON.stringify({ course_101: "#E0492B" }));
     mswServer.use(
       http.get("*/canvas/api/v1/files/9001/download*", () =>
         HttpResponse.arrayBuffer(createMinimalPdfBytes().slice().buffer, {
@@ -567,9 +564,7 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
     const createObjectUrlSpy = vi
       .spyOn(URL, "createObjectURL")
       .mockReturnValue("blob:mock-download");
-    const revokeObjectUrlSpy = vi
-      .spyOn(URL, "revokeObjectURL")
-      .mockImplementation(() => {});
+    const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     const anchorClickSpy = vi
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => {});

@@ -32,9 +32,7 @@ async function getSyncedPreferences(): Promise<PreferencesSnapshot> {
   };
 }
 
-async function saveSyncedPreferences(
-  preferences: SyncedPreferences,
-): Promise<PreferencesSnapshot> {
+async function saveSyncedPreferences(preferences: SyncedPreferences): Promise<PreferencesSnapshot> {
   const token = getStoredPat() ?? "";
   const normalizedRecentFiles = normalizeRecentFiles(preferences.recentFiles);
   const response = await updateGlobalStateOnWorker(token, {

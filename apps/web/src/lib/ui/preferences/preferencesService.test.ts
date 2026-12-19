@@ -17,7 +17,11 @@ import {
   toggleCourseExpandedModule,
   updateDevicePreferences,
 } from "./preferencesService.ts";
-import { getRecentFiles, recordRecentFile, type RecentFileEntry } from "../../domain/recentFilesStore.ts";
+import {
+  getRecentFiles,
+  recordRecentFile,
+  type RecentFileEntry,
+} from "../../domain/recentFilesStore.ts";
 import {
   clearStoredSyncedPreferences,
   DEFAULT_PUSH_PREFERENCES,
@@ -30,10 +34,11 @@ import {
 } from "./preferencesStore.ts";
 
 describe("preferencesService", () => {
-  let remoteState: { expandedModules?: Record<string, number[]>; recentFiles?: RecentFileEntry[] } = {
-    expandedModules: {},
-    recentFiles: [],
-  };
+  let remoteState: { expandedModules?: Record<string, number[]>; recentFiles?: RecentFileEntry[] } =
+    {
+      expandedModules: {},
+      recentFiles: [],
+    };
   let putCalls = 0;
 
   beforeEach(() => {
@@ -90,7 +95,10 @@ describe("preferencesService", () => {
     await toggleCourseExpandedModule(101, 20);
     await toggleCourseExpandedModule(202, 30);
 
-    expect(remoteState).toEqual({ expandedModules: { "101": [10, 20], "202": [30] }, recentFiles: [] });
+    expect(remoteState).toEqual({
+      expandedModules: { "101": [10, 20], "202": [30] },
+      recentFiles: [],
+    });
     expect(getSyncedPreferencesPayload()).toEqual({
       expandedModules: { "101": [10, 20], "202": [30] },
       recentFiles: [],

@@ -191,9 +191,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
 
     await user.click(screen.getByRole("button", { name: /^volver$/i }));
     await user.click(await screen.findByRole("button", { name: /^todos$/i }));
-    expect(await screen.findByTestId("favorite-course-wrapper-99")).toHaveClass(
-      "border-amber-400",
-    );
+    expect(await screen.findByTestId("favorite-course-wrapper-99")).toHaveClass("border-amber-400");
   });
 
   it("rolls back optimistic unfavorite and shows an error message when DELETE fails", async () => {
@@ -293,9 +291,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
       "src",
       "https://modulo7.ucab.edu.ve/images/courses/101-cover.jpg",
     );
-    expect(
-      screen.queryByRole("img", { name: "Sistemas Distribuidos" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Sistemas Distribuidos" })).not.toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByTestId("course-tab-frame-102")).toHaveStyle({
         backgroundColor: "rgb(194, 94, 0)",

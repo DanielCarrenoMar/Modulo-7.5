@@ -19,7 +19,9 @@ describe("dashboard recent files section", () => {
         coursesList.compareDocumentPosition(recentSection) & Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
-    expect(within(recentSection).getByText(/aún no has abierto ningún archivo/i)).toBeInTheDocument();
+    expect(
+      within(recentSection).getByText(/aún no has abierto ningún archivo/i),
+    ).toBeInTheDocument();
   });
 
   it("shows up to 4 most recently opened files below the course cards and navigates on click", async () => {

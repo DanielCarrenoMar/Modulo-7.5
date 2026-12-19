@@ -448,9 +448,7 @@ export function NotificationSettingsPage() {
         />
         <div>
           <div className="px-4 pt-3.5 pb-1">
-            <p className="text-sm font-semibold text-[var(--text-primary)]">
-              Cambios en módulos
-            </p>
+            <p className="text-sm font-semibold text-[var(--text-primary)]">Cambios en módulos</p>
           </div>
           <div className="divide-y divide-[var(--surface-border)]/50">
             <SwitchRow

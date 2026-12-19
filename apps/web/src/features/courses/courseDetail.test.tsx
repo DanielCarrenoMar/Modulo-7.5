@@ -972,10 +972,9 @@ describe("course detail view, in-app sanitized content, and external redirects",
     await waitFor(() => {
       expect(putColorBody).toBeDefined();
     });
-    const storedColors = JSON.parse(localStorage.getItem("modulo7:course-colors") ?? "{}") as Record<
-      string,
-      string
-    >;
+    const storedColors = JSON.parse(
+      localStorage.getItem("modulo7:course-colors") ?? "{}",
+    ) as Record<string, string>;
     expect(storedColors.course_101).toBe(putColorBody?.hexcode);
 
     // Navigating to an assignment (submodule without actions) restores Novedades

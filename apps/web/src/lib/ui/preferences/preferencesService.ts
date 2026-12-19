@@ -120,10 +120,7 @@ export async function reconcileCourseExpandedModules(
   }
 }
 
-export async function clearCourseExpandedModules(
-  courseId: number,
-  token?: string,
-): Promise<void> {
+export async function clearCourseExpandedModules(courseId: number, token?: string): Promise<void> {
   const before = getExpandedModulesMap();
   clearExpandedModulesForCourseInStore(courseId);
   const after = getExpandedModulesMap();

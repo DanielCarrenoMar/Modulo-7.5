@@ -669,7 +669,9 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     fireEvent.pointerUp(msgRow!, { clientX: 50, clientY: 102, pointerId: 1 });
 
     expect(await screen.findByText(/Respondiendo a María Gómez/i)).toBeInTheDocument();
-    expect(screen.getAllByText("Desliza este mensaje para responder").length).toBeGreaterThanOrEqual(2);
+    expect(
+      screen.getAllByText("Desliza este mensaje para responder").length,
+    ).toBeGreaterThanOrEqual(2);
   });
 
   it("renders image and audio attachments inline, opens large image preview on click, and provides a 3-dots menu to download", async () => {
@@ -748,7 +750,9 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     expect(within(dialog).getByRole("img", { name: "pizarra.png" })).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: /cerrar vista previa/i }));
-    expect(screen.queryByRole("dialog", { name: /vista previa de imagen/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: /vista previa de imagen/i }),
+    ).not.toBeInTheDocument();
 
     // 3-dots menu on the message allows downloading the attachment
     const menuButtons = screen.getAllByRole("button", { name: /opciones del mensaje/i });

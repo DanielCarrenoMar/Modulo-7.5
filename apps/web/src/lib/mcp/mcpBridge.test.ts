@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  clearMcpSession,
-  getStoredMcpSession,
-  setStoredMcpSession,
-} from "../auth/mcpSession.ts";
+import { clearMcpSession, getStoredMcpSession, setStoredMcpSession } from "../auth/mcpSession.ts";
 import {
   checkMcpBridgeHealth,
   MCP_BRIDGE_STORAGE_KEY,
@@ -71,7 +67,12 @@ describe("mcpBridge implicit pairing with mcpSession", () => {
       const url = String(input);
       if (url.endsWith("/pair")) {
         return new Response(
-          JSON.stringify({ ok: true, paired: true, client_id: "test-client-1", token: "fresh-tok" }),
+          JSON.stringify({
+            ok: true,
+            paired: true,
+            client_id: "test-client-1",
+            token: "fresh-tok",
+          }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
@@ -108,7 +109,12 @@ describe("mcpBridge implicit pairing with mcpSession", () => {
       }
       if (url.endsWith("/pair")) {
         return new Response(
-          JSON.stringify({ ok: true, paired: true, client_id: "test-client-1", token: "tok-health" }),
+          JSON.stringify({
+            ok: true,
+            paired: true,
+            client_id: "test-client-1",
+            token: "tok-health",
+          }),
           { status: 200 },
         );
       }

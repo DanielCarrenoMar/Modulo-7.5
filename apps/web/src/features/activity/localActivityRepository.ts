@@ -1,4 +1,7 @@
-import { getStoredLastSeenActivityAt, setStoredLastSeenActivityAt } from "../../lib/domain/activityStore.ts";
+import {
+  getStoredLastSeenActivityAt,
+  setStoredLastSeenActivityAt,
+} from "../../lib/domain/activityStore.ts";
 import type { ActivityRepository } from "./activityRepository.ts";
 
 function getLastSeenActivityAt(): Promise<string | null> {

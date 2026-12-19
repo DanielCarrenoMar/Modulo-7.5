@@ -1,14 +1,6 @@
 import { assignmentsToCalendarEvents, customEventsToCalendarEvents } from "@modulo7/shared";
-import {
-  getAllStoredCustomEvents,
-  getDeletedCalendarEventUids,
-  getModulo7Db,
-} from "../sync/db.ts";
-import {
-  fetchMcpBridgeWithAuth,
-  getMcpBridgeConfig,
-  normalizeMcpBridgeUrl,
-} from "./mcpBridge.ts";
+import { getAllStoredCustomEvents, getDeletedCalendarEventUids, getModulo7Db } from "../sync/db.ts";
+import { fetchMcpBridgeWithAuth, getMcpBridgeConfig, normalizeMcpBridgeUrl } from "./mcpBridge.ts";
 
 export interface McpLibrarySyncResult {
   ok: boolean;

@@ -226,7 +226,10 @@ export function MessageList({
     }
   }
 
-  function handleBubblePointerUp(event: PointerEvent<HTMLDivElement>, msg: CanvasConversationMessage) {
+  function handleBubblePointerUp(
+    event: PointerEvent<HTMLDivElement>,
+    msg: CanvasConversationMessage,
+  ) {
     clearLongPressTimer();
     const track = swipeTrackRef.current;
     if (track?.active && track.messageId === msg.id) {
@@ -355,237 +358,241 @@ export function MessageList({
                           isMine ? "justify-end" : "justify-start"
                         }`}
                       >
-                      {isSwiping ? (
-                        <span
-                          aria-hidden="true"
-                          style={{
-                            opacity: Math.min(1, Math.abs(swipeOffset) / SWIPE_REPLY_THRESHOLD_PX),
-                            transform: `scale(${swipeReady ? 1.05 : 0.9})`,
-                          }}
-                          className={`pointer-events-none absolute right-2 top-1/2 z-0 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full shadow-xs transition-colors ${
-                            swipeReady
-                              ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                              : "border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)]"
-                          }`}
-                        >
-                          <ArrowBendUpLeft className="h-4 w-4" weight="bold" />
-                        </span>
-                      ) : null}
-                      {selectionMode ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onToggleSelectMessage(msg.id);
-                          }}
-                          aria-label={
-                            isSelected
-                              ? "Deseleccionar mensaje completo"
-                              : "Seleccionar mensaje completo"
-                          }
-                          aria-pressed={isSelected}
-                          className="absolute inset-0 z-10 cursor-pointer rounded-xl bg-transparent"
-                        />
-                      ) : null}
-
-                      <span
-                        aria-hidden="true"
-                        className={`mb-1 inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border transition-all duration-200 ease-out ${
-                          selectionMode
-                            ? "mr-2 h-5 w-5 scale-100 opacity-100"
-                            : "mr-0 h-5 w-0 scale-50 border-transparent opacity-0"
-                        } ${
-                          isSelected
-                            ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                            : "border-[var(--surface-border)] bg-[var(--surface-card)]"
-                        }`}
-                      >
-                        <Check
-                          aria-hidden="true"
-                          className={`h-3 w-3 transition-transform duration-150 ${
-                            isSelected ? "scale-100" : "scale-0"
-                          }`}
-                        />
-                      </span>
-
-                      <div
-                        style={
-                          isSwiping ? { transform: `translateX(${swipeOffset}px)` } : undefined
-                        }
-                        className={`relative min-w-0 max-w-[85%] sm:max-w-[75%] ${
-                          isSwiping ? "" : "transition-transform duration-150 ease-out"
-                        }`}
-                      >
-                        <div
-                          className={`relative min-w-0 space-y-1.5 overflow-hidden break-words px-3.5 py-2 text-sm shadow-xs select-text ${bubbleCorners} ${
-                            isMine
-                              ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
-                              : "border border-[var(--surface-border)]/80 bg-[var(--surface-card)] text-[var(--text-primary)]"
-                          } ${selectionMode ? "select-none" : ""}`}
-                        >
-                        {isGroup && !isMine && isFirstInGroup ? (
-                          <p className="text-[11px] font-bold text-[var(--brand-secondary)]">
-                            {senderName}
-                          </p>
-                        ) : null}
-
-                        {reply ? (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onJumpToMessage(reply.messageId);
+                        {isSwiping ? (
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              opacity: Math.min(
+                                1,
+                                Math.abs(swipeOffset) / SWIPE_REPLY_THRESHOLD_PX,
+                              ),
+                              transform: `scale(${swipeReady ? 1.05 : 0.9})`,
                             }}
-                            className={`EmbeddedMessage flex w-full min-w-0 flex-col overflow-hidden rounded-lg border-l-3 px-2.5 py-1.5 text-left text-xs transition ${
-                              isMine
-                                ? "border-white/80 bg-black/15 text-[var(--brand-primary-fg)] hover:bg-black/25"
-                                : "border-[var(--brand-primary)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+                            className={`pointer-events-none absolute right-2 top-1/2 z-0 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full shadow-xs transition-colors ${
+                              swipeReady
+                                ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                                : "border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)]"
                             }`}
                           >
-                            <span className="truncate font-bold">{reply.authorName}</span>
-                            <span className="truncate opacity-85">
-                              {reply.preview || "Mensaje citado"}
-                            </span>
-                          </button>
+                            <ArrowBendUpLeft className="h-4 w-4" weight="bold" />
+                          </span>
+                        ) : null}
+                        {selectionMode ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onToggleSelectMessage(msg.id);
+                            }}
+                            aria-label={
+                              isSelected
+                                ? "Deseleccionar mensaje completo"
+                                : "Seleccionar mensaje completo"
+                            }
+                            aria-pressed={isSelected}
+                            className="absolute inset-0 z-10 cursor-pointer rounded-xl bg-transparent"
+                          />
                         ) : null}
 
-                        {sharedCalendar ? (
-                          <div className="space-y-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] p-3 text-left text-[var(--text-primary)]">
-                            <p className="text-xs font-bold text-[var(--brand-secondary)]">
-                              {sharedCalendar.calendarName || "Calendario compartido"}
-                            </p>
-                            <ul className="space-y-1 text-xs">
-                              {sharedCalendar.events
-                                .slice(0, MAX_SHARED_CALENDAR_PREVIEW_EVENTS)
-                                .map((evt, idx) => (
-                                  <li key={`${evt.title}-${idx}`} className="flex flex-col">
-                                    <span className="font-semibold">{evt.title}</span>
-                                    <span className="text-[11px] text-[var(--text-secondary)]">
-                                      {formatUtcMinus4DateInput(evt.dueAt) || evt.dueAt}
-                                      {evt.courseName ? ` · ${evt.courseName}` : ""}
-                                      {typeof evt.weightPercent === "number"
-                                        ? ` · ${evt.weightPercent}%`
-                                        : ""}
-                                    </span>
-                                  </li>
-                                ))}
-                            </ul>
-                            {sharedCalendar.events.length > MAX_SHARED_CALENDAR_PREVIEW_EVENTS ? (
-                              <p className="text-[11px] font-medium text-[var(--text-secondary)]">
-                                {`y ${sharedCalendar.events.length - MAX_SHARED_CALENDAR_PREVIEW_EVENTS} más...`}
+                        <span
+                          aria-hidden="true"
+                          className={`mb-1 inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border transition-all duration-200 ease-out ${
+                            selectionMode
+                              ? "mr-2 h-5 w-5 scale-100 opacity-100"
+                              : "mr-0 h-5 w-0 scale-50 border-transparent opacity-0"
+                          } ${
+                            isSelected
+                              ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                              : "border-[var(--surface-border)] bg-[var(--surface-card)]"
+                          }`}
+                        >
+                          <Check
+                            aria-hidden="true"
+                            className={`h-3 w-3 transition-transform duration-150 ${
+                              isSelected ? "scale-100" : "scale-0"
+                            }`}
+                          />
+                        </span>
+
+                        <div
+                          style={
+                            isSwiping ? { transform: `translateX(${swipeOffset}px)` } : undefined
+                          }
+                          className={`relative min-w-0 max-w-[85%] sm:max-w-[75%] ${
+                            isSwiping ? "" : "transition-transform duration-150 ease-out"
+                          }`}
+                        >
+                          <div
+                            className={`relative min-w-0 space-y-1.5 overflow-hidden break-words px-3.5 py-2 text-sm shadow-xs select-text ${bubbleCorners} ${
+                              isMine
+                                ? "bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                                : "border border-[var(--surface-border)]/80 bg-[var(--surface-card)] text-[var(--text-primary)]"
+                            } ${selectionMode ? "select-none" : ""}`}
+                          >
+                            {isGroup && !isMine && isFirstInGroup ? (
+                              <p className="text-[11px] font-bold text-[var(--brand-secondary)]">
+                                {senderName}
                               </p>
                             ) : null}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onRequestImportCalendar(cardKey, sharedCalendar);
-                              }}
-                              className="w-full rounded-lg bg-[var(--brand-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
-                            >
-                              {isImported ? "Agregado al calendario" : "Agregar al calendario"}
-                            </button>
-                          </div>
-                        ) : textWithoutReply ? (
-                          <ChatMessageContent text={textWithoutReply} isMine={isMine} />
-                        ) : null}
 
-                        {hasAttachments ? (
-                          <ul className="space-y-1.5 pt-0.5">
-                            {attachments.map((att) => (
-                              <li key={att.id}>
-                                <ChatAttachmentItem
-                                  attachment={att}
-                                  token={token}
-                                  isMine={isMine}
-                                  onDownloadAttachment={onDownloadAttachment}
-                                  onPreviewImage={(src, alt, attachment) => {
-                                    setPreviewImage({ src, alt, attachment });
-                                  }}
-                                />
-                              </li>
-                            ))}
-                          </ul>
-                        ) : null}
-
-                        <div className="flex items-center justify-end gap-1.5">
-                          {hasAttachments && !selectionMode ? (
-                            <div data-message-menu-root className="inline-flex">
+                            {reply ? (
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setOpenMenuMessageId((prev) =>
-                                    prev === msg.id ? null : msg.id,
-                                  );
+                                  onJumpToMessage(reply.messageId);
                                 }}
-                                aria-label="Opciones del mensaje"
-                                aria-haspopup="menu"
-                                aria-expanded={isMenuOpen}
-                                title="Opciones del mensaje"
-                                className={`inline-flex h-5 w-5 items-center justify-center rounded-full transition ${
+                                className={`EmbeddedMessage flex w-full min-w-0 flex-col overflow-hidden rounded-lg border-l-3 px-2.5 py-1.5 text-left text-xs transition ${
                                   isMine
-                                    ? "text-[var(--brand-primary-fg)]/80 hover:bg-black/15 hover:text-[var(--brand-primary-fg)]"
-                                    : "text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                                    ? "border-white/80 bg-black/15 text-[var(--brand-primary-fg)] hover:bg-black/25"
+                                    : "border-[var(--brand-primary)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
                                 }`}
                               >
-                                <DotsThree
-                                  aria-hidden="true"
-                                  className="h-3.5 w-3.5"
-                                  weight="bold"
-                                />
+                                <span className="truncate font-bold">{reply.authorName}</span>
+                                <span className="truncate opacity-85">
+                                  {reply.preview || "Mensaje citado"}
+                                </span>
                               </button>
-                            </div>
-                          ) : null}
+                            ) : null}
 
-                          <p
-                            className={`text-right text-[10px] ${
-                              isMine ? "opacity-80" : "text-[var(--text-secondary)]"
-                            }`}
-                          >
-                            {formatMessageTime(msg.created_at)}
-                          </p>
-                        </div>
-                        </div>
-
-                        {isMenuOpen && hasAttachments ? (
-                          <div
-                            data-message-menu-root
-                            role="menu"
-                            aria-label="Opciones de descarga"
-                            className={`absolute bottom-8 z-30 min-w-40 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-1 text-[var(--text-primary)] shadow-lg ${
-                              isMine ? "right-0" : "left-0"
-                            }`}
-                          >
-                            {attachments.map((att) => {
-                              const fileName =
-                                att.display_name || att.filename || `Archivo #${att.id}`;
-                              return (
+                            {sharedCalendar ? (
+                              <div className="space-y-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] p-3 text-left text-[var(--text-primary)]">
+                                <p className="text-xs font-bold text-[var(--brand-secondary)]">
+                                  {sharedCalendar.calendarName || "Calendario compartido"}
+                                </p>
+                                <ul className="space-y-1 text-xs">
+                                  {sharedCalendar.events
+                                    .slice(0, MAX_SHARED_CALENDAR_PREVIEW_EVENTS)
+                                    .map((evt, idx) => (
+                                      <li key={`${evt.title}-${idx}`} className="flex flex-col">
+                                        <span className="font-semibold">{evt.title}</span>
+                                        <span className="text-[11px] text-[var(--text-secondary)]">
+                                          {formatUtcMinus4DateInput(evt.dueAt) || evt.dueAt}
+                                          {evt.courseName ? ` · ${evt.courseName}` : ""}
+                                          {typeof evt.weightPercent === "number"
+                                            ? ` · ${evt.weightPercent}%`
+                                            : ""}
+                                        </span>
+                                      </li>
+                                    ))}
+                                </ul>
+                                {sharedCalendar.events.length >
+                                MAX_SHARED_CALENDAR_PREVIEW_EVENTS ? (
+                                  <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+                                    {`y ${sharedCalendar.events.length - MAX_SHARED_CALENDAR_PREVIEW_EVENTS} más...`}
+                                  </p>
+                                ) : null}
                                 <button
-                                  key={att.id}
                                   type="button"
-                                  role="menuitem"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setOpenMenuMessageId(null);
-                                    onDownloadAttachment(att);
+                                    onRequestImportCalendar(cardKey, sharedCalendar);
                                   }}
-                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition hover:bg-[var(--surface-hover)]"
+                                  className="w-full rounded-lg bg-[var(--brand-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
                                 >
-                                  <FileArrowDown
-                                    aria-hidden="true"
-                                    className="h-4 w-4 shrink-0"
-                                  />
-                                  <span className="truncate">
-                                    {attachments.length === 1
-                                      ? "Descargar"
-                                      : `Descargar ${fileName}`}
-                                  </span>
+                                  {isImported ? "Agregado al calendario" : "Agregar al calendario"}
                                 </button>
-                              );
-                            })}
+                              </div>
+                            ) : textWithoutReply ? (
+                              <ChatMessageContent text={textWithoutReply} isMine={isMine} />
+                            ) : null}
+
+                            {hasAttachments ? (
+                              <ul className="space-y-1.5 pt-0.5">
+                                {attachments.map((att) => (
+                                  <li key={att.id}>
+                                    <ChatAttachmentItem
+                                      attachment={att}
+                                      token={token}
+                                      isMine={isMine}
+                                      onDownloadAttachment={onDownloadAttachment}
+                                      onPreviewImage={(src, alt, attachment) => {
+                                        setPreviewImage({ src, alt, attachment });
+                                      }}
+                                    />
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
+
+                            <div className="flex items-center justify-end gap-1.5">
+                              {hasAttachments && !selectionMode ? (
+                                <div data-message-menu-root className="inline-flex">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setOpenMenuMessageId((prev) =>
+                                        prev === msg.id ? null : msg.id,
+                                      );
+                                    }}
+                                    aria-label="Opciones del mensaje"
+                                    aria-haspopup="menu"
+                                    aria-expanded={isMenuOpen}
+                                    title="Opciones del mensaje"
+                                    className={`inline-flex h-5 w-5 items-center justify-center rounded-full transition ${
+                                      isMine
+                                        ? "text-[var(--brand-primary-fg)]/80 hover:bg-black/15 hover:text-[var(--brand-primary-fg)]"
+                                        : "text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                                    }`}
+                                  >
+                                    <DotsThree
+                                      aria-hidden="true"
+                                      className="h-3.5 w-3.5"
+                                      weight="bold"
+                                    />
+                                  </button>
+                                </div>
+                              ) : null}
+
+                              <p
+                                className={`text-right text-[10px] ${
+                                  isMine ? "opacity-80" : "text-[var(--text-secondary)]"
+                                }`}
+                              >
+                                {formatMessageTime(msg.created_at)}
+                              </p>
+                            </div>
                           </div>
-                        ) : null}
-                      </div>
+
+                          {isMenuOpen && hasAttachments ? (
+                            <div
+                              data-message-menu-root
+                              role="menu"
+                              aria-label="Opciones de descarga"
+                              className={`absolute bottom-8 z-30 min-w-40 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-1 text-[var(--text-primary)] shadow-lg ${
+                                isMine ? "right-0" : "left-0"
+                              }`}
+                            >
+                              {attachments.map((att) => {
+                                const fileName =
+                                  att.display_name || att.filename || `Archivo #${att.id}`;
+                                return (
+                                  <button
+                                    key={att.id}
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setOpenMenuMessageId(null);
+                                      onDownloadAttachment(att);
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition hover:bg-[var(--surface-hover)]"
+                                  >
+                                    <FileArrowDown
+                                      aria-hidden="true"
+                                      className="h-4 w-4 shrink-0"
+                                    />
+                                    <span className="truncate">
+                                      {attachments.length === 1
+                                        ? "Descargar"
+                                        : `Descargar ${fileName}`}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : null}
+                        </div>
                       </div>
                     </div>
                   );

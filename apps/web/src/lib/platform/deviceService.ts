@@ -1,8 +1,5 @@
 import { useSyncExternalStore } from "react";
-import {
-  getNotificationPermissionState,
-  type NotificationPermissionState,
-} from "./pushApi.ts";
+import { getNotificationPermissionState, type NotificationPermissionState } from "./pushApi.ts";
 import {
   getNavigatorOnline,
   getNetworkConnectionInfo,
