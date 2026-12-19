@@ -1,0 +1,45 @@
+<svg version="1.2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 850" width="64" height="64">
+	<defs>
+		<clipPath clipPathUnits="userSpaceOnUse" id="cp1">
+			<path d="m0 0h850v850h-850z"/>
+		</clipPath>
+		<linearGradient id="hat-red" x1="25%" y1="10%" x2="85%" y2="90%">
+			<stop offset="0%" stop-color="#ef233c"/>
+			<stop offset="55%" stop-color="#d90429"/>
+			<stop offset="100%" stop-color="#9b0a1f"/>
+		</linearGradient>
+		<linearGradient id="hat-fur" x1="50%" y1="0%" x2="50%" y2="100%">
+			<stop offset="0%" stop-color="#ffffff"/>
+			<stop offset="72%" stop-color="#f4f7fb"/>
+			<stop offset="100%" stop-color="#dce4f0"/>
+		</linearGradient>
+		<radialGradient id="hat-pom" cx="38%" cy="32%" r="65%">
+			<stop offset="0%" stop-color="#ffffff"/>
+			<stop offset="70%" stop-color="#f4f7fb"/>
+			<stop offset="100%" stop-color="#d6dfec"/>
+		</radialGradient>
+	</defs>
+	<style>
+		.s0 { fill: #ffffff }
+	</style>
+	<g id="Page 1" clip-path="url(#cp1)">
+		<g id="logo-mark" transform="translate(102 198) scale(0.76)">
+			<path id="Path 7" fill-rule="evenodd" class="s0" d="m176.04 95.33l102.7 154.33v351.24l-102.7 154.31v94.99h-29.7v-97.03l-101.34-152.27v-351.24l101.34-152.29v-97.37h29.7zm264.09 1.03l102 153.29v351.24l-102 153.28v96.03h-29.7v-96.03l-102-153.28v-351.24l102-153.31v-96.34h29.7zm263.36-0.07l102.02 153.36v351.24l-102.02 153.33v95.97h-29.7v-96.07l-102-153.23v-351.24l102-153.26v-96.4h29.7z"/>
+		</g>
+		<g id="santa-hat">
+			<!-- Red hat body & drooping tail -->
+			<path fill="url(#hat-red)" d="M205 222 C238 82 395 20 545 55 C658 82 728 158 738 254 C720 266 688 265 672 252 C648 212 628 176 594 156 C604 186 608 214 608 244 Z"/>
+			<!-- Fold shadow for depth -->
+			<path fill="#7a0618" fill-opacity="0.45" d="M594 156 C572 136 538 122 505 118 C545 138 575 162 590 194 C600 182 602 168 594 156 Z"/>
+			<!-- Soft velvet highlight -->
+			<path fill="#ff6b81" fill-opacity="0.28" d="M256 188 C288 106 392 58 498 68 C406 72 322 114 282 192 Z"/>
+			<!-- Subtle shadow under white fur brim to separate from white logo -->
+			<path fill="#0b0e14" fill-opacity="0.32" d="M174 234 C174 210 216 196 268 198 C352 190 466 194 556 214 C608 224 646 242 644 266 C642 292 602 302 545 292 C455 272 345 268 255 276 C198 280 172 264 174 234 Z"/>
+			<!-- White fur brim -->
+			<path fill="url(#hat-fur)" d="M170 218 C170 194 212 180 265 182 C350 174 465 178 555 198 C608 208 646 226 644 252 C642 278 602 288 545 278 C455 258 345 254 255 262 C198 266 168 250 170 218 Z"/>
+			<!-- Pom-pom subtle shadow & fluffy ball -->
+			<circle cx="718" cy="288" r="52" fill="#0b0e14" fill-opacity="0.24"/>
+			<circle cx="718" cy="278" r="52" fill="url(#hat-pom)"/>
+		</g>
+	</g>
+</svg>
