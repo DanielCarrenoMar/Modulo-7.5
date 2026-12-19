@@ -523,6 +523,55 @@ export function AppShell() {
       ? "text-slate-900"
       : "text-white"
     : "text-[var(--text-primary)]";
+  const headerSubtitleClass = activeHeaderColor
+    ? isLightHeaderColor
+      ? "text-slate-900/75"
+      : "text-white/80"
+    : "text-[var(--text-secondary)]";
+  const headerStatusSubtitle = !isOnline ? (
+    <div
+      aria-live="polite"
+      className={`flex min-w-0 items-center gap-1.5 text-[11px] leading-tight lg:text-xs ${headerSubtitleClass}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`h-2 w-2 shrink-0 rounded-full bg-[var(--danger)]${
+          activeHeaderColor && !isLightHeaderColor ? " ring-1 ring-white/70" : ""
+        }`}
+      />
+      <span className="shrink-0 font-medium">Sin conexión</span>
+      {lastSyncedLabel ? (
+        <>
+          <span aria-hidden="true" className="shrink-0">
+            ·
+          </span>
+          <span className="min-w-0 truncate">
+            <span className="hidden sm:inline">Última sincronización: </span>
+            {lastSyncedLabel}
+          </span>
+        </>
+      ) : null}
+    </div>
+  ) : activeDownload ? (
+    <div
+      aria-live="polite"
+      className={`flex min-w-0 items-center gap-1.5 text-[11px] leading-tight lg:text-xs ${headerSubtitleClass}`}
+    >
+      <span
+        aria-hidden="true"
+        className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500"
+      />
+      <span className="shrink-0 font-medium">
+        {activeDownload.kind === "drive_upload" ? "Subiendo a Drive" : "Descargando"}
+      </span>
+      <span aria-hidden="true" className="shrink-0">
+        ·
+      </span>
+      <span className="min-w-0 truncate" title={activeDownload.name}>
+        {activeDownload.name}
+      </span>
+    </div>
+  ) : null;
   const headerIconIdleClass = activeHeaderColor
     ? isLightHeaderColor
       ? "text-slate-900 hover:bg-slate-900/10"
@@ -697,11 +746,14 @@ export function AppShell() {
               className={`mx-auto flex ${contentWidth} items-center justify-between gap-3 px-4 py-3 lg:py-4 ${DESKTOP_CONTAINER_CLASS}`}
             >
               {isRootTab ? (
-                <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
                   <Modulo7Logo className="h-7 w-7 shrink-0 text-[var(--text-primary)] lg:hidden" />
-                  <h1 className="truncate text-xl font-bold tracking-tight text-[var(--text-primary)] lg:text-2xl">
-                    {pageTitle}
-                  </h1>
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <h1 className="truncate text-xl font-bold leading-tight tracking-tight text-[var(--text-primary)] lg:text-2xl">
+                      {pageTitle}
+                    </h1>
+                    {headerStatusSubtitle}
+                  </div>
                 </div>
               ) : (
                 <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -713,9 +765,14 @@ export function AppShell() {
                   >
                     <ArrowLeft weight="bold" aria-hidden="true" className="h-4 w-4" />
                   </button>
-                  <h1 className={`truncate text-lg font-bold tracking-tight ${headerTitleClass}`}>
-                    {pageTitle}
-                  </h1>
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <h1
+                      className={`truncate text-lg font-bold leading-tight tracking-tight ${headerTitleClass}`}
+                    >
+                      {pageTitle}
+                    </h1>
+                    {headerStatusSubtitle}
+                  </div>
                 </div>
               )}
 
@@ -816,51 +873,17 @@ export function AppShell() {
               </div>
             </div>
 
-            {!isOnline ? (
-              <div
-                aria-live="polite"
-                className={`mx-auto flex ${contentWidth} items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
-              >
-                <span className="inline-flex shrink-0 items-center gap-1.5 font-medium">
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--danger)]" />
-                  <span>Sin conexión</span>
-                </span>
-                {lastSyncedLabel ? (
-                  <span className="truncate text-right">
-                    Última sincronización: {lastSyncedLabel}
-                  </span>
-                ) : null}
-              </div>
-            ) : activeDownload ? (
-              <div
-                aria-live="polite"
-                className={`mx-auto ${contentWidth} space-y-1 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]/90 px-4 py-1.5 text-[11px] text-[var(--text-secondary)] lg:text-xs ${DESKTOP_CONTAINER_CLASS}`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[var(--text-primary)]">
-                    <span
-                      aria-hidden="true"
-                      className="h-2 w-2 animate-pulse rounded-full bg-emerald-500"
-                    />
-                    <span>
-                      {activeDownload.kind === "drive_upload" ? "Subiendo a Drive" : "Descargando"}
-                    </span>
-                  </span>
-                  <span className="min-w-0 truncate text-right" title={activeDownload.name}>
-                    {activeDownload.name}
-                  </span>
-                </div>
-                <progress
-                  aria-label={
-                    activeDownload.kind === "drive_upload"
-                      ? `Subiendo a Drive ${activeDownload.name}`
-                      : `Descargando ${activeDownload.name}`
-                  }
-                  max={100}
-                  value={activeDownload.percent ?? undefined}
-                  className="block h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-elevated)] [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-[var(--brand-primary)] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-[var(--surface-elevated)] [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-[var(--brand-primary)] [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-150"
-                />
-              </div>
+            {isOnline && activeDownload ? (
+              <progress
+                aria-label={
+                  activeDownload.kind === "drive_upload"
+                    ? `Subiendo a Drive ${activeDownload.name}`
+                    : `Descargando ${activeDownload.name}`
+                }
+                max={100}
+                value={activeDownload.percent ?? undefined}
+                className="absolute inset-x-0 bottom-0 block h-0.5 w-full overflow-hidden bg-[var(--surface-elevated)] [&::-moz-progress-bar]:bg-[var(--brand-primary)] [&::-webkit-progress-bar]:bg-[var(--surface-elevated)] [&::-webkit-progress-value]:bg-[var(--brand-primary)] [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-150"
+              />
             ) : null}
 
             {patExpired ? (

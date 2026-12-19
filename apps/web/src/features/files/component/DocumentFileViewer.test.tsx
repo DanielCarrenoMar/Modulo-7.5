@@ -1,14 +1,16 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { DocumentFileViewer } from "./DocumentFileViewer.tsx";
 
 const mockCommitPage = vi.fn<(page: string) => void>();
 const mockSearchChange = vi.fn<(query: string) => void>();
+let mockStartSearchClosed = false;
 
 function MockDocViewer({ documents }: { documents: Array<{ fileType?: string }> }) {
   // Track committed React state separately from direct DOM `.value` assignments.
   const committedInputRef = useRef("1");
+  const [searchOpen, setSearchOpen] = useState(!mockStartSearchClosed);
   const fileType = documents[0]?.fileType ?? "pdf";
   if (fileType !== "pdf") {
     return <div data-testid="mock-other-viewer" />;
@@ -44,24 +46,31 @@ function MockDocViewer({ documents }: { documents: Array<{ fileType?: string }> 
           title="Search"
           aria-label="Search"
           type="button"
+          onMouseDown={() => {
+            if (mockStartSearchClosed) {
+              setSearchOpen((prev) => !prev);
+            }
+          }}
         />
       </div>
       <div className="rdv-pdf-main-content" data-testid="pdf-scroll-container">
-        <div className="rdv-search-bar">
-          <input
-            type="text"
-            className="rdv-search-input"
-            defaultValue=""
-            onChange={(event) => mockSearchChange(event.target.value)}
-            aria-label="Search in document"
-          />
-          <button
-            type="button"
-            className="rdv-toolbar-btn"
-            title="Close search"
-            aria-label="Close search"
-          />
-        </div>
+        {searchOpen ? (
+          <div className="rdv-search-bar">
+            <input
+              type="text"
+              className="rdv-search-input"
+              defaultValue=""
+              onChange={(event) => mockSearchChange(event.target.value)}
+              aria-label="Search in document"
+            />
+            <button
+              type="button"
+              className="rdv-toolbar-btn"
+              title="Close search"
+              aria-label="Close search"
+            />
+          </div>
+        ) : null}
         <div className="rdv-pdf-document">
           <div className="react-pdf__Page" data-page-number="1">
             Page 1
@@ -255,6 +264,143 @@ describe("DocumentFileViewer visible page tracking", () => {
     expect(document.activeElement).toBe(searchToggleButton);
 
     fireEvent.click(searchToggleButton);
+    expect(document.activeElement).toBe(searchInput);
+  });
+
+  it("populates and focuses the PDF search input with selected text on Ctrl+F", async () => {
+    render(
+      <DocumentFileViewer
+        uri="blob:test-pdf"
+        fileType="pdf"
+        displayName="Apuntes.pdf"
+        fileKind="pdf"
+      />,
+    );
+
+    const searchInput = await screen.findByLabelText<HTMLInputElement>("Search in document");
+    const page1 = screen.getByText("Page 1");
+    const textNode = page1.firstChild!;
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.setStart(textNode, 0);
+    range.setEnd(textNode, 4);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+
+    mockSearchChange.mockClear();
+    fireEvent.keyDown(document, { key: "f", ctrlKey: true });
+
+    expect(searchInput.value).toBe("Page");
+    expect(mockSearchChange).toHaveBeenLastCalledWith("Page");
+    expect(document.activeElement).toBe(searchInput);
+
+    selection?.removeAllRanges();
+  });
+
+  it("opens, populates, and focuses the PDF search input with selected text on Cmd+F (macOS)", async () => {
+    mockStartSearchClosed = true;
+    try {
+      render(
+        <DocumentFileViewer
+          uri="blob:test-pdf"
+          fileType="pdf"
+          displayName="Apuntes.pdf"
+          fileKind="pdf"
+        />,
+      );
+
+      expect(screen.queryByLabelText("Search in document")).not.toBeInTheDocument();
+
+      const page2 = await screen.findByText("Page 2");
+      const textNode = page2.firstChild!;
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.setStart(textNode, 0);
+      range.setEnd(textNode, 6);
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+
+      mockSearchChange.mockClear();
+      const event = new KeyboardEvent("keydown", {
+        key: "f",
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      document.dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(true);
+
+      const searchInput = await screen.findByLabelText<HTMLInputElement>("Search in document");
+      await waitFor(() => {
+        expect(searchInput.value).toBe("Page 2");
+      });
+      expect(mockSearchChange).toHaveBeenLastCalledWith("Page 2");
+      expect(document.activeElement).toBe(searchInput);
+
+      selection?.removeAllRanges();
+    } finally {
+      mockStartSearchClosed = false;
+    }
+  });
+
+  it("does not overwrite the search query when there is no selection inside the viewer", async () => {
+    render(
+      <div>
+        <p data-testid="outside-text">Texto externo</p>
+        <DocumentFileViewer
+          uri="blob:test-pdf"
+          fileType="pdf"
+          displayName="Apuntes.pdf"
+          fileKind="pdf"
+        />
+      </div>,
+    );
+
+    const searchInput = await screen.findByLabelText<HTMLInputElement>("Search in document");
+    fireEvent.change(searchInput, { target: { value: "existente" } });
+
+    const outsideText = screen.getByTestId("outside-text").firstChild!;
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.setStart(outsideText, 0);
+    range.setEnd(outsideText, 5);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+
+    mockSearchChange.mockClear();
+    fireEvent.keyDown(document, { key: "f", ctrlKey: true });
+
+    expect(searchInput.value).toBe("existente");
+    expect(mockSearchChange).not.toHaveBeenCalled();
+
+    selection?.removeAllRanges();
+  });
+
+  it("focuses the existing search input on Cmd+F when no text is selected", async () => {
+    render(
+      <DocumentFileViewer
+        uri="blob:test-pdf"
+        fileType="pdf"
+        displayName="Apuntes.pdf"
+        fileKind="pdf"
+      />,
+    );
+
+    const searchInput = await screen.findByLabelText<HTMLInputElement>("Search in document");
+    fireEvent.change(searchInput, { target: { value: "previo" } });
+    window.getSelection()?.removeAllRanges();
+
+    const event = new KeyboardEvent("keydown", {
+      key: "f",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(searchInput.value).toBe("previo");
     expect(document.activeElement).toBe(searchInput);
   });
 });

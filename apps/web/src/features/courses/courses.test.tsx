@@ -594,6 +594,11 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     });
 
     expect(sourceItem).toHaveAttribute("data-dragging", "true");
+    expect(sourceItem.style.transform).toBe("");
+
+    const overlay = screen.getByTestId("course-drag-overlay");
+    expect(overlay.parentElement).toBe(document.body);
+    expect(overlay).toHaveClass("fixed", "pointer-events-none");
 
     const touchMoveDuringDrag = new Event("touchmove", { bubbles: true, cancelable: true });
     window.dispatchEvent(touchMoveDuringDrag);
@@ -605,12 +610,15 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
       clientX: 160,
       clientY: 50,
     });
+    expect(overlay.style.transform).toContain("translate3d(110px, 0px, 0px)");
+
     fireEvent.pointerUp(window, {
       pointerId: 1,
       pointerType: "touch",
       clientX: 160,
       clientY: 50,
     });
+    expect(screen.queryByTestId("course-drag-overlay")).not.toBeInTheDocument();
   });
 
   it("keeps persisted dashboard_positions order when unsorted favorites are saved or positions endpoint fails", async () => {

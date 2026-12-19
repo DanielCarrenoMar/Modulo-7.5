@@ -45,7 +45,10 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
 
     setNavigatorOnline(false);
 
-    expect(await within(header).findByText(/sin conexión/i)).toBeInTheDocument();
+    const offlineLabel = await within(header).findByText(/sin conexión/i);
+    expect(offlineLabel).toBeInTheDocument();
+    const heading = within(header).getByRole("heading", { level: 1 });
+    expect(heading.parentElement).toContainElement(offlineLabel);
     expect(screen.getByRole("tab", { name: /^inicio$/i })).toBeInTheDocument();
 
     setNavigatorOnline(true);
@@ -120,8 +123,13 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
     });
 
     const header = screen.getByRole("banner");
-    expect(await within(header).findByText(/^Descargando$/)).toBeInTheDocument();
-    expect(within(header).getByText("Guia_Arquitectura.pdf")).toBeInTheDocument();
+    const downloadLabel = await within(header).findByText(/^Descargando$/);
+    expect(downloadLabel).toBeInTheDocument();
+    const fileLabel = within(header).getByText("Guia_Arquitectura.pdf");
+    expect(fileLabel).toBeInTheDocument();
+    const heading = within(header).getByRole("heading", { level: 1 });
+    expect(heading.parentElement).toContainElement(downloadLabel);
+    expect(heading.parentElement).toContainElement(fileLabel);
 
     const progressBar = within(header).getByRole("progressbar");
     await waitFor(() => {
