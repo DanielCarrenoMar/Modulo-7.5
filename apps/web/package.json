@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "deploy": "wrangler deploy",
     "deploy:preview": "wrangler preview",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "bun check -p tsconfig.json",
     "test": "vitest run"
   },
   "dependencies": {
