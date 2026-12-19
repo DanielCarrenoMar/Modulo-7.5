@@ -245,14 +245,44 @@ function getRegionLabel(fileKind: FileViewerKind, displayName: string): string {
   return `Visor de archivo: ${displayName}`;
 }
 
+function writeSearchInputValue(searchInput: HTMLInputElement, value: string) {
+  const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  nativeSetter?.call(searchInput, value);
+  searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 function clearPdfSearchInput(container: HTMLElement) {
   const searchInput = container.querySelector<HTMLInputElement>(".rdv-search-input");
   if (!searchInput || searchInput.value === "") {
     return;
   }
-  const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-  nativeSetter?.call(searchInput, "");
-  searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+  writeSearchInputValue(searchInput, "");
+}
+
+function populatePdfSearchInput(container: HTMLElement, value: string): boolean {
+  const searchInput = container.querySelector<HTMLInputElement>(".rdv-search-input");
+  if (!searchInput) {
+    return false;
+  }
+  writeSearchInputValue(searchInput, value);
+  searchInput.focus();
+  searchInput.select();
+  return true;
+}
+
+function getSelectedTextInContainer(container: HTMLElement): string {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed) {
+    return "";
+  }
+  const { anchorNode, focusNode } = selection;
+  if (
+    (anchorNode && !container.contains(anchorNode)) ||
+    (focusNode && !container.contains(focusNode))
+  ) {
+    return "";
+  }
+  return selection.toString().trim();
 }
 
 export function DocumentFileViewer({
@@ -298,6 +328,7 @@ export function DocumentFileViewer({
     }
 
     let lastToolbarMouseDownAt = 0;
+    let pendingSearchRafId: number | null = null;
 
     function handleToolbarMouseDown(event: MouseEvent) {
       const target = event.target as HTMLElement | null;
@@ -380,6 +411,51 @@ export function DocumentFileViewer({
           clearPdfSearchInput(container);
         }
         setFallbackFullscreen(false);
+        return;
+      }
+
+      if (
+        !container ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== "f"
+      ) {
+        return;
+      }
+
+      const existingInput = container.querySelector<HTMLInputElement>(".rdv-search-input");
+      const searchToggleButton = container.querySelector<HTMLButtonElement>("#pdf-search");
+      if (!existingInput && !searchToggleButton) {
+        return;
+      }
+
+      const selectedText = getSelectedTextInContainer(container);
+
+      // react-doc-viewer only binds Ctrl+F (not Cmd+F on macOS), so open and focus
+      // the viewer's search bar directly when Meta+F is pressed.
+      if (event.metaKey && !event.ctrlKey) {
+        event.preventDefault();
+        if (!existingInput && searchToggleButton) {
+          searchToggleButton.dispatchEvent(
+            new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+          );
+        }
+      }
+
+      if (selectedText) {
+        if (!populatePdfSearchInput(container, selectedText)) {
+          if (pendingSearchRafId !== null) {
+            window.cancelAnimationFrame(pendingSearchRafId);
+          }
+          pendingSearchRafId = window.requestAnimationFrame(() => {
+            pendingSearchRafId = null;
+            populatePdfSearchInput(container, selectedText);
+          });
+        }
+      } else if (event.metaKey && !event.ctrlKey && existingInput) {
+        existingInput.focus();
+        existingInput.select();
       }
     }
 
@@ -388,6 +464,9 @@ export function DocumentFileViewer({
     document.addEventListener("keydown", handleKeyDown, true);
 
     return () => {
+      if (pendingSearchRafId !== null) {
+        window.cancelAnimationFrame(pendingSearchRafId);
+      }
       container.removeEventListener("mousedown", handleToolbarMouseDown, true);
       container.removeEventListener("click", handleFallbackFullscreenClick);
       document.removeEventListener("keydown", handleKeyDown, true);
