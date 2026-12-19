@@ -71,7 +71,8 @@ export async function fetchProviderModels(params: {
 
     switch (params.provider) {
       case "gemini": {
-        url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+        url = "https://generativelanguage.googleapis.com/v1beta/models";
+        headers["x-goog-api-key"] = apiKey;
         break;
       }
       case "openrouter": {
@@ -94,6 +95,21 @@ export async function fetchProviderModels(params: {
         const cleanBaseUrl = params.baseUrl?.trim().replace(/\/+$/, "") ?? "";
         if (!cleanBaseUrl) {
           return { ok: false, error: "Ingresa la URL base para consultar los modelos." };
+        }
+        const parsedBase = URL.parse(cleanBaseUrl);
+        const isLoopback =
+          parsedBase !== null &&
+          ["127.0.0.1", "localhost", "[::1]", "::1"].includes(parsedBase.hostname.toLowerCase());
+        if (
+          !parsedBase ||
+          parsedBase.username ||
+          parsedBase.password ||
+          !(parsedBase.protocol === "https:" || (parsedBase.protocol === "http:" && isLoopback))
+        ) {
+          return {
+            ok: false,
+            error: "La URL base debe usar HTTPS (o HTTP únicamente en localhost / 127.0.0.1).",
+          };
         }
         url = `${cleanBaseUrl}/models`;
         headers.Authorization = `Bearer ${apiKey}`;

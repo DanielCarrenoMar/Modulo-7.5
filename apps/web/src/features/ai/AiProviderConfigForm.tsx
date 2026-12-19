@@ -155,12 +155,32 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
       return;
     }
 
+    let useWorkerProxy = provider === "anthropic" || provider === "openai";
+    if (provider === "openai_compatible") {
+      const parsedBase = URL.parse(trimmedBaseUrl);
+      const isLoopback =
+        parsedBase !== null &&
+        ["127.0.0.1", "localhost", "[::1]", "::1"].includes(parsedBase.hostname.toLowerCase());
+      if (
+        !parsedBase ||
+        parsedBase.username ||
+        parsedBase.password ||
+        !(parsedBase.protocol === "https:" || (parsedBase.protocol === "http:" && isLoopback))
+      ) {
+        setErrorMessage(
+          "La URL base debe usar HTTPS (o HTTP solo en localhost / 127.0.0.1 para modelos locales como Ollama).",
+        );
+        return;
+      }
+      useWorkerProxy = false;
+    }
+
     const nextConfig: AiProviderConfig = {
       provider,
       apiKey: trimmedKey,
       model: trimmedModel,
       ...(trimmedBaseUrl ? { baseUrl: trimmedBaseUrl } : {}),
-      useWorkerProxy: true,
+      useWorkerProxy,
     };
 
     saveAiProviderConfig(nextConfig);

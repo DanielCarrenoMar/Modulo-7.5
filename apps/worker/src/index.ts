@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { WorkerHonoEnv } from "./appEnv.ts";
 import { createD1WorkerStore, type WorkerStore } from "./db/repositories.ts";
 import type { WebPushDispatchMessage, WorkerEnv, WorkerHandlerDeps } from "./env.ts";
-import { methodNotAllowed, requireStore } from "./middleware.ts";
+import { methodNotAllowed, requireCanvasAuth, requireStore } from "./middleware.ts";
 import { handleAiProxy } from "./routes/aiProxy.ts";
 import { handleGetAppUpdates } from "./routes/appUpdates.ts";
 import { handleCanvasDownload } from "./routes/canvasDownload.ts";
@@ -51,7 +51,7 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
   app.route("/google-drive/auth", googleDriveAuthRoutes);
   app.route("/notebook", notebookRoutes);
 
-  app.post("/ai/proxy", handleAiProxy);
+  app.post("/ai/proxy", requireCanvasAuth, handleAiProxy);
   app.all("/ai/proxy", methodNotAllowed);
 
   app.get("/canvas/download", handleCanvasDownload);

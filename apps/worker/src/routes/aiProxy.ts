@@ -3,72 +3,28 @@ import type { Context } from "hono";
 import type { ContentfulStatusCode, StatusCode } from "hono/utils/http-status";
 import type { WorkerHonoEnv } from "../appEnv.ts";
 import { createHeaders } from "../httpUtils.ts";
+import { isOriginAllowed } from "../security/cors.ts";
 
 const SAFE_RESPONSE_HEADERS = ["content-type", "cache-control"] as const;
-const BLOCKED_REQUEST_HEADERS = new Set([
-  "host",
-  "content-length",
-  "connection",
-  "keep-alive",
-  "transfer-encoding",
-  "upgrade",
+const ALLOWED_AI_PROVIDER_HOSTS = new Set([
+  "generativelanguage.googleapis.com",
+  "openrouter.ai",
+  "api.openai.com",
+  "api.anthropic.com",
+]);
+const ALLOWED_REQUEST_HEADERS = new Set([
+  "authorization",
+  "x-api-key",
+  "x-goog-api-key",
+  "anthropic-version",
+  "http-referer",
+  "x-title",
 ]);
 const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 
 type TargetUrlValidationResult =
   | { ok: true; url: URL }
   | { ok: false; reason: "malformed" | "forbidden" };
-
-function isBlockedIpV4(hostname: string): boolean {
-  const match = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!match) {
-    return false;
-  }
-
-  const a = Number(match[1]);
-  const b = Number(match[2]);
-  const c = Number(match[3]);
-  const d = Number(match[4]);
-
-  if ([a, b, c, d].some((octet) => Number.isNaN(octet) || octet < 0 || octet > 255)) {
-    return true;
-  }
-
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    a >= 224
-  );
-}
-
-function isBlockedHostname(rawHostname: string): boolean {
-  const hostname = rawHostname.toLowerCase().replace(/\.$/, "");
-  if (!hostname) {
-    return true;
-  }
-
-  if (
-    hostname === "localhost" ||
-    hostname.endsWith(".localhost") ||
-    hostname.endsWith(".local") ||
-    hostname.endsWith(".internal") ||
-    hostname.endsWith(".localdomain")
-  ) {
-    return true;
-  }
-
-  // Block raw IPv6 literals (e.g. [::1], [fe80::1], [::ffff:127.0.0.1])
-  if (hostname.startsWith("[") || hostname.includes(":")) {
-    return true;
-  }
-
-  return isBlockedIpV4(hostname);
-}
 
 function validateAiTargetUrl(rawUrl: string): TargetUrlValidationResult {
   const trimmed = rawUrl.trim();
@@ -85,11 +41,12 @@ function validateAiTargetUrl(rawUrl: string): TargetUrlValidationResult {
     return { ok: false, reason: "forbidden" };
   }
 
-  if (parsed.username || parsed.password) {
+  if (parsed.username || parsed.password || parsed.port) {
     return { ok: false, reason: "forbidden" };
   }
 
-  if (isBlockedHostname(parsed.hostname)) {
+  const hostname = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  if (!ALLOWED_AI_PROVIDER_HOSTS.has(hostname)) {
     return { ok: false, reason: "forbidden" };
   }
 
@@ -114,16 +71,26 @@ function buildUpstreamHeaders(customHeaders: Record<string, unknown> | undefined
       continue;
     }
     const normalizedKey = key.trim().toLowerCase();
-    if (!normalizedKey || BLOCKED_REQUEST_HEADERS.has(normalizedKey)) {
+    if (!ALLOWED_REQUEST_HEADERS.has(normalizedKey)) {
       continue;
     }
-    headers.set(key, value);
+    headers.set(normalizedKey, value);
   }
 
   return headers;
 }
 
 export async function handleAiProxy(c: Context<WorkerHonoEnv>): Promise<Response> {
+  const origin = c.req.header("Origin");
+  if (origin && !isOriginAllowed(origin, c.env.ALLOWED_ORIGINS)) {
+    return c.json({ error: "Origin not allowed" }, 403);
+  }
+
+  const contentType = c.req.header("Content-Type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) {
+    return c.json({ error: "Content-Type must be application/json" }, 415);
+  }
+
   let rawPayload: unknown;
   try {
     rawPayload = await c.req.json();
@@ -155,6 +122,7 @@ export async function handleAiProxy(c: Context<WorkerHonoEnv>): Promise<Response
       headers: upstreamHeaders,
       body: JSON.stringify(payload.body),
       redirect: "manual",
+      signal: AbortSignal.timeout(30_000),
     });
 
     if (REDIRECT_STATUSES.includes(upstreamResponse.status)) {

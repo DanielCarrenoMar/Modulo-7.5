@@ -4,9 +4,31 @@ import {
   type AiProxyRequestPayload,
   type StructuredExtractionResult,
 } from "@modulo7/shared";
+import { getStoredPat } from "../../../lib/auth/canvasSession.ts";
 import { extractDateContextWindows } from "./candidates.ts";
 import { parseExtractedEvaluations, sanitizeEvaluationTitle } from "./parser.ts";
 import { extractWeightPercentForEvaluation } from "./weights.ts";
+
+const LOOPBACK_AI_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+export function isLoopbackAiUrl(rawUrl: string): boolean {
+  const parsed = URL.parse(rawUrl.trim());
+  if (!parsed) {
+    return false;
+  }
+  return LOOPBACK_AI_HOSTS.has(parsed.hostname.toLowerCase());
+}
+
+export function isSafeAiBaseUrl(rawUrl: string): boolean {
+  const parsed = URL.parse(rawUrl.trim());
+  if (!parsed || parsed.username || parsed.password) {
+    return false;
+  }
+  if (parsed.protocol === "https:") {
+    return true;
+  }
+  return parsed.protocol === "http:" && LOOPBACK_AI_HOSTS.has(parsed.hostname.toLowerCase());
+}
 
 export interface AiExtractionDocument {
   id: string;
@@ -122,6 +144,12 @@ function buildProviderRequestSpec(
       if (!baseUrl) {
         return { error: "Falta la URL base (baseUrl) para el proveedor compatible con OpenAI." };
       }
+      if (!isSafeAiBaseUrl(baseUrl)) {
+        return {
+          error:
+            "La URL base debe usar HTTPS (o HTTP únicamente en localhost / 127.0.0.1 para proveedores locales como Ollama).",
+        };
+      }
       const targetUrl = baseUrl.endsWith("/chat/completions")
         ? baseUrl
         : `${baseUrl}/chat/completions`;
@@ -160,9 +188,10 @@ function buildProviderRequestSpec(
 
     case "gemini":
       return {
-        targetUrl: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        targetUrl: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         headers: {
           "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
         },
         body: {
           contents: [
@@ -231,7 +260,7 @@ export async function requestAiEvaluationExtraction(
 
   try {
     let response: Response;
-    if (config.useWorkerProxy) {
+    if (config.useWorkerProxy && !isLoopbackAiUrl(spec.targetUrl)) {
       const workerBaseUrl = resolveWorkerBaseUrl(options?.workerBaseUrl);
       const proxyPayload: AiProxyRequestPayload = {
         provider: config.provider,
@@ -239,11 +268,14 @@ export async function requestAiEvaluationExtraction(
         headers: spec.headers,
         body: spec.body,
       };
+      const pat = getStoredPat();
+      const proxyHeaders: Record<string, string> = {
+        "Content-Type": "application/json",
+        ...(pat ? { Authorization: `Bearer ${pat}` } : {}),
+      };
       response = await fetchImpl(`${workerBaseUrl}/ai/proxy`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: proxyHeaders,
         body: JSON.stringify(proxyPayload),
       });
     } else {

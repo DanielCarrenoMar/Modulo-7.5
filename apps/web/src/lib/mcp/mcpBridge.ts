@@ -19,20 +19,29 @@ const DEFAULT_CONFIG: McpBridgeConfig = {
   url: DEFAULT_MCP_BRIDGE_URL,
 };
 
+const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+export function isLoopbackBridgeUrl(rawUrl: string): boolean {
+  const parsed = URL.parse(rawUrl.trim());
+  if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) {
+    return false;
+  }
+  if (parsed.username || parsed.password) {
+    return false;
+  }
+  return LOOPBACK_HOSTNAMES.has(parsed.hostname.toLowerCase());
+}
+
 export function normalizeMcpBridgeUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim().replace(/\/+$/, "");
   if (!trimmed) {
     return DEFAULT_MCP_BRIDGE_URL;
   }
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return DEFAULT_MCP_BRIDGE_URL;
-    }
-    return parsed.toString().replace(/\/+$/, "");
-  } catch {
+  if (!isLoopbackBridgeUrl(trimmed)) {
     return DEFAULT_MCP_BRIDGE_URL;
   }
+  const parsed = URL.parse(trimmed);
+  return parsed ? parsed.toString().replace(/\/+$/, "") : DEFAULT_MCP_BRIDGE_URL;
 }
 
 function parseConfig(raw: string | null): McpBridgeConfig {

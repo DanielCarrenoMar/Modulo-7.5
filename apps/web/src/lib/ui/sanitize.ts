@@ -1,40 +1,75 @@
-const FORBIDDEN_TAGS = [
-  "SCRIPT",
-  "STYLE",
-  "IFRAME",
-  "OBJECT",
-  "EMBED",
-  "FORM",
-  "INPUT",
-  "BUTTON",
-  "TEXTAREA",
-  "SELECT",
-  "META",
-  "LINK",
-  "BASE",
-  "SVG",
-  "MATH",
-];
-
-const URL_ATTRIBUTES = ["href", "src", "xlink:href"];
-const FORBIDDEN_ATTRIBUTES = ["srcdoc", "formaction", "style"];
-const NON_MEDIA_WIDTH_TAGS = [
-  "TABLE",
-  "THEAD",
-  "TBODY",
-  "TFOOT",
-  "TR",
-  "TD",
-  "TH",
+const ALLOWED_TAGS = new Set([
+  "A",
+  "ABBR",
+  "B",
+  "BLOCKQUOTE",
+  "BR",
+  "CAPTION",
+  "CODE",
   "COL",
   "COLGROUP",
+  "DD",
+  "DEL",
   "DIV",
+  "DL",
+  "DT",
+  "EM",
+  "FIGCAPTION",
+  "FIGURE",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "HR",
+  "I",
+  "IMG",
+  "INS",
+  "KBD",
+  "LI",
+  "MARK",
+  "OL",
   "P",
-];
+  "PRE",
+  "Q",
+  "S",
+  "SMALL",
+  "SPAN",
+  "STRONG",
+  "SUB",
+  "SUP",
+  "TABLE",
+  "TBODY",
+  "TD",
+  "TFOOT",
+  "TH",
+  "THEAD",
+  "TR",
+  "U",
+  "UL",
+]);
+
+const ALLOWED_ATTRIBUTES_BY_TAG: Readonly<Record<string, ReadonlySet<string>>> = {
+  A: new Set(["href", "title"]),
+  IMG: new Set(["src", "alt", "title", "width", "height"]),
+  TD: new Set(["colspan", "rowspan"]),
+  TH: new Set(["colspan", "rowspan", "scope"]),
+  OL: new Set(["start"]),
+  COL: new Set(["span"]),
+  COLGROUP: new Set(["span"]),
+};
+
+const GLOBAL_ALLOWED_ATTRIBUTES = new Set(["title"]);
+const URL_ATTRIBUTES = new Set(["href", "src"]);
 
 function isSafeAttributeUrl(rawUrl: string): boolean {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
+    return false;
+  }
+  // Reject protocol-relative URLs (e.g. //attacker.com)
+  if (trimmed.startsWith("//")) {
     return false;
   }
   if (trimmed.startsWith("/") || trimmed.startsWith("#") || trimmed.startsWith("?")) {
@@ -53,32 +88,30 @@ function sanitizeNodeTree(root: ParentNode): void {
   const elements = Array.from(root.querySelectorAll("*"));
   for (const element of elements) {
     const tagName = element.tagName.toUpperCase();
-    if (FORBIDDEN_TAGS.includes(tagName)) {
+    if (!ALLOWED_TAGS.has(tagName)) {
       element.remove();
       continue;
     }
 
+    const allowedForTag = ALLOWED_ATTRIBUTES_BY_TAG[tagName];
     const attributes = Array.from(element.attributes);
     for (const attribute of attributes) {
       const lowerName = attribute.name.toLowerCase();
-      if (lowerName.startsWith("on") || FORBIDDEN_ATTRIBUTES.includes(lowerName)) {
+      const isAllowed =
+        GLOBAL_ALLOWED_ATTRIBUTES.has(lowerName) || Boolean(allowedForTag?.has(lowerName));
+      if (!isAllowed) {
         element.removeAttribute(attribute.name);
         continue;
       }
 
-      if (lowerName === "width" && NON_MEDIA_WIDTH_TAGS.includes(tagName)) {
-        element.removeAttribute(attribute.name);
-        continue;
-      }
-
-      if (URL_ATTRIBUTES.includes(lowerName) && !isSafeAttributeUrl(attribute.value)) {
+      if (URL_ATTRIBUTES.has(lowerName) && !isSafeAttributeUrl(attribute.value)) {
         element.removeAttribute(attribute.name);
       }
     }
 
     if (tagName === "A") {
-      const href = element.getAttribute("href");
-      if (href && (href.startsWith("http://") || href.startsWith("https://"))) {
+      const href = element.getAttribute("href")?.trim();
+      if (href && /^https?:\/\//i.test(href)) {
         element.setAttribute("target", "_blank");
         element.setAttribute("rel", "noopener noreferrer");
       }
