@@ -38,7 +38,7 @@ export function BottomNav({
   return (
     <nav
       aria-label="Navegación principal"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-20 transform-gpu px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] will-change-transform lg:pointer-events-auto lg:inset-x-auto lg:top-0 lg:left-0 lg:flex lg:w-64 lg:transform-none lg:flex-col lg:border-r lg:border-[var(--surface-border)] lg:bg-[var(--surface-card)]/95 lg:px-0 lg:pb-0 lg:backdrop-blur-sm lg:will-change-auto xl:w-72"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-20 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pointer-events-auto lg:inset-x-auto lg:top-0 lg:left-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-[var(--surface-border)] lg:bg-[var(--surface-card)]/95 lg:px-0 lg:pb-0 lg:backdrop-blur-sm xl:w-72"
     >
       <div aria-hidden="true" className="hidden items-center gap-2.5 px-6 pt-6 pb-8 lg:flex">
         <Modulo7Logo className="h-8 w-8 shrink-0 text-[var(--text-primary)]" />
