@@ -17,7 +17,15 @@ export async function unsubscribeBrowserWebPush(): Promise<void> {
     return;
   }
   try {
-    const registration = await navigator.serviceWorker.ready;
+    const registration =
+      typeof navigator.serviceWorker.getRegistration === "function"
+        ? await navigator.serviceWorker.getRegistration()
+        : await Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise<undefined>((resolve) => {
+              setTimeout(() => resolve(undefined), 1500);
+            }),
+          ]);
     const subscription = await registration?.pushManager?.getSubscription();
     if (subscription) {
       await subscription.unsubscribe();
