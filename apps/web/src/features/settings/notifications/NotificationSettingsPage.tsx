@@ -409,7 +409,7 @@ export function NotificationSettingsPage() {
       <SettingsGroup title="Notificaciones">
         <SwitchRow
           id="push-reminders-switch"
-          label="Recordatorios"
+          label="Recordatorio de eventos"
           checked={preferences.remindersEnabled}
           onToggle={handleToggleReminders}
         />

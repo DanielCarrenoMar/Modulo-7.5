@@ -89,7 +89,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
       name: /archivos/i,
     });
     const reminderSwitch = screen.getByRole("switch", {
-      name: /recordatorios/i,
+      name: /recordatorio de eventos/i,
     });
     const feedSwitch = screen.getByRole("switch", {
       name: /feed|suscrib|calendario|\.ics/i,
@@ -244,7 +244,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
         expect(subscribePayloads.length).toBeGreaterThanOrEqual(2);
       });
 
-      const reminderSwitch = screen.getByRole("switch", { name: /recordatorios/i });
+      const reminderSwitch = screen.getByRole("switch", { name: /recordatorio de eventos/i });
       await user.click(reminderSwitch);
       expect(reminderSwitch).toHaveAttribute("aria-checked", "true");
 
@@ -339,7 +339,7 @@ describe("Notifications & calendar feed settings: opt-in push notifications, del
       expect(
         screen.getByRole("switch", { name: /calificaci[oó]n|calificaciones|notas|push/i }),
       ).toHaveAttribute("aria-checked", "true");
-      expect(screen.getByRole("switch", { name: /recordatorios/i })).toHaveAttribute(
+      expect(screen.getByRole("switch", { name: /recordatorio de eventos/i })).toHaveAttribute(
         "aria-checked",
         "false",
       );
