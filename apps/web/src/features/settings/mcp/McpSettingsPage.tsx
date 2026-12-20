@@ -1,3 +1,4 @@
+import { ArrowSquareOut, GithubLogo } from "@phosphor-icons/react";
 import { useState } from "react";
 import {
   checkMcpBridgeHealth,
@@ -9,7 +10,9 @@ import {
 } from "../../../lib/mcp/mcpBridge.ts";
 import { syncLibraryToMcpBridge } from "../../../lib/mcp/mcpSync.ts";
 import { toast } from "../../../lib/ui/toast/toastStore.ts";
-import { SettingsGroup } from "../component/SettingsShared.tsx";
+import { SettingsGroup, SettingsIconBadge } from "../component/SettingsShared.tsx";
+
+const MCP_REPOSITORY_URL = "https://github.com/DanielCarrenoMar/Modulo-7.5-MCP";
 
 export function McpSettingsPage() {
   const config = useMcpBridgeConfig();
@@ -140,6 +143,30 @@ export function McpSettingsPage() {
             ) : null}
           </div>
         ) : null}
+      </SettingsGroup>
+
+      <SettingsGroup title="MCP oficial">
+        <a
+          href={MCP_REPOSITORY_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-3.5 px-4 py-3 transition hover:bg-[var(--surface-elevated)]/60 active:bg-[var(--surface-elevated)]"
+        >
+          <SettingsIconBadge icon={GithubLogo} colorClassName="bg-zinc-800" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">
+              Repositorio en GitHub
+            </span>
+            <span className="block truncate text-xs text-[var(--text-secondary)]">
+              DanielCarrenoMar/Modulo-7.5-MCP
+            </span>
+          </span>
+          <ArrowSquareOut
+            weight="bold"
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 text-[var(--text-secondary)]/70"
+          />
+        </a>
       </SettingsGroup>
     </div>
   );
