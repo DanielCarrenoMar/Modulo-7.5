@@ -367,7 +367,7 @@ export function SettingsPage() {
           icon={Info}
           iconColorClassName="bg-sky-500"
           title="Acerca de la app"
-          subtitle="v1.0.0-Beta-4"
+          subtitle="v1.0.0"
         />
       </SettingsGroup>
 
