@@ -49,7 +49,7 @@ export function RecentFilesSection({
 
       {recentFiles.length === 0 ? (
         <p className="rounded-xl border border-dashed border-[var(--surface-border)] bg-[var(--surface-bg)]/60 px-3.5 py-3 text-xs text-[var(--text-secondary)]">
-          Aún no has abierto ningún archivo. Los últimos 4 aparecerán aquí.
+          Aún no has abierto ningún archivo.
         </p>
       ) : (
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
