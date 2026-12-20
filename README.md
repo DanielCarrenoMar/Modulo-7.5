@@ -21,7 +21,8 @@ Aplicación Web Progresiva (PWA) rápida y local-first para estudiantes de la [U
 - **Calendario:** Próximas entregas con opción a agregar a tu calendario personal.
 - **Notificaciones:** Alertas en segundo plano para calificaciones nuevas y recordatorios configurables de entrega.
 - **Extracción de evaluaciones con IA:** Flujo en 4 pasos para detectar cronogramas y porcentajes desde documentos del curso usando tu propia API Key.
-- **Entrega multiarchivo de tareas:** Sube múltiples archivos en un solo lote para entregas, además de redirección directa a `modulo7.ucab.edu.ve` para exámenes supervisados y foros.
+- **Entrega multiarchivo de tareas:** Selección múltiple de archivos para entregas en un solo lote, además de redirección directa a `modulo7.ucab.edu.ve` para exámenes supervisados y foros.
+- **Integración con Google Drive y NotebookLM:** Guarda copias de tus archivos en Google Drive y crea cuadernos en NotebookLM directamente a partir de tus materias.
 - **Temas y paletas locales:** Modo claro, oscuro o sistema junto con paletas predefinidas y editor de paletas personalizadas guardadas exclusivamente en tu dispositivo.
 - **Seguridad:** Por defecto esta app no guarda ninguna información tuya ni tu token de acceso, aunque se puede activar para tener funciones como sincronización entre sesiones, notificaciones, etc.
 

@@ -11,6 +11,8 @@ const SELLING_POINTS = [
   "Recibe notificaciones y sincroniza con tu calendario nativo evaluaciones y tareas.",
   "Extrae con un click todas las fechas de evaluaciones contenidas en tus documentos.",
   "Descarga automáticamente todos los archivos de tu Módulo 7 para verlos sin conexión.",
+  "Integración con Google Drive y NotebookLM para respaldar archivos y crear cuadernos desde tus materias.",
+  "Selección múltiple de archivos para entregas de tareas en un solo paso.",
 ];
 
 export function LandingPage({ onContinue }: LandingPageProps) {
