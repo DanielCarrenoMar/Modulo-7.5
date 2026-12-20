@@ -31,10 +31,7 @@ export function PrivacySettingsPage() {
 
   return (
     <div className="space-y-4">
-      <SettingsGroup
-        title="Sesión y privacidad"
-        footer="Al cerrar sesión se eliminan tu token, datos offline, suscripción Push local y sesiones conectadas (IA, Google, MCP) en este dispositivo."
-      >
+      <SettingsGroup title="Sesión y privacidad">
         <div className="p-4">
           <button
             type="button"
@@ -47,10 +44,7 @@ export function PrivacySettingsPage() {
         </div>
       </SettingsGroup>
 
-      <SettingsGroup
-        title="Eliminación total"
-        footer="Borra todos tus datos almacenados en este navegador y elimina permanentemente tu registro y sincronización en el servidor remoto (notificaciones Push, feed .ics y eventos guardados)."
-      >
+      <SettingsGroup title="Cerrar sesión y eliminar datos">
         <div className="p-4">
           <button
             type="button"
@@ -80,9 +74,9 @@ export function PrivacySettingsPage() {
                 ¿Borrar todos tus datos?
               </h2>
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                Esta acción es irreversible. Se eliminarán todos los archivos offline, caché, claves
-                de IA, sesiones de Google/MCP y notificaciones en este navegador, además de todos
-                tus datos sincronizados en el servidor remoto.
+                Esta acción es irreversible. Se cerrará tu sesión y se eliminarán todos los archivos
+                offline, caché, claves de IA, sesiones de Google/MCP y notificaciones en este
+                navegador, además de todos tus datos sincronizados en el servidor remoto.
               </p>
             </div>
             <div className="flex items-center justify-end gap-2">
