@@ -46,7 +46,11 @@ describe("S5: Activity bell relocated to header right of Search with unread indi
 
     // Visiting Novedades clears the indicator
     await waitFor(() => {
-      expect(activityLink.querySelector('[data-testid="activity-unread-indicator"]')).toBeNull();
+      const currentHeader = screen.getByRole("banner");
+      const currentActivityLink = within(currentHeader).getByRole("link", { name: /novedades/i });
+      expect(
+        currentActivityLink.querySelector('[data-testid="activity-unread-indicator"]'),
+      ).toBeNull();
     });
 
     // Strict opt-in: no remote sync when serverSyncEnabled is false
@@ -130,7 +134,8 @@ describe("S5: Activity bell relocated to header right of Search with unread indi
       await screen.findByRole("heading", { level: 1, name: /novedades/i }),
     ).toBeInTheDocument();
 
-    const backButton = within(header).getByRole("button", { name: /volver/i });
+    const activityHeader = screen.getByRole("banner");
+    const backButton = within(activityHeader).getByRole("button", { name: /volver/i });
     await user.click(backButton);
     expect(
       await screen.findByRole("heading", { level: 1, name: /calendario de entregas/i }),
@@ -173,7 +178,11 @@ describe("S5: Activity bell relocated to header right of Search with unread indi
     expect(await screen.findByText("Nueva versión")).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(activityLink.querySelector('[data-testid="activity-unread-indicator"]')).toBeNull();
+      const currentHeader = screen.getByRole("banner");
+      const currentActivityLink = within(currentHeader).getByRole("link", { name: /novedades/i });
+      expect(
+        currentActivityLink.querySelector('[data-testid="activity-unread-indicator"]'),
+      ).toBeNull();
     });
   });
 });

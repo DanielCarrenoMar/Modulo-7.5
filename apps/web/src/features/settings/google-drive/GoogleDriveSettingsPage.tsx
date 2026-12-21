@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PageLayout } from "../../../app/layout/PageLayout.tsx";
 import { useSearchParams } from "react-router";
 import { toast } from "../../../lib/ui/toast/toastStore.ts";
 import { googleSession, useGoogleSession } from "../../../lib/auth/googleSession.ts";
@@ -143,7 +144,13 @@ export function GoogleDriveSettingsPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <PageLayout
+      title="Servicios de Google"
+      isSubmodule
+      backTo="/settings"
+      contentWidth="narrow"
+    >
+      <div className="space-y-4">
       <Card className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -225,5 +232,6 @@ export function GoogleDriveSettingsPage() {
         </label>
       </Card>
     </div>
+    </PageLayout>
   );
 }

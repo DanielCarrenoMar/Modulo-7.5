@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
@@ -46,11 +46,16 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
         screen.getByRole("heading", { level: 1, name: "Calendario de entregas" }),
       ).toBeInTheDocument();
 
-      await user.click(activityLink);
+      await user.click(within(screen.getByRole("banner")).getByRole("link", { name: /novedades/i }));
       expect(await screen.findByText(/17\.50\s*\/\s*20/)).toBeInTheDocument();
       expect(screen.getByRole("heading", { level: 1, name: "Novedades" })).toBeInTheDocument();
 
-      await user.click(settingsLink);
+      await user.click(
+        within(screen.getByRole("navigation", { name: /navegación principal/i })).getByRole(
+          "link",
+          { name: /ajustes/i },
+        ),
+      );
       expect(screen.getByRole("heading", { level: 1, name: "Ajustes" })).toBeInTheDocument();
       expect(screen.getByRole("img", { name: /módulo 7\.5/i })).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /apariencia/i })).toBeInTheDocument();
@@ -61,7 +66,7 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
       expect(screen.queryByRole("heading", { name: /modo visual/i })).not.toBeInTheDocument();
       expect(screen.getByRole("heading", { level: 1, name: "Apariencia" })).toBeInTheDocument();
 
-      await user.click(searchLink);
+      await user.click(within(screen.getByRole("banner")).getByRole("link", { name: /buscar/i }));
       expect(screen.getByRole("heading", { level: 1, name: "Buscar" })).toBeInTheDocument();
       const searchInput = screen.getByRole("searchbox", { name: /búsqueda general/i });
       expect(searchInput).toHaveFocus();

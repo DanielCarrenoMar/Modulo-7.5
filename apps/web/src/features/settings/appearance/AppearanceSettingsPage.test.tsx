@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it } from "vitest";
+import { AppShell } from "../../../app/layout/AppShell.tsx";
 import { ThemeProvider } from "../../../lib/ui/theme/ThemeProvider.tsx";
 import { createNetworkRequestTracker } from "../../../test/helpers.ts";
 import { AppearanceSettingsPage } from "./AppearanceSettingsPage.tsx";
@@ -11,10 +14,24 @@ function setColorInputValue(input: HTMLElement, hexValue: string): void {
 }
 
 function renderAppearanceSettings() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const router = createMemoryRouter(
+    [
+      {
+        element: <AppShell />,
+        children: [{ path: "/settings/appearance", element: <AppearanceSettingsPage /> }],
+      },
+    ],
+    { initialEntries: ["/settings/appearance"] },
+  );
   return render(
-    <ThemeProvider>
-      <AppearanceSettingsPage />
-    </ThemeProvider>,
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <RouterProvider router={router} />
+      </ThemeProvider>
+    </QueryClientProvider>,
   );
 }
 

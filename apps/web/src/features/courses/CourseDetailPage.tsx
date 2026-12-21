@@ -32,13 +32,8 @@ import {
   type CSSProperties,
 } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import {
-  useHeaderAccentColor,
-  useHeaderActions,
-  useHeaderBackTo,
-  useHeaderTitle,
-  type HeaderMenuAction,
-} from "../../app/layout/AppShell.tsx";
+import { type HeaderMenuAction } from "../../app/layout/AppShell.tsx";
+import { PageLayout } from "../../app/layout/PageLayout.tsx";
 import { isCanvasApiError } from "../../lib/canvas/errors.ts";
 import { googleSession, useGoogleSession } from "../../lib/auth/googleSession.ts";
 import { driveRepository } from "../../lib/sync/driveRepository.ts";
@@ -679,11 +674,6 @@ export function CourseDetailPage() {
     updateCourseColorMutation.isPending,
   ]);
 
-  useHeaderTitle(courseQuery.data?.name);
-  useHeaderActions(headerActions);
-  useHeaderAccentColor(currentCourseColor);
-  useHeaderBackTo("/");
-
   useEffect(() => {
     if (!Number.isFinite(courseId)) {
       return;
@@ -797,7 +787,18 @@ export function CourseDetailPage() {
     "mx-auto max-w-md md:max-w-2xl lg:max-w-4xl px-4 lg:mx-0 lg:max-w-none lg:px-10 xl:max-w-none xl:px-12";
 
   return (
-    <PullToRefresh onRefresh={handleRefresh}>
+    <PageLayout
+      title={courseQuery.data?.name ?? "Materia"}
+      isSubmodule
+      backTo="/"
+      forceBackTo
+      contentWidth="medium"
+      accentColor={currentCourseColor}
+      actions={headerActions}
+      searchCourseId={Number.isInteger(courseId) && courseId > 0 ? courseId : null}
+      bleed
+    >
+      <PullToRefresh onRefresh={handleRefresh}>
       <section
         data-testid="course-detail-shell"
         data-course-color={currentCourseColor}
@@ -1140,5 +1141,6 @@ export function CourseDetailPage() {
         </div>
       </section>
     </PullToRefresh>
+    </PageLayout>
   );
 }

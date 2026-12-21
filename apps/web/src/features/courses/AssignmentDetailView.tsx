@@ -16,6 +16,7 @@ import {
   useAssignmentDiffs,
   useCourseAssignments,
 } from "./coursesService.ts";
+import { PageLayout } from "../../app/layout/PageLayout.tsx";
 import { Button } from "../../component/Button.tsx";
 import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
@@ -310,7 +311,14 @@ export function AssignmentDetailView() {
   }, [assignmentId, courseId, token]);
 
   return (
-    <PullToRefresh onRefresh={handleRefresh}>
+    <PageLayout
+      title="Tarea"
+      isSubmodule
+      backTo={Number.isInteger(courseId) && courseId > 0 ? `/courses/${courseId}` : "/"}
+      contentWidth="medium"
+      searchCourseId={Number.isInteger(courseId) && courseId > 0 ? courseId : null}
+    >
+      <PullToRefresh onRefresh={handleRefresh}>
       <section className="space-y-4">
         {assignmentsQuery.isPending ? (
           <LoadingState label="Cargando detalle de la tarea..." />
@@ -526,5 +534,6 @@ export function AssignmentDetailView() {
         </div>
       ) : null}
     </PullToRefresh>
+    </PageLayout>
   );
 }

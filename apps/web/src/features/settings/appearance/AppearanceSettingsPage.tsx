@@ -1,4 +1,5 @@
 import { Folder, PencilSimple, Rows, SquaresFour, type Icon } from "@phosphor-icons/react";
+import { PageLayout } from "../../../app/layout/PageLayout.tsx";
 import type { CoursesViewMode } from "@modulo7/shared";
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { Drawer } from "vaul";
@@ -146,7 +147,8 @@ export function AppearanceSettingsPage() {
     : undefined;
 
   return (
-    <section className="space-y-4">
+    <PageLayout title="Apariencia" isSubmodule backTo="/settings" contentWidth="narrow">
+      <section className="space-y-4">
       <Card className="space-y-3">
         <div>
           <h2 className="text-xs font-semibold tracking-tight text-[var(--brand-secondary)]">
@@ -494,5 +496,6 @@ export function AppearanceSettingsPage() {
         </Drawer.Root>
       ) : null}
     </section>
+    </PageLayout>
   );
 }

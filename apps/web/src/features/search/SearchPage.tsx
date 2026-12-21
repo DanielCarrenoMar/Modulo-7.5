@@ -9,6 +9,7 @@ import {
 import { useCourseDetail } from "../../lib/canvas/canvasService.ts";
 import { useOfflineSearchDocuments } from "./searchService.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
+import { PageLayout } from "../../app/layout/PageLayout.tsx";
 import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { EvaluationItemRow } from "../../component/EvaluationItemRow.tsx";
@@ -121,7 +122,8 @@ export function SearchPage() {
   }
 
   return (
-    <section className="space-y-4">
+    <PageLayout title="Buscar" isSubmodule backTo="/" hideSearch>
+      <section className="space-y-4">
       {selectedCourseId !== null && selectedCourseName ? (
         <div className="flex flex-wrap items-center gap-2" aria-label="Filtros de búsqueda">
           <span className="text-xs font-medium text-[var(--text-secondary)]">Filtrar por:</span>
@@ -268,5 +270,6 @@ export function SearchPage() {
         </div>
       )}
     </section>
+    </PageLayout>
   );
 }
