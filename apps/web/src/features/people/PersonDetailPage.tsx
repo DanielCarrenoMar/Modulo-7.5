@@ -2,7 +2,7 @@ import type { CanvasCourse, CanvasCourseUser } from "@modulo7/shared";
 import { BookOpen, ChatCircleText } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
-import { PageLayout } from "../../app/layout/PageLayout.tsx";
+import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { Button } from "../../component/Button.tsx";
 import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
@@ -155,51 +155,51 @@ export function PersonDetailPage() {
 
   const data = personQuery.data;
   const person = data?.person;
+  useHeaderTitle(person?.name ?? "Persona");
 
-  function renderContent() {
-    if (personId === null) {
-      return (
-        <EmptyState
-          title="Persona no encontrada"
-          description="El identificador de la persona no es válido."
-        />
-      );
-    }
-
-    if (personQuery.isPending) {
-      return <LoadingState label="Cargando perfil..." />;
-    }
-
-    if (!data || !person) {
-      return (
-        <EmptyState
-          title="Persona no encontrada"
-          description="No encontramos información de esta persona en tus materias sincronizadas."
-        />
-      );
-    }
-
-    const primaryRole = getPersonRoleLabel(person);
-    const isSelf = selfId !== undefined && selfId === person.id;
-
-    function handleMessagePerson() {
-      if (!person) {
-        return;
-      }
-      const existingConv = (conversationsQuery.data ?? []).find(
-        (conv) => !isGroupConversation(conv) && getOtherParticipant(conv, selfId)?.id === person.id,
-      );
-      if (existingConv) {
-        void navigate(`/chat/${existingConv.id}`);
-        return;
-      }
-      void navigate(
-        `/chat/new?recipientId=${encodeURIComponent(String(person.id))}&name=${encodeURIComponent(person.name)}`,
-      );
-    }
-
+  if (personId === null) {
     return (
-      <div className="space-y-5">
+      <EmptyState
+        title="Persona no encontrada"
+        description="El identificador de la persona no es válido."
+      />
+    );
+  }
+
+  if (personQuery.isPending) {
+    return <LoadingState label="Cargando perfil..." />;
+  }
+
+  if (!data || !person) {
+    return (
+      <EmptyState
+        title="Persona no encontrada"
+        description="No encontramos información de esta persona en tus materias sincronizadas."
+      />
+    );
+  }
+
+  const primaryRole = getPersonRoleLabel(person);
+  const isSelf = selfId !== undefined && selfId === person.id;
+
+  function handleMessagePerson() {
+    if (!person) {
+      return;
+    }
+    const existingConv = (conversationsQuery.data ?? []).find(
+      (conv) => !isGroupConversation(conv) && getOtherParticipant(conv, selfId)?.id === person.id,
+    );
+    if (existingConv) {
+      void navigate(`/chat/${existingConv.id}`);
+      return;
+    }
+    void navigate(
+      `/chat/new?recipientId=${encodeURIComponent(String(person.id))}&name=${encodeURIComponent(person.name)}`,
+    );
+  }
+
+  return (
+    <div className="space-y-5">
       <Card className="space-y-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-3.5">
@@ -292,12 +292,5 @@ export function PersonDetailPage() {
         </ul>
       </section>
     </div>
-    );
-  }
-
-  return (
-    <PageLayout title={person?.name ?? "Persona"} isSubmodule backTo="/" contentWidth="medium">
-      {renderContent()}
-    </PageLayout>
   );
 }

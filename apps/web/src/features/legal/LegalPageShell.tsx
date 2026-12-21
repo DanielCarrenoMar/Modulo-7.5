@@ -1,7 +1,6 @@
 import { ArrowLeft } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { PageLayout } from "../../app/layout/PageLayout.tsx";
 import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
 
 interface LegalPageShellProps {
@@ -12,11 +11,7 @@ interface LegalPageShellProps {
 
 export function LegalPageShell({ standalone = false, title, children }: LegalPageShellProps) {
   if (!standalone) {
-    return (
-      <PageLayout title={title} isSubmodule backTo="/settings" contentWidth="narrow">
-        <div className="space-y-4">{children}</div>
-      </PageLayout>
-    );
+    return <div className="space-y-4">{children}</div>;
   }
 
   return (

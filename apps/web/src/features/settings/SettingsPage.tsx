@@ -1,5 +1,4 @@
 import { isActiveCustomEvent } from "@modulo7/shared";
-import { PageLayout } from "../../app/layout/PageLayout.tsx";
 import {
   Bell,
   CellSignalFull,
@@ -229,8 +228,7 @@ export function SettingsPage() {
     : undefined;
 
   return (
-    <PageLayout title="Ajustes" contentWidth="narrow">
-      <div className="space-y-4">
+    <div className="space-y-4">
       <SettingsGroup title="Preferencias">
         <SettingsNavRow
           to="/settings/appearance"
@@ -479,6 +477,5 @@ export function SettingsPage() {
         </dialog>
       ) : null}
     </div>
-    </PageLayout>
   );
 }

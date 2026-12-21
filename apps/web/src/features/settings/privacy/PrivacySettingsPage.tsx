@@ -1,5 +1,4 @@
 import { SignOut, Trash } from "@phosphor-icons/react";
-import { PageLayout } from "../../../app/layout/PageLayout.tsx";
 import { useState } from "react";
 import { logoutAndWipeLocalData, wipeLocalAndRemoteData } from "../../../lib/auth/sessionLogout.ts";
 import { toast } from "../../../lib/ui/toast/toastStore.ts";
@@ -31,13 +30,7 @@ export function PrivacySettingsPage() {
   }
 
   return (
-    <PageLayout
-      title="Sesión y privacidad"
-      isSubmodule
-      backTo="/settings"
-      contentWidth="narrow"
-    >
-      <div className="space-y-4">
+    <div className="space-y-4">
       <SettingsGroup title="Sesión y privacidad">
         <div className="p-4">
           <button
@@ -112,6 +105,5 @@ export function PrivacySettingsPage() {
         </div>
       ) : null}
     </div>
-    </PageLayout>
   );
 }

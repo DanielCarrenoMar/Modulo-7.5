@@ -7,7 +7,6 @@ import {
 import { Plus, SlidersHorizontal } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { PageLayout } from "../../app/layout/PageLayout.tsx";
 import { BottomSheetDialog } from "../../component/BottomSheetDialog.tsx";
 import { Button } from "../../component/Button.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
@@ -106,8 +105,7 @@ export function CalendarPage() {
   ];
 
   return (
-    <PageLayout title="Calendario de entregas">
-      <PullToRefresh onRefresh={refreshCalendarEvents}>
+    <PullToRefresh onRefresh={refreshCalendarEvents}>
       <section className="min-w-0 space-y-4 overflow-x-clip">
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button
@@ -298,6 +296,5 @@ export function CalendarPage() {
         )}
       </section>
     </PullToRefresh>
-    </PageLayout>
   );
 }

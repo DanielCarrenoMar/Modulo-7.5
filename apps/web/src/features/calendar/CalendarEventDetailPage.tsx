@@ -11,8 +11,7 @@ import {
 import { Trash } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { getSafeBackToPath } from "../../app/layout/AppShell.tsx";
-import { PageLayout } from "../../app/layout/PageLayout.tsx";
+import { getSafeBackToPath, useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { Button, getButtonClassName } from "../../component/Button.tsx";
 import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
@@ -324,64 +323,63 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
         (candidate) => candidate.uid === decodedUid && !pendingDeletionUids.has(candidate.uid),
       );
 
-  const pageTitle = isCreateMode ? "Nuevo evento" : (event?.title ?? "Evento");
+  useHeaderTitle(isCreateMode ? "Nuevo evento" : event?.title);
 
-  function renderContent() {
-    if (isCreateMode) {
-      return (
-        <section>
-          <CalendarEventDetailForm
-            key="new"
-            mode="create"
-            favoriteCourses={favoriteCourses}
-            onCreate={async (newEvent) => {
-              await createCustomEvent(newEvent);
+  if (isCreateMode) {
+    return (
+      <section>
+        <CalendarEventDetailForm
+          key="new"
+          mode="create"
+          favoriteCourses={favoriteCourses}
+          onCreate={async (newEvent) => {
+            await createCustomEvent(newEvent);
+            void navigate(backTo, { replace: true });
+          }}
+        />
+      </section>
+    );
+  }
+
+  if (isLoading) {
+    return <LoadingState label="Cargando evento..." />;
+  }
+
+  if (!event) {
+    return (
+      <div className="space-y-4">
+        <EmptyState
+          title="Evento no encontrado"
+          description="Este evento ya no está disponible o fue eliminado."
+        />
+        <div className="flex justify-center">
+          <Link
+            to={backTo}
+            className="inline-flex items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-primary)]"
+          >
+            Volver al calendario
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const calendarAction = resolveCalendarAction(event, strategy);
+  const isCustomEvent = isCustomEventUid(event.uid);
+
+  if (!isCustomEvent) {
+    const courseLabel = event.courseName.trim() || "Canvas";
+    return (
+      <section className="space-y-4">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label={`Eliminar ${event.title}`}
+            title="Eliminar"
+            onClick={() => {
+              requestDeleteEvent(event);
               void navigate(backTo, { replace: true });
             }}
-          />
-        </section>
-      );
-    }
-
-    if (isLoading) {
-      return <LoadingState label="Cargando evento..." />;
-    }
-
-    if (!event) {
-      return (
-        <div className="space-y-4">
-          <EmptyState
-            title="Evento no encontrado"
-            description="Este evento ya no está disponible o fue eliminado."
-          />
-          <div className="flex justify-center">
-            <Link
-              to={backTo}
-              className="inline-flex items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-primary)]"
-            >
-              Volver al calendario
-            </Link>
-          </div>
-        </div>
-      );
-    }
-
-    const calendarAction = resolveCalendarAction(event, strategy);
-    const isCustomEvent = isCustomEventUid(event.uid);
-
-    if (!isCustomEvent) {
-      const courseLabel = event.courseName.trim() || "Canvas";
-      return (
-        <section className="space-y-4">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label={`Eliminar ${event.title}`}
-              title="Eliminar"
-              onClick={() => {
-                requestDeleteEvent(event);
-                void navigate(backTo, { replace: true });
-              }}
             className={DELETE_BUTTON_CLASS}
           >
             <Trash weight="bold" aria-hidden="true" className="h-4 w-4" />
@@ -455,29 +453,22 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
     );
   }
 
-    return (
-      <section>
-        <CalendarEventDetailForm
-          key={event.uid}
-          mode="edit"
-          event={event}
-          calendarAction={calendarAction}
-          onDelete={() => {
-            requestDeleteEvent(event);
-            void navigate(backTo, { replace: true });
-          }}
-          onSave={async (fields) => {
-            await saveEventEdit(event, fields);
-            void navigate(backTo, { replace: true });
-          }}
-        />
-      </section>
-    );
-  }
-
   return (
-    <PageLayout title={pageTitle} isSubmodule backTo={backTo} contentWidth="medium">
-      {renderContent()}
-    </PageLayout>
+    <section>
+      <CalendarEventDetailForm
+        key={event.uid}
+        mode="edit"
+        event={event}
+        calendarAction={calendarAction}
+        onDelete={() => {
+          requestDeleteEvent(event);
+          void navigate(backTo, { replace: true });
+        }}
+        onSave={async (fields) => {
+          await saveEventEdit(event, fields);
+          void navigate(backTo, { replace: true });
+        }}
+      />
+    </section>
   );
 }

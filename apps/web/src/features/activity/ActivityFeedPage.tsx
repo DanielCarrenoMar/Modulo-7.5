@@ -14,7 +14,6 @@ import { useFavoriteAssignments } from "../../lib/canvas/canvasService.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
 import { getStoredServerSyncEnabled } from "../../lib/ui/preferences/preferencesStore.ts";
 import { markActivityAsSeen } from "./activityService.ts";
-import { PageLayout } from "../../app/layout/PageLayout.tsx";
 import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
@@ -182,8 +181,7 @@ export function ActivityFeedPage() {
   }, [token, maxEntryTimestampMs]);
 
   return (
-    <PageLayout title="Novedades" isSubmodule backTo="/">
-      <section className="space-y-4">
+    <section className="space-y-4">
       {assignmentsQuery.isPending && appUpdatesQuery.isPending ? (
         <LoadingState label="Cargando novedades..." />
       ) : dayGroups.length === 0 ? (
@@ -309,6 +307,5 @@ export function ActivityFeedPage() {
         </div>
       )}
     </section>
-    </PageLayout>
   );
 }

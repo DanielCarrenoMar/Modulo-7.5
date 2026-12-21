@@ -2,8 +2,12 @@ import type { CanvasFile } from "@modulo7/shared";
 import { CaretLeft, CaretRight, DownloadSimple } from "@phosphor-icons/react";
 import { Component, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
-import { type HeaderMenuAction } from "../../app/layout/AppShell.tsx";
-import { PageLayout } from "../../app/layout/PageLayout.tsx";
+import {
+  useHeaderAccentColor,
+  useHeaderActions,
+  useHeaderTitle,
+  type HeaderMenuAction,
+} from "../../app/layout/AppShell.tsx";
 import { createCanvasRepository } from "../../lib/canvas/canvasRepository.ts";
 import {
   invalidateCourseCachedFileIds,
@@ -435,6 +439,8 @@ export function FileViewerPage() {
   const currentCourseColor = Number.isFinite(courseId)
     ? resolveCourseColor(courseId, colorsQuery.data?.custom_colors, localCourseColors)
     : null;
+  useHeaderTitle(resource?.displayName, courseName || undefined);
+  useHeaderAccentColor(currentCourseColor);
 
   const canDownloadFile = Boolean(
     resource?.blob || (resource?.fileMeta && token && !isManualDownloading),
@@ -466,6 +472,8 @@ export function FileViewerPage() {
     // handleManualDownload reads current component state/query on invocation
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canDownloadFile, resource]);
+
+  useHeaderActions(headerActions);
 
   useEffect(() => {
     if (!resource?.displayName || !Number.isFinite(courseId) || !Number.isFinite(fileId)) {
@@ -530,16 +538,7 @@ export function FileViewerPage() {
     resource?.downloadErrorDetail ?? activeManualDownloadResult?.errorDetail;
 
   return (
-    <PageLayout
-      title={resource?.displayName ?? "Archivo"}
-      desktopPrefix={courseName || undefined}
-      isSubmodule
-      backTo={Number.isInteger(courseId) && courseId > 0 ? `/courses/${courseId}/modules` : "/"}
-      accentColor={currentCourseColor}
-      actions={headerActions}
-      searchCourseId={Number.isInteger(courseId) && courseId > 0 ? courseId : null}
-    >
-      <section className="space-y-3">
+    <section className="space-y-3">
       {resource?.blob || prevFile || nextFile ? (
         <div className="flex items-center justify-between gap-2">
           <button
@@ -694,6 +693,5 @@ export function FileViewerPage() {
         </DocumentViewerErrorBoundary>
       ) : null}
     </section>
-    </PageLayout>
   );
 }

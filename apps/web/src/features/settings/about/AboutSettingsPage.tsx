@@ -1,5 +1,4 @@
 import { ArrowSquareOut, FileText, GithubLogo, ShieldCheck } from "@phosphor-icons/react";
-import { PageLayout } from "../../../app/layout/PageLayout.tsx";
 import { Card } from "../../../component/Card.tsx";
 import { Modulo7Logo } from "../../../component/Modulo7Logo.tsx";
 import { SettingsGroup, SettingsIconBadge, SettingsNavRow } from "../component/SettingsShared.tsx";
@@ -43,8 +42,7 @@ const DEVELOPERS: readonly DeveloperInfo[] = [
 
 export function AboutSettingsPage() {
   return (
-    <PageLayout title="Acerca de la app" isSubmodule backTo="/settings" contentWidth="narrow">
-      <div className="space-y-4">
+    <div className="space-y-4">
       <Card className="flex items-center gap-4">
         <Modulo7Logo className="h-12 w-12 shrink-0 text-[var(--text-primary)]" />
         <div className="min-w-0">
@@ -117,6 +115,5 @@ export function AboutSettingsPage() {
         />
       </SettingsGroup>
     </div>
-    </PageLayout>
   );
 }

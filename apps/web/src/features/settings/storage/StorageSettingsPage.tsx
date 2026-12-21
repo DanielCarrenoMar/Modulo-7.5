@@ -1,5 +1,4 @@
 import { ArrowsClockwise, ChartPieSlice } from "@phosphor-icons/react";
-import { PageLayout } from "../../../app/layout/PageLayout.tsx";
 import { useState } from "react";
 import { invalidateOfflineQueries, useStorageUsage } from "../settingsService.ts";
 import {
@@ -73,8 +72,7 @@ export function StorageSettingsPage() {
   }
 
   return (
-    <PageLayout title="Almacenamiento local" isSubmodule backTo="/settings" contentWidth="narrow">
-      <div className="space-y-4">
+    <div className="space-y-4">
       <SettingsGroup title="Uso de almacenamiento">
         <SettingsNavRow
           to="/settings/storage/usage"
@@ -181,6 +179,5 @@ export function StorageSettingsPage() {
         </div>
       </SettingsGroup>
     </div>
-    </PageLayout>
   );
 }

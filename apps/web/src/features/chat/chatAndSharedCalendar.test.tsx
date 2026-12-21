@@ -767,38 +767,4 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     });
     expect(downloadedUrls).toContain("https://ucab.instructure.com/files/501/download");
   });
-
-  it("hides the mobile bottom navbar when opening a conversation submodule and shows it again on /chat", async () => {
-    const user = userEvent.setup();
-
-    mswServer.use(
-      http.get("*/canvas/api/v1/conversations", () => HttpResponse.json(MOCK_CONVERSATIONS)),
-      http.get("*/canvas/api/v1/conversations/701", () =>
-        HttpResponse.json(MOCK_CONVERSATION_DETAIL),
-      ),
-      http.put("*/canvas/api/v1/conversations/701", () =>
-        HttpResponse.json({ id: 701, workflow_state: "read" }),
-      ),
-    );
-
-    await authenticateWithPat(user);
-    await user.click(screen.getByRole("link", { name: /chat/i }));
-
-    const nav = screen.getByRole("navigation", { name: /navegación principal/i });
-    expect(nav.className).not.toContain("hidden");
-
-    await user.click(await screen.findByText("María Gómez"));
-    await screen.findByPlaceholderText(/escribe un mensaje/i);
-
-    expect(nav.className).toContain("hidden");
-    expect(nav.className).toContain("lg:flex");
-    expect(nav.parentElement?.className).toContain("pb-0");
-    expect(nav.parentElement?.className).not.toContain("pb-20");
-
-    await user.click(screen.getByRole("button", { name: /volver/i }));
-    await waitFor(() => {
-      expect(nav.className).not.toContain("hidden");
-    });
-    expect(nav.parentElement?.className).toContain("pb-20");
-  });
 });

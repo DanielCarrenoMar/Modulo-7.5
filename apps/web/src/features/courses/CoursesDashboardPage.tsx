@@ -25,7 +25,6 @@ import { CourseListRow } from "./component/CourseListRow.tsx";
 import { CourseTabCard } from "./component/CourseTabCard.tsx";
 import { DraggableCourseItem } from "./component/DraggableCourseItem.tsx";
 import { RecentFilesSection } from "./component/RecentFilesSection.tsx";
-import { PageLayout } from "../../app/layout/PageLayout.tsx";
 import { resolveCourseColor } from "../../lib/domain/courseVisuals.ts";
 import { useLongPressDragReorder } from "./useLongPressDragReorder.ts";
 
@@ -175,8 +174,7 @@ export function CoursesDashboardPage() {
   }, [courseFilter, token]);
 
   return (
-    <PageLayout title="Mis materias">
-      <PullToRefresh onRefresh={handleRefresh} disabled={activeDragId !== null}>
+    <PullToRefresh onRefresh={handleRefresh} disabled={activeDragId !== null}>
       <section className="space-y-4">
         <div
           role="group"
@@ -325,6 +323,5 @@ export function CoursesDashboardPage() {
         ) : null}
       </section>
     </PullToRefresh>
-    </PageLayout>
   );
 }

@@ -1,5 +1,4 @@
 import { isActiveCustomEvent, type PushPreferences } from "@modulo7/shared";
-import { PageLayout } from "../../../app/layout/PageLayout.tsx";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -406,13 +405,7 @@ export function NotificationSettingsPage() {
     : null;
 
   return (
-    <PageLayout
-      title="Notificaciones y calendario"
-      isSubmodule
-      backTo="/settings"
-      contentWidth="narrow"
-    >
-      <div className="space-y-4">
+    <div className="space-y-4">
       <SettingsGroup title="Notificaciones">
         <SwitchRow
           id="push-reminders-switch"
@@ -571,6 +564,5 @@ export function NotificationSettingsPage() {
         </dialog>
       ) : null}
     </div>
-    </PageLayout>
   );
 }

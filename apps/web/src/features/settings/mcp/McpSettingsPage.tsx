@@ -1,5 +1,4 @@
 import { ArrowSquareOut, GithubLogo } from "@phosphor-icons/react";
-import { PageLayout } from "../../../app/layout/PageLayout.tsx";
 import { useState } from "react";
 import {
   checkMcpBridgeHealth,
@@ -67,8 +66,7 @@ export function McpSettingsPage() {
   }
 
   return (
-    <PageLayout title="MCP" isSubmodule backTo="/settings" contentWidth="narrow">
-      <div className="space-y-4">
+    <div className="space-y-4">
       <SettingsGroup title="MCP Local">
         <div className="flex items-center justify-between gap-4 px-4 py-3">
           <label htmlFor="mcp-bridge-switch" className="min-w-0 flex-1 cursor-pointer">
@@ -171,6 +169,5 @@ export function McpSettingsPage() {
         </a>
       </SettingsGroup>
     </div>
-    </PageLayout>
   );
 }

@@ -117,7 +117,7 @@ export function ChatComposer({
   }
 
   return (
-    <div className="relative min-w-0 shrink-0 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)] px-2.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] lg:pb-2.5">
+    <div className="relative min-w-0 shrink-0 border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)] p-2.5">
       {/* Reply banner (EmbeddedMessage draft) */}
       {replyDraft ? (
         <div className="mb-2 flex min-w-0 items-center justify-between gap-2 rounded-xl border-l-3 border-[var(--brand-primary)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs">

@@ -30,7 +30,7 @@ import {
 } from "./chatService.ts";
 import { toast } from "../../lib/ui/toast/toastStore.ts";
 import { Card } from "../../component/Card.tsx";
-import { PageLayout } from "../../app/layout/PageLayout.tsx";
+import { useHeaderTitle } from "../../app/layout/AppShell.tsx";
 import { useCalendarEvents } from "../calendar/useCalendarEvents.ts";
 import {
   deduplicateConversations,
@@ -296,7 +296,7 @@ export function ChatPage() {
   const lastConnectionLabel = formatLastConnection(lastConnectionAt);
   const headerSubtitle = lastConnectionLabel ? `Última conexión: ${lastConnectionLabel}` : "";
 
-  const isConversationSubmodule = Boolean(rawConversationId);
+  useHeaderTitle(hasActiveConversation ? topHeaderTitle : "Conversación");
 
   const searchMatches = isChatSearchOpen
     ? filterChatMessages(sortedMessages, {
@@ -856,14 +856,7 @@ export function ChatPage() {
   );
 
   return (
-    <PageLayout
-      title={isConversationSubmodule ? (hasActiveConversation ? topHeaderTitle : "Conversación") : "Chat"}
-      isSubmodule={isConversationSubmodule}
-      backTo="/chat"
-      hideBottomNav={isConversationSubmodule}
-      fullHeight
-    >
-      <section className="flex h-full min-h-0 w-full min-w-0 overflow-hidden border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]">
+    <section className="flex h-full min-h-0 w-full min-w-0 overflow-hidden border-t border-[var(--surface-border)]/70 bg-[var(--surface-card)]">
       {isDesktop ? (
         <>
           <div className="w-72 shrink-0 border-r border-[var(--surface-border)]/70 xl:w-88 2xl:w-96">
@@ -1144,6 +1137,5 @@ export function ChatPage() {
       ) : null}
       */}
     </section>
-    </PageLayout>
   );
 }

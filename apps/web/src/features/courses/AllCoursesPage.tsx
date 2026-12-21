@@ -4,7 +4,6 @@ import { usePat } from "../../lib/auth/canvasSession.ts";
 import { toast } from "../../lib/ui/toast/toastStore.ts";
 import { useUserColors } from "../../lib/canvas/canvasService.ts";
 import { revalidateAllCourses } from "./coursesService.ts";
-import { PageLayout } from "../../app/layout/PageLayout.tsx";
 import { BackLink } from "../../component/BackLink.tsx";
 import { PullToRefresh } from "../../component/PullToRefresh.tsx";
 import { AllCoursesList } from "./component/AllCoursesList.tsx";
@@ -26,16 +25,14 @@ export function AllCoursesPage() {
   }, [token]);
 
   return (
-    <PageLayout title="Todas las materias" isSubmodule backTo="/">
-      <PullToRefresh onRefresh={handleRefresh}>
-        <section className="space-y-4">
-          <div className="flex justify-end">
-            <BackLink to="/" label="Volver" />
-          </div>
+    <PullToRefresh onRefresh={handleRefresh}>
+      <section className="space-y-4">
+        <div className="flex justify-end">
+          <BackLink to="/" label="Volver" />
+        </div>
 
-          <AllCoursesList token={token} customColors={customColors} />
-        </section>
-      </PullToRefresh>
-    </PageLayout>
+        <AllCoursesList token={token} customColors={customColors} />
+      </section>
+    </PullToRefresh>
   );
 }
