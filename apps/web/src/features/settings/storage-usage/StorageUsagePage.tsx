@@ -1,4 +1,5 @@
 import { CaretDown, CaretUp, Trash } from "@phosphor-icons/react";
+import { PageLayout } from "../../../app/layout/PageLayout.tsx";
 import { useState } from "react";
 import { StorageFileRow } from "../../../component/StorageFileRow.tsx";
 import { invalidateOfflineQueries, useStorageUsage } from "../settingsService.ts";
@@ -183,7 +184,13 @@ export function StorageUsagePage() {
   }
 
   return (
-    <section className="space-y-4">
+    <PageLayout
+      title="Uso de almacenamiento"
+      isSubmodule
+      backTo="/settings/storage"
+      contentWidth="narrow"
+    >
+      <section className="space-y-4">
       <div className="space-y-4 rounded-2xl border border-[var(--surface-border)]/80 bg-[var(--surface-card)] p-4 shadow-xs">
         <StorageDonutChart totalBytes={totalStorageBytes} categories={categories} />
 
@@ -422,5 +429,6 @@ export function StorageUsagePage() {
         </div>
       ) : null}
     </section>
+    </PageLayout>
   );
 }
