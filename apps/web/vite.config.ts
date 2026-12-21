@@ -1,11 +1,61 @@
+import { createHash } from "node:crypto";
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+
+const DOC_VIEWER_WORKER_PREFIX = "data:text/javascript;base64,";
+const DOC_VIEWER_WORKER_PATTERN = /=\s*"data:text\/javascript;base64,([A-Za-z0-9+/=]+)"/;
+
+/**
+ * Extracts @iamjariwala/react-doc-viewer's inline base64 pdf.worker into a
+ * same-origin hashed asset so strict CSP (`script-src 'self'`, `worker-src 'self' blob:`)
+ * allows PDF rendering in production.
+ */
+function externalizeDocViewerPdfWorker(): Plugin {
+  let isBuild = false;
+
+  return {
+    name: "externalize-doc-viewer-pdf-worker",
+    configResolved(config) {
+      isBuild = config.command === "build";
+    },
+    transform(code, id) {
+      if (
+        !isBuild ||
+        !id.includes("@iamjariwala/react-doc-viewer") ||
+        !code.includes(DOC_VIEWER_WORKER_PREFIX)
+      ) {
+        return null;
+      }
+
+      const match = code.match(DOC_VIEWER_WORKER_PATTERN);
+      if (!match?.[1]) {
+        return null;
+      }
+
+      const decoded = Buffer.from(match[1], "base64");
+      const hash = createHash("sha256").update(decoded).digest("hex").slice(0, 8);
+      const fileName = `assets/pdf.worker.docviewer-${hash}.mjs`;
+
+      this.emitFile({
+        type: "asset",
+        fileName,
+        source: decoded,
+      });
+
+      return {
+        code: code.replace(match[0], `= "/${fileName}"`),
+        map: null,
+      };
+    },
+  };
+}
 
 export default defineConfig({
   plugins: [
+    externalizeDocViewerPdfWorker(),
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
