@@ -1,4 +1,5 @@
 import { ChatCircleDots, Notebook, X } from "@phosphor-icons/react";
+import { Button } from "../../../component/Button.tsx";
 import type { SelectionTotals } from "../moduleSelectionUtils.ts";
 
 interface ModuleSelectionBarProps {
@@ -49,25 +50,23 @@ export function ModuleSelectionBar({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
-        <button
-          type="button"
+      <div className="flex shrink-0 items-center gap-2">
+        <Button
+          variant="secondary"
           disabled={!hasSelection}
+          icon={<ChatCircleDots weight="bold" className="h-4 w-4" />}
           onClick={onShareToChat}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)] hover:text-[var(--brand-secondary)] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <ChatCircleDots weight="bold" aria-hidden="true" className="h-4 w-4 shrink-0" />
-          <span>Compartir</span>
-        </button>
-        <button
-          type="button"
+          Compartir
+        </Button>
+        <Button
+          variant="primary"
           disabled={!hasSelection || isNotebookBusy}
+          icon={<Notebook weight="bold" className="h-4 w-4" />}
           onClick={onExportToNotebook}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Notebook weight="bold" aria-hidden="true" className="h-4 w-4 shrink-0" />
-          <span>Notebook</span>
-        </button>
+          Notebook
+        </Button>
       </div>
     </section>
   );

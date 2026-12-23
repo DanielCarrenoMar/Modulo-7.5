@@ -78,6 +78,7 @@ import {
   useExpandedModules,
 } from "../../lib/ui/preferences/preferencesStore.ts";
 import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
+import { Button } from "../../component/Button.tsx";
 import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
@@ -1079,16 +1080,15 @@ export function CourseDetailPage() {
                       />
                     ) : allModuleSectionFiles.length > 0 ? (
                       <div className="flex justify-end">
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          icon={<CheckSquare weight="bold" className="h-4 w-4" />}
                           onClick={() => {
                             setIsSelectionMode(true);
                           }}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)]"
                         >
-                          <CheckSquare weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
-                          <span>Seleccionar</span>
-                        </button>
+                          Seleccionar
+                        </Button>
                       </div>
                     ) : null}
 
