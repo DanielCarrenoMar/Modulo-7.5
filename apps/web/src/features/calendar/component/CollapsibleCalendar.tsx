@@ -363,13 +363,12 @@ export function CollapsibleCalendar({
 
   function renderDayCell(cell: CalendarDayCell, isPreview: boolean) {
     const isToday = cell.dateKey === todayDateKey;
-    const isHighlighted =
-      selectedDateKey !== null ? cell.dateKey === selectedDateKey : isToday;
+    const isSelected = selectedDateKey !== null && cell.dateKey === selectedDateKey;
     const eventCount = eventCountsByDate.get(cell.dateKey) ?? 0;
     const hasEvents = eventCount > 0;
 
     let textToneClass = "font-medium text-[var(--text-primary)]";
-    if (isHighlighted) {
+    if (isSelected) {
       textToneClass = "font-bold text-[var(--brand-primary-fg)]";
     } else if (!cell.isCurrentMonth && !isCollapsed) {
       textToneClass = "font-normal text-[var(--text-secondary)]/35";
@@ -379,7 +378,7 @@ export function CollapsibleCalendar({
       textToneClass = "font-medium text-[var(--text-secondary)]/70";
     }
 
-    const circleClass = `relative flex h-10 w-10 flex-col items-center justify-center rounded-full text-[15px] leading-none transition-colors ${isHighlighted
+    const circleClass = `relative flex h-10 w-10 flex-col items-center justify-center rounded-full text-[15px] leading-none transition-colors ${isSelected
       ? "bg-[var(--brand-primary)] shadow-xs"
       : isToday
         ? "ring-1 ring-[var(--brand-primary)]/45 hover:bg-[var(--surface-elevated)]"
@@ -390,7 +389,7 @@ export function CollapsibleCalendar({
       <span
         aria-hidden="true"
         data-testid={isPreview ? undefined : `calendar-dot-${cell.dateKey}`}
-        className={`h-1 w-1 rounded-full ${isHighlighted
+        className={`h-1 w-1 rounded-full ${isSelected
           ? "mt-0.5 bg-[var(--brand-primary-fg)]"
           : "absolute -bottom-1 bg-[var(--text-secondary)]/55"
           }`}

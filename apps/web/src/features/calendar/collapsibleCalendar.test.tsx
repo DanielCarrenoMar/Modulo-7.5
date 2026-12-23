@@ -229,4 +229,33 @@ describe("collapsible month/week calendar and floating + button", () => {
     await user.click(screen.getByTestId("course-filter-backdrop"));
     expect(screen.queryByRole("listbox", { name: /seleccionar materias/i })).not.toBeInTheDocument();
   });
+
+  it("renders today with an outline circle when unselected and a solid filled circle when selected", async () => {
+    const user = userEvent.setup();
+    const todayDateKey = getTodayDateKey(Date.now());
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/assignments", () => HttpResponse.json([])),
+      http.get("*/canvas/api/v1/courses/102/assignments", () => HttpResponse.json([])),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+
+    const calendar = await screen.findByTestId("collapsible-calendar");
+    const todayButton = calendar.querySelector<HTMLButtonElement>(
+      `button[data-date="${todayDateKey}"]`,
+    );
+    expect(todayButton).not.toBeNull();
+    expect(todayButton).toHaveAttribute("aria-current", "date");
+    expect(todayButton).toHaveAttribute("aria-pressed", "false");
+    expect(todayButton!.className).toContain("ring-1");
+    expect(todayButton!.className).not.toContain("bg-[var(--brand-primary)]");
+
+    await user.click(todayButton!);
+
+    expect(todayButton).toHaveAttribute("aria-pressed", "true");
+    expect(todayButton!.className).toContain("bg-[var(--brand-primary)]");
+    expect(todayButton!.className).not.toContain("ring-1");
+  });
 });
