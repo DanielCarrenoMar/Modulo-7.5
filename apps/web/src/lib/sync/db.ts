@@ -79,6 +79,7 @@ export interface StoredPage extends CanvasPage {
 export interface StoredPerson extends CanvasCourseUser {
   key: string;
   courseId: number;
+  order?: number;
 }
 
 export interface StoredConference extends CanvasConference {
@@ -1086,10 +1087,11 @@ export async function saveCoursePeople(
     await db.people.where("courseId").equals(courseId).delete();
     if (people.length > 0) {
       await db.people.bulkPut(
-        people.map((person) => ({
+        people.map((person, index) => ({
           ...person,
           key: `${courseId}:${person.id}`,
           courseId,
+          order: index,
         })),
       );
     }
@@ -1097,7 +1099,12 @@ export async function saveCoursePeople(
 }
 
 export async function getStoredCoursePeople(courseId: number): Promise<StoredPerson[]> {
-  return withDbRecovery((db) => db.people.where("courseId").equals(courseId).toArray());
+  const people = await withDbRecovery((db) =>
+    db.people.where("courseId").equals(courseId).toArray(),
+  );
+  return people.sort(
+    (left, right) => (left.order ?? Number.MAX_SAFE_INTEGER) - (right.order ?? Number.MAX_SAFE_INTEGER),
+  );
 }
 
 export async function getStoredPeopleForCourses(

@@ -512,10 +512,10 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
 
     await waitFor(() => {
       const heading = screen.getByRole("heading", {
-        name: /^Ingeniería de Software II \/ Diagrama Arquitectura\.png$/i,
+        name: /^Ingeniería de Software II\/Diagrama Arquitectura\.png$/i,
       });
       expect(heading).toBeInTheDocument();
-      const coursePrefix = within(heading).getByText(/Ingeniería de Software II \//i);
+      const coursePrefix = within(heading).getByText(/Ingeniería de Software II\//i);
       expect(coursePrefix).toHaveClass("hidden", "md:inline");
     });
     expect(screen.getByRole("button", { name: /archivo anterior/i })).toBeEnabled();
@@ -525,7 +525,7 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
     await waitFor(() => {
       expect(
         screen.getByRole("heading", {
-          name: /^Ingeniería de Software II \/ Guía de Arquitectura Limpia\.pdf$/i,
+          name: /^Ingeniería de Software II\/Guía de Arquitectura Limpia\.pdf$/i,
         }),
       ).toBeInTheDocument();
     });

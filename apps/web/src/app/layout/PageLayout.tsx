@@ -244,7 +244,8 @@ export function PageLayout({
                 >
                   {desktopPrefix ? (
                     <>
-                      <span className="hidden md:inline">{desktopPrefix} /</span> {title}
+                      <span className="hidden md:inline">{desktopPrefix}/</span>
+                      {title}
                     </>
                   ) : (
                     title

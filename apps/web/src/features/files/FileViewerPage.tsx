@@ -539,7 +539,7 @@ export function FileViewerPage() {
       actions={headerActions}
       searchCourseId={Number.isInteger(courseId) && courseId > 0 ? courseId : null}
     >
-      <section className="space-y-3">
+      <section className="space-y-3 px-4 py-4 lg:px-10 lg:py-6 xl:px-12">
       {resource?.blob || prevFile || nextFile ? (
         <div className="flex items-center justify-between gap-2">
           <button
