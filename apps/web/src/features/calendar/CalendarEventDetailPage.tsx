@@ -39,54 +39,41 @@ interface CourseOption {
   name: string;
 }
 
-type CalendarEventDetailFormProps =
-  | {
-      mode: "edit";
-      event: CalendarDeadlineEvent;
-      calendarAction: CalendarIntegrationAction;
-      onDelete: () => void;
-      onSave: (fields: EditedCalendarEventFields) => Promise<void>;
-    }
-  | {
-      mode: "create";
-      favoriteCourses: readonly CourseOption[];
-      scheduleBlocks?: readonly ScheduleBlock[];
-      onCreate: (newEvent: Omit<CustomCalendarEvent, "id">) => Promise<void>;
-    };
+interface CalendarEventFormSubmission {
+  title: string;
+  weightPercent: number | null;
+  description: string | null;
+  dueAt: string;
+  dateInput: string;
+  courseId: number | null;
+  courseName: string | null;
+}
 
-function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
-  const isCreateMode = props.mode === "create";
-  const event = props.mode === "edit" ? props.event : undefined;
-  const initialDateInput = event ? formatUtcMinus4DateInput(event.dueAt) : "";
-  const initialTimeInput = event ? formatUtcMinus4TimeInput(event.dueAt) : "";
-  const [title, setTitle] = useState(event?.title ?? "");
-  const [weightInput, setWeightInput] = useState(
-    typeof event?.weightPercent === "number" ? String(event.weightPercent) : "",
-  );
-  const [description, setDescription] = useState(event?.description ?? "");
-  const [dateInput, setDateInput] = useState(initialDateInput);
-  const [timeInput, setTimeInput] = useState(initialTimeInput);
-  const [timeManuallyEdited, setTimeManuallyEdited] = useState(false);
-  const [selectedCourseId, setSelectedCourseId] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
+interface CalendarEventDetailFormProps {
+  mode: "create" | "edit";
+  event?: CalendarDeadlineEvent;
+  calendarAction?: CalendarIntegrationAction;
+  favoriteCourses: readonly CourseOption[];
+  scheduleBlocks: readonly ScheduleBlock[];
+  onDelete?: () => void;
+  onSubmit: (submission: CalendarEventFormSubmission) => Promise<void>;
+}
 
-  function applyScheduleDefaultTime(courseIdValue: string, nextDateValue: string) {
-    if (props.mode !== "create" || timeManuallyEdited) {
-      return;
-    }
-    const blocks = props.scheduleBlocks ?? [];
-    if (blocks.length === 0 || !courseIdValue || !nextDateValue) {
-      setTimeInput("");
-      return;
-    }
-    const parsedId = Number(courseIdValue);
-    const course = props.favoriteCourses.find((item) => item.id === parsedId);
-    if (!course) {
-      setTimeInput("");
-      return;
-    }
-    const fullCourse: CanvasCourse = {
+function resolveCourseForSchedule(
+  courseIdValue: string,
+  favoriteCourses: readonly CourseOption[],
+  fallbackName?: string,
+): CanvasCourse | null {
+  if (!courseIdValue) {
+    return null;
+  }
+  const parsedId = Number(courseIdValue);
+  if (!Number.isInteger(parsedId) || parsedId <= 0) {
+    return null;
+  }
+  const course = favoriteCourses.find((item) => item.id === parsedId);
+  if (course) {
+    return {
       id: course.id,
       name: course.name,
       course_code:
@@ -94,10 +81,88 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
           ? course.course_code
           : "",
     };
+  }
+  if (fallbackName && fallbackName.trim().length > 0) {
+    return {
+      id: parsedId,
+      name: fallbackName,
+      course_code: "",
+    };
+  }
+  return null;
+}
+
+function CalendarEventDetailForm({
+  mode,
+  event,
+  calendarAction,
+  favoriteCourses,
+  scheduleBlocks,
+  onDelete,
+  onSubmit,
+}: CalendarEventDetailFormProps) {
+  const isCreateMode = mode === "create";
+  const initialDateInput = event ? formatUtcMinus4DateInput(event.dueAt) : "";
+  const initialTimeInput = event ? formatUtcMinus4TimeInput(event.dueAt) : "";
+  const initialCourseIdValue = event && event.courseId > 0 ? String(event.courseId) : "";
+  const initialScheduleTime = (() => {
+    if (!event || !initialCourseIdValue || !initialDateInput || scheduleBlocks.length === 0) {
+      return null;
+    }
+    const fullCourse = resolveCourseForSchedule(
+      initialCourseIdValue,
+      favoriteCourses,
+      event.courseName,
+    );
+    if (!fullCourse) {
+      return null;
+    }
+    return resolveScheduleTimeForCourseDate(fullCourse, initialDateInput, scheduleBlocks)
+      .exactDayStartTime;
+  })();
+  const [title, setTitle] = useState(event?.title ?? "");
+  const [weightInput, setWeightInput] = useState(
+    typeof event?.weightPercent === "number" ? String(event.weightPercent) : "",
+  );
+  const [description, setDescription] = useState(event?.description ?? "");
+  const [dateInput, setDateInput] = useState(initialDateInput);
+  const [timeInput, setTimeInput] = useState(initialTimeInput);
+  const [timeManuallyEdited, setTimeManuallyEdited] = useState(
+    () =>
+      !isCreateMode &&
+      initialTimeInput.length > 0 &&
+      initialTimeInput !== initialScheduleTime,
+  );
+  const [selectedCourseId, setSelectedCourseId] = useState(initialCourseIdValue);
+  const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const courseOptions: CourseOption[] =
+    event &&
+    event.courseId > 0 &&
+    !favoriteCourses.some((course) => course.id === event.courseId)
+      ? [{ id: event.courseId, name: event.courseName }, ...favoriteCourses]
+      : [...favoriteCourses];
+
+  function applyScheduleDefaultTime(courseIdValue: string, nextDateValue: string) {
+    if (timeManuallyEdited) {
+      return;
+    }
+    if (scheduleBlocks.length === 0 || !courseIdValue || !nextDateValue) {
+      setTimeInput("");
+      return;
+    }
+    const fallbackName =
+      event && String(event.courseId) === courseIdValue ? event.courseName : undefined;
+    const fullCourse = resolveCourseForSchedule(courseIdValue, favoriteCourses, fallbackName);
+    if (!fullCourse) {
+      setTimeInput("");
+      return;
+    }
     const { exactDayStartTime } = resolveScheduleTimeForCourseDate(
       fullCourse,
       nextDateValue,
-      blocks,
+      scheduleBlocks,
     );
     setTimeInput(exactDayStartTime ?? "");
   }
@@ -141,34 +206,25 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
     setError(null);
     setIsSaving(true);
     try {
-      if (props.mode === "create") {
-        const parsedCourseId = selectedCourseId ? Number(selectedCourseId) : undefined;
-        const matchedCourse =
-          typeof parsedCourseId === "number"
-            ? props.favoriteCourses.find((course) => course.id === parsedCourseId)
-            : undefined;
-        await props.onCreate({
-          title: trimmedTitle,
-          date: dateValue,
-          weightPercent: parsedWeight,
-          ...(trimmedDescription.length > 0 ? { description: trimmedDescription } : {}),
-          ...(matchedCourse ? { courseId: matchedCourse.id, courseName: matchedCourse.name } : {}),
-        });
-        return;
-      }
-
+      const parsedCourseId = selectedCourseId ? Number(selectedCourseId) : null;
+      const matchedCourse =
+        typeof parsedCourseId === "number" && Number.isInteger(parsedCourseId) && parsedCourseId > 0
+          ? courseOptions.find((course) => course.id === parsedCourseId)
+          : undefined;
       const nextDueAt =
-        trimmedDate === initialDateInput && trimmedTime === initialTimeInput
-          ? props.event.dueAt
+        event && trimmedDate === initialDateInput && trimmedTime === initialTimeInput
+          ? event.dueAt
           : trimmedTime.length > 0
             ? dateValue
             : normalizeDateOnlyToUtcMinus4(trimmedDate);
-      await props.onSave({
+      await onSubmit({
         title: trimmedTitle,
         weightPercent: parsedWeight,
         description: trimmedDescription.length > 0 ? trimmedDescription : null,
         dueAt: nextDueAt,
         dateInput: dateValue,
+        courseId: matchedCourse ? matchedCourse.id : null,
+        courseName: matchedCourse ? matchedCourse.name : null,
       });
     } finally {
       setIsSaving(false);
@@ -184,42 +240,37 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
       <div
         className={isCreateMode ? "flex items-center justify-end gap-2" : "flex items-center gap-2"}
       >
-        {props.mode === "edit" ? (
+        {event && calendarAction && onDelete ? (
           <>
             <button
               type="button"
-              aria-label={`Eliminar ${props.event.title}`}
+              aria-label={`Eliminar ${event.title}`}
               title="Eliminar"
-              onClick={props.onDelete}
+              onClick={onDelete}
               className={DELETE_BUTTON_CLASS}
             >
               <Trash weight="bold" aria-hidden="true" className="h-4 w-4" />
             </button>
 
-            {props.calendarAction.kind === "link" ? (
+            {calendarAction.kind === "link" ? (
               <a
-                href={props.calendarAction.href}
-                target={props.calendarAction.openInNewTab ? "_blank" : undefined}
-                rel={props.calendarAction.openInNewTab ? "noopener noreferrer" : undefined}
+                href={calendarAction.href}
+                target={calendarAction.openInNewTab ? "_blank" : undefined}
+                rel={calendarAction.openInNewTab ? "noopener noreferrer" : undefined}
                 className={getButtonClassName("secondary", "flex-1")}
               >
                 <span className="inline-flex items-center leading-none">Agregar al calendario</span>
               </a>
             ) : (
-              (() => {
-                const action = props.calendarAction;
-                return (
-                  <Button
-                    variant="secondary"
-                    className="flex-1"
-                    onClick={() => {
-                      void action.execute();
-                    }}
-                  >
-                    Agregar al calendario
-                  </Button>
-                );
-              })()
+              <Button
+                variant="secondary"
+                className="flex-1"
+                onClick={() => {
+                  void calendarAction.execute();
+                }}
+              >
+                Agregar al calendario
+              </Button>
             )}
           </>
         ) : null}
@@ -236,38 +287,34 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
       </div>
 
       <Card className="space-y-3">
-        {props.mode === "edit" ? (
-          <p className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-            {props.event.color ? (
+        <label className="block text-xs font-medium text-[var(--text-secondary)]">
+          <span className="flex items-center gap-1.5">
+            {event?.color && String(event.courseId) === selectedCourseId ? (
               <span
                 aria-hidden="true"
                 className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: props.event.color }}
+                style={{ backgroundColor: event.color }}
               />
             ) : null}
-            <span>{props.event.courseName}</span>
-          </p>
-        ) : (
-          <label className="block text-xs font-medium text-[var(--text-secondary)]">
-            Materia asociada (opcional)
-            <select
-              value={selectedCourseId}
-              onChange={(changeEvent) => {
-                const nextCourseId = changeEvent.target.value;
-                setSelectedCourseId(nextCourseId);
-                applyScheduleDefaultTime(nextCourseId, dateInput);
-              }}
-              className={INPUT_CLASS}
-            >
-              <option value="">Sin materia asociada</option>
-              {props.favoriteCourses.map((course) => (
-                <option key={course.id} value={String(course.id)}>
-                  {course.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+            <span>Materia asociada (opcional)</span>
+          </span>
+          <select
+            value={selectedCourseId}
+            onChange={(changeEvent) => {
+              const nextCourseId = changeEvent.target.value;
+              setSelectedCourseId(nextCourseId);
+              applyScheduleDefaultTime(nextCourseId, dateInput);
+            }}
+            className={INPUT_CLASS}
+          >
+            <option value="">Sin materia asociada</option>
+            {courseOptions.map((course) => (
+              <option key={course.id} value={String(course.id)}>
+                {course.name}
+              </option>
+            ))}
+          </select>
+        </label>
 
         <label className="block text-xs font-medium text-[var(--text-secondary)]">
           Nombre
@@ -379,7 +426,16 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
             mode="create"
             favoriteCourses={favoriteCourses}
             scheduleBlocks={scheduleBlocks}
-            onCreate={async (newEvent) => {
+            onSubmit={async (submission) => {
+              const newEvent: Omit<CustomCalendarEvent, "id"> = {
+                title: submission.title,
+                date: submission.dateInput,
+                weightPercent: submission.weightPercent,
+                ...(submission.description ? { description: submission.description } : {}),
+                ...(submission.courseId !== null && submission.courseName
+                  ? { courseId: submission.courseId, courseName: submission.courseName }
+                  : {}),
+              };
               await createCustomEvent(newEvent);
               void navigate(backTo, { replace: true });
             }}
@@ -507,11 +563,22 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
           mode="edit"
           event={event}
           calendarAction={calendarAction}
+          favoriteCourses={favoriteCourses}
+          scheduleBlocks={scheduleBlocks}
           onDelete={() => {
             requestDeleteEvent(event);
             void navigate(backTo, { replace: true });
           }}
-          onSave={async (fields) => {
+          onSubmit={async (submission) => {
+            const fields: EditedCalendarEventFields = {
+              title: submission.title,
+              weightPercent: submission.weightPercent,
+              description: submission.description,
+              dueAt: submission.dueAt,
+              dateInput: submission.dateInput,
+              courseId: submission.courseId,
+              courseName: submission.courseName,
+            };
             await saveEventEdit(event, fields);
             void navigate(backTo, { replace: true });
           }}

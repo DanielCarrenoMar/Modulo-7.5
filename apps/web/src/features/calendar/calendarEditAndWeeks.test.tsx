@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App.tsx";
 import { saveCustomEvents } from "../../lib/sync/db.ts";
+import { localScheduleRepository } from "../schedule/scheduleRepository.ts";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
@@ -169,5 +170,129 @@ describe("calendar editing, days remaining, and week separators", () => {
     render(<App />);
     await user.click(await screen.findByRole("link", { name: /calendario/i }));
     expect(await screen.findByText("Parcial I Reprogramado")).toBeInTheDocument();
+  });
+
+  it("applies schedule times to existing date-only custom events and updates them when editing the date", async () => {
+    const user = userEvent.setup();
+    const syncedPayloads: unknown[] = [];
+
+    await localScheduleRepository.save(
+      [
+        {
+          id: "101-1-480-590",
+          nrc: "101",
+          courseName: "Ingeniería de Software II",
+          professor: "Lárez Mata, Jesús",
+          dayOfWeek: 1, // Monday
+          startTime: "08:00",
+          endTime: "09:50",
+          startMinutes: 480,
+          endMinutes: 590,
+          room: "LBDAT",
+        },
+        {
+          id: "101-3-600-710",
+          nrc: "101",
+          courseName: "Ingeniería de Software II",
+          professor: "Lárez Mata, Jesús",
+          dayOfWeek: 3, // Wednesday
+          startTime: "10:00",
+          endTime: "11:50",
+          startMinutes: 600,
+          endMinutes: 710,
+          room: "LBDAT",
+        },
+      ],
+      {
+        fileName: "Horario 202715.pdf",
+        importedAt: "2026-12-22T12:00:00.000Z",
+        totalBlocks: 2,
+        uniqueNrcs: 1,
+        pageCount: 1,
+      },
+    );
+
+    // 2026-12-21 is Monday (class at 08:00); 2026-12-23 is Wednesday (class at 10:00); 2026-12-22 is Tuesday (no class)
+    await saveCustomEvents([
+      {
+        id: "eval-sched-existing",
+        courseId: 101,
+        courseName: "Ingeniería de Software II",
+        title: "Taller Existente",
+        date: "2026-12-21",
+        weightPercent: 15,
+      },
+      {
+        id: "eval-sched-manual",
+        courseId: 101,
+        courseName: "Ingeniería de Software II",
+        title: "Reunión Manual",
+        date: "2026-12-21T14:30:00-04:00",
+        weightPercent: null,
+      },
+    ]);
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/assignments", () => HttpResponse.json([])),
+      http.get("*/canvas/api/v1/courses/102/assignments", () => HttpResponse.json([])),
+      http.get("*/calendar/events", () =>
+        HttpResponse.json({
+          ok: true,
+          synced: true,
+          deletedEventUids: [],
+          customEvents: [],
+        }),
+      ),
+      http.put("*/calendar/events", async ({ request }) => {
+        const body = (await request.json()) as { customEvents?: unknown[] };
+        syncedPayloads.push(body);
+        return HttpResponse.json({
+          ok: true,
+          synced: true,
+          deletedEventUids: [],
+          customEvents: body.customEvents ?? [],
+        });
+      }),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+
+    // Existing date-only event automatically gets the Monday 08:00 start time
+    await screen.findByText("Taller Existente");
+    expect(screen.getByText(/8:00/i)).toBeInTheDocument();
+
+    // Opening it in edit mode pre-fills course and 08:00, and updates automatically when changing the date
+    await user.click(screen.getByText("Taller Existente"));
+    await screen.findByRole("heading", { name: "Taller Existente" });
+    expect(screen.getByLabelText(/materia asociada/i)).toHaveValue("101");
+    const timeInput = screen.getByLabelText("Hora (opcional)");
+    expect(timeInput).toHaveValue("08:00");
+
+    // Moving to Tuesday (no class) clears the auto-filled time
+    fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2026-12-22" } });
+    expect(timeInput).toHaveValue("");
+
+    // Moving to Wednesday (10:00 class) updates the time to 10:00
+    fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2026-12-23" } });
+    expect(timeInput).toHaveValue("10:00");
+
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    await screen.findByRole("heading", { name: "Calendario de entregas" });
+    await waitFor(() => {
+      expect(
+        syncedPayloads.some((payload) =>
+          JSON.stringify(payload).includes("2026-12-23T10:00:00-04:00"),
+        ),
+      ).toBe(true);
+    });
+
+    // Editing an event with a manually set time preserves that manual time when changing date
+    await user.click(await screen.findByText("Reunión Manual"));
+    await screen.findByRole("heading", { name: "Reunión Manual" });
+    const manualTimeInput = screen.getByLabelText("Hora (opcional)");
+    expect(manualTimeInput).toHaveValue("14:30");
+    fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2026-12-23" } });
+    expect(manualTimeInput).toHaveValue("14:30");
   });
 });

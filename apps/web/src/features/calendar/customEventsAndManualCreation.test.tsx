@@ -26,9 +26,9 @@ describe("S4: Custom calendar events and manual event creation in CalendarEventD
     const titleInput = screen.getByLabelText("Nombre");
     const descriptionInput = screen.getByLabelText("Descripción");
     const dateInput = screen.getByLabelText("Fecha");
-    const timeInput = screen.getByLabelText(/hora/i);
+    const timeInput = screen.getByLabelText("Hora (opcional)");
     const weightInput = screen.getByLabelText("Ponderación (%)");
-    const courseSelect = screen.getByLabelText(/materia/i);
+    const courseSelect = screen.getByLabelText("Materia asociada (opcional)");
     expect(timeInput).toHaveAttribute("type", "time");
 
     // Invalid weight (> 100) should block submission
@@ -125,7 +125,7 @@ describe("S4: Custom calendar events and manual event creation in CalendarEventD
 
     await user.type(screen.getByLabelText("Nombre"), "Defensa de Proyecto");
     fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2026-12-16" } });
-    fireEvent.change(screen.getByLabelText(/hora/i), { target: { value: "14:30" } });
+    fireEvent.change(screen.getByLabelText("Hora (opcional)"), { target: { value: "14:30" } });
     await user.click(screen.getByRole("button", { name: "Crear" }));
 
     await screen.findByRole("heading", { name: "Calendario de entregas" });

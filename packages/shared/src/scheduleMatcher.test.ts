@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyScheduleTimesToCalendarEvents,
   extractCourseNrcs,
   matchCoursesToScheduleBlocks,
   resolveScheduleTimeForCourseDate,
 } from "./scheduleMatcher.ts";
 import type { CanvasCourse } from "./types/canvas.ts";
-import type { ScheduleBlock } from "./types/domain.ts";
+import type { CalendarDeadlineEvent, ScheduleBlock } from "./types/domain.ts";
 
 const SAMPLE_BLOCKS: ScheduleBlock[] = [
   {
@@ -101,5 +102,68 @@ describe("resolveScheduleTimeForCourseDate", () => {
       exactDayStartTime: null,
       earliestStartTime: "08:00",
     });
+  });
+});
+
+describe("applyScheduleTimesToCalendarEvents", () => {
+  it("fills start time only for custom events without an explicit time", () => {
+    const courses: CanvasCourse[] = [
+      {
+        id: 1,
+        name: "Inteligencia Artificial",
+        course_code: "16570",
+      },
+    ];
+    const events: CalendarDeadlineEvent[] = [
+      {
+        uid: "custom:no-time-match",
+        courseId: 1,
+        courseName: "Inteligencia Artificial",
+        title: "Parcial I",
+        dueAt: "2026-12-21T00:00:00-04:00",
+        source: "custom_event",
+      },
+      {
+        uid: "custom:no-time-no-class",
+        courseId: 1,
+        courseName: "Inteligencia Artificial",
+        title: "Entrega",
+        dueAt: "2026-12-22",
+        source: "custom_event",
+      },
+      {
+        uid: "custom:explicit-time",
+        courseId: 1,
+        courseName: "Inteligencia Artificial",
+        title: "Defensa",
+        dueAt: "2026-12-21T14:30:00-04:00",
+        source: "custom_event",
+      },
+      {
+        uid: "canvas:1:99",
+        courseId: 1,
+        courseName: "Inteligencia Artificial",
+        title: "Tarea Canvas",
+        dueAt: "2026-12-21T00:00:00-04:00",
+        source: "canvas_assignment",
+      },
+      {
+        uid: "custom:personal",
+        courseId: 0,
+        courseName: "Evento personal",
+        title: "Cita",
+        dueAt: "2026-12-21T00:00:00-04:00",
+        source: "custom_event",
+      },
+    ];
+
+    const result = applyScheduleTimesToCalendarEvents(events, courses, SAMPLE_BLOCKS);
+    expect(result.map((item) => item.dueAt)).toEqual([
+      "2026-12-21T08:00:00-04:00",
+      "2026-12-22",
+      "2026-12-21T14:30:00-04:00",
+      "2026-12-21T00:00:00-04:00",
+      "2026-12-21T00:00:00-04:00",
+    ]);
   });
 });

@@ -1,4 +1,5 @@
 import {
+  applyScheduleTimesToCalendarEvents,
   assignmentsToCalendarEvents,
   customEventsToCalendarEvents,
   parseCustomEventIdFromUid,
@@ -15,6 +16,7 @@ import {
   useFavoriteCourses,
   useUserColors,
 } from "../../lib/canvas/canvasService.ts";
+import { useScheduleData } from "../schedule/scheduleService.ts";
 import {
   saveCustomCalendarEvents,
   setCustomCalendarEventsCache,
@@ -41,6 +43,8 @@ export interface EditedCalendarEventFields {
   description: string | null;
   dueAt: string;
   dateInput: string;
+  courseId?: number | null;
+  courseName?: string | null;
 }
 
 export function selectCalendarStrategy(platform: CalendarPlatform): CalendarIntegrationStrategy {
@@ -101,11 +105,14 @@ export function useCalendarEvents() {
   const userColorsQuery = useUserColors(token);
   const customEventsQuery = useCustomCalendarEvents();
   const deletedUidsQuery = useDeletedCalendarUids();
+  const scheduleQuery = useScheduleData();
 
   const platform = detectDevicePlatform();
   const strategy = selectCalendarStrategy(platform);
   const courseColorById = buildCourseColorMap(userColorsQuery.data?.custom_colors);
   const deletedUidSet = new Set(deletedUidsQuery.data ?? []);
+  const favoriteCourses = favoriteCoursesQuery.data ?? [];
+  const scheduleBlocks = scheduleQuery.data?.blocks ?? [];
 
   const canvasEvents = assignmentsQuery.data
     ? assignmentsToCalendarEvents(
@@ -115,9 +122,14 @@ export function useCalendarEvents() {
       ).filter((event) => !deletedUidSet.has(event.uid))
     : [];
 
-  const customEvents = customEventsQuery.data
+  const rawCustomEvents = customEventsQuery.data
     ? customEventsToCalendarEvents(customEventsQuery.data, { courseColorById })
     : [];
+  const customEvents = applyScheduleTimesToCalendarEvents(
+    rawCustomEvents,
+    favoriteCourses,
+    scheduleBlocks,
+  );
 
   const events = [...canvasEvents, ...customEvents].sort((left, right) => {
     const leftTime = Date.parse(left.dueAt);
@@ -137,10 +149,14 @@ export function useCalendarEvents() {
       return;
     }
     const nowIso = Reflect.construct(Date, []).toISOString();
+    const resolvedCourseId =
+      fields.courseId === undefined ? targetEvent.courseId : (fields.courseId ?? 0);
+    const resolvedCourseName =
+      fields.courseName === undefined ? targetEvent.courseName : (fields.courseName ?? "");
     const updatedEvent: CustomCalendarEvent = {
       id: customEventId,
-      ...(targetEvent.courseId > 0 ? { courseId: targetEvent.courseId } : {}),
-      ...(targetEvent.courseName ? { courseName: targetEvent.courseName } : {}),
+      ...(resolvedCourseId > 0 ? { courseId: resolvedCourseId } : {}),
+      ...(resolvedCourseId > 0 && resolvedCourseName ? { courseName: resolvedCourseName } : {}),
       title: fields.title,
       date: fields.dateInput,
       weightPercent: fields.weightPercent,
@@ -173,7 +189,10 @@ export function useCalendarEvents() {
   }
 
   const isLoading =
-    assignmentsQuery.isPending || customEventsQuery.isPending || deletedUidsQuery.isPending;
+    assignmentsQuery.isPending ||
+    customEventsQuery.isPending ||
+    deletedUidsQuery.isPending ||
+    scheduleQuery.isPending;
 
   async function refreshCalendarEvents(): Promise<void> {
     if (!token) {

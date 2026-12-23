@@ -1,5 +1,10 @@
+import { formatUtcMinus4DateInput, formatUtcMinus4TimeInput } from "./calendar.ts";
 import type { CanvasCourse } from "./types/canvas.ts";
-import type { MatchedScheduleBlock, ScheduleBlock } from "./types/domain.ts";
+import type {
+  CalendarDeadlineEvent,
+  MatchedScheduleBlock,
+  ScheduleBlock,
+} from "./types/domain.ts";
 
 const NUMERIC_TOKEN_REGEX = /\b(\d{4,6})\b/g;
 const ACADEMIC_TERM_REGEX = /^20\d{2}[0123]\d$/;
@@ -235,4 +240,50 @@ export function resolveScheduleTimeForCourseDate(
     exactDayStartTime: sameDayBlocks[0]?.startTime ?? null,
     earliestStartTime,
   };
+}
+
+/**
+ * Fills in scheduled class start times for custom calendar events that have no explicit
+ * time configured (date-only or midnight UTC-4). Preserves Canvas events and any custom
+ * event that already has a non-midnight time set.
+ */
+export function applyScheduleTimesToCalendarEvents(
+  events: readonly CalendarDeadlineEvent[],
+  courses: readonly CanvasCourse[],
+  blocks: readonly ScheduleBlock[],
+): CalendarDeadlineEvent[] {
+  if (events.length === 0 || blocks.length === 0) {
+    return [...events];
+  }
+
+  const courseById = new Map<number, CanvasCourse>();
+  for (const course of courses) {
+    courseById.set(course.id, course);
+  }
+
+  return events.map((event) => {
+    if (event.source !== "custom_event" || event.courseId <= 0) {
+      return event;
+    }
+    if (formatUtcMinus4TimeInput(event.dueAt).length > 0) {
+      return event;
+    }
+    const dateInput = formatUtcMinus4DateInput(event.dueAt);
+    if (!dateInput) {
+      return event;
+    }
+    const course: CanvasCourse = courseById.get(event.courseId) ?? {
+      id: event.courseId,
+      name: event.courseName,
+      course_code: "",
+    };
+    const { exactDayStartTime } = resolveScheduleTimeForCourseDate(course, dateInput, blocks);
+    if (!exactDayStartTime) {
+      return event;
+    }
+    return {
+      ...event,
+      dueAt: `${dateInput}T${exactDayStartTime}:00-04:00`,
+    };
+  });
 }
