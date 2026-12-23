@@ -37,6 +37,7 @@ import { PrivacySettingsPage } from "../features/settings/privacy/PrivacySetting
 import { ScheduleSettingsPage } from "../features/settings/schedule/ScheduleSettingsPage.tsx";
 import { StorageSettingsPage } from "../features/settings/storage/StorageSettingsPage.tsx";
 import { StorageUsagePage } from "../features/settings/storage-usage/StorageUsagePage.tsx";
+import { WrappedPage } from "../features/wrapped/WrappedPage.tsx";
 import { usePat } from "../lib/auth/canvasSession.ts";
 import { getStoredDefaultStartTab } from "../lib/ui/preferences/preferencesStore.ts";
 import { AppShell } from "./layout/AppShell.tsx";
@@ -150,6 +151,7 @@ export function createAppRoutes(): RouteObject[] {
         <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
         <Route path="/settings/ai" element={<AiSettingsPage />} />
         <Route path="/settings/mcp" element={<McpSettingsPage />} />
+        <Route path="/settings/wrapped" element={<WrappedPage />} />
         <Route path="/settings/privacy" element={<PrivacySettingsPage />} />
         <Route path="/settings/about" element={<AboutSettingsPage />} />
         <Route path="/settings/privacy-policy" element={<PrivacyPolicyPage />} />

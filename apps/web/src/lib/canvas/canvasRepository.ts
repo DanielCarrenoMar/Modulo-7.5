@@ -215,6 +215,11 @@ export function createCanvasRepository(token: string, repositoryOptions?: Canvas
         "/courses?per_page=100&enrollment_state=active&include[]=term&include[]=favorites&include[]=course_image",
       );
     },
+    getAllCoursesForWrapped(): Promise<CanvasCourse[]> {
+      return requestPaginated<CanvasCourse>(
+        "/courses?per_page=100&state[]=available&state[]=completed&include[]=term&include[]=favorites&include[]=course_image",
+      );
+    },
     addFavoriteCourse(courseId: number): Promise<CanvasCourse> {
       return requestJson<CanvasCourse>(`/users/self/favorites/courses/${courseId}`, {
         method: "POST",
@@ -266,6 +271,26 @@ export function createCanvasRepository(token: string, repositoryOptions?: Canvas
       return requestPaginated<CanvasAnnouncement>(
         `/announcements?per_page=100&context_codes[]=course_${courseId}`,
       );
+    },
+    getAnnouncementsForCourses(
+      courseIds: readonly number[],
+      options?: { startDate?: string; endDate?: string },
+    ): Promise<CanvasAnnouncement[]> {
+      if (courseIds.length === 0) {
+        return Promise.resolve([]);
+      }
+      const params = new URLSearchParams();
+      params.set("per_page", "100");
+      if (options?.startDate) {
+        params.set("start_date", options.startDate);
+      }
+      if (options?.endDate) {
+        params.set("end_date", options.endDate);
+      }
+      for (const courseId of courseIds) {
+        params.append("context_codes[]", `course_${courseId}`);
+      }
+      return requestPaginated<CanvasAnnouncement>(`/announcements?${params.toString()}`);
     },
     getCourseTabs(courseId: number): Promise<CanvasCourseTab[]> {
       return requestPaginated<CanvasCourseTab>(`/courses/${courseId}/tabs?per_page=100`);
