@@ -25,9 +25,8 @@ Antes de iniciar estas fases, la base de **Horario** ya está implementada (comp
 | --- | --- |
 | **Alcance** | Todas las tareas activas excepto las 8 explícitamente ignoradas. |
 | **Sugerencias → GitHub Issues** | Creación vía **API/proxy en el backend** (`apps/worker`) para que el usuario no salga de la app. |
-| **Sistema unificado de carga externa** | Un solo flujo de carga que muestra los formatos permitidos, **autodetecta** el tipo de archivo subido, presenta un **gráfico/resumen simplificado** de la información disponible por materia activa y **sugiere qué documento** rellena los datos faltantes. |
 | **Cálculo de Faltas / Inasistencias** | **Tope fijo del 25%** sobre un semestre de 15 semanas (sin configuración extra). |
-| **Extracción de home de cursos y ejercicios en PDF** | **Heurísticas/regex 100% locales en el cliente** (sin costo de API). En PDF: nueva herramienta en la barra superior con **icono de cámara** que resalta los ejercicios detectados con **líneas punteadas** y, al hacer clic en uno, **copia la imagen recortada al portapapeles**. |
+| **Detección de ejercicios en PDF** | **Heurísticas/regex 100% locales en el cliente** (sin costo de API). Nueva herramienta en la barra superior del visor de PDF con **icono de cámara** que resalta los ejercicios detectados con **líneas punteadas** y, al hacer clic en uno, **copia la imagen recortada al portapapeles**. |
 | **Selección múltiple en módulos** | Experiencia tipo **Google Drive**: mantener/activar modo selección, ver páginas (o `—`) y peso en MB por ítem, barra superior con totales (cantidad, páginas, MB), compartir por chat (m75 o general) y cargar a Notebook. |
 | **Personalización de Horario** | Debe permitir llegar a 3 estilos visuales (claro pastel redondeado, oscuro *outline* recto, oscuro temático con relleno sólido y decoraciones vectoriales), crear **bloques libres sin materia**, mantener el formato actual de los bloques con toggles de parámetros (título obligatorio; en vista compacta solo se puede desactivar salón), usar siempre el **color real de la materia en m7** y **sin carga de imágenes** para sincronizar todo en el servidor. |
 
@@ -163,44 +162,11 @@ Objetivo: permitir operaciones por lotes sobre archivos de un curso desde la vis
 
 ---
 
-### Fase 4 — Carga unificada de fuentes externas y extracción automática
-
-Objetivo: centralizar toda importación de documentos académicos y complementar datos faltantes desde la página de inicio de los cursos.
-
-#### 4.1 Sistema unificado de carga de archivos externos
-- **Archivos clave:**
-  - `apps/web/src/features/schedule/component/SchedulePdfImportPanel.tsx` (evolucionar o envolver)
-  - `apps/web/src/features/settings/schedule/ScheduleSettingsPage.tsx`
-  - `apps/web/src/features/schedule/scheduleRepository.ts`
-  - Nuevo detector/orquestador (p. ej. `apps/web/src/features/schedule/externalDataImporter.ts`)
-- **Trabajo:**
-  - **Un solo flujo de carga** (accesible desde Configuración y estados vacíos de Horario):
-    - Mostrar claramente qué **tipos de archivo están permitidos** (horario general, horario oficial del estudiante, malla curricular, etc.).
-    - Al subir un archivo, **autodetectar** qué tipo de documento es (por encabezados, estructura y patrones de texto) antes de confirmar la importación.
-    - Mostrar vista previa de lo detectado y persistir normalizado en Dexie sin duplicar registros.
-  - **Panel/gráfico de cobertura de datos:**
-    - Para las **materias activas** del estudiante, mostrar de forma simplificada y visual (gráfico/barras de cobertura) qué información ya está disponible (p. ej. NRC, horario/días, salón, profesor, créditos/malla).
-    - **Sugerir dinámicamente qué documento** debería subir el usuario para rellenar los campos faltantes.
-- **Criterio de aceptación:** el usuario sube cualquier archivo soportado desde un único lugar, ve qué tipo se detectó, visualiza el estado/gráfico de cobertura de sus materias activas y recibe sugerencias concretas de qué archivo le falta.
-
-#### 4.2 Extractor automático desde la página de inicio de los cursos (heurísticas locales)
-- **Archivos clave:**
-  - `apps/web/src/features/courses/CoursePageView.tsx` / `coursesService.ts`
-  - Nuevo parser local (p. ej. `apps/web/src/features/courses/courseHomeExtractor.ts`)
-- **Trabajo:**
-  - Analizar localmente el HTML/texto sanitizado de la página de inicio (`front_page`) de cada curso mediante **regex y heurísticas** (sin llamadas a LLM/API).
-  - Detectar campos útiles como: salón/aula, días y bloques de horario, NRC, sección y correo/enlaces relevantes.
-  - Guardar los hallazgos en Dexie con origen explícito (`source: 'course_home'`) para no sobrescribir datos de mayor prioridad provenientes del horario oficial PDF.
-  - Integrar esos datos en el **gráfico de cobertura** de la Fase 4.1.
-- **Criterio de aceptación:** si un curso incluye salón/horario en su página de inicio, la app lo detecta localmente sin costo de API y lo refleja como dato disponible (respetando la prioridad del PDF oficial).
-
----
-
-### Fase 5 — Detección y captura de ejercicios en PDF
+### Fase 4 — Detección y captura de ejercicios en PDF
 
 Objetivo: facilitar el estudio permitiendo capturar ejercicios como imagen directamente desde el visor de PDF con un solo clic.
 
-#### 5.1 Herramienta de cámara, recuadros punteados y copia de imagen al portapapeles
+#### 4.1 Herramienta de cámara, recuadros punteados y copia de imagen al portapapeles
 - **Archivos clave:**
   - `apps/web/src/features/files/component/DocumentFileViewer.tsx`
   - `apps/web/src/features/files/FileViewerPage.tsx`
@@ -215,11 +181,11 @@ Objetivo: facilitar el estudio permitiendo capturar ejercicios como imagen direc
 
 ---
 
-### Fase 6 — Personalización visual del Horario y bloques libres sincronizados
+### Fase 5 — Personalización visual del Horario y bloques libres sincronizados
 
 Objetivo: permitir personalizar el aspecto del Horario hasta alcanzar los estilos de referencia (claro pastel redondeado, oscuro minimalista *outline* recto, oscuro temático con relleno sólido y decoraciones vectoriales), crear bloques libres no vinculados a ninguna materia y sincronizar todo con el servidor.
 
-#### 6.1 Bloques personalizados sin materia vinculada
+#### 5.1 Bloques personalizados sin materia vinculada
 - **Archivos clave:**
   - `packages/shared/` (tipos compartidos para bloques personalizados / `CustomScheduleBlock` o extensión del bloque con `courseId?: null`)
   - `apps/web/src/features/schedule/scheduleRepository.ts`
@@ -231,7 +197,7 @@ Objetivo: permitir personalizar el aspecto del Horario hasta alcanzar los estilo
   - En `WeeklyScheduleGrid.tsx`, renderizarlos junto con los bloques de materias; al hacer clic en un bloque libre abrir su editor/detalle en lugar de navegar a `/courses/:courseId`.
 - **Criterio de aceptación:** un usuario puede añadir y editar bloques libres en cualquier franja horaria y verlos integrados en la grilla semanal sin estar vinculados a un curso.
 
-#### 6.2 Personalización visual de la grilla, fuentes y decoraciones (sin imágenes)
+#### 5.2 Personalización visual de la grilla, fuentes y decoraciones (sin imágenes)
 - **Archivos clave:**
   - `apps/web/src/features/schedule/component/WeeklyScheduleGrid.tsx`
   - `apps/web/src/features/schedule/SchedulePage.tsx`
@@ -253,7 +219,7 @@ Objetivo: permitir personalizar el aspecto del Horario hasta alcanzar los estilo
     - **No se permite subir imágenes** (todo debe ser JSON ligero y 100% serializable).
 - **Criterio de aceptación:** combinando presets o controles se pueden reproducir los estilos claro pastel redondeado, oscuro *outline* recto y oscuro temático con estrellas, siempre respetando el color real de cada materia en m7.
 
-#### 6.3 Control de visibilidad de parámetros por bloque (respetando formato actual)
+#### 5.3 Control de visibilidad de parámetros por bloque (respetando formato actual)
 - **Archivos clave:**
   - `apps/web/src/features/schedule/component/WeeklyScheduleGrid.tsx`
 - **Trabajo:**
@@ -264,7 +230,7 @@ Objetivo: permitir personalizar el aspecto del Horario hasta alcanzar los estilo
     - **Vista simplificada (`isCompactBlock`, cuando no hay espacio):** mantiene exactamente lo que muestra hoy, con la única opción de **desactivar el salón** (el título permanece obligatorio).
 - **Criterio de aceptación:** al desactivar parámetros en configuración, los bloques actualizan inmediatamente su contenido sin alterar su maquetación base, nunca ocultan el título y en modo compacto solo permiten alternar el salón.
 
-#### 6.4 Sincronización de personalización y bloques libres en el servidor
+#### 5.4 Sincronización de personalización y bloques libres en el servidor
 - **Archivos clave:**
   - `apps/web/src/features/schedule/scheduleRepository.ts`
   - `apps/web/src/features/schedule/remoteScheduleRepository.ts`
@@ -283,11 +249,10 @@ Objetivo: permitir personalizar el aspecto del Horario hasta alcanzar los estilo
 
 ## 4. Riesgos y consideraciones técnicas
 
-- **Prioridad de fuentes de datos (Fase 4):** definir una jerarquía clara (p. ej. `horario oficial estudiante` > `horario general PDF` > `página de inicio del curso` > `malla curricular`) para que la extracción automática no pise datos más confiables.
-- **PDFs escaneados / sin texto seleccionable:** tanto el importador unificado (Fase 4.1) como el detector de ejercicios (Fase 5.1) deben mostrar mensajes claros si el PDF es solo imagen.
+- **PDFs escaneados / sin texto seleccionable:** el detector de ejercicios (Fase 4.1) debe mostrar mensajes claros si el PDF es solo imagen.
 - **Token de GitHub (Fase 2.1):** almacenar únicamente como secret en `apps/worker` con permisos mínimos (`issues:write`), y aplicar validación de tamaño y rate limit básico para evitar spam.
 - **Conteo de páginas en módulos (Fase 3.1):** nunca descargar automáticamente PDFs pesados solo para contar páginas; usar metadatos en caché y mostrar `—` cuando no estén disponibles.
-- **Sincronización de personalización de Horario (Fase 6):** al no permitir imágenes y usar solo IDs/tokens JSON (tema, estilo, fuente, stickers SVG predefinidos, visibilidad de campos y bloques libres), el payload se mantiene pequeño, versionable y fácil de validar en `apps/worker`.
+- **Sincronización de personalización de Horario (Fase 5):** al no permitir imágenes y usar solo IDs/tokens JSON (tema, estilo, fuente, stickers SVG predefinidos, visibilidad de campos y bloques libres), el payload se mantiene pequeño, versionable y fácil de validar en `apps/worker`.
 
 ---
 
