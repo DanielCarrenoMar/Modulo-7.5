@@ -6,7 +6,6 @@ import {
   GearSix,
   type Icon,
 } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
 import { matchPath, NavLink, useLocation } from "react-router";
 import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
 
@@ -15,36 +14,19 @@ interface NavItem {
   label: string;
   end: boolean;
   icon: Icon;
-  isCenter?: boolean;
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
+  { to: "/", label: "Materias", end: true, icon: BookOpen },
   { to: "/schedule", label: "Horario", end: false, icon: Clock },
   { to: "/calendar", label: "Calendario", end: false, icon: CalendarBlank },
-  { to: "/", label: "Materias", end: true, icon: BookOpen, isCenter: true },
   { to: "/chat", label: "Chat", end: false, icon: ChatCircleDots },
   { to: "/settings", label: "Ajustes", end: false, icon: GearSix },
 ];
 
-const DESKTOP_ORDER_CLASS: Readonly<Record<string, string>> = {
-  "/": "lg:order-1",
-  "/schedule": "lg:order-2",
-  "/calendar": "lg:order-3",
-  "/chat": "lg:order-4",
-  "/settings": "lg:order-5",
-};
-
-const CENTER_PULSE_DURATION_MS = 450;
-
-// Persiste el estado entre remontajes de PageLayout al navegar entre rutas.
-let lastActiveIndex: number | null = null;
-let lastCenterPulseAt = 0;
-
 /**
  * Navegación principal responsive:
- * - Móvil/tablet (< lg): barra flotante tipo cápsula con 5 íconos (Horario, Calendario,
- *   Materias como botón central circular destacado con onda al pulsar, Chat y Ajustes)
- *   e indicador inferior neutro deslizante.
+ * - Móvil/tablet (< lg): barra flotante translúcida tipo cápsula con 5 pestañas (ícono + etiqueta) e indicador deslizante.
  * - Escritorio (≥ lg): barra lateral fija a la izquierda con logo y etiquetas.
  * Se renderiza un único árbol DOM para no duplicar enlaces.
  */
@@ -61,54 +43,7 @@ export function BottomNav({
   const activeIndex = NAV_ITEMS.findIndex((item) =>
     Boolean(matchPath({ path: item.to, end: item.end }, pathname)),
   );
-
-  // Arranca desde la pestaña previa si existe, para que la barra se deslice al cambiar de ruta.
-  const [indicatorIndex, setIndicatorIndex] = useState<number>(() => {
-    if (activeIndex < 0) {
-      return lastActiveIndex ?? 0;
-    }
-    if (lastActiveIndex !== null && lastActiveIndex !== activeIndex) {
-      return lastActiveIndex;
-    }
-    return activeIndex;
-  });
-
-  // Retoma la animación del botón central si el usuario hizo click justo antes de remontarse.
-  const [pulseState, setPulseState] = useState<{ id: number; delayMs: number } | null>(() => {
-    const elapsed = Date.now() - lastCenterPulseAt;
-    if (lastCenterPulseAt > 0 && elapsed < CENTER_PULSE_DURATION_MS) {
-      return { id: lastCenterPulseAt, delayMs: elapsed };
-    }
-    return null;
-  });
-
-  useEffect(() => {
-    if (activeIndex < 0) {
-      return;
-    }
-    if (indicatorIndex === activeIndex) {
-      lastActiveIndex = activeIndex;
-      return;
-    }
-    let frame1 = 0;
-    let frame2 = 0;
-    frame1 = window.requestAnimationFrame(() => {
-      frame2 = window.requestAnimationFrame(() => {
-        setIndicatorIndex(activeIndex);
-        lastActiveIndex = activeIndex;
-      });
-    });
-    return () => {
-      window.cancelAnimationFrame(frame1);
-      window.cancelAnimationFrame(frame2);
-    };
-  }, [activeIndex, indicatorIndex]);
-
-  function handleCenterClick() {
-    const now = Date.now();
-    lastCenterPulseAt = now;
-    setPulseState({ id: now, delayMs: 0 });
-  }
+  const hasActiveTab = activeIndex !== -1;
 
   return (
     <nav
@@ -124,42 +59,32 @@ export function BottomNav({
         </span>
       </div>
 
-      <div className="pointer-events-auto relative mx-auto grid w-full max-w-sm grid-cols-5 items-center rounded-full border border-[var(--surface-border)]/75 bg-[var(--surface-card)]/92 px-2 pt-2 pb-3.5 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.22)] ring-4 ring-[var(--surface-card)]/30 backdrop-blur-xl lg:mx-0 lg:flex lg:w-auto lg:max-w-none lg:flex-col lg:items-stretch lg:gap-1 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:px-3 lg:shadow-none lg:ring-0 lg:backdrop-blur-none">
-        {NAV_ITEMS.map(({ to, label, end, icon: IconComponent, isCenter }) => (
+      <div className="pointer-events-auto relative mx-auto grid w-full max-w-md grid-cols-5 rounded-full border border-[var(--surface-border)]/75 bg-[var(--surface-card)]/85 p-1 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.22)] backdrop-blur-xl lg:mx-0 lg:flex lg:w-auto lg:max-w-none lg:flex-col lg:gap-1 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:px-3 lg:shadow-none lg:backdrop-blur-none">
+        {hasActiveTab ? (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-1 lg:hidden">
+            <div
+              className="h-full w-1/5 rounded-full bg-[var(--brand-secondary-soft)] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+              style={{ transform: `translateX(${activeIndex * 100}%)` }}
+            />
+          </div>
+        ) : null}
+
+        {NAV_ITEMS.map(({ to, label, end, icon: IconComponent }) => (
           <NavLink
             key={to}
             to={to}
             end={end}
             title={label}
-            aria-label={label}
-            onClick={isCenter ? handleCenterClick : undefined}
-            className={({ isActive }) => {
-              const desktopOrder = DESKTOP_ORDER_CLASS[to] ?? "";
-              if (isCenter) {
-                return `group relative z-10 ${desktopOrder} max-lg:mx-auto max-lg:flex max-lg:h-12 max-lg:w-12 max-lg:items-center max-lg:justify-center max-lg:rounded-full max-lg:bg-[var(--brand-primary)] max-lg:text-[var(--brand-primary-fg)] max-lg:shadow-sm max-lg:transition-transform max-lg:duration-200 max-lg:hover:bg-[var(--brand-primary-hover)] max-lg:active:scale-95 ${
-                  isActive
-                    ? "lg:bg-[var(--brand-secondary-soft)] lg:font-semibold lg:text-[var(--brand-secondary)]"
-                    : "lg:text-[var(--text-secondary)] lg:opacity-80 lg:hover:bg-[var(--surface-elevated)] lg:hover:opacity-100"
-                } lg:flex lg:flex-row lg:items-center lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-sm lg:font-medium lg:transition-colors lg:duration-200`;
-              }
-              return `group relative z-10 ${desktopOrder} flex flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] leading-tight font-medium transition-colors duration-200 active:scale-95 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-sm lg:active:scale-100 ${
+            className={({ isActive }) =>
+              `group relative z-10 flex flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] leading-tight font-medium transition-colors duration-200 active:scale-95 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-sm lg:active:scale-100 ${
                 isActive
                   ? "font-semibold text-[var(--brand-secondary)] lg:bg-[var(--brand-secondary-soft)]"
-                  : "text-[var(--text-secondary)]/85 hover:text-[var(--text-primary)] lg:opacity-80 lg:hover:bg-[var(--surface-elevated)] lg:hover:opacity-100"
-              }`;
-            }}
+                  : "text-[var(--text-primary)]/75 hover:text-[var(--text-primary)] lg:text-[var(--text-secondary)] lg:opacity-80 lg:hover:bg-[var(--surface-elevated)] lg:hover:opacity-100"
+              }`
+            }
           >
             {({ isActive }) => (
               <>
-                {isCenter && pulseState ? (
-                  <span
-                    key={pulseState.id}
-                    aria-hidden="true"
-                    onAnimationEnd={() => setPulseState(null)}
-                    style={{ animationDelay: `-${pulseState.delayMs}ms` }}
-                    className="bottom-nav-center-pulse pointer-events-none absolute inset-0 rounded-full lg:hidden"
-                  />
-                ) : null}
                 <span className="relative inline-flex shrink-0 items-center justify-center">
                   <IconComponent
                     weight={isActive ? "fill" : "regular"}
@@ -184,27 +109,11 @@ export function BottomNav({
                     )
                   ) : null}
                 </span>
-                <span className="sr-only max-w-full truncate lg:not-sr-only">{label}</span>
+                <span className="max-w-full truncate">{label}</span>
               </>
             )}
           </NavLink>
         ))}
-
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-2 bottom-1.5 transition-opacity duration-200 lg:hidden ${
-            activeIndex >= 0 ? "opacity-100" : "opacity-0"
-          }`}
-        >
-          <div
-            className="flex w-1/5 justify-center transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-            style={{
-              transform: `translateX(${indicatorIndex * 100}%)`,
-            }}
-          >
-            <span className="bottom-nav-indicator-bar h-1 w-9 rounded-full" />
-          </div>
-        </div>
       </div>
     </nav>
   );
