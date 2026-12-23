@@ -27,6 +27,7 @@ import { DraggableCourseItem } from "./component/DraggableCourseItem.tsx";
 import { RecentFilesSection } from "./component/RecentFilesSection.tsx";
 import { PageLayout } from "../../app/layout/PageLayout.tsx";
 import { resolveCourseColor } from "../../lib/domain/courseVisuals.ts";
+import { resolveCourseDisplayNrc, useScheduleData } from "../schedule/scheduleService.ts";
 import { useLongPressDragReorder } from "./useLongPressDragReorder.ts";
 
 type CourseFilter = "all" | "favorites";
@@ -44,6 +45,7 @@ export function CoursesDashboardPage() {
   const favoritesQuery = useFavoriteCourses(token);
   const allCoursesQuery = useAllCourses(token);
   const colorsQuery = useUserColors(token);
+  const scheduleQuery = useScheduleData();
   const customColors = colorsQuery.data?.custom_colors;
 
   const reorderMutation = useReorderCoursesMutation(token);
@@ -120,13 +122,14 @@ export function CoursesDashboardPage() {
 
   function renderCourseCard(course: CanvasCourse) {
     const color = resolveCourseColor(course.id, customColors, localCourseColors);
+    const nrc = resolveCourseDisplayNrc(course, scheduleQuery.data?.blocks);
     const card =
       viewMode === "list" ? (
-        <CourseListRow course={course} color={color} />
+        <CourseListRow course={course} color={color} nrc={nrc} />
       ) : viewMode === "tabs" ? (
         <CourseTabCard course={course} color={color} />
       ) : (
-        <CourseBlockCard course={course} color={color} />
+        <CourseBlockCard course={course} color={color} nrc={nrc} />
       );
 
     if (courseFilter === "all" && isCourseFavorite(course)) {

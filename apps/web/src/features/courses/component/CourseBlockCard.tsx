@@ -6,9 +6,10 @@ import { useCachedImageUrl } from "../../../lib/sync/imageCache.ts";
 interface CourseBlockCardProps {
   course: CanvasCourse;
   color: string;
+  nrc?: string | null;
 }
 
-export function CourseBlockCard({ course, color }: CourseBlockCardProps) {
+export function CourseBlockCard({ course, color, nrc }: CourseBlockCardProps) {
   const resolvedImageUrl = useCachedImageUrl(course.image_download_url, {
     courseId: course.id,
     isCourseCover: true,
@@ -55,10 +56,15 @@ export function CourseBlockCard({ course, color }: CourseBlockCardProps) {
           />
         </div>
 
-        <div className="flex flex-1 items-start p-3.5 lg:p-4">
+        <div className="flex flex-1 flex-col items-start justify-start gap-1 p-3.5 lg:p-4">
           <p className="line-clamp-2 text-sm font-semibold leading-snug text-[var(--text-primary)]">
             {course.name}
           </p>
+          {nrc ? (
+            <span className="text-[11px] font-medium tabular-nums text-[var(--text-secondary)]">
+              NRC {nrc}
+            </span>
+          ) : null}
         </div>
       </article>
     </Link>

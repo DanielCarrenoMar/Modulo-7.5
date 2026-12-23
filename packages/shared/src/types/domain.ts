@@ -22,6 +22,8 @@ export type ThemePreference = "system" | "light" | "dark";
 
 export type CoursesViewMode = "blocks" | "tabs" | "list";
 
+export type DefaultStartTab = "courses" | "schedule" | "calendar" | "chat";
+
 export type ModuleItemAction =
   | { kind: "in_app_page"; pageUrl: string }
   | { kind: "in_app_file"; fileId: number }

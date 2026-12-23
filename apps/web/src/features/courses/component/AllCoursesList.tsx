@@ -7,6 +7,7 @@ import { resolveCourseColor } from "../../../lib/domain/courseVisuals.ts";
 import { pruneCoursesExpandedModules } from "../../../lib/ui/preferences/preferencesService.ts";
 import { EmptyState } from "../../../component/EmptyState.tsx";
 import { LoadingState } from "../../../component/LoadingState.tsx";
+import { resolveCourseDisplayNrc, useScheduleData } from "../../schedule/scheduleService.ts";
 import { useAllCourses, useToggleFavoriteCourseMutation } from "../coursesService.ts";
 
 interface AllCoursesListProps {
@@ -17,6 +18,7 @@ interface AllCoursesListProps {
 export function AllCoursesList({ token, customColors }: AllCoursesListProps) {
   const allCoursesQuery = useAllCourses(token);
   const favoriteCoursesQuery = useFavoriteCourses(token);
+  const scheduleQuery = useScheduleData();
   const toggleFavoriteMutation = useToggleFavoriteCourseMutation(token);
 
   useEffect(() => {
@@ -57,6 +59,7 @@ export function AllCoursesList({ token, customColors }: AllCoursesListProps) {
       {allCoursesQuery.data.map((course) => {
         const favorite = isCourseFavorite(course);
         const color = resolveCourseColor(course.id, customColors);
+        const nrc = resolveCourseDisplayNrc(course, scheduleQuery.data?.blocks);
         return (
           <li key={course.id}>
             <article className="flex min-h-[3.75rem] items-stretch overflow-hidden rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] shadow-sm transition duration-150 hover:border-[var(--brand-secondary)] hover:shadow-md">
@@ -69,9 +72,16 @@ export function AllCoursesList({ token, customColors }: AllCoursesListProps) {
                 to={`/courses/${course.id}`}
                 className="flex min-w-0 flex-1 items-center px-4 py-3.5 transition hover:bg-[var(--surface-elevated)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-secondary)]"
               >
-                <p className="w-full truncate text-sm font-semibold leading-snug text-[var(--text-primary)]">
-                  {course.name}
-                </p>
+                <div className="min-w-0 w-full">
+                  <p className="truncate text-sm font-semibold leading-snug text-[var(--text-primary)]">
+                    {course.name}
+                  </p>
+                  {nrc ? (
+                    <span className="mt-0.5 block text-xs font-medium tabular-nums text-[var(--text-secondary)]">
+                      NRC {nrc}
+                    </span>
+                  ) : null}
+                </div>
               </Link>
               <div className="flex shrink-0 items-center pl-2 pr-3">
                 <button

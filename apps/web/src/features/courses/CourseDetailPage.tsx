@@ -77,7 +77,6 @@ import {
   useExpandedModules,
 } from "../../lib/ui/preferences/preferencesStore.ts";
 import { collectLinkedFileIds, downloadAndCacheFile } from "../../lib/sync/fileSync.ts";
-import { Button } from "../../component/Button.tsx";
 import { Card } from "../../component/Card.tsx";
 import { EmptyState } from "../../component/EmptyState.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
@@ -324,7 +323,7 @@ export function CourseDetailPage() {
   const [notebookExportResult, setNotebookExportResult] =
     useState<CreateGeminiNotebookResult | null>(null);
 
-  async function handleOpenNotebookModal(): Promise<void> {
+  const handleOpenNotebookModal = useCallback(async (): Promise<void> => {
     if (!driveSession) {
       toast.error("Se requiere vincular una cuenta de Google.");
       navigate("/settings/google-drive");
@@ -423,7 +422,7 @@ export function CourseDetailPage() {
     } finally {
       setIsPreparingNotebookModal(false);
     }
-  }
+  }, [courseId, driveSession, navigate, token]);
 
   async function handleConfirmExportToNotebook(
     selectedFiles: CanvasFile[],
@@ -657,6 +656,15 @@ export function CourseDetailPage() {
         },
       },
       {
+        id: "export-notebook",
+        label: isExportingNotebook ? "Creando cuaderno..." : "Exportar a Notebook",
+        icon: <DownloadSimple size={18} weight="bold" />,
+        disabled: isPreparingNotebookModal || isExportingNotebook,
+        onSelect: () => {
+          void handleOpenNotebookModal();
+        },
+      },
+      {
         id: "change-color",
         label: "Cambiar color",
         icon: <Palette size={18} weight="bold" />,
@@ -669,7 +677,10 @@ export function CourseDetailPage() {
   }, [
     courseId,
     courseQuery.data,
+    handleOpenNotebookModal,
     isCourseFavorite,
+    isExportingNotebook,
+    isPreparingNotebookModal,
     toggleFavoriteMutation,
     updateCourseColorMutation.isPending,
   ]);
@@ -840,21 +851,6 @@ export function CourseDetailPage() {
 
           <div className="-mt-px rounded-t-[20px] bg-[var(--surface-bg)]">
             <div className={`${alignedContainerClass} space-y-4 pt-3.5 pb-6 lg:pt-5 lg:pb-8`}>
-              <div className="flex justify-end">
-                <Button
-                  variant="secondary"
-                  disabled={isPreparingNotebookModal || isExportingNotebook}
-                  icon={
-                    <DownloadSimple weight="bold" className="h-4 w-4 text-[var(--brand-primary)]" />
-                  }
-                  onClick={() => {
-                    void handleOpenNotebookModal();
-                  }}
-                >
-                  {isExportingNotebook ? "Creando cuaderno..." : "Exportar a Notebook"}
-                </Button>
-              </div>
-
               {isNotebookModalOpen ? (
                 <NotebookExportModal
                   courseId={courseId}

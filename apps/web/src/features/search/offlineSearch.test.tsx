@@ -337,4 +337,26 @@ describe("offline global search across favorite courses via MiniSearch", () => {
     expect(screen.queryByText("Filtrar por:")).not.toBeInTheDocument();
     expect((await screen.findAllByText("Laboratorio Raft")).length).toBeGreaterThan(0);
   });
+
+  it("shows an animated spinner and source text while searching", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+
+    await user.click(screen.getByRole("link", { name: /buscar/i }));
+    const searchInput = screen.getByRole("searchbox", { name: /búsqueda general/i });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(searchInput, { target: { value: "Evaluación" } });
+      const status = screen.getByRole("status");
+      expect(status).toHaveTextContent(/buscando en /i);
+      expect(status.querySelector(".animate-spin")).toBeInTheDocument();
+
+      await vi.advanceTimersByTimeAsync(350);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(await screen.findByText("Plan de Evaluación 2026-25.pdf")).toBeInTheDocument();
+  });
 });

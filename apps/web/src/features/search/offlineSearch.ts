@@ -53,10 +53,21 @@ function stripHtmlTags(html: string | null | undefined): string {
     .trim();
 }
 
-export async function loadOfflineSearchDocuments(token: string): Promise<OfflineSearchDocument[]> {
+export interface LoadOfflineSearchDocumentsOptions {
+  onProgress?: (sourceLabel: string) => void;
+}
+
+export async function loadOfflineSearchDocuments(
+  token: string,
+  options?: LoadOfflineSearchDocumentsOptions,
+): Promise<OfflineSearchDocument[]> {
+  const reportProgress = options?.onProgress;
+  reportProgress?.("Buscando en materias...");
+
   let favoriteCourses = await getStoredFavoriteCourses();
 
   if (getNavigatorOnline() && token && getStoredOfflineSyncEnabled()) {
+    reportProgress?.("Sincronizando materias favoritas...");
     await syncFavoriteCoursesOffline(token);
     favoriteCourses = await getStoredFavoriteCourses();
   }
@@ -71,13 +82,28 @@ export async function loadOfflineSearchDocuments(token: string): Promise<Offline
     courseNameById[course.id] = course.name;
   }
 
+  reportProgress?.("Buscando en archivos locales...");
   const [files, assignments, modules, pages, people] = await Promise.all([
-    getStoredFilesForCourses(courseIds),
-    getStoredAssignmentsForCourses(courseIds),
-    getStoredModulesForCourses(courseIds),
-    getStoredPagesForCourses(courseIds),
+    getStoredFilesForCourses(courseIds).then((result) => {
+      reportProgress?.("Buscando en tareas y evaluaciones...");
+      return result;
+    }),
+    getStoredAssignmentsForCourses(courseIds).then((result) => {
+      reportProgress?.("Buscando en módulos...");
+      return result;
+    }),
+    getStoredModulesForCourses(courseIds).then((result) => {
+      reportProgress?.("Buscando en páginas...");
+      return result;
+    }),
+    getStoredPagesForCourses(courseIds).then((result) => {
+      reportProgress?.("Buscando en personas...");
+      return result;
+    }),
     getStoredPeopleForCourses(courseIds),
   ]);
+
+  reportProgress?.("Indexando resultados...");
 
   const docs: OfflineSearchDocument[] = [];
   const indexedPageKeys: Record<string, true> = {};

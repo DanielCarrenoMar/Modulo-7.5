@@ -1,4 +1,9 @@
-import type { CoursesViewMode, PushPreferences, ThemePreference } from "@modulo7/shared";
+import type {
+  CoursesViewMode,
+  DefaultStartTab,
+  PushPreferences,
+  ThemePreference,
+} from "@modulo7/shared";
 import { useSyncExternalStore } from "react";
 import { getStoredPat, subscribePat } from "../../auth/canvasSession.ts";
 import { isInstalledWebApp, subscribeInstalledWebApp } from "../../platform/connectivity.ts";
@@ -14,6 +19,7 @@ import type {
 export const SYNCED_PREFERENCES_STORAGE_KEY = "modulo7:synced-preferences";
 const THEME_STORAGE_KEY = "modulo7:theme";
 const COURSES_VIEW_STORAGE_KEY = "modulo7:courses-view";
+const DEFAULT_START_TAB_STORAGE_KEY = "modulo7:default-start-tab";
 const AUTO_DOWNLOAD_LIMIT_MB_KEY = "modulo7:auto-download-limit-mb";
 const OFFLINE_SYNC_ENABLED_KEY = "modulo7:offline-sync-enabled";
 const OFFLINE_SYNC_ON_CELLULAR_KEY = "modulo7:offline-sync-on-cellular";
@@ -418,6 +424,24 @@ export function setStoredCoursesView(viewMode: CoursesViewMode): void {
   notifyDeviceListeners();
 }
 
+export function getStoredDefaultStartTab(): DefaultStartTab {
+  const value = localStorage.getItem(DEFAULT_START_TAB_STORAGE_KEY);
+  if (
+    value === "courses" ||
+    value === "schedule" ||
+    value === "calendar" ||
+    value === "chat"
+  ) {
+    return value;
+  }
+  return "courses";
+}
+
+export function setStoredDefaultStartTab(tab: DefaultStartTab): void {
+  localStorage.setItem(DEFAULT_START_TAB_STORAGE_KEY, tab);
+  notifyDeviceListeners();
+}
+
 export function getStoredAutoDownloadLimitMb(): number {
   const raw = localStorage.getItem(AUTO_DOWNLOAD_LIMIT_MB_KEY);
   if (raw === null) {
@@ -510,6 +534,7 @@ export function getStoredDevicePreferences(): DevicePreferences {
   return {
     theme: getStoredTheme(),
     coursesView: getStoredCoursesView(),
+    defaultStartTab: getStoredDefaultStartTab(),
     autoDownloadLimitMb: getStoredAutoDownloadLimitMb(),
     offlineSyncEnabled: getStoredOfflineSyncEnabled(),
     offlineSyncOnCellular: getStoredOfflineSyncOnCellular(),
@@ -523,6 +548,7 @@ export function getStoredDevicePreferences(): DevicePreferences {
 export function saveStoredDevicePreferences(patch: Partial<DevicePreferences>): DevicePreferences {
   if (patch.theme !== undefined) setStoredTheme(patch.theme);
   if (patch.coursesView !== undefined) setStoredCoursesView(patch.coursesView);
+  if (patch.defaultStartTab !== undefined) setStoredDefaultStartTab(patch.defaultStartTab);
   if (patch.autoDownloadLimitMb !== undefined) {
     setStoredAutoDownloadLimitMb(patch.autoDownloadLimitMb);
   }
@@ -545,6 +571,14 @@ export function useThemePreference(): ThemePreference {
 
 export function useCoursesViewPreference(): CoursesViewMode {
   return useSyncExternalStore(subscribeDevicePreferences, getStoredCoursesView, () => "tabs");
+}
+
+export function useDefaultStartTabPreference(): DefaultStartTab {
+  return useSyncExternalStore(
+    subscribeDevicePreferences,
+    getStoredDefaultStartTab,
+    () => "courses",
+  );
 }
 
 export function useAutoDownloadLimitMb(): number {

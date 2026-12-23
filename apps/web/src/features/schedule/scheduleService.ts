@@ -1,4 +1,10 @@
-import type { ScheduleDayOfWeek } from "@modulo7/shared";
+import {
+  extractCourseNrcs,
+  matchCoursesToScheduleBlocks,
+  type CanvasCourse,
+  type ScheduleBlock,
+  type ScheduleDayOfWeek,
+} from "@modulo7/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useServerSyncEnabled } from "../../lib/ui/preferences/preferencesStore.ts";
@@ -12,6 +18,29 @@ import {
   saveScheduleOptimistically,
   SCHEDULE_QUERY_KEY,
 } from "./scheduleSync.ts";
+
+const VALID_NRC_PATTERN = /^\d{4,5}$/;
+
+/**
+ * Resolves a single display NRC for a course.
+ * Prefers the NRC from matched local schedule blocks; otherwise falls back to
+ * a 4-5 digit NRC extracted from the course code or name.
+ */
+export function resolveCourseDisplayNrc(
+  course: Pick<CanvasCourse, "id" | "course_code" | "name">,
+  scheduleBlocks?: readonly ScheduleBlock[],
+): string | null {
+  if (scheduleBlocks && scheduleBlocks.length > 0) {
+    const match = matchCoursesToScheduleBlocks([course as CanvasCourse], scheduleBlocks);
+    const matchedNrc = match.matchedBlocks[0]?.nrc;
+    if (matchedNrc) {
+      return matchedNrc;
+    }
+  }
+
+  const candidate = extractCourseNrcs(course).find((token) => VALID_NRC_PATTERN.test(token));
+  return candidate ?? null;
+}
 
 export function useScheduleData() {
   return useQuery<ScheduleLocalSnapshot>({

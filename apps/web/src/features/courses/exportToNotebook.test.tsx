@@ -13,10 +13,15 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
     await authenticateWithPat(user);
     await user.click(screen.getByText("Ingeniería de Software II"));
 
-    const exportButton = await screen.findByRole("button", {
+    const moreOptionsButton = await screen.findByRole("button", { name: /más opciones/i });
+    expect(
+      screen.queryByRole("button", { name: /exportar.*notebook|cuaderno/i }),
+    ).not.toBeInTheDocument();
+    await user.click(moreOptionsButton);
+    const exportMenuItem = await screen.findByRole("menuitem", {
       name: /exportar.*notebook|cuaderno/i,
     });
-    await user.click(exportButton);
+    await user.click(exportMenuItem);
 
     expect(
       await screen.findByText("Se requiere vincular una cuenta de Google."),
@@ -81,10 +86,10 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
 
     await user.click(screen.getByText("Ingeniería de Software II"));
 
-    const exportButton = await screen.findByRole("button", {
-      name: /exportar.*notebook|cuaderno/i,
-    });
-    await user.click(exportButton);
+    await user.click(await screen.findByRole("button", { name: /más opciones/i }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: /exportar.*notebook|cuaderno/i }),
+    );
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("M75-101-")).toBeInTheDocument();
@@ -203,7 +208,10 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
     });
 
     await user.click(screen.getByText("Ingeniería de Software II"));
-    await user.click(await screen.findByRole("button", { name: /exportar.*notebook|cuaderno/i }));
+    await user.click(await screen.findByRole("button", { name: /más opciones/i }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: /exportar.*notebook|cuaderno/i }),
+    );
 
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: /seleccionar todos/i }));
@@ -294,7 +302,10 @@ describe("Export course to Gemini Notebook from CourseDetailPage", () => {
       });
 
       await user.click(screen.getByText("Ingeniería de Software II"));
-      await user.click(await screen.findByRole("button", { name: /exportar.*notebook|cuaderno/i }));
+      await user.click(await screen.findByRole("button", { name: /más opciones/i }));
+      await user.click(
+        await screen.findByRole("menuitem", { name: /exportar.*notebook|cuaderno/i }),
+      );
 
       const dialog = await screen.findByRole("dialog");
       await user.click(within(dialog).getByRole("button", { name: /seleccionar todos/i }));

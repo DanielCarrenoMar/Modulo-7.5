@@ -5,9 +5,10 @@ import { Link } from "react-router";
 interface CourseListRowProps {
   course: CanvasCourse;
   color: string;
+  nrc?: string | null;
 }
 
-export function CourseListRow({ course, color }: CourseListRowProps) {
+export function CourseListRow({ course, color, nrc }: CourseListRowProps) {
   return (
     <Link
       to={`/courses/${course.id}`}
@@ -22,9 +23,16 @@ export function CourseListRow({ course, color }: CourseListRowProps) {
           style={{ backgroundColor: color }}
         />
         <div className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3.5">
-          <p className="min-w-0 flex-1 truncate text-sm font-semibold leading-snug text-[var(--text-primary)]">
-            {course.name}
-          </p>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold leading-snug text-[var(--text-primary)]">
+              {course.name}
+            </p>
+            {nrc ? (
+              <span className="mt-0.5 block text-xs font-medium tabular-nums text-[var(--text-secondary)]">
+                NRC {nrc}
+              </span>
+            ) : null}
+          </div>
           <CaretRight
             size={16}
             weight="bold"

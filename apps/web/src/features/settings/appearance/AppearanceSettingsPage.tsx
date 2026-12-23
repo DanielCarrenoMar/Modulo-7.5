@@ -1,14 +1,26 @@
-import { Folder, PencilSimple, Rows, SquaresFour, type Icon } from "@phosphor-icons/react";
+import {
+  BookOpen,
+  CalendarBlank,
+  ChatCircleDots,
+  Clock,
+  Folder,
+  PencilSimple,
+  Rows,
+  SquaresFour,
+  type Icon,
+} from "@phosphor-icons/react";
 import { PageLayout } from "../../../app/layout/PageLayout.tsx";
-import type { CoursesViewMode } from "@modulo7/shared";
+import type { CoursesViewMode, DefaultStartTab } from "@modulo7/shared";
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { Drawer } from "vaul";
 import {
   setStoredCoursesView,
   setStoredCustomPalettes,
+  setStoredDefaultStartTab,
   useActivePaletteId,
   useCoursesViewPreference,
   useCustomPalettes,
+  useDefaultStartTabPreference,
 } from "../../../lib/ui/preferences/preferencesStore.ts";
 import {
   DEFAULT_CUSTOM_PALETTE_TOKENS,
@@ -62,6 +74,17 @@ const COURSES_VIEW_OPTIONS: ReadonlyArray<{
   },
 ];
 
+const START_TAB_OPTIONS: ReadonlyArray<{
+  value: DefaultStartTab;
+  label: string;
+  icon: Icon;
+}> = [
+  { value: "courses", label: "Materias", icon: BookOpen },
+  { value: "schedule", label: "Horario", icon: Clock },
+  { value: "calendar", label: "Calendario", icon: CalendarBlank },
+  { value: "chat", label: "Chat", icon: ChatCircleDots },
+];
+
 interface PaletteEditorState {
   editingId: string | null;
   name: string;
@@ -73,6 +96,7 @@ export function AppearanceSettingsPage() {
   const activePaletteId = useActivePaletteId();
   const customPalettes = useCustomPalettes();
   const currentCoursesView = useCoursesViewPreference();
+  const currentStartTab = useDefaultStartTabPreference();
   const [editorState, setEditorState] = useState<PaletteEditorState | null>(null);
   const [activeColorField, setActiveColorField] = useState<keyof PaletteCoreTokens | null>(null);
 
@@ -289,6 +313,38 @@ export function AppearanceSettingsPage() {
                 aria-pressed={isSelected}
                 onClick={() => {
                   setStoredCoursesView(option.value);
+                }}
+                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-3 text-left transition ${
+                  isSelected
+                    ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                    : "border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:border-[var(--brand-secondary)]"
+                }`}
+              >
+                <span className="text-sm font-semibold">{option.label}</span>
+                <OptionIcon
+                  className={`h-4 w-4 shrink-0 ${
+                    isSelected ? "text-[var(--brand-primary-fg)]" : "text-[var(--text-secondary)]"
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+            );
+          })}
+        </div>
+      </SettingsGroup>
+
+      <SettingsGroup title="Pestaña inicial">
+        <div className="grid grid-cols-2 gap-2.5 p-4 sm:grid-cols-4">
+          {START_TAB_OPTIONS.map((option) => {
+            const isSelected = currentStartTab === option.value;
+            const OptionIcon = option.icon;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => {
+                  setStoredDefaultStartTab(option.value);
                 }}
                 className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-3 text-left transition ${
                   isSelected

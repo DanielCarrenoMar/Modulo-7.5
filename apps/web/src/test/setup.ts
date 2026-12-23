@@ -57,6 +57,7 @@ vi.mock("@phosphor-icons/react", () => {
     "Check",
     "CheckSquare",
     "Checks",
+    "CircleNotch",
     "Clock",
     "CloudArrowUp",
     "CloudCheck",
@@ -137,6 +138,7 @@ vi.mock("@phosphor-icons/react", () => {
   }
   return exportsMap;
 });
+import { resetInitialStartTabRedirect } from "../app/router.tsx";
 import { resetCanvasRequestScheduler } from "../lib/canvas/requestScheduler.ts";
 import { clearActiveDatabaseForTests } from "../lib/sync/db.ts";
 import { clearToasts } from "../lib/ui/toast/toastStore.ts";
@@ -171,6 +173,7 @@ afterEach(async () => {
   cleanup();
   clearToasts();
   resetCanvasRequestScheduler();
+  resetInitialStartTabRedirect();
   mswServer.resetHandlers();
   localStorage.clear();
   await clearActiveDatabaseForTests();

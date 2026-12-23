@@ -1,4 +1,4 @@
-import { X } from "@phosphor-icons/react";
+import { CircleNotch, X } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
@@ -176,7 +176,24 @@ export function SearchPage() {
           }
         />
       ) : isDebouncing || (documentsQuery.isPending && matches.length === 0) ? (
-        <p className="text-sm text-[var(--text-secondary)]">Buscando...</p>
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3.5 py-3 text-sm text-[var(--text-secondary)]"
+        >
+          <CircleNotch
+            weight="bold"
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 animate-spin text-[var(--brand-secondary)]"
+          />
+          <span>
+            {documentsQuery.isPending && documentsQuery.progressLabel
+              ? documentsQuery.progressLabel
+              : selectedCourseName
+                ? `Buscando en ${selectedCourseName}...`
+                : "Buscando en materias y contenido guardado..."}
+          </span>
+        </div>
       ) : matches.length === 0 ? (
         <EmptyState
           title="Sin resultados"

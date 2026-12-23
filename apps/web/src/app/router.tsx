@@ -1,4 +1,5 @@
-import { useState } from "react";
+import type { DefaultStartTab } from "@modulo7/shared";
+import { useEffect, useState } from "react";
 import {
   createRoutesFromElements,
   Navigate,
@@ -37,7 +38,41 @@ import { ScheduleSettingsPage } from "../features/settings/schedule/ScheduleSett
 import { StorageSettingsPage } from "../features/settings/storage/StorageSettingsPage.tsx";
 import { StorageUsagePage } from "../features/settings/storage-usage/StorageUsagePage.tsx";
 import { usePat } from "../lib/auth/canvasSession.ts";
+import { getStoredDefaultStartTab } from "../lib/ui/preferences/preferencesStore.ts";
 import { AppShell } from "./layout/AppShell.tsx";
+
+const START_TAB_PATHS: Readonly<Record<DefaultStartTab, string>> = {
+  courses: "/",
+  schedule: "/schedule",
+  calendar: "/calendar",
+  chat: "/chat",
+};
+
+let hasHandledInitialStartTab = false;
+
+export function resetInitialStartTabRedirect(): void {
+  hasHandledInitialStartTab = false;
+}
+
+function RootEntryRoute() {
+  const [redirectTo] = useState<string | null>(() => {
+    if (hasHandledInitialStartTab) {
+      return null;
+    }
+    hasHandledInitialStartTab = true;
+    const preferredTab = getStoredDefaultStartTab();
+    if (preferredTab === "courses") {
+      return null;
+    }
+    return START_TAB_PATHS[preferredTab] ?? null;
+  });
+
+  if (redirectTo) {
+    return <Navigate to={redirectTo} replace />;
+  }
+
+  return <CoursesDashboardPage />;
+}
 
 function RootScrollLayout() {
   return (
@@ -62,6 +97,12 @@ function AuthGate() {
   const pat = usePat();
   const { pathname } = useLocation();
 
+  useEffect(() => {
+    if (pat && pathname !== "/") {
+      hasHandledInitialStartTab = true;
+    }
+  }, [pat, pathname]);
+
   if (!pat) {
     if (pathname === "/privacy") {
       return <PrivacyPolicyPage standalone />;
@@ -82,7 +123,7 @@ export function createAppRoutes(): RouteObject[] {
   return createRoutesFromElements(
     <Route element={<RootScrollLayout />}>
       <Route element={<AuthGate />}>
-        <Route path="/" element={<CoursesDashboardPage />} />
+        <Route path="/" element={<RootEntryRoute />} />
         <Route path="/courses/all" element={<AllCoursesPage />} />
         <Route path="/courses/:courseId/:section?" element={<CourseDetailPage />} />
         <Route path="/courses/:courseId/pages/:pageUrl" element={<CoursePageView />} />

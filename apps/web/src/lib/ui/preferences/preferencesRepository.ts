@@ -1,6 +1,7 @@
 import type {
   CoursesViewMode,
   CustomCalendarEvent,
+  DefaultStartTab,
   PushPreferences,
   ThemePreference,
 } from "@modulo7/shared";
@@ -25,6 +26,7 @@ export interface SyncedPreferences {
 export interface DevicePreferences {
   theme: ThemePreference;
   coursesView: CoursesViewMode;
+  defaultStartTab: DefaultStartTab;
   autoDownloadLimitMb: number;
   offlineSyncEnabled: boolean;
   offlineSyncOnCellular: boolean;
