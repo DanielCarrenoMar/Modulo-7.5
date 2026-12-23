@@ -13,6 +13,11 @@ interface ModuleGroupCardProps {
   autoDownloadLimitBytes: number;
   downloadingFileId: number | null;
   onDownloadFile: (file: CanvasFile) => void;
+  isSelectionMode?: boolean;
+  selectedFileIds?: Readonly<Record<number, true>>;
+  filePageCounts?: Readonly<Record<number, number | null | undefined>>;
+  onEnterSelectionMode?: (fileId: number) => void;
+  onToggleFileSelection?: (fileId: number) => void;
 }
 
 export function ModuleGroupCard({
@@ -25,6 +30,11 @@ export function ModuleGroupCard({
   autoDownloadLimitBytes,
   downloadingFileId,
   onDownloadFile,
+  isSelectionMode = false,
+  selectedFileIds,
+  filePageCounts,
+  onEnterSelectionMode,
+  onToggleFileSelection,
 }: ModuleGroupCardProps) {
   const sortedItems = [...(courseModule.items ?? [])].sort((a, b) => a.position - b.position);
   const panelId = `course-module-panel-${courseModule.id}`;
@@ -70,6 +80,11 @@ export function ModuleGroupCard({
                   autoDownloadLimitBytes={autoDownloadLimitBytes}
                   downloadingFileId={downloadingFileId}
                   onDownloadFile={onDownloadFile}
+                  isSelectionMode={isSelectionMode}
+                  selectedFileIds={selectedFileIds}
+                  filePageCounts={filePageCounts}
+                  onEnterSelectionMode={onEnterSelectionMode}
+                  onToggleFileSelection={onToggleFileSelection}
                 />
               ))}
             </ul>

@@ -87,7 +87,6 @@ import {
   type NotebookModalFileItem,
   type NotebookModalModuleGroup,
 } from "./component/NotebookExportModal.tsx";
-import { FileItemRow } from "../../component/FileItemRow.tsx";
 import { ModuleItemIcon } from "../../component/ModuleItemIcon.tsx";
 import { PersonCard } from "../../component/PersonCard.tsx";
 import { formatFileTitleWithExtension } from "../../lib/domain/fileHelpers.ts";
@@ -100,7 +99,15 @@ import { PaletteColorPickerModal } from "../settings/appearance/component/Palett
 import { CourseAbsencesModal } from "./component/CourseAbsencesModal.tsx";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { ModuleGroupCard } from "./component/ModuleGroupCard.tsx";
+import { SelectableModuleFileRow } from "./component/ModuleItemRow.tsx";
+import { ModuleSelectionBar } from "./component/ModuleSelectionBar.tsx";
 import { SanitizedHtml } from "./component/SanitizedHtml.tsx";
+import { ShareModuleFilesModal } from "./component/ShareModuleFilesModal.tsx";
+import {
+  computeSelectionTotals,
+  getCachedPdfPageCount,
+  isPdfFile,
+} from "./moduleSelectionUtils.ts";
 
 type ConditionalCourseSection = "modules" | "announcements" | "people" | "conferences";
 type CourseSection = "home" | ConditionalCourseSection | "deliverables";
@@ -322,18 +329,32 @@ export function CourseDetailPage() {
   const [isNotebookModalOpen, setIsNotebookModalOpen] = useState(false);
   const [notebookModalGroups, setNotebookModalGroups] = useState<NotebookModalModuleGroup[]>([]);
   const [isExportingNotebook, setIsExportingNotebook] = useState(false);
+  const [notebookInitialSelectedIds, setNotebookInitialSelectedIds] = useState<
+    number[] | undefined
+  >(undefined);
   const [notebookExportResult, setNotebookExportResult] =
     useState<CreateGeminiNotebookResult | null>(null);
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [selectedFileIds, setSelectedFileIds] = useState<Record<number, true>>({});
+  const [filePageCounts, setFilePageCounts] = useState<Record<number, number | null>>({});
+  const [isShareFilesModalOpen, setIsShareFilesModalOpen] = useState(false);
 
-  const handleOpenNotebookModal = useCallback(async (): Promise<void> => {
-    if (!driveSession) {
-      toast.error("Se requiere vincular una cuenta de Google.");
-      navigate("/settings/google-drive");
-      return;
-    }
+  const handleOpenNotebookModal = useCallback(
+    async (preselectedIds?: readonly number[]): Promise<void> => {
+      if (!driveSession) {
+        toast.error("Se requiere vincular una cuenta de Google.");
+        navigate("/settings/google-drive");
+        return;
+      }
 
-    setIsPreparingNotebookModal(true);
-    try {
+      if (preselectedIds && preselectedIds.length > notebookRepository.maxExportFiles) {
+        toast.info(
+          `Notebook permite hasta ${notebookRepository.maxExportFiles} archivos. Se preseleccionaron los primeros ${notebookRepository.maxExportFiles}.`,
+        );
+      }
+
+      setIsPreparingNotebookModal(true);
+      try {
       const validSession = await googleSession.ensureValid();
       if (!validSession) {
         toast.error(
@@ -416,6 +437,7 @@ export function CourseDetailPage() {
         });
       }
 
+      setNotebookInitialSelectedIds(preselectedIds ? [...preselectedIds] : undefined);
       setNotebookModalGroups(groups);
       setIsNotebookModalOpen(true);
     } catch (error) {
@@ -759,13 +781,115 @@ export function CourseDetailPage() {
     filesById[file.id] = file;
   }
 
-  const cachedFileIds: Record<number, true> = {};
-  for (const id of cachedFileIdsQuery.data ?? []) {
-    cachedFileIds[id] = true;
-  }
+  const cachedFileIds = useMemo<Record<number, true>>(() => {
+    const map: Record<number, true> = {};
+    for (const id of cachedFileIdsQuery.data ?? []) {
+      map[id] = true;
+    }
+    return map;
+  }, [cachedFileIdsQuery.data]);
 
   const linkedFileIds = collectLinkedFileIds(sortedModules);
   const unlinkedFiles = courseFiles.filter((file) => !linkedFileIds[file.id]);
+  const allModuleSectionFiles = useMemo(() => {
+    const rawFiles = filesQuery.data?.files;
+    if (!rawFiles || rawFiles.length === 0) {
+      return [] as CanvasFile[];
+    }
+    const map = new Map<number, CanvasFile>();
+    for (const file of rawFiles) {
+      map.set(file.id, file);
+    }
+    return Array.from(map.values());
+  }, [filesQuery.data?.files]);
+
+  const selectedFilesList = useMemo(
+    () => allModuleSectionFiles.filter((file) => Boolean(selectedFileIds[file.id])),
+    [allModuleSectionFiles, selectedFileIds],
+  );
+  const selectionTotals = useMemo(
+    () => computeSelectionTotals(selectedFilesList, filePageCounts),
+    [filePageCounts, selectedFilesList],
+  );
+
+  const handleEnterSelectionMode = useCallback((fileId: number) => {
+    setIsSelectionMode(true);
+    setSelectedFileIds((prev) => ({ ...prev, [fileId]: true }));
+  }, []);
+
+  const handleToggleFileSelection = useCallback(
+    (fileId: number) => {
+      if (selectedFileIds[fileId]) {
+        const next = { ...selectedFileIds };
+        delete next[fileId];
+        setSelectedFileIds(next);
+        if (Object.keys(next).length === 0) {
+          setIsSelectionMode(false);
+          setIsShareFilesModalOpen(false);
+        }
+        return;
+      }
+      setSelectedFileIds((prev) => ({ ...prev, [fileId]: true }));
+    },
+    [selectedFileIds],
+  );
+
+  const handleClearSelection = useCallback(() => {
+    setIsSelectionMode(false);
+    setSelectedFileIds({});
+    setIsShareFilesModalOpen(false);
+  }, []);
+
+  const effectiveSelectionMode = currentSection === "modules" && isSelectionMode;
+  const scannedPdfIdsRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    if (!effectiveSelectionMode) {
+      return;
+    }
+    const cachedPdfs = allModuleSectionFiles.filter(
+      (file) =>
+        Boolean(cachedFileIds[file.id]) && isPdfFile(file) && !scannedPdfIdsRef.current.has(file.id),
+    );
+    if (cachedPdfs.length === 0) {
+      return;
+    }
+    for (const file of cachedPdfs) {
+      scannedPdfIdsRef.current.add(file.id);
+    }
+    let cancelled = false;
+    void (async () => {
+      const updates: Record<number, number | null> = {};
+      await Promise.all(
+        cachedPdfs.map(async (file) => {
+          const count = await getCachedPdfPageCount(file);
+          updates[file.id] = count;
+        }),
+      );
+      if (cancelled) {
+        for (const file of cachedPdfs) {
+          scannedPdfIdsRef.current.delete(file.id);
+        }
+        return;
+      }
+      if (Object.keys(updates).length > 0) {
+        setFilePageCounts((prev) => {
+          let changed = false;
+          for (const [key, value] of Object.entries(updates)) {
+            const id = Number(key);
+            if (!(id in prev) || prev[id] !== value) {
+              changed = true;
+              break;
+            }
+          }
+          return changed ? { ...prev, ...updates } : prev;
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [allModuleSectionFiles, cachedFileIds, effectiveSelectionMode]);
 
   const peopleFallbackUrl = peopleTab?.full_url ?? `${MODULO7_ORIGIN}/courses/${courseId}/users`;
   const conferencesFallbackUrl =
@@ -870,11 +994,29 @@ export function CourseDetailPage() {
                   expandedModuleIds={expandedModuleIds}
                   onToggleModule={toggleModule}
                   isSubmitting={isExportingNotebook}
+                  initialSelectedFileIds={notebookInitialSelectedIds}
                   onClose={() => {
                     setIsNotebookModalOpen(false);
+                    setNotebookInitialSelectedIds(undefined);
                   }}
                   onConfirm={(selectedFiles, notebookName) => {
                     void handleConfirmExportToNotebook(selectedFiles, notebookName);
+                  }}
+                />
+              ) : null}
+
+              {effectiveSelectionMode && isShareFilesModalOpen ? (
+                <ShareModuleFilesModal
+                  token={token}
+                  courseId={courseId}
+                  courseName={courseQuery.data?.name ?? `Curso ${courseId}`}
+                  selectedFiles={selectedFilesList}
+                  totals={selectionTotals}
+                  onClose={() => {
+                    setIsShareFilesModalOpen(false);
+                  }}
+                  onShared={() => {
+                    handleClearSelection();
                   }}
                 />
               ) : null}
@@ -922,6 +1064,34 @@ export function CourseDetailPage() {
                   <EmptyState title="Este curso aún no tiene módulos publicados" />
                 ) : (
                   <div className="space-y-4">
+                    {effectiveSelectionMode ? (
+                      <ModuleSelectionBar
+                        totals={selectionTotals}
+                        isNotebookBusy={isPreparingNotebookModal || isExportingNotebook}
+                        onClear={handleClearSelection}
+                        onShareToChat={() => {
+                          setIsShareFilesModalOpen(true);
+                        }}
+                        onExportToNotebook={() => {
+                          const ids = selectedFilesList.map((file) => file.id);
+                          void handleOpenNotebookModal(ids);
+                        }}
+                      />
+                    ) : allModuleSectionFiles.length > 0 ? (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsSelectionMode(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)]"
+                        >
+                          <CheckSquare weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
+                          <span>Seleccionar</span>
+                        </button>
+                      </div>
+                    ) : null}
+
                     {sortedModules.map((courseModule) => (
                       <ModuleGroupCard
                         key={courseModule.id}
@@ -936,15 +1106,15 @@ export function CourseDetailPage() {
                         onDownloadFile={(file) => {
                           void handleManualDownload(file);
                         }}
+                        isSelectionMode={effectiveSelectionMode}
+                        selectedFileIds={selectedFileIds}
+                        filePageCounts={filePageCounts}
+                        onEnterSelectionMode={handleEnterSelectionMode}
+                        onToggleFileSelection={handleToggleFileSelection}
                       />
                     ))}
 
-                    {filesForbidden ? (
-                      <Card className="text-xs text-[var(--text-secondary)]">
-                        Los archivos adicionales del curso no disponibles por permisos restringidos
-                        del docente.
-                      </Card>
-                    ) : unlinkedFiles.length > 0 ? (
+                    {!filesForbidden && unlinkedFiles.length > 0 ? (
                       <section
                         aria-labelledby="unlinked-files-heading"
                         className="space-y-3 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 shadow-xs"
@@ -962,15 +1132,22 @@ export function CourseDetailPage() {
                             const isDownloading = downloadingFileId === file.id;
 
                             return (
-                              <FileItemRow
+                              <SelectableModuleFileRow
                                 key={file.id}
+                                fileId={file.id}
                                 title={formatFileTitleWithExtension(file.display_name, file)}
                                 href={`/courses/${courseId}/files/${file.id}`}
+                                file={file}
                                 showDownload={needsManualDownload}
                                 isDownloading={isDownloading}
                                 onDownload={() => {
                                   void handleManualDownload(file);
                                 }}
+                                isSelectionMode={effectiveSelectionMode}
+                                isSelected={Boolean(selectedFileIds[file.id])}
+                                pageCount={filePageCounts[file.id]}
+                                onEnterSelectionMode={handleEnterSelectionMode}
+                                onToggleFileSelection={handleToggleFileSelection}
                               />
                             );
                           })}

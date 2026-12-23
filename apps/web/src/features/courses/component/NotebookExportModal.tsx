@@ -28,6 +28,7 @@ interface NotebookExportModalProps {
   isSubmitting: boolean;
   onClose: () => void;
   onConfirm: (selectedFiles: CanvasFile[], notebookName: string) => void;
+  initialSelectedFileIds?: readonly number[];
 }
 
 interface SelectableFileRowProps {
@@ -95,8 +96,21 @@ export function NotebookExportModal({
   isSubmitting,
   onClose,
   onConfirm,
+  initialSelectedFileIds,
 }: NotebookExportModalProps) {
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => {
+    if (!initialSelectedFileIds || initialSelectedFileIds.length === 0) {
+      return new Set();
+    }
+    const next = new Set<number>();
+    for (const id of initialSelectedFileIds) {
+      if (next.size >= notebookRepository.maxExportFiles) {
+        break;
+      }
+      next.add(id);
+    }
+    return next;
+  });
   const [notebookSuffix, setNotebookSuffix] = useState(courseName);
   const [searchQuery, setSearchQuery] = useState("");
   const [isUnlinkedExpanded, setIsUnlinkedExpanded] = useState(true);
