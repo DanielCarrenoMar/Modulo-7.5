@@ -10,12 +10,13 @@ import {
   type ScheduleDecorationPreset,
   type ScheduleGridLineStyle,
 } from "@modulo7/shared";
-import type { CSSProperties, RefObject } from "react";
+import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { Link } from "react-router";
 import { isLightCourseColor } from "../../../lib/domain/courseVisuals.ts";
 import type { CurrentScheduleTime } from "../scheduleService.ts";
 
 const ROW_HEIGHT_PX = 46;
+const TIME_COL_WIDTH_PX = 58;
 const BASE_WEEKDAYS: readonly ScheduleDayOfWeek[] = [1, 2, 3, 4, 5];
 const DEFAULT_FREE_BLOCK_COLOR = "#64748B";
 
@@ -337,7 +338,39 @@ export function WeeklyScheduleGrid({
     entriesByDay.get(entry.block.dayOfWeek)?.push(entry);
   }
 
-  const minWidthPx = 58 + days.length * 130;
+  const minWidthPx = TIME_COL_WIDTH_PX + days.length * 130;
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const todayHeaderRef = useRef<HTMLDivElement | null>(null);
+  const hasAutoScrolledRef = useRef(false);
+
+  useEffect(() => {
+    if (hasAutoScrolledRef.current) {
+      return;
+    }
+
+    const container = scrollContainerRef.current;
+    const todayEl = todayHeaderRef.current;
+    if (!container || !todayEl) {
+      return;
+    }
+
+    if (container.scrollWidth <= container.clientWidth) {
+      return;
+    }
+
+    const visibleWidth = container.clientWidth - TIME_COL_WIDTH_PX;
+    const rawTargetLeft =
+      todayEl.offsetLeft - TIME_COL_WIDTH_PX - (visibleWidth - todayEl.offsetWidth) / 2;
+    const maxScrollLeft = container.scrollWidth - container.clientWidth;
+    const targetLeft = Math.max(0, Math.min(rawTargetLeft, maxScrollLeft));
+
+    if (typeof container.scrollTo === "function") {
+      container.scrollTo({ left: targetLeft, behavior: "smooth" });
+    } else {
+      container.scrollLeft = targetLeft;
+    }
+    hasAutoScrolledRef.current = true;
+  }, [currentTime.dayOfWeek, days.length]);
   const palette = getCanvasPalette(customization.canvasTheme);
   const cornerClass = customization.cornerStyle === "sharp" ? "rounded-none" : "rounded-md";
   const lineStyle = getGridLineBorderStyle(customization.gridLineStyle);
@@ -363,13 +396,13 @@ export function WeeklyScheduleGrid({
     >
       <VectorDecorations preset={customization.decorationPreset} isDark={palette.isDark} />
 
-      <div className="relative z-10 overflow-x-auto">
+      <div ref={scrollContainerRef} className="relative z-10 overflow-x-auto">
         <div style={{ minWidth: `${minWidthPx}px` }}>
           {/* Header Row */}
           <div
             className={`grid ${palette.headerBgClass}`}
             style={{
-              gridTemplateColumns: `58px repeat(${days.length}, minmax(0, 1fr))`,
+              gridTemplateColumns: `${TIME_COL_WIDTH_PX}px repeat(${days.length}, minmax(0, 1fr))`,
               borderBottom: `1px ${lineStyle} ${palette.gridBorderColor}`,
             }}
           >
@@ -385,6 +418,7 @@ export function WeeklyScheduleGrid({
               return (
                 <div
                   key={day}
+                  ref={isToday ? todayHeaderRef : undefined}
                   style={
                     isLast
                       ? undefined
@@ -403,7 +437,9 @@ export function WeeklyScheduleGrid({
           {/* Time Grid Body */}
           <div
             className="grid"
-            style={{ gridTemplateColumns: `58px repeat(${days.length}, minmax(0, 1fr))` }}
+            style={{
+              gridTemplateColumns: `${TIME_COL_WIDTH_PX}px repeat(${days.length}, minmax(0, 1fr))`,
+            }}
           >
             {/* Sticky HORA column */}
             <div
