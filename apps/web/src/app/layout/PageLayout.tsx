@@ -12,6 +12,7 @@ import { buildCourseHeaderGradient, isLightCourseColor } from "../../lib/domain/
 import { formatLastSyncedLabel } from "../../lib/platform/connectivity.ts";
 import { getSafeBackToPath, useAppShell, type HeaderMenuAction } from "./AppShell.tsx";
 import { BottomNav } from "./BottomNav.tsx";
+import { useIsDesktop } from "./useIsDesktop.ts";
 
 export type PageContentWidth = "default" | "narrow" | "medium" | "wide";
 
@@ -72,6 +73,7 @@ export function PageLayout({
 }: PageLayoutProps) {
   const { pathname, state, key: locationKey } = useLocation();
   const navigate = useNavigate();
+  const isDesktop = useIsDesktop();
   const {
     isOnline,
     activeDownload,
@@ -367,18 +369,20 @@ export function PageLayout({
                     />
                   ) : null}
                 </NavLink>
-                <NavLink
-                  to="/settings"
-                  aria-label="Ajustes"
-                  title="Ajustes"
-                  className={({ isActive }) =>
-                    `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
-                      isActive ? headerIconActiveClass : headerIconIdleClass
-                    }`
-                  }
-                >
-                  <GearSix weight="bold" aria-hidden="true" className="h-5 w-5" />
-                </NavLink>
+                {!isDesktop ? (
+                  <NavLink
+                    to="/settings"
+                    aria-label="Ajustes"
+                    title="Ajustes"
+                    className={({ isActive }) =>
+                      `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                        isActive ? headerIconActiveClass : headerIconIdleClass
+                      }`
+                    }
+                  >
+                    <GearSix weight="bold" aria-hidden="true" className="h-5 w-5" />
+                  </NavLink>
+                ) : null}
               </>
             )}
           </div>
@@ -430,6 +434,7 @@ export function PageLayout({
         hasUnreadChat={hasUnreadChat}
         unreadChatCount={unreadChatCount}
         hideOnMobile={hideBottomNav}
+        showSettings={isDesktop}
       />
     </div>
   );
