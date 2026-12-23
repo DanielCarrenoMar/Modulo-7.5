@@ -2,6 +2,7 @@ import {
   customEventsToCalendarEvents,
   generateIcsCalendar,
   normalizeDateOnlyToUtcMinus4,
+  resolveScheduleTimeForCourseDate,
   type AiProviderConfig,
   type CanvasCourse,
   type CustomCalendarEvent,
@@ -10,6 +11,7 @@ import {
 } from "@modulo7/shared";
 import { useState } from "react";
 import type { AiExtractionDocument, AiExtractionRequestOptions } from "./providers.ts";
+import { useScheduleData } from "../../schedule/scheduleService.ts";
 import { getStoredPat } from "../../../lib/auth/canvasSession.ts";
 import { getStoredPushPreferences } from "../../../lib/ui/preferences/preferencesStore.ts";
 import { saveCustomCalendarEvents } from "../../../lib/sync/calendarSyncService.ts";
@@ -123,6 +125,8 @@ export function AiEvaluationExtractorModal({
   onClose,
 }: AiEvaluationExtractorModalProps) {
   const visibleCandidates = candidates.filter((candidate) => candidate.detectedDates.length > 0);
+  const scheduleQuery = useScheduleData();
+  const scheduleBlocks = scheduleQuery.data?.blocks ?? [];
   const [selectedIds, setSelectedIds] = useState<string[]>(() =>
     getDefaultSelectedCandidateIds(visibleCandidates),
   );
@@ -267,15 +271,36 @@ export function AiEvaluationExtractorModal({
   function toCustomEvents(): CustomCalendarEvent[] {
     return drafts
       .filter((draft) => draft.title.trim().length > 0 && draft.date.trim().length > 0)
-      .map((draft) => ({
-        id: draft.id,
-        courseId: draft.courseId,
-        courseName: draft.courseName,
-        title: draft.title.trim(),
-        date: normalizeDateOnlyToUtcMinus4(draft.date),
-        weightPercent: draft.weightPercent,
-        ...(draft.notes.trim().length > 0 ? { description: draft.notes.trim() } : {}),
-      }));
+      .map((draft) => {
+        const trimmedDate = draft.date.trim();
+        let resolvedDate = normalizeDateOnlyToUtcMinus4(trimmedDate);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(trimmedDate) && scheduleBlocks.length > 0) {
+          const matchedCourse =
+            courses?.find((item) => item.id === draft.courseId) ??
+            ({
+              id: draft.courseId,
+              name: draft.courseName,
+              course_code: "",
+            } satisfies CanvasCourse);
+          const { exactDayStartTime } = resolveScheduleTimeForCourseDate(
+            matchedCourse,
+            trimmedDate,
+            scheduleBlocks,
+          );
+          if (exactDayStartTime) {
+            resolvedDate = `${trimmedDate}T${exactDayStartTime}:00-04:00`;
+          }
+        }
+        return {
+          id: draft.id,
+          courseId: draft.courseId,
+          courseName: draft.courseName,
+          title: draft.title.trim(),
+          date: resolvedDate,
+          weightPercent: draft.weightPercent,
+          ...(draft.notes.trim().length > 0 ? { description: draft.notes.trim() } : {}),
+        };
+      });
   }
 
   async function handleSave(): Promise<void> {

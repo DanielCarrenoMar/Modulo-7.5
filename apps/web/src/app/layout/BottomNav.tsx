@@ -1,5 +1,12 @@
-import { BookOpen, CalendarBlank, ChatCircleDots, GearSix, type Icon } from "@phosphor-icons/react";
-import { matchPath, NavLink, useLocation } from "react-router";
+import {
+  BookOpen,
+  CalendarBlank,
+  ChatCircleDots,
+  Clock,
+  GearSix,
+  type Icon,
+} from "@phosphor-icons/react";
+import { NavLink } from "react-router";
 import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
 
 interface NavItem {
@@ -7,18 +14,29 @@ interface NavItem {
   label: string;
   end: boolean;
   icon: Icon;
+  isCenter?: boolean;
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
-  { to: "/", label: "Materias", end: true, icon: BookOpen },
+  { to: "/schedule", label: "Horario", end: false, icon: Clock },
   { to: "/calendar", label: "Calendario", end: false, icon: CalendarBlank },
+  { to: "/", label: "Materias", end: true, icon: BookOpen, isCenter: true },
   { to: "/chat", label: "Chat", end: false, icon: ChatCircleDots },
   { to: "/settings", label: "Ajustes", end: false, icon: GearSix },
 ];
 
+const DESKTOP_ORDER_CLASS: Readonly<Record<string, string>> = {
+  "/": "lg:order-1",
+  "/schedule": "lg:order-2",
+  "/calendar": "lg:order-3",
+  "/chat": "lg:order-4",
+  "/settings": "lg:order-5",
+};
+
 /**
  * Navegación principal responsive:
- * - Móvil/tablet (< lg): barra flotante translúcida tipo cápsula con 4 pestañas (ícono + etiqueta) e indicador deslizante.
+ * - Móvil/tablet (< lg): barra flotante tipo cápsula con 5 íconos (Horario, Calendario,
+ *   Materias como botón central squircle destacado, Chat y Ajustes).
  * - Escritorio (≥ lg): barra lateral fija a la izquierda con logo y etiquetas.
  * Se renderiza un único árbol DOM para no duplicar enlaces.
  */
@@ -31,12 +49,6 @@ export function BottomNav({
   unreadChatCount?: number;
   hideOnMobile?: boolean;
 }) {
-  const { pathname } = useLocation();
-  const activeIndex = NAV_ITEMS.findIndex((item) =>
-    Boolean(matchPath({ path: item.to, end: item.end }, pathname)),
-  );
-  const hasActiveTab = activeIndex !== -1;
-
   return (
     <nav
       aria-label="Navegación principal"
@@ -51,29 +63,29 @@ export function BottomNav({
         </span>
       </div>
 
-      <div className="pointer-events-auto relative mx-auto grid w-full max-w-md grid-cols-4 rounded-full border border-[var(--surface-border)]/75 bg-[var(--surface-card)]/85 p-1 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.22)] backdrop-blur-xl lg:mx-0 lg:flex lg:w-auto lg:max-w-none lg:flex-col lg:gap-1 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:px-3 lg:shadow-none lg:backdrop-blur-none">
-        {hasActiveTab ? (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-1 lg:hidden">
-            <div
-              className="h-full w-1/4 rounded-full bg-[var(--brand-secondary-soft)] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
-              style={{ transform: `translateX(${activeIndex * 100}%)` }}
-            />
-          </div>
-        ) : null}
-
-        {NAV_ITEMS.map(({ to, label, end, icon: IconComponent }) => (
+      <div className="pointer-events-auto relative mx-auto grid w-full max-w-sm grid-cols-5 items-center rounded-full border border-[var(--surface-border)]/75 bg-[var(--surface-card)]/90 px-2 py-1.5 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.22)] backdrop-blur-xl lg:mx-0 lg:flex lg:w-auto lg:max-w-none lg:flex-col lg:items-stretch lg:gap-1 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:px-3 lg:shadow-none lg:backdrop-blur-none">
+        {NAV_ITEMS.map(({ to, label, end, icon: IconComponent, isCenter }) => (
           <NavLink
             key={to}
             to={to}
             end={end}
             title={label}
-            className={({ isActive }) =>
-              `group relative z-10 flex flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] leading-tight font-medium transition-colors duration-200 active:scale-95 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-sm lg:active:scale-100 ${
+            aria-label={label}
+            className={({ isActive }) => {
+              const desktopOrder = DESKTOP_ORDER_CLASS[to] ?? "";
+              if (isCenter) {
+                return `group relative z-10 ${desktopOrder} max-lg:mx-auto max-lg:flex max-lg:h-12 max-lg:w-12 max-lg:items-center max-lg:justify-center max-lg:rounded-[16px] max-lg:bg-[var(--brand-primary)] max-lg:text-[var(--brand-primary-fg)] max-lg:shadow-sm max-lg:transition-transform max-lg:duration-200 max-lg:hover:bg-[var(--brand-primary-hover)] max-lg:active:scale-95 ${
+                  isActive
+                    ? "max-lg:ring-2 max-lg:ring-[var(--brand-secondary)]/50 max-lg:ring-offset-2 max-lg:ring-offset-[var(--surface-card)] lg:bg-[var(--brand-secondary-soft)] lg:font-semibold lg:text-[var(--brand-secondary)]"
+                    : "lg:text-[var(--text-secondary)] lg:opacity-80 lg:hover:bg-[var(--surface-elevated)] lg:hover:opacity-100"
+                } lg:flex lg:flex-row lg:items-center lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-sm lg:font-medium lg:transition-colors lg:duration-200`;
+              }
+              return `group relative z-10 ${desktopOrder} flex flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] leading-tight font-medium transition-colors duration-200 active:scale-95 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-sm lg:active:scale-100 ${
                 isActive
                   ? "font-semibold text-[var(--brand-secondary)] lg:bg-[var(--brand-secondary-soft)]"
-                  : "text-[var(--text-primary)]/75 hover:text-[var(--text-primary)] lg:text-[var(--text-secondary)] lg:opacity-80 lg:hover:bg-[var(--surface-elevated)] lg:hover:opacity-100"
-              }`
-            }
+                  : "text-[var(--text-secondary)]/85 hover:text-[var(--text-primary)] lg:opacity-80 lg:hover:bg-[var(--surface-elevated)] lg:hover:opacity-100"
+              }`;
+            }}
           >
             {({ isActive }) => (
               <>
@@ -101,7 +113,7 @@ export function BottomNav({
                     )
                   ) : null}
                 </span>
-                <span className="max-w-full truncate">{label}</span>
+                <span className="sr-only max-w-full truncate lg:not-sr-only">{label}</span>
               </>
             )}
           </NavLink>

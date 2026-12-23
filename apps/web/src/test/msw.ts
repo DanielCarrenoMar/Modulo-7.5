@@ -265,6 +265,24 @@ export const defaultCanvasHandlers = [
       state: { expandedModules: {}, recentFiles: [] },
     }),
   ),
+  http.get("*/schedule", () =>
+    HttpResponse.json({
+      synced: false,
+      schedule: null,
+    }),
+  ),
+  http.put("*/schedule", () =>
+    HttpResponse.json({
+      synced: false,
+      schedule: null,
+    }),
+  ),
+  http.delete("*/schedule", () =>
+    HttpResponse.json({
+      synced: false,
+      schedule: null,
+    }),
+  ),
   http.put("*/global-state", async ({ request }) => {
     const body = (await request.json().catch(() => ({}))) as {
       state?: { expandedModules?: Record<string, number[]>; recentFiles?: unknown[] };

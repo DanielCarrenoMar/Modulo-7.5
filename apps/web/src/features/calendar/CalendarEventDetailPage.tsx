@@ -5,11 +5,15 @@ import {
   isCustomEventUid,
   normalizeDateOnlyToUtcMinus4,
   prependCalendarDaysRemaining,
+  resolveScheduleTimeForCourseDate,
   type CalendarDeadlineEvent,
+  type CanvasCourse,
   type CustomCalendarEvent,
+  type ScheduleBlock,
 } from "@modulo7/shared";
 import { Trash } from "@phosphor-icons/react";
 import { useState, type FormEvent } from "react";
+import { useScheduleData } from "../schedule/scheduleService.ts";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { getSafeBackToPath } from "../../app/layout/AppShell.tsx";
 import { PageLayout } from "../../app/layout/PageLayout.tsx";
@@ -46,6 +50,7 @@ type CalendarEventDetailFormProps =
   | {
       mode: "create";
       favoriteCourses: readonly CourseOption[];
+      scheduleBlocks?: readonly ScheduleBlock[];
       onCreate: (newEvent: Omit<CustomCalendarEvent, "id">) => Promise<void>;
     };
 
@@ -61,9 +66,41 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
   const [description, setDescription] = useState(event?.description ?? "");
   const [dateInput, setDateInput] = useState(initialDateInput);
   const [timeInput, setTimeInput] = useState(initialTimeInput);
+  const [timeManuallyEdited, setTimeManuallyEdited] = useState(false);
   const [selectedCourseId, setSelectedCourseId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  function applyScheduleDefaultTime(courseIdValue: string, nextDateValue: string) {
+    if (props.mode !== "create" || timeManuallyEdited) {
+      return;
+    }
+    const blocks = props.scheduleBlocks ?? [];
+    if (blocks.length === 0 || !courseIdValue || !nextDateValue) {
+      setTimeInput("");
+      return;
+    }
+    const parsedId = Number(courseIdValue);
+    const course = props.favoriteCourses.find((item) => item.id === parsedId);
+    if (!course) {
+      setTimeInput("");
+      return;
+    }
+    const fullCourse: CanvasCourse = {
+      id: course.id,
+      name: course.name,
+      course_code:
+        "course_code" in course && typeof course.course_code === "string"
+          ? course.course_code
+          : "",
+    };
+    const { exactDayStartTime } = resolveScheduleTimeForCourseDate(
+      fullCourse,
+      nextDateValue,
+      blocks,
+    );
+    setTimeInput(exactDayStartTime ?? "");
+  }
 
   async function handleSubmit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
@@ -216,7 +253,9 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
             <select
               value={selectedCourseId}
               onChange={(changeEvent) => {
-                setSelectedCourseId(changeEvent.target.value);
+                const nextCourseId = changeEvent.target.value;
+                setSelectedCourseId(nextCourseId);
+                applyScheduleDefaultTime(nextCourseId, dateInput);
               }}
               className={INPUT_CLASS}
             >
@@ -249,7 +288,9 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
               type="date"
               value={dateInput}
               onChange={(changeEvent) => {
-                setDateInput(changeEvent.target.value);
+                const nextDate = changeEvent.target.value;
+                setDateInput(nextDate);
+                applyScheduleDefaultTime(selectedCourseId, nextDate);
               }}
               className={INPUT_CLASS}
             />
@@ -261,6 +302,7 @@ function CalendarEventDetailForm(props: CalendarEventDetailFormProps) {
               type="time"
               value={timeInput}
               onChange={(changeEvent) => {
+                setTimeManuallyEdited(true);
                 setTimeInput(changeEvent.target.value);
               }}
               className={INPUT_CLASS}
@@ -316,6 +358,8 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
   const backTo = getSafeBackToPath(location.state) ?? "/calendar";
   const { events, nowMs, strategy, favoriteCourses, isLoading, saveEventEdit, createCustomEvent } =
     useCalendarEvents();
+  const scheduleQuery = useScheduleData();
+  const scheduleBlocks = scheduleQuery.data?.blocks ?? [];
   const { pendingDeletionUids, requestDeleteEvent } = useCalendarUndo();
 
   const event = isCreateMode
@@ -334,6 +378,7 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
             key="new"
             mode="create"
             favoriteCourses={favoriteCourses}
+            scheduleBlocks={scheduleBlocks}
             onCreate={async (newEvent) => {
               await createCustomEvent(newEvent);
               void navigate(backTo, { replace: true });

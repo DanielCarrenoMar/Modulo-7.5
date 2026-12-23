@@ -9,6 +9,7 @@ import type {
   StoredFileState,
   StoredGradeState,
   StoredUserRecord,
+  StoredUserScheduleRecord,
 } from "../db/repositories.ts";
 
 export interface InMemoryWorkerStore extends WorkerStore {
@@ -21,6 +22,7 @@ export interface InMemoryWorkerStore extends WorkerStore {
     assignmentStatesByUser: Record<string, StoredAssignmentState[]>;
     fileStatesByUser: Record<string, StoredFileState[]>;
     sentRemindersByUser: Record<string, string[]>;
+    schedulesByUser: Record<string, StoredUserScheduleRecord>;
     appUpdates: AppUpdateRecord[];
   };
 }
@@ -33,6 +35,7 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
   const assignmentStatesByUser: Record<string, StoredAssignmentState[]> = {};
   const fileStatesByUser: Record<string, StoredFileState[]> = {};
   const sentRemindersByUser: Record<string, string[]> = {};
+  const schedulesByUser: Record<string, StoredUserScheduleRecord> = {};
   let appUpdates: AppUpdateRecord[] = [];
 
   return {
@@ -66,6 +69,7 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
       Reflect.deleteProperty(assignmentStatesByUser, userId);
       Reflect.deleteProperty(fileStatesByUser, userId);
       Reflect.deleteProperty(sentRemindersByUser, userId);
+      Reflect.deleteProperty(schedulesByUser, userId);
     },
     async getCalendarEvents(userId) {
       return [...(calendarEventsByUser[userId] ?? [])];
@@ -156,6 +160,27 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
     setAppUpdates(updates) {
       appUpdates = [...updates];
     },
+    async getUserSchedule(userId) {
+      const entry = schedulesByUser[userId];
+      if (!entry) {
+        return null;
+      }
+      return {
+        ...entry,
+        meta: entry.meta ? { ...entry.meta } : null,
+        blocks: [...entry.blocks],
+      };
+    },
+    async upsertUserSchedule(record) {
+      schedulesByUser[record.userId] = {
+        ...record,
+        meta: record.meta ? { ...record.meta } : null,
+        blocks: [...record.blocks],
+      };
+    },
+    async deleteUserSchedule(userId) {
+      Reflect.deleteProperty(schedulesByUser, userId);
+    },
     snapshot() {
       return {
         users: Object.values(usersById),
@@ -165,6 +190,7 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
         assignmentStatesByUser: { ...assignmentStatesByUser },
         fileStatesByUser: { ...fileStatesByUser },
         sentRemindersByUser: { ...sentRemindersByUser },
+        schedulesByUser: { ...schedulesByUser },
         appUpdates: [...appUpdates],
       };
     },

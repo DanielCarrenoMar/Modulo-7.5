@@ -1,0 +1,105 @@
+import type { ScheduleBlock, ScheduleImportMeta } from "@modulo7/shared";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { clearActiveDatabaseForTests } from "../../lib/sync/db.ts";
+import { localScheduleRepository } from "./scheduleRepository.ts";
+import type { RemoteScheduleRepository } from "./remoteScheduleRepository.ts";
+import {
+  clearScheduleOptimistically,
+  saveScheduleOptimistically,
+  syncScheduleWithWorker,
+} from "./scheduleSync.ts";
+
+const META: ScheduleImportMeta = {
+  fileName: "Horario completo 202715.pdf",
+  importedAt: "2026-12-22T20:00:00.000Z",
+  totalBlocks: 1,
+  uniqueNrcs: 1,
+  pageCount: 4,
+};
+
+const BLOCKS: ScheduleBlock[] = [
+  {
+    id: "16570-1-480-590",
+    nrc: "16570",
+    courseName: "Inteligencia Artificial",
+    professor: "Lárez Mata, Jesús",
+    dayOfWeek: 1,
+    startTime: "08:00",
+    endTime: "09:50",
+    startMinutes: 480,
+    endMinutes: 590,
+    room: "LBDAT",
+  },
+];
+
+describe("scheduleRepository and scheduleSync", () => {
+  beforeEach(async () => {
+    await clearActiveDatabaseForTests();
+  });
+
+  it("saves, replaces, and clears schedule atomically in IndexedDB", async () => {
+    await localScheduleRepository.save(BLOCKS, META);
+    const saved = await localScheduleRepository.getSnapshot();
+    expect(saved.meta?.fileName).toBe("Horario completo 202715.pdf");
+    expect(saved.blocks).toHaveLength(1);
+
+    await localScheduleRepository.clear();
+    const cleared = await localScheduleRepository.getSnapshot();
+    expect(cleared.meta).toBeNull();
+    expect(cleared.blocks).toEqual([]);
+    expect(cleared.deletedAt).not.toBeNull();
+  });
+
+  it("does not call remote repository when serverSyncEnabled is false", async () => {
+    const remote: RemoteScheduleRepository = {
+      getSnapshot: vi.fn(),
+      upsert: vi.fn(),
+      remove: vi.fn(),
+    };
+
+    await saveScheduleOptimistically({
+      blocks: BLOCKS,
+      meta: META,
+      token: "tok",
+      serverSyncEnabled: false,
+      remoteRepository: remote,
+    });
+    await syncScheduleWithWorker("tok", {
+      serverSyncEnabled: false,
+      remoteRepository: remote,
+    });
+
+    expect(remote.upsert).not.toHaveBeenCalled();
+    expect(remote.getSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("pulls newer remote schedule and propagates deletions when serverSyncEnabled is true", async () => {
+    const remote: RemoteScheduleRepository = {
+      getSnapshot: vi.fn().mockResolvedValue({
+        synced: true,
+        schedule: {
+          meta: META,
+          blocks: BLOCKS,
+          updatedAt: "2026-12-22T22:00:00.000Z",
+          deletedAt: null,
+        },
+      }),
+      upsert: vi.fn().mockResolvedValue({ synced: true, schedule: null }),
+      remove: vi.fn().mockResolvedValue({ synced: true, schedule: null }),
+    };
+
+    const pulled = await syncScheduleWithWorker("tok", {
+      serverSyncEnabled: true,
+      remoteRepository: remote,
+    });
+    expect(pulled.meta?.fileName).toBe(META.fileName);
+    expect(pulled.blocks).toHaveLength(1);
+
+    await clearScheduleOptimistically({
+      token: "tok",
+      serverSyncEnabled: true,
+      remoteRepository: remote,
+    });
+    expect(remote.remove).toHaveBeenCalledTimes(1);
+  });
+});

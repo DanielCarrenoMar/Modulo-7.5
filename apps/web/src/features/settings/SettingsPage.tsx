@@ -3,6 +3,7 @@ import { PageLayout } from "../../app/layout/PageLayout.tsx";
 import {
   Bell,
   CellSignalFull,
+  Clock,
   CloudArrowUp,
   CloudCheck,
   HardDrives,
@@ -17,6 +18,8 @@ import { useAiProviderConfig } from "../../lib/domain/aiConfig.ts";
 import { AI_PROVIDER_CATALOG } from "../../lib/domain/aiModels.ts";
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
 import { useMcpBridgeConfig } from "../../lib/mcp/mcpBridge.ts";
+import { syncScheduleWithWorker } from "../schedule/scheduleSync.ts";
+import { useScheduleData } from "../schedule/scheduleService.ts";
 import { setDeletedCalendarEventUidsCache, useStorageUsage } from "./settingsService.ts";
 import {
   deleteServerSyncOnWorker,
@@ -59,6 +62,7 @@ const SHARED_DATA_ITEMS = [
   "Última lectura de novedades (last_seen_activity_at) para sincronizar no leídos entre dispositivos.",
   "Eventos personalizados del calendario y colores de materias si activas el feed suscribible (.ics).",
   "Lista de eventos del calendario eliminados para mantenerlos ocultos entre sesiones.",
+  "Bloques y metadatos del horario PDF importado para sincronizarlos entre tus dispositivos.",
   "Preferencias de alertas y suscripción Web Push si activas notificaciones o recordatorios.",
   "Tu token personal cifrado (AES-256-GCM) y el estado de calificaciones/archivos de tus cursos favoritos únicamente si activas las notificaciones de calificaciones o de archivos (se borran al desactivarlas).",
 ] as const;
@@ -166,6 +170,7 @@ export function SettingsPage() {
         setStoredFeedToken(response.feedToken);
       }
       setShowConsentModal(false);
+      void syncScheduleWithWorker(token, { serverSyncEnabled: true });
       await refreshStatusFromServer();
     } catch {
       toast.error("No se pudo activar la sincronización con el servidor privado.");
@@ -216,6 +221,7 @@ export function SettingsPage() {
   }
 
   const storageUsageQuery = useStorageUsage();
+  const scheduleQuery = useScheduleData();
   const courseStorageUsage = storageUsageQuery.data?.courses ?? [];
   const cachedRequestsBytes = storageUsageQuery.data?.cachedRequests.totalBytes ?? 0;
   const totalStorageBytes =
@@ -243,6 +249,13 @@ export function SettingsPage() {
           icon={Bell}
           iconColorClassName="bg-amber-500"
           title="Notificaciones y calendario"
+        />
+        <SettingsNavRow
+          to="/settings/schedule"
+          icon={Clock}
+          iconColorClassName="bg-cyan-500"
+          title="Horario"
+          value={scheduleQuery.data?.meta ? "Importado" : "Sin importar"}
         />
       </SettingsGroup>
 
@@ -444,9 +457,9 @@ export function SettingsPage() {
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                 Si desactivas el almacenamiento remoto, se borrarán permanentemente todos los datos
                 de tu usuario almacenados en el servidor (identificador user_id, marcas de
-                actividad, eventos personalizados sincronizados, eventos eliminados, colores de
-                materias, preferencias de notificaciones, feed .ics y, si los habías activado, tu
-                token cifrado y estados de calificaciones/archivos).
+                actividad, eventos personalizados sincronizados, eventos eliminados, horario
+                importado, colores de materias, preferencias de notificaciones, feed .ics y, si los
+                habías activado, tu token cifrado y estados de calificaciones/archivos).
               </p>
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                 Tus datos guardados localmente en este dispositivo no se verán afectados.

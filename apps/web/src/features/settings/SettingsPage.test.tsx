@@ -12,7 +12,7 @@ function selectThemeOption(user: ReturnType<typeof userEvent.setup>, labelPatter
 }
 
 describe("mobile bottom navigation, header titles, search icon, and theme persistence", () => {
-  it("renders 4 bottom navigation items with icons including settings, shows search icon in header, and supports general search", async () => {
+  it("renders 5 bottom navigation items with icons including schedule and settings, shows search icon in header, and supports general search", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(Date.parse("2026-12-01T12:00:00Z"));
     try {
@@ -26,14 +26,16 @@ describe("mobile bottom navigation, header titles, search icon, and theme persis
       expect(screen.getByRole("heading", { level: 1, name: "Mis materias" })).toBeInTheDocument();
 
       const homeLink = screen.getByRole("link", { name: /inicio|materias/i });
+      const scheduleLink = screen.getByRole("link", { name: /^horario$/i });
       const calendarLink = screen.getByRole("link", { name: /calendario/i });
       const chatLink = screen.getByRole("link", { name: /chat/i });
       const activityLink = screen.getByRole("link", { name: /novedades/i });
       const settingsLink = screen.getByRole("link", { name: /ajustes/i });
       const searchLink = screen.getByRole("link", { name: /buscar/i });
 
-      expect(nav).toContainElement(homeLink);
+      expect(nav).toContainElement(scheduleLink);
       expect(nav).toContainElement(calendarLink);
+      expect(nav).toContainElement(homeLink);
       expect(nav).toContainElement(chatLink);
       expect(nav).toContainElement(settingsLink);
       expect(header).toContainElement(searchLink);

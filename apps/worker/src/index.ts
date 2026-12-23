@@ -13,6 +13,7 @@ import { googleDriveAuthRoutes } from "./routes/googleDriveAuth.ts";
 import { handleHealth } from "./routes/health.ts";
 import { notebookRoutes } from "./routes/notebookProxy.ts";
 import { pushAndCalendarRoutes, runScheduledNotifications } from "./routes/pushAndCalendar.ts";
+import { scheduleRoutes } from "./routes/schedule.ts";
 import { createWorkerCorsMiddleware } from "./security/cors.ts";
 import { dispatchWebPush } from "./services/webPush.ts";
 
@@ -67,6 +68,7 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
   app.use("/push/subscribe", jsonSyncBodyLimit);
   app.use("/calendar/events", jsonSyncBodyLimit);
   app.use("/global-state", jsonSyncBodyLimit);
+  app.use("/schedule", jsonSyncBodyLimit);
 
   app.get("/canvas/download", handleCanvasDownload);
   app.all("/canvas/download", methodNotAllowed);
@@ -77,6 +79,7 @@ export function createWorkerHandler(deps: WorkerHandlerDeps = {}) {
   app.all("/canvas/api/v1/*", handleCanvasProxy);
 
   app.route("/", pushAndCalendarRoutes);
+  app.route("/schedule", scheduleRoutes);
 
   app.notFound((c) => c.json({ error: "Not Found" }, 404));
   app.onError((_err, c) => c.json({ error: "Internal Server Error" }, 500));

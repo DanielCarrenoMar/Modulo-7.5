@@ -23,6 +23,7 @@ import { FileViewerPage } from "../features/files/FileViewerPage.tsx";
 import { PrivacyPolicyPage } from "../features/legal/PrivacyPolicyPage.tsx";
 import { TermsOfServicePage } from "../features/legal/TermsOfServicePage.tsx";
 import { PersonDetailPage } from "../features/people/PersonDetailPage.tsx";
+import { SchedulePage } from "../features/schedule/SchedulePage.tsx";
 import { SearchPage } from "../features/search/SearchPage.tsx";
 import { AboutSettingsPage } from "../features/settings/about/AboutSettingsPage.tsx";
 import { AiSettingsPage } from "../features/settings/ai/AiSettingsPage.tsx";
@@ -32,6 +33,7 @@ import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { McpSettingsPage } from "../features/settings/mcp/McpSettingsPage.tsx";
 import { NotificationSettingsPage } from "../features/settings/notifications/NotificationSettingsPage.tsx";
 import { PrivacySettingsPage } from "../features/settings/privacy/PrivacySettingsPage.tsx";
+import { ScheduleSettingsPage } from "../features/settings/schedule/ScheduleSettingsPage.tsx";
 import { StorageSettingsPage } from "../features/settings/storage/StorageSettingsPage.tsx";
 import { StorageUsagePage } from "../features/settings/storage-usage/StorageUsagePage.tsx";
 import { usePat } from "../lib/auth/canvasSession.ts";
@@ -92,11 +94,13 @@ export function createAppRoutes(): RouteObject[] {
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/calendar/events/new" element={<CalendarEventDetailPage mode="create" />} />
         <Route path="/calendar/events/:eventUid" element={<CalendarEventDetailPage />} />
+        <Route path="/schedule" element={<SchedulePage />} />
         <Route path="/chat" element={<ChatPage />} />
         <Route path="/chat/:conversationId" element={<ChatPage />} />
         <Route path="/activity" element={<ActivityFeedPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/settings/appearance" element={<AppearanceSettingsPage />} />
+        <Route path="/settings/schedule" element={<ScheduleSettingsPage />} />
         <Route path="/settings/storage" element={<StorageSettingsPage />} />
         <Route path="/settings/storage/usage" element={<StorageUsagePage />} />
         <Route path="/settings/google-drive" element={<GoogleDriveSettingsPage />} />

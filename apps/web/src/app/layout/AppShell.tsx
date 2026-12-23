@@ -11,7 +11,9 @@ import {
 import { Outlet, useLocation } from "react-router";
 import { useActivityUnreadCheck } from "../../features/activity/activityService.ts";
 import { RenewTokenModal } from "../../features/auth/component/RenewTokenModal.tsx";
+import { useQueryClient } from "@tanstack/react-query";
 import { CalendarUndoProvider } from "../../features/calendar/CalendarUndoContext.tsx";
+import { SCHEDULE_QUERY_KEY, syncScheduleWithWorker } from "../../features/schedule/scheduleSync.ts";
 import { usePat, usePatExpired } from "../../lib/auth/canvasSession.ts";
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
 import { logoutAndWipeLocalData } from "../../lib/auth/sessionLogout.ts";
@@ -112,6 +114,7 @@ export function AppShell() {
   const lastNonActivityPath = navHistory.lastNonActivity;
 
   const token = usePat();
+  const queryClient = useQueryClient();
   const patExpired = usePatExpired();
   const [dismissedForToken, setDismissedForToken] = useState<string | null>(null);
   const renewModalDismissed = patExpired && dismissedForToken === token;
@@ -151,10 +154,15 @@ export function AppShell() {
         setCustomCalendarEventsCache(customEvents);
       }
     });
+    void syncScheduleWithWorker(token).then((snapshot) => {
+      if (!cancelled) {
+        queryClient.setQueryData(SCHEDULE_QUERY_KEY, snapshot);
+      }
+    });
     return () => {
       cancelled = true;
     };
-  }, [token, isOnline]);
+  }, [token, isOnline, queryClient]);
 
   useEffect(() => {
     if (!canAutoSync) {

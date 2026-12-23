@@ -1,6 +1,7 @@
 import type {
   CustomCalendarEvent,
   PushPreferences,
+  ScheduleSyncPayload,
   WebPushSubscriptionPayload,
 } from "@modulo7/shared";
 import { isInstalledWebApp } from "./connectivity.ts";
@@ -314,4 +315,32 @@ export async function updateGlobalStateOnWorker(
   state: GlobalStatePayload,
 ): Promise<GlobalStateSyncResponse> {
   return workerJsonRequest<GlobalStateSyncResponse>("/global-state", token, "PUT", { state });
+}
+
+export interface ScheduleSyncResponse {
+  synced: boolean;
+  applied?: boolean;
+  schedule: ScheduleSyncPayload | null;
+}
+
+export async function getScheduleFromWorker(token: string): Promise<ScheduleSyncResponse> {
+  return workerJsonRequest<ScheduleSyncResponse>("/schedule", token, "GET");
+}
+
+export async function upsertScheduleOnWorker(
+  token: string,
+  payload: ScheduleSyncPayload,
+): Promise<ScheduleSyncResponse> {
+  return workerJsonRequest<ScheduleSyncResponse>("/schedule", token, "PUT", payload);
+}
+
+export async function deleteScheduleOnWorker(
+  token: string,
+  deletedAt: string,
+): Promise<ScheduleSyncResponse> {
+  return workerJsonRequest<ScheduleSyncResponse>(
+    `/schedule?deletedAt=${encodeURIComponent(deletedAt)}`,
+    token,
+    "DELETE",
+  );
 }

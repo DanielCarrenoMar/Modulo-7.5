@@ -176,3 +176,54 @@ export interface AppUpdateRecord {
   publishedAt: string;
   createdAt: string;
 }
+
+export type ScheduleDayOfWeek = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export interface ScheduleBlock {
+  id: string;
+  nrc: string;
+  courseName: string;
+  professor: string | null;
+  dayOfWeek: ScheduleDayOfWeek;
+  startTime: string;
+  endTime: string;
+  startMinutes: number;
+  endMinutes: number;
+  room: string | null;
+  credits?: number | null;
+}
+
+export interface ScheduleImportMeta {
+  fileName: string;
+  importedAt: string;
+  totalBlocks: number;
+  uniqueNrcs: number;
+  pageCount: number;
+  totalCredits?: number;
+}
+
+export interface ScheduleSyncPayload {
+  meta: ScheduleImportMeta | null;
+  blocks: ScheduleBlock[];
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface SchedulePdfTextItem {
+  str: string;
+  x: number;
+  y: number;
+  width: number;
+  height?: number;
+}
+
+export interface SchedulePdfPageInput {
+  pageNumber: number;
+  items: readonly SchedulePdfTextItem[];
+}
+
+export interface MatchedScheduleBlock extends ScheduleBlock {
+  courseId: number;
+  canvasCourseName: string;
+  matchSource: "nrc" | "name";
+}

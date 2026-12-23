@@ -13,6 +13,7 @@ import {
   type CanvasModule,
   type CanvasPage,
   type CustomCalendarEvent,
+  type ScheduleBlock,
 } from "@modulo7/shared";
 import Dexie, { type Table } from "dexie";
 
@@ -21,6 +22,7 @@ export interface StoredCourse extends CanvasCourse {
   filesAccessForbidden?: boolean;
   lastSyncedAt?: string;
   allCoursesOrder?: number;
+  credits?: number | null;
 }
 
 export interface StoredCourseTabs {
@@ -137,6 +139,7 @@ export interface Modulo7DbTables {
   pages: Table<StoredPage, string>;
   people: Table<StoredPerson, string>;
   conferences: Table<StoredConference, number>;
+  scheduleBlocks: Table<ScheduleBlock, string>;
   meta: Table<StoredMetaEntry, string>;
 }
 
@@ -221,6 +224,23 @@ function createDatabaseInstance(): Modulo7Database {
     pages: "key, courseId, url",
     people: "key, courseId, id",
     conferences: "id, courseId",
+    meta: "key",
+  });
+  db.version(3).stores({
+    courses: "id, isFavorite",
+    courseTabs: "courseId",
+    courseFrontPages: "courseId",
+    modules: "id, courseId",
+    files: "id, courseId",
+    fileBlobs: "fileId, courseId",
+    imageBlobs: "url, courseId",
+    assignments: "id, course_id",
+    assignmentDiffs: "id, courseId, assignmentId, detectedAt",
+    announcements: "id, courseId",
+    pages: "key, courseId, url",
+    people: "key, courseId, id",
+    conferences: "id, courseId",
+    scheduleBlocks: "id, nrc, dayOfWeek",
     meta: "key",
   });
   db.on("versionchange", () => {
@@ -723,6 +743,7 @@ export async function getOfflineStorageUsage(): Promise<OfflineStorageUsage> {
       pages,
       people,
       conferences,
+      scheduleBlocks,
       meta,
     ] = await Promise.all([
       db.fileBlobs.toArray(),
@@ -738,6 +759,7 @@ export async function getOfflineStorageUsage(): Promise<OfflineStorageUsage> {
       db.pages.toArray(),
       db.people.toArray(),
       db.conferences.toArray(),
+      db.scheduleBlocks.toArray(),
       db.meta.toArray(),
     ]);
 
@@ -805,6 +827,7 @@ export async function getOfflineStorageUsage(): Promise<OfflineStorageUsage> {
       pages,
       people,
       conferences,
+      scheduleBlocks,
       meta,
     ];
 
@@ -916,6 +939,7 @@ export async function clearAllOfflineStorage(): Promise<void> {
       db.pages.clear(),
       db.people.clear(),
       db.conferences.clear(),
+      db.scheduleBlocks.clear(),
       db.meta.clear(),
     ]);
   });

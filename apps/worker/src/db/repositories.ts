@@ -2,8 +2,19 @@ import type {
   AppUpdateRecord,
   CustomCalendarEvent,
   PushPreferences,
+  ScheduleBlock,
+  ScheduleImportMeta,
   WebPushSubscriptionPayload,
 } from "@modulo7/shared";
+
+export interface StoredUserScheduleRecord {
+  userId: string;
+  meta: ScheduleImportMeta | null;
+  blocks: ScheduleBlock[];
+  courseCredits?: Record<string, number>;
+  updatedAt: string;
+  deletedAt: string | null;
+}
 
 export interface StoredGradeState {
   userId: string;
@@ -101,6 +112,9 @@ export interface WorkerStore {
   getSentReminderKeys(userId: string): Promise<string[]>;
   markRemindersSent(userId: string, reminderKeys: readonly string[]): Promise<void>;
   listAppUpdates(limit?: number): Promise<AppUpdateRecord[]>;
+  getUserSchedule(userId: string): Promise<StoredUserScheduleRecord | null>;
+  upsertUserSchedule(record: StoredUserScheduleRecord): Promise<void>;
+  deleteUserSchedule(userId: string): Promise<void>;
 }
 
 interface D1UserRow {
@@ -181,6 +195,41 @@ interface D1CalendarEventRow {
 
 interface D1DeletedCanvasEventRow {
   event_uid: string;
+}
+
+interface D1UserScheduleRow {
+  user_id: string;
+  file_name: string;
+  imported_at: string;
+  total_blocks: number;
+  unique_nrcs: number;
+  page_count: number;
+  blocks_json: string;
+  course_credits_json?: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+function mapUserScheduleRow(row: D1UserScheduleRow): StoredUserScheduleRecord {
+  const blocks = parseJsonField<ScheduleBlock[]>(row.blocks_json, []);
+  const courseCredits = parseJsonField<Record<string, number>>(row.course_credits_json, {});
+  const hasMeta = !row.deleted_at && row.file_name.trim().length > 0;
+  return {
+    userId: row.user_id,
+    meta: hasMeta
+      ? {
+          fileName: row.file_name,
+          importedAt: row.imported_at,
+          totalBlocks: row.total_blocks,
+          uniqueNrcs: row.unique_nrcs,
+          pageCount: row.page_count,
+        }
+      : null,
+    blocks: Array.isArray(blocks) ? blocks : [],
+    courseCredits: courseCredits && typeof courseCredits === "object" ? courseCredits : {},
+    updatedAt: row.updated_at,
+    deletedAt: row.deleted_at ?? null,
+  };
 }
 
 function mapCalendarEventRow(row: D1CalendarEventRow): CustomCalendarEvent {
@@ -335,6 +384,7 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
         db.prepare("DELETE FROM file_states WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM calendar_events WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM calendar_deleted_canvas_events WHERE user_id = ?").bind(userId),
+        db.prepare("DELETE FROM user_schedules WHERE user_id = ?").bind(userId),
         db.prepare("DELETE FROM users WHERE user_id = ?").bind(userId),
       ]);
     },
@@ -604,6 +654,48 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
         publishedAt: row.published_at,
         createdAt: row.created_at,
       }));
+    },
+    async getUserSchedule(userId) {
+      const row = await db
+        .prepare("SELECT * FROM user_schedules WHERE user_id = ? LIMIT 1")
+        .bind(userId)
+        .first<D1UserScheduleRow>();
+      return row ? mapUserScheduleRow(row) : null;
+    },
+    async upsertUserSchedule(record) {
+      await db
+        .prepare(
+          `INSERT INTO user_schedules (
+            user_id, file_name, imported_at, total_blocks, unique_nrcs, page_count,
+            blocks_json, course_credits_json, updated_at, deleted_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(user_id) DO UPDATE SET
+            file_name = excluded.file_name,
+            imported_at = excluded.imported_at,
+            total_blocks = excluded.total_blocks,
+            unique_nrcs = excluded.unique_nrcs,
+            page_count = excluded.page_count,
+            blocks_json = excluded.blocks_json,
+            course_credits_json = excluded.course_credits_json,
+            updated_at = excluded.updated_at,
+            deleted_at = excluded.deleted_at`,
+        )
+        .bind(
+          record.userId,
+          record.meta?.fileName ?? "",
+          record.meta?.importedAt ?? "",
+          record.meta?.totalBlocks ?? record.blocks.length,
+          record.meta?.uniqueNrcs ?? 0,
+          record.meta?.pageCount ?? 0,
+          JSON.stringify(record.blocks),
+          JSON.stringify(record.courseCredits ?? {}),
+          record.updatedAt,
+          record.deletedAt ?? null,
+        )
+        .run();
+    },
+    async deleteUserSchedule(userId) {
+      await db.prepare("DELETE FROM user_schedules WHERE user_id = ?").bind(userId).run();
     },
   };
 }
