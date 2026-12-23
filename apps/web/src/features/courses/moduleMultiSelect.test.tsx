@@ -249,4 +249,26 @@ describe("Module multi-selection mode (Google Drive style)", () => {
     expect(screen.getByTestId("module-selection-bar")).toBeInTheDocument();
     expect(screen.getByText("0 seleccionados")).toBeInTheDocument();
   });
+
+  it("prevents native touch context menu before long-press completes while keeping mouse right-click enabled", async () => {
+    const user = userEvent.setup();
+    await openCourseModules(user);
+
+    const guiaLink = screen.getByRole("link", { name: /guia_1\.pdf/i });
+    const row = guiaLink.closest("li");
+    expect(row).not.toBeNull();
+    expect(row).toHaveClass("select-none");
+
+    fireEvent.pointerDown(row!, { button: 0, pointerType: "touch", clientX: 20, clientY: 20 });
+    const touchContextEvent = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    guiaLink.dispatchEvent(touchContextEvent);
+    expect(touchContextEvent.defaultPrevented).toBe(true);
+    fireEvent.pointerUp(row!);
+
+    fireEvent.pointerDown(row!, { button: 0, pointerType: "mouse", clientX: 20, clientY: 20 });
+    const mouseContextEvent = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    guiaLink.dispatchEvent(mouseContextEvent);
+    expect(mouseContextEvent.defaultPrevented).toBe(false);
+    fireEvent.pointerUp(row!);
+  });
 });

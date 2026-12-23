@@ -47,6 +47,8 @@ export function SelectableModuleFileRow({
   const pressTimerRef = useRef<number | null>(null);
   const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const didLongPressRef = useRef(false);
+  const lastPointerTypeRef = useRef<string | null>(null);
+  const canLongPress = !isSelectionMode && Boolean(onEnterSelectionMode);
 
   const clearLongPress = () => {
     if (pressTimerRef.current !== null) {
@@ -60,6 +62,7 @@ export function SelectableModuleFileRow({
     if (isSelectionMode || !onEnterSelectionMode || event.button > 0) {
       return;
     }
+    lastPointerTypeRef.current = event.pointerType;
     didLongPressRef.current = false;
     pressOriginRef.current = { x: event.clientX, y: event.clientY };
     clearLongPress();
@@ -123,9 +126,9 @@ export function SelectableModuleFileRow({
             title={title}
             className="h-4 w-4 shrink-0 text-[var(--text-secondary)]"
           />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium">{title}</span>
-            <span className="mt-0.5 flex items-center gap-1.5 text-xs font-normal text-[var(--text-secondary)]">
+          <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+            <span className="min-w-0 max-w-full truncate font-medium">{title}</span>
+            <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-normal text-[var(--text-secondary)]">
               <span>{pagesLabel}</span>
               <span aria-hidden="true">·</span>
               <span>{sizeLabel}</span>
@@ -138,6 +141,8 @@ export function SelectableModuleFileRow({
 
   return (
     <li
+      style={canLongPress ? { WebkitTouchCallout: "none" } : undefined}
+      className={canLongPress ? "select-none" : undefined}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
@@ -151,7 +156,10 @@ export function SelectableModuleFileRow({
         }
       }}
       onContextMenu={(event) => {
-        if (didLongPressRef.current) {
+        if (
+          didLongPressRef.current ||
+          (canLongPress && lastPointerTypeRef.current !== "mouse")
+        ) {
           event.preventDefault();
         }
       }}
