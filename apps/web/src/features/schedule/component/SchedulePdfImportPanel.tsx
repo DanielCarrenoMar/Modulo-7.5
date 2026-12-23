@@ -94,9 +94,15 @@ export function SchedulePdfImportPanel({
             {hasExistingSchedule ? "Reemplazar PDF del horario" : "Sube tu horario en PDF"}
           </h2>
           <p className="max-w-md text-xs leading-relaxed text-[var(--text-secondary)]">
-            Selecciona el PDF de horario descargado desde Banner (con título, horas crédito, NRC y
-            horas de reunión). Se procesa en tu dispositivo y se vincula automáticamente con tus
-            cursos de Módulo 7.
+            Cargar tu horario en PDF generado en{" "}
+            <a
+              href="https://secretariaweb.ucab.edu.ve/StudentRegistrationSsb/ssb/registrationHistory/registrationHistory"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="break-all font-medium text-[var(--brand-primary)] underline underline-offset-2 hover:opacity-80"
+            >
+              https://secretariaweb.ucab.edu.ve/StudentRegistrationSsb/ssb/registrationHistory/registrationHistory
+            </a>
           </p>
         </div>
 
