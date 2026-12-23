@@ -4,10 +4,24 @@ import DocViewer, {
   type IDocument,
 } from "@iamjariwala/react-doc-viewer";
 import "@iamjariwala/react-doc-viewer/dist/index.css";
+import { FrameCorners } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useIsDarkMode } from "../../../lib/ui/theme/ThemeProvider.tsx";
 import type { FileViewerKind } from "../../../lib/domain/fileHelpers.ts";
+import { toast } from "../../../lib/ui/toast/toastStore.ts";
+import {
+  copyPngBlobToClipboard,
+  cropCanvasRegionToPngBlob,
+  linkMultiPageExercises,
+  openPdfExerciseSession,
+  stitchCanvasRegionsToPngBlob,
+  supportsClipboardImageWrite,
+  type CanvasCropInput,
+  type LinkedPdfExerciseRegion,
+  type PdfExerciseDocumentSession,
+  type PdfPageDetectionResult,
+} from "../pdfExerciseDetector.ts";
 
 const MIN_IMAGE_ZOOM = 1;
 const MAX_IMAGE_ZOOM = 4;
@@ -232,6 +246,7 @@ interface DocumentFileViewerProps {
   fileData?: string | ArrayBuffer;
   displayName: string;
   fileKind: FileViewerKind;
+  pdfBlob?: Blob | null;
   onPdfPageChange?: (page: number, totalPages: number) => void;
 }
 
@@ -291,11 +306,32 @@ export function DocumentFileViewer({
   fileData,
   displayName,
   fileKind,
+  pdfBlob,
   onPdfPageChange,
 }: DocumentFileViewerProps) {
   const isDark = useIsDarkMode();
   const containerRef = useRef<HTMLElement>(null);
   const [fallbackFullscreen, setFallbackFullscreen] = useState(false);
+  const canCopyImages = supportsClipboardImageWrite();
+  const [toolbarMountNode, setToolbarMountNode] = useState<HTMLElement | null>(null);
+  const [exerciseCaptureState, setExerciseCaptureState] = useState<{
+    uri: string;
+    enabled: boolean;
+  }>({ uri, enabled: false });
+  const exerciseCaptureEnabled =
+    exerciseCaptureState.uri === uri && exerciseCaptureState.enabled;
+  const exerciseCaptureEnabledRef = useRef(exerciseCaptureEnabled);
+  useEffect(() => {
+    exerciseCaptureEnabledRef.current = exerciseCaptureEnabled;
+  }, [exerciseCaptureEnabled]);
+  const [pageOverlays, setPageOverlays] = useState<
+    Array<{ pageNumber: number; element: HTMLElement; regions: LinkedPdfExerciseRegion[] }>
+  >([]);
+  const [copiedGroupId, setCopiedGroupId] = useState<string | null>(null);
+  const [hoveredGroupId, setHoveredGroupId] = useState<string | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
+  const notifiedEmptyPagesRef = useRef<Set<string>>(new Set());
+  const sessionRef = useRef<{ blob: Blob; session: PdfExerciseDocumentSession } | null>(null);
   const [imageZoomState, setImageZoomState] = useState<{ uri: string; value: number }>({
     uri,
     value: 1,
@@ -312,6 +348,267 @@ export function DocumentFileViewer({
   useEffect(() => {
     visiblePdfPageRef.current = visiblePdfPage;
   }, [visiblePdfPage]);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      if (sessionRef.current) {
+        void sessionRef.current.session.destroy();
+        sessionRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    setHoveredGroupId(null);
+    notifiedEmptyPagesRef.current.clear();
+    if (sessionRef.current && sessionRef.current.blob !== pdfBlob) {
+      void sessionRef.current.session.destroy();
+      sessionRef.current = null;
+    }
+  }, [pdfBlob, uri]);
+
+  useEffect(() => {
+    if (fileKind !== "pdf" || !canCopyImages || !pdfBlob) {
+      setToolbarMountNode(null);
+      return;
+    }
+
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+
+    const findToolbarMount = () => {
+      const mount =
+        container.querySelector<HTMLElement>(".rdv-pdf-controls .rdv-toolbar-inner") ??
+        container.querySelector<HTMLElement>(".rdv-pdf-controls");
+      setToolbarMountNode((prev) => (prev === mount ? prev : mount));
+    };
+
+    const observer = new MutationObserver(findToolbarMount);
+    observer.observe(container, { childList: true, subtree: true });
+    findToolbarMount();
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [canCopyImages, fileKind, pdfBlob, uri]);
+
+  useEffect(() => {
+    if (fileKind !== "pdf" || !canCopyImages || !exerciseCaptureEnabled || !pdfBlob) {
+      setPageOverlays([]);
+      return;
+    }
+
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+
+    let cancelled = false;
+    let lastPageSignature: PdfPageEntry[] = [];
+
+    const havePagesChanged = (nextPages: PdfPageEntry[]) =>
+      nextPages.length !== lastPageSignature.length ||
+      nextPages.some(
+        (entry, index) =>
+          entry.element !== lastPageSignature[index]?.element ||
+          entry.pageNumber !== lastPageSignature[index]?.pageNumber,
+      );
+
+    const runDetection = async () => {
+      let activeSession = sessionRef.current;
+      if (!activeSession || activeSession.blob !== pdfBlob) {
+        try {
+          const opened = await openPdfExerciseSession(pdfBlob);
+          if (cancelled) {
+            void opened.destroy();
+            return;
+          }
+          if (sessionRef.current) {
+            void sessionRef.current.session.destroy();
+          }
+          activeSession = { blob: pdfBlob, session: opened };
+          sessionRef.current = activeSession;
+        } catch {
+          if (!cancelled) {
+            toast.error("No se pudieron analizar los ejercicios de este PDF.");
+          }
+          return;
+        }
+      }
+
+      const scroller = container.querySelector<HTMLElement>(".rdv-pdf-main-content");
+      if (!scroller) {
+        setPageOverlays([]);
+        return;
+      }
+
+      const pages = collectPdfPages(scroller);
+      lastPageSignature = pages;
+      if (pages.length === 0) {
+        setPageOverlays([]);
+        return;
+      }
+
+      const visiblePage = visiblePdfPageRef.current;
+      const targetPages = pages.filter((entry) => Math.abs(entry.pageNumber - visiblePage) <= 1);
+      const pagesToDisplay = targetPages.length > 0 ? targetPages : pages.slice(0, 1);
+
+      // Include a small window of neighboring pages so exercises split across pages can be linked.
+      const totalPagesCount =
+        activeSession.session.numPages > 0 ? activeSession.session.numPages : pages.length;
+      const pageNumbersToScan = new Set<number>();
+      for (const entry of pagesToDisplay) {
+        pageNumbersToScan.add(entry.pageNumber);
+        for (let offset = -2; offset <= 2; offset += 1) {
+          const candidate = entry.pageNumber + offset;
+          if (candidate >= 1 && candidate <= totalPagesCount) {
+            pageNumbersToScan.add(candidate);
+          }
+        }
+      }
+
+      const scanResults = await Promise.all(
+        Array.from(pageNumbersToScan).map(async (pageNumber): Promise<PdfPageDetectionResult> => {
+          return await activeSession!.session.detectPage(pageNumber);
+        }),
+      );
+
+      if (cancelled) {
+        return;
+      }
+
+      const linkedByPage = linkMultiPageExercises(scanResults);
+      const activeResult = scanResults.find((entry) => entry.pageNumber === visiblePage);
+      const activeLinked = linkedByPage.get(visiblePage) ?? [];
+      if (activeResult) {
+        const notifyKey = `${uri}:${activeResult.pageNumber}`;
+        if (!notifiedEmptyPagesRef.current.has(notifyKey)) {
+          if (!activeResult.hasText) {
+            notifiedEmptyPagesRef.current.add(notifyKey);
+            toast.info("Este PDF no tiene texto seleccionable (puede estar escaneado).");
+          } else if (activeLinked.length === 0) {
+            notifiedEmptyPagesRef.current.add(notifyKey);
+            toast.info("No se detectaron ejercicios en esta página.");
+          }
+        }
+      }
+
+      setPageOverlays(
+        pagesToDisplay
+          .map((entry) => ({
+            pageNumber: entry.pageNumber,
+            element: entry.element,
+            regions: linkedByPage.get(entry.pageNumber) ?? [],
+          }))
+          .filter((entry) => entry.regions.length > 0),
+      );
+    };
+
+    const pageDomObserver = new MutationObserver(() => {
+      const scroller = container.querySelector<HTMLElement>(".rdv-pdf-main-content");
+      const currentPages = scroller ? collectPdfPages(scroller) : [];
+      if (havePagesChanged(currentPages)) {
+        void runDetection();
+      }
+    });
+    pageDomObserver.observe(container, { childList: true, subtree: true });
+
+    void runDetection();
+
+    return () => {
+      cancelled = true;
+      pageDomObserver.disconnect();
+    };
+  }, [canCopyImages, exerciseCaptureEnabled, fileKind, pdfBlob, uri, visiblePdfPage]);
+
+  async function resolvePageCanvas(
+    pageNumber: number,
+    fallbackElement?: HTMLElement,
+  ): Promise<HTMLCanvasElement | null> {
+    const container = containerRef.current;
+    const scroller = container?.querySelector<HTMLElement>(".rdv-pdf-main-content");
+    const pageEntry = scroller
+      ? collectPdfPages(scroller).find((entry) => entry.pageNumber === pageNumber)
+      : undefined;
+    const domCanvas = (pageEntry?.element ?? fallbackElement)?.querySelector<HTMLCanvasElement>(
+      "canvas",
+    );
+    if (domCanvas && domCanvas.width > 0 && domCanvas.height > 0) {
+      return domCanvas;
+    }
+
+    const activeSession = sessionRef.current?.session;
+    if (activeSession && typeof activeSession.renderPageToCanvas === "function") {
+      return await activeSession.renderPageToCanvas(pageNumber);
+    }
+
+    return null;
+  }
+
+  async function handleCopyExerciseRegion(
+    pageElement: HTMLElement,
+    region: LinkedPdfExerciseRegion,
+  ) {
+    const segments =
+      region.segments.length > 0
+        ? region.segments
+        : [
+            {
+              pageNumber: region.pageNumber,
+              x: region.x,
+              y: region.y,
+              width: region.width,
+              height: region.height,
+            },
+          ];
+
+    try {
+      const cropInputs: CanvasCropInput[] = [];
+      for (const segment of segments) {
+        const canvas = await resolvePageCanvas(
+          segment.pageNumber,
+          segment.pageNumber === region.pageNumber ? pageElement : undefined,
+        );
+        if (!canvas) {
+          toast.error(`La página ${segment.pageNumber} todavía no está lista para recortar.`);
+          return;
+        }
+        cropInputs.push({ sourceCanvas: canvas, region: segment });
+      }
+
+      const pngBlob =
+        cropInputs.length === 1
+          ? await cropCanvasRegionToPngBlob(cropInputs[0]!.sourceCanvas, cropInputs[0]!.region)
+          : await stitchCanvasRegionsToPngBlob(cropInputs);
+      await copyPngBlobToClipboard(pngBlob);
+
+      setCopiedGroupId(region.groupId);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => {
+        setCopiedGroupId((prev) => (prev === region.groupId ? null : prev));
+        copiedTimerRef.current = null;
+      }, 1200);
+
+      if (segments.length > 1) {
+        const firstPage = segments[0]!.pageNumber;
+        const lastPage = segments[segments.length - 1]!.pageNumber;
+        toast.info(
+          `${region.label} completo (págs. ${firstPage}–${lastPage}) copiado como imagen.`,
+        );
+      } else {
+        toast.info(`${region.label} copiado como imagen.`);
+      }
+    } catch {
+      toast.error("No se pudo copiar la imagen al portapapeles.");
+    }
+  }
 
   useEffect(() => {
     if (fileKind !== "pdf" || totalPdfPages <= 0 || !onPdfPageChange) {
@@ -409,6 +706,9 @@ export function DocumentFileViewer({
       if (event.key === "Escape") {
         if (container) {
           clearPdfSearchInput(container);
+        }
+        if (exerciseCaptureEnabledRef.current) {
+          setExerciseCaptureState((prev) => ({ ...prev, enabled: false }));
         }
         setFallbackFullscreen(false);
         return;
@@ -903,6 +1203,103 @@ export function DocumentFileViewer({
           Pág. {visiblePdfPage} / {totalPdfPages}
         </output>
       ) : null}
+      {fileKind === "pdf" && canCopyImages && pdfBlob && toolbarMountNode
+        ? createPortal(
+            <button
+              id="pdf-exercise-capture"
+              type="button"
+              className={`rdv-toolbar-btn modulo7-exercise-capture-btn${
+                exerciseCaptureEnabled ? " is-active" : ""
+              }`}
+              title={
+                exerciseCaptureEnabled
+                  ? "Salir del modo captura de ejercicios"
+                  : "Capturar ejercicio como imagen"
+              }
+              aria-label="Capturar ejercicio como imagen"
+              aria-pressed={exerciseCaptureEnabled}
+              onClick={() => {
+                setExerciseCaptureState((prev) => ({
+                  uri,
+                  enabled: prev.uri === uri ? !prev.enabled : true,
+                }));
+              }}
+            >
+              <FrameCorners
+                size={18}
+                weight={exerciseCaptureEnabled ? "fill" : "regular"}
+                aria-hidden="true"
+              />
+            </button>,
+            toolbarMountNode,
+          )
+        : null}
+      {exerciseCaptureEnabled
+        ? pageOverlays.map(({ pageNumber, element, regions }) =>
+            createPortal(
+              <div
+                data-testid={`pdf-exercise-overlay-${pageNumber}`}
+                className="pointer-events-none absolute inset-0 z-10"
+              >
+                {regions.map((region) => {
+                  const isCopied = copiedGroupId === region.groupId;
+                  const isHovered = hoveredGroupId === region.groupId;
+                  const isMultiPage = region.segments.length > 1;
+                  const pageRange = isMultiPage
+                    ? ` (págs. ${region.segments[0]!.pageNumber}–${region.segments[region.segments.length - 1]!.pageNumber})`
+                    : "";
+                  const actionLabel = isMultiPage
+                    ? `Copiar ${region.label} completo${pageRange} como imagen`
+                    : `Copiar ${region.label} como imagen`;
+                  return (
+                    <button
+                      key={region.id}
+                      type="button"
+                      data-testid={`pdf-exercise-region-${region.id}`}
+                      data-hovered={isHovered ? "true" : undefined}
+                      aria-label={actionLabel}
+                      title={
+                        isMultiPage
+                          ? `Clic para copiar ${region.label} completo${pageRange}`
+                          : `Clic para copiar ${region.label}`
+                      }
+                      onMouseEnter={() => {
+                        setHoveredGroupId(region.groupId);
+                      }}
+                      onMouseLeave={() => {
+                        setHoveredGroupId((prev) => (prev === region.groupId ? null : prev));
+                      }}
+                      onFocus={() => {
+                        setHoveredGroupId(region.groupId);
+                      }}
+                      onBlur={() => {
+                        setHoveredGroupId((prev) => (prev === region.groupId ? null : prev));
+                      }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void handleCopyExerciseRegion(element, region);
+                      }}
+                      className={`pointer-events-auto absolute rounded-md border-2 border-dashed transition ${
+                        isCopied
+                          ? "border-emerald-500 bg-emerald-500/20"
+                          : isHovered
+                            ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]/20"
+                            : "border-[var(--brand-primary)] bg-[var(--brand-primary)]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)]"
+                      }`}
+                      style={{
+                        left: `${region.x * 100}%`,
+                        top: `${region.y * 100}%`,
+                        width: `${region.width * 100}%`,
+                        height: `${region.height * 100}%`,
+                      }}
+                    />
+                  );
+                })}
+              </div>,
+              element,
+            ),
+          )
+        : null}
     </section>
   );
 }

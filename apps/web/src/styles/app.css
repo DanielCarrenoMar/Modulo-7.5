@@ -219,6 +219,16 @@
   height: 2.25rem;
 }
 
+.modulo7-doc-viewer .modulo7-exercise-capture-btn.is-active {
+  background-color: color-mix(in srgb, var(--brand-primary) 16%, transparent);
+  color: var(--brand-primary);
+}
+
+.modulo7-doc-viewer .react-pdf__Page,
+.modulo7-doc-viewer .rdv-pdf-page-wrapper {
+  position: relative;
+}
+
 .modulo7-doc-viewer .rdv-toolbar-zoom-label,
 .modulo7-doc-viewer .rdv-toolbar-page-info {
   font-size: 0.8125rem;

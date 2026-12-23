@@ -686,6 +686,7 @@ export function FileViewerPage() {
               fileData={resource.fileData}
               displayName={resource.displayName}
               fileKind={fileKind}
+              pdfBlob={fileKind === "pdf" ? resource.blob : undefined}
               onPdfPageChange={(page, totalPages) => {
                 setActiveDocumentPdfPage({ fileId, page, totalPages });
               }}
