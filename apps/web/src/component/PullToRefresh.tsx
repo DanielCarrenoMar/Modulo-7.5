@@ -49,7 +49,9 @@ export function PullToRefresh({ onRefresh, disabled = false, children }: PullToR
         disabledRef.current ||
         isRefreshingRef.current ||
         event.touches.length !== 1 ||
-        getWindowScrollTop() > 0
+        getWindowScrollTop() > 0 ||
+        (event.target instanceof Element &&
+          event.target.closest("[data-pull-to-refresh-ignore]") !== null)
       ) {
         trackingRef.current = false;
         return;

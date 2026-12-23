@@ -451,6 +451,7 @@ export function CollapsibleCalendar({
     <div
       data-testid="collapsible-calendar"
       data-view-mode={isCollapsed ? "week" : "month"}
+      data-pull-to-refresh-ignore={isCollapsed ? "true" : undefined}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}

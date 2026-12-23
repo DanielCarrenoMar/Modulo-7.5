@@ -92,12 +92,20 @@ describe("collapsible month/week calendar and floating + button", () => {
       screen.getByRole("button", { name: /expandir calendario mensual/i }),
     ).toBeInTheDocument();
 
-    // Swipe down expands back to month view
+    // Swipe down expands back to month view without triggering pull-to-refresh
     fireEvent.touchStart(calendar, { touches: [{ clientX: 180, clientY: 120 }] });
-    fireEvent.touchMove(calendar, { touches: [{ clientX: 180, clientY: 180 }] });
-    fireEvent.touchEnd(calendar, { changedTouches: [{ clientX: 180, clientY: 180 }] });
+    fireEvent.touchMove(calendar, { touches: [{ clientX: 180, clientY: 280 }] });
+    expect(screen.queryByText("Suelta para sincronizar")).not.toBeInTheDocument();
+    fireEvent.touchEnd(calendar, { changedTouches: [{ clientX: 180, clientY: 280 }] });
 
     expect(calendar).toHaveAttribute("data-view-mode", "month");
+    expect(screen.queryByText("Sincronizando...")).not.toBeInTheDocument();
+
+    // Once in month view, pulling down on the calendar allows pull-to-refresh
+    fireEvent.touchStart(calendar, { touches: [{ clientX: 180, clientY: 120 }] });
+    fireEvent.touchMove(calendar, { touches: [{ clientX: 180, clientY: 280 }] });
+    expect(screen.getByText("Suelta para sincronizar")).toBeInTheDocument();
+    fireEvent.touchCancel(calendar);
   });
 
   it("filters events by selected day, shows Sin eventos on empty days, and pre-fills date from + button", async () => {
