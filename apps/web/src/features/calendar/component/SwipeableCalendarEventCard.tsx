@@ -189,18 +189,27 @@ export function SwipeableCalendarEventCard({
     >
       <div
         aria-hidden={offsetX === 0 && !isRemoving}
-        className="absolute inset-0 flex items-center justify-end rounded-2xl bg-red-600 pr-4"
+        className={`absolute inset-px flex items-center justify-end overflow-hidden rounded-2xl bg-red-600 ${
+          offsetX === 0 && !isRemoving ? "pointer-events-none opacity-0" : "opacity-100"
+        }`}
       >
-        <button
-          type="button"
-          aria-label={`Eliminar ${event.title}`}
-          tabIndex={offsetX === 0 || isRemoving ? -1 : 0}
-          disabled={isRemoving}
-          onClick={triggerAnimatedDelete}
-          className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-white transition hover:bg-red-700"
+        <div
+          className={`flex h-full items-center justify-center ${
+            isDragging ? "" : "transition-[width] duration-200 ease-out"
+          }`}
+          style={{ width: isRemoving ? "100%" : `${Math.abs(offsetX)}px` }}
         >
-          <Trash weight="bold" aria-hidden="true" className="h-5 w-5" />
-        </button>
+          <button
+            type="button"
+            aria-label={`Eliminar ${event.title}`}
+            tabIndex={offsetX === 0 || isRemoving ? -1 : 0}
+            disabled={isRemoving}
+            onClick={triggerAnimatedDelete}
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white transition hover:bg-red-700"
+          >
+            <Trash weight="bold" aria-hidden="true" className="h-5 w-5" />
+          </button>
+        </div>
       </div>
 
       <div

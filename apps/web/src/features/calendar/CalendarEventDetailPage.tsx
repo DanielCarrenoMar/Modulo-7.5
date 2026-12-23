@@ -51,6 +51,7 @@ interface CalendarEventFormSubmission {
 
 interface CalendarEventDetailFormProps {
   mode: "create" | "edit";
+  defaultDateInput?: string;
   event?: CalendarDeadlineEvent;
   calendarAction?: CalendarIntegrationAction;
   favoriteCourses: readonly CourseOption[];
@@ -94,6 +95,7 @@ function resolveCourseForSchedule(
 
 function CalendarEventDetailForm({
   mode,
+  defaultDateInput,
   event,
   calendarAction,
   favoriteCourses,
@@ -102,7 +104,11 @@ function CalendarEventDetailForm({
   onSubmit,
 }: CalendarEventDetailFormProps) {
   const isCreateMode = mode === "create";
-  const initialDateInput = event ? formatUtcMinus4DateInput(event.dueAt) : "";
+  const initialDateInput = event
+    ? formatUtcMinus4DateInput(event.dueAt)
+    : defaultDateInput && /^\d{4}-\d{2}-\d{2}$/.test(defaultDateInput)
+      ? defaultDateInput
+      : "";
   const initialTimeInput = event ? formatUtcMinus4TimeInput(event.dueAt) : "";
   const initialCourseIdValue = event && event.courseId > 0 ? String(event.courseId) : "";
   const initialScheduleTime = (() => {
@@ -417,13 +423,22 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
 
   const pageTitle = isCreateMode ? "Nuevo evento" : (event?.title ?? "Evento");
 
+  const defaultDateFromState =
+    typeof location.state === "object" &&
+    location.state !== null &&
+    "defaultDate" in location.state &&
+    typeof (location.state as { defaultDate?: unknown }).defaultDate === "string"
+      ? (location.state as { defaultDate: string }).defaultDate
+      : undefined;
+
   function renderContent() {
     if (isCreateMode) {
       return (
         <section>
           <CalendarEventDetailForm
-            key="new"
+            key={defaultDateFromState ?? "new"}
             mode="create"
+            defaultDateInput={defaultDateFromState}
             favoriteCourses={favoriteCourses}
             scheduleBlocks={scheduleBlocks}
             onSubmit={async (submission) => {

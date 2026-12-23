@@ -1,0 +1,232 @@
+import { fireEvent, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+import { saveCustomEvents } from "../../lib/sync/db.ts";
+import { authenticateWithPat } from "../../test/helpers.ts";
+import { mswServer } from "../../test/msw.ts";
+import {
+  buildMonthGrid,
+  buildWeekRowForDate,
+  formatSelectedDayHeading,
+  getTodayDateKey,
+  shiftDateKey,
+} from "./calendarGrid.ts";
+
+describe("calendarGrid helpers", () => {
+  it("builds a full Sunday-to-Saturday month grid with overflow days", () => {
+    // December 2026 starts on Tuesday (dayOfWeek = 2) and has 31 days
+    const rows = buildMonthGrid(2026, 12);
+    expect(rows.length).toBe(5);
+    expect(rows[0]?.map((cell) => cell.day)).toEqual([29, 30, 1, 2, 3, 4, 5]);
+    expect(rows[0]?.[0]?.isCurrentMonth).toBe(false);
+    expect(rows[0]?.[2]?.isCurrentMonth).toBe(true);
+    expect(rows[4]?.map((cell) => cell.day)).toEqual([27, 28, 29, 30, 31, 1, 2]);
+  });
+
+  it("builds the 7-day week row containing a target date", () => {
+    const week = buildWeekRowForDate("2026-12-23", 2026, 12);
+    expect(week.map((cell) => cell.day)).toEqual([20, 21, 22, 23, 24, 25, 26]);
+  });
+
+  it("formats selected day headings relative to today", () => {
+    expect(formatSelectedDayHeading("2026-12-23", "2026-12-23")).toBe("Hoy");
+    expect(formatSelectedDayHeading("2026-12-24", "2026-12-23")).toBe("Mañana");
+    expect(formatSelectedDayHeading("2026-12-22", "2026-12-23")).toBe("Ayer");
+    expect(formatSelectedDayHeading("2026-12-25", "2026-12-23")).toBe("Vie 25 dic");
+  });
+});
+
+describe("collapsible month/week calendar and floating + button", () => {
+  it("renders full month calendar, collapses to week view on swipe up, and expands on swipe down", async () => {
+    const user = userEvent.setup();
+    const todayDateKey = getTodayDateKey(Date.now());
+    const tomorrowDateKey = shiftDateKey(todayDateKey, 1);
+
+    await saveCustomEvents([
+      {
+        id: "cal-dot-test-1",
+        courseId: 101,
+        courseName: "Ingeniería de Software II",
+        title: "Entrega Mañana",
+        date: tomorrowDateKey,
+        weightPercent: 15,
+      },
+    ]);
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/assignments", () => HttpResponse.json([])),
+      http.get("*/canvas/api/v1/courses/102/assignments", () => HttpResponse.json([])),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+
+    const calendar = await screen.findByTestId("collapsible-calendar");
+    expect(calendar).toHaveAttribute("data-view-mode", "month");
+    expect(within(calendar).getByText("DOM")).toBeInTheDocument();
+    expect(within(calendar).getByText("MIÉ")).toBeInTheDocument();
+    expect(within(calendar).getByText("SÁB")).toBeInTheDocument();
+    expect(screen.getByTestId(`calendar-dot-${tomorrowDateKey}`)).toBeInTheDocument();
+
+    // Swipe up collapses to week view
+    fireEvent.touchStart(calendar, { touches: [{ clientX: 180, clientY: 220 }] });
+    fireEvent.touchMove(calendar, { touches: [{ clientX: 180, clientY: 160 }] });
+    fireEvent.touchEnd(calendar, { changedTouches: [{ clientX: 180, clientY: 160 }] });
+
+    expect(calendar).toHaveAttribute("data-view-mode", "week");
+    expect(
+      screen.getByRole("button", { name: /expandir calendario mensual/i }),
+    ).toBeInTheDocument();
+
+    // Swipe down expands back to month view
+    fireEvent.touchStart(calendar, { touches: [{ clientX: 180, clientY: 120 }] });
+    fireEvent.touchMove(calendar, { touches: [{ clientX: 180, clientY: 180 }] });
+    fireEvent.touchEnd(calendar, { changedTouches: [{ clientX: 180, clientY: 180 }] });
+
+    expect(calendar).toHaveAttribute("data-view-mode", "month");
+  });
+
+  it("filters events by selected day, shows Sin eventos on empty days, and pre-fills date from + button", async () => {
+    const user = userEvent.setup();
+    const todayDateKey = getTodayDateKey(Date.now());
+    const tomorrowDateKey = shiftDateKey(todayDateKey, 1);
+    const inTwoDaysDateKey = shiftDateKey(todayDateKey, 2);
+
+    await saveCustomEvents([
+      {
+        id: "cal-filter-1",
+        courseId: 101,
+        courseName: "Ingeniería de Software II",
+        title: "Quiz Mañana",
+        date: tomorrowDateKey,
+        weightPercent: 10,
+      },
+    ]);
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/assignments", () => HttpResponse.json([])),
+      http.get("*/canvas/api/v1/courses/102/assignments", () => HttpResponse.json([])),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+    await screen.findByText("Quiz Mañana");
+
+    const calendar = screen.getByTestId("collapsible-calendar");
+    const emptyDayButton = calendar.querySelector<HTMLButtonElement>(
+      `button[data-date="${inTwoDaysDateKey}"]`,
+    );
+    expect(emptyDayButton).not.toBeNull();
+    await user.click(emptyDayButton!);
+
+    expect(screen.getByText("Sin eventos")).toBeInTheDocument();
+    expect(screen.queryByText("Quiz Mañana")).not.toBeInTheDocument();
+
+    // Clicking the floating + button navigates to new event with the selected date pre-filled
+    await user.click(screen.getByRole("button", { name: /crear evento/i }));
+    await screen.findByRole("heading", { name: "Nuevo evento" });
+    expect(screen.getByLabelText("Fecha")).toHaveValue(inTwoDaysDateKey);
+  });
+
+  it("locks list scrolling until the calendar collapses on initial downward scroll, then enables list scrolling", async () => {
+    const user = userEvent.setup();
+    const todayDateKey = getTodayDateKey(Date.now());
+    const tomorrowDateKey = shiftDateKey(todayDateKey, 1);
+
+    await saveCustomEvents([
+      {
+        id: "cal-scroll-phase-1",
+        courseId: 101,
+        courseName: "Ingeniería de Software II",
+        title: "Informe Práctica",
+        date: tomorrowDateKey,
+        weightPercent: 15,
+      },
+    ]);
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/assignments", () => HttpResponse.json([])),
+      http.get("*/canvas/api/v1/courses/102/assignments", () => HttpResponse.json([])),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+    await screen.findByText("Informe Práctica");
+
+    const calendar = screen.getByTestId("collapsible-calendar");
+    const scrollArea = screen.getByTestId("calendar-events-scroll-area");
+
+    expect(calendar).toHaveAttribute("data-view-mode", "month");
+    expect(scrollArea.className).toContain("overflow-y-hidden");
+
+    // Initial downward scroll on the events list collapses ONLY the calendar
+    fireEvent.wheel(scrollArea, { deltaY: 60 });
+
+    expect(calendar).toHaveAttribute("data-view-mode", "week");
+    expect(scrollArea.className).toContain("overflow-y-auto");
+  });
+
+  it("shows Todas las materias dropdown below the calendar and supports multi-select filtering", async () => {
+    const user = userEvent.setup();
+    const todayDateKey = getTodayDateKey(Date.now());
+    const tomorrowDateKey = shiftDateKey(todayDateKey, 1);
+
+    await saveCustomEvents([
+      {
+        id: "cal-multi-101",
+        courseId: 101,
+        courseName: "Ingeniería de Software II",
+        title: "Entrega Software",
+        date: tomorrowDateKey,
+        weightPercent: 20,
+      },
+      {
+        id: "cal-multi-102",
+        courseId: 102,
+        courseName: "Sistemas Distribuidos",
+        title: "Entrega Distribuidos",
+        date: tomorrowDateKey,
+        weightPercent: 15,
+      },
+    ]);
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses/101/assignments", () => HttpResponse.json([])),
+      http.get("*/canvas/api/v1/courses/102/assignments", () => HttpResponse.json([])),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /calendario/i }));
+    await screen.findByText("Entrega Software");
+    expect(screen.getByText("Entrega Distribuidos")).toBeInTheDocument();
+
+    const filterTrigger = screen.getByRole("button", { name: /filtrar por materias/i });
+    expect(filterTrigger).toHaveTextContent("Todas las materias");
+
+    // Open dropdown and select only course 101
+    await user.click(filterTrigger);
+    const listbox = screen.getByRole("listbox", { name: /seleccionar materias/i });
+    await user.click(within(listbox).getByRole("option", { name: /Ingeniería de Software II/i }));
+
+    expect(filterTrigger).toHaveTextContent("Ingeniería de Software II");
+    expect(screen.getByText("Entrega Software")).toBeInTheDocument();
+    expect(screen.queryByText("Entrega Distribuidos")).not.toBeInTheDocument();
+
+    // Selecting the second course shows both selected courses ("2 materias")
+    await user.click(within(listbox).getByRole("option", { name: /Sistemas Distribuidos/i }));
+    expect(filterTrigger).toHaveTextContent("2 materias");
+    expect(screen.getByText("Entrega Software")).toBeInTheDocument();
+    expect(screen.getByText("Entrega Distribuidos")).toBeInTheDocument();
+
+    // Selecting Eventos creados as well selects all options and resets to Todas las materias
+    await user.click(within(listbox).getByRole("option", { name: /Eventos creados/i }));
+    expect(filterTrigger).toHaveTextContent("Todas las materias");
+    expect(screen.getByText("Entrega Software")).toBeInTheDocument();
+    expect(screen.getByText("Entrega Distribuidos")).toBeInTheDocument();
+
+    // Clicking outside closes the dropdown
+    await user.click(screen.getByTestId("course-filter-backdrop"));
+    expect(screen.queryByRole("listbox", { name: /seleccionar materias/i })).not.toBeInTheDocument();
+  });
+});
