@@ -226,6 +226,16 @@ export function SchedulePage() {
               <ShareNetwork weight="bold" aria-hidden="true" className="h-4 w-4" />
             </button>
 
+            <button
+              type="button"
+              aria-label="Personalizar horario"
+              title="Personalizar horario"
+              onClick={() => setShowCustomizationModal(true)}
+              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)] transition hover:border-[var(--text-primary)] hover:bg-[var(--text-primary)] hover:text-[var(--surface-card)]"
+            >
+              <PaintBrush weight="bold" aria-hidden="true" className="h-4 w-4" />
+            </button>
+
             <Button
               variant="secondary"
               icon={<UploadSimple weight="bold" className="h-4 w-4" />}
@@ -234,14 +244,6 @@ export function SchedulePage() {
               }}
             >
               {showReplacePanel ? "Cerrar" : meta ? "Reemplazar" : "Importar PDF"}
-            </Button>
-
-            <Button
-              variant="secondary"
-              icon={<PaintBrush weight="bold" className="h-4 w-4" />}
-              onClick={() => setShowCustomizationModal(true)}
-            >
-              Personalizar
             </Button>
 
             <Button
