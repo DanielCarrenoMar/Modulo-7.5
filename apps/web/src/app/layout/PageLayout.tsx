@@ -1,4 +1,10 @@
-import { ArrowLeft, Bell, DotsThreeVertical, MagnifyingGlass } from "@phosphor-icons/react";
+import {
+  ArrowLeft,
+  Bell,
+  DotsThreeVertical,
+  GearSix,
+  MagnifyingGlass,
+} from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
@@ -335,33 +341,45 @@ export function PageLayout({
                 ) : null}
               </div>
             ) : (
-              <NavLink
-                to="/activity"
-                aria-label="Novedades"
-                title="Novedades"
-                onClick={(event) => {
-                  if (pathname === "/activity") {
-                    event.preventDefault();
-                    void navigate(lastNonActivityPath || "/");
+              <>
+                <NavLink
+                  to="/activity"
+                  aria-label="Novedades"
+                  title="Novedades"
+                  onClick={(event) => {
+                    if (pathname === "/activity") {
+                      event.preventDefault();
+                      void navigate(lastNonActivityPath || "/");
+                    }
+                  }}
+                  className={({ isActive }) =>
+                    `relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                      isActive ? headerIconActiveClass : headerIconIdleClass
+                    }`
                   }
-                }}
-                className={({ isActive }) =>
-                  `relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
-                    isActive
-                      ? "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]"
-                      : "text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
-                  }`
-                }
-              >
-                <Bell weight="bold" aria-hidden="true" className="h-5 w-5" />
-                {hasUnreadActivity ? (
-                  <span
-                    data-testid="activity-unread-indicator"
-                    aria-hidden="true"
-                    className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[var(--brand-primary)]"
-                  />
-                ) : null}
-              </NavLink>
+                >
+                  <Bell weight="bold" aria-hidden="true" className="h-5 w-5" />
+                  {hasUnreadActivity ? (
+                    <span
+                      data-testid="activity-unread-indicator"
+                      aria-hidden="true"
+                      className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[var(--brand-primary)]"
+                    />
+                  ) : null}
+                </NavLink>
+                <NavLink
+                  to="/settings"
+                  aria-label="Ajustes"
+                  title="Ajustes"
+                  className={({ isActive }) =>
+                    `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                      isActive ? headerIconActiveClass : headerIconIdleClass
+                    }`
+                  }
+                >
+                  <GearSix weight="bold" aria-hidden="true" className="h-5 w-5" />
+                </NavLink>
+              </>
             )}
           </div>
         </div>

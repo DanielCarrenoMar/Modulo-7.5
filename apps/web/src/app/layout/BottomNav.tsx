@@ -3,7 +3,6 @@ import {
   CalendarBlank,
   ChatCircleDots,
   Clock,
-  GearSix,
   type Icon,
 } from "@phosphor-icons/react";
 import { matchPath, NavLink, useLocation } from "react-router";
@@ -18,15 +17,14 @@ interface NavItem {
 
 const NAV_ITEMS: readonly NavItem[] = [
   { to: "/", label: "Materias", end: true, icon: BookOpen },
-  { to: "/schedule", label: "Horario", end: false, icon: Clock },
   { to: "/calendar", label: "Calendario", end: false, icon: CalendarBlank },
   { to: "/chat", label: "Chat", end: false, icon: ChatCircleDots },
-  { to: "/settings", label: "Ajustes", end: false, icon: GearSix },
+  { to: "/schedule", label: "Horario", end: false, icon: Clock },
 ];
 
 /**
  * Navegación principal responsive:
- * - Móvil/tablet (< lg): barra flotante translúcida tipo cápsula con 5 pestañas (ícono + etiqueta) e indicador deslizante.
+ * - Móvil/tablet (< lg): barra flotante translúcida tipo cápsula con 4 pestañas (ícono + etiqueta) e indicador deslizante.
  * - Escritorio (≥ lg): barra lateral fija a la izquierda con logo y etiquetas.
  * Se renderiza un único árbol DOM para no duplicar enlaces.
  */
@@ -48,9 +46,8 @@ export function BottomNav({
   return (
     <nav
       aria-label="Navegación principal"
-      className={`${
-        hideOnMobile ? "hidden " : ""
-      }pointer-events-none fixed inset-x-0 bottom-0 z-20 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pointer-events-auto lg:inset-x-auto lg:top-0 lg:left-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-[var(--surface-border)] lg:bg-[var(--surface-card)]/95 lg:px-0 lg:pb-0 lg:backdrop-blur-sm xl:w-72`}
+      className={`${hideOnMobile ? "hidden " : ""
+        }pointer-events-none fixed inset-x-0 bottom-0 z-20 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pointer-events-auto lg:inset-x-auto lg:top-0 lg:left-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-[var(--surface-border)] lg:bg-[var(--surface-card)]/95 lg:px-0 lg:pb-0 lg:backdrop-blur-sm xl:w-72`}
     >
       <div aria-hidden="true" className="hidden items-center gap-2.5 px-6 pt-6 pb-8 lg:flex">
         <Modulo7Logo className="h-8 w-8 shrink-0 text-[var(--text-primary)]" />
@@ -59,11 +56,11 @@ export function BottomNav({
         </span>
       </div>
 
-      <div className="pointer-events-auto relative mx-auto grid w-full max-w-md grid-cols-5 rounded-full border border-[var(--surface-border)]/75 bg-[var(--surface-card)]/85 p-1 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.22)] backdrop-blur-xl lg:mx-0 lg:flex lg:w-auto lg:max-w-none lg:flex-col lg:gap-1 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:px-3 lg:shadow-none lg:backdrop-blur-none">
+      <div className="pointer-events-auto relative mx-auto grid w-full max-w-md grid-cols-4 rounded-full border border-[var(--surface-border)]/75 bg-[var(--surface-card)]/85 p-1 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.22)] backdrop-blur-xl lg:mx-0 lg:flex lg:w-auto lg:max-w-none lg:flex-col lg:gap-1 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:px-3 lg:shadow-none lg:backdrop-blur-none">
         {hasActiveTab ? (
           <div aria-hidden="true" className="pointer-events-none absolute inset-1 lg:hidden">
             <div
-              className="h-full w-1/5 rounded-full bg-[var(--brand-secondary-soft)] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+              className="h-full w-1/4 rounded-full bg-[var(--brand-secondary-soft)] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
               style={{ transform: `translateX(${activeIndex * 100}%)` }}
             />
           </div>
@@ -76,10 +73,9 @@ export function BottomNav({
             end={end}
             title={label}
             className={({ isActive }) =>
-              `group relative z-10 flex flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] leading-tight font-medium transition-colors duration-200 active:scale-95 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-sm lg:active:scale-100 ${
-                isActive
-                  ? "font-semibold text-[var(--brand-secondary)] lg:bg-[var(--brand-secondary-soft)]"
-                  : "text-[var(--text-primary)]/75 hover:text-[var(--text-primary)] lg:text-[var(--text-secondary)] lg:opacity-80 lg:hover:bg-[var(--surface-elevated)] lg:hover:opacity-100"
+              `group relative z-10 flex flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] leading-tight font-medium transition-colors duration-200 active:scale-95 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-sm lg:active:scale-100 ${isActive
+                ? "font-semibold text-[var(--brand-secondary)] lg:bg-[var(--brand-secondary-soft)]"
+                : "text-[var(--text-primary)]/75 hover:text-[var(--text-primary)] lg:text-[var(--text-secondary)] lg:opacity-80 lg:hover:bg-[var(--surface-elevated)] lg:hover:opacity-100"
               }`
             }
           >
