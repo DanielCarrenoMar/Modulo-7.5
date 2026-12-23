@@ -13,12 +13,13 @@ import {
   ShieldCheck,
   Sparkle,
 } from "@phosphor-icons/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useAiProviderConfig } from "../../lib/domain/aiConfig.ts";
 import { AI_PROVIDER_CATALOG } from "../../lib/domain/aiModels.ts";
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
 import { useMcpBridgeConfig } from "../../lib/mcp/mcpBridge.ts";
-import { syncScheduleWithWorker } from "../schedule/scheduleSync.ts";
+import { SCHEDULE_QUERY_KEY, syncScheduleWithWorker } from "../schedule/scheduleSync.ts";
 import { useScheduleData } from "../schedule/scheduleService.ts";
 import { setDeletedCalendarEventUidsCache, useStorageUsage } from "./settingsService.ts";
 import {
@@ -83,6 +84,7 @@ function formatSettingsDateTime(isoTimestamp: string | null): string | undefined
 
 export function SettingsPage() {
   const token = usePat() ?? "";
+  const queryClient = useQueryClient();
   const offlineSyncEnabled = useOfflineSyncEnabled();
   const offlineSyncOnCellular = useOfflineSyncOnCellular();
   const isCellular = useIsCellularConnection();
@@ -170,7 +172,9 @@ export function SettingsPage() {
         setStoredFeedToken(response.feedToken);
       }
       setShowConsentModal(false);
-      void syncScheduleWithWorker(token, { serverSyncEnabled: true });
+      void syncScheduleWithWorker(token, { serverSyncEnabled: true }).then((snapshot) => {
+        queryClient.setQueryData(SCHEDULE_QUERY_KEY, snapshot);
+      });
       await refreshStatusFromServer();
     } catch {
       toast.error("No se pudo activar la sincronización con el servidor privado.");

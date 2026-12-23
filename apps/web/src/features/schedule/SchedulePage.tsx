@@ -7,7 +7,8 @@ import {
   type ScheduleDayOfWeek,
 } from "@modulo7/shared";
 import { PaintBrush, Plus, ShareNetwork, UploadSimple, Warning, X } from "@phosphor-icons/react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageLayout } from "../../app/layout/PageLayout.tsx";
 import { Button } from "../../component/Button.tsx";
 import { Card } from "../../component/Card.tsx";
@@ -15,7 +16,11 @@ import { LoadingState } from "../../component/LoadingState.tsx";
 import { usePat } from "../../lib/auth/canvasSession.ts";
 import { useFavoriteCourses, useUserColors } from "../../lib/canvas/canvasService.ts";
 import { resolveCourseColor } from "../../lib/domain/courseVisuals.ts";
-import { useCourseColorsPreference } from "../../lib/ui/preferences/preferencesStore.ts";
+import { useIsOnline } from "../../lib/platform/connectivity.ts";
+import {
+  useCourseColorsPreference,
+  useServerSyncEnabled,
+} from "../../lib/ui/preferences/preferencesStore.ts";
 import { toast } from "../../lib/ui/toast/toastStore.ts";
 import { useAllCourses } from "../courses/coursesService.ts";
 import {
@@ -39,15 +44,46 @@ import {
   useSaveScheduleCustomizationMutation,
   useScheduleData,
 } from "./scheduleService.ts";
+import { SCHEDULE_QUERY_KEY, syncScheduleWithWorker } from "./scheduleSync.ts";
 
 export function SchedulePage() {
   const token = usePat() ?? "";
+  const queryClient = useQueryClient();
+  const isOnline = useIsOnline();
+  const serverSyncEnabled = useServerSyncEnabled();
   const scheduleQuery = useScheduleData();
   const favoritesQuery = useFavoriteCourses(token);
   const allCoursesQuery = useAllCourses(token);
   const colorsQuery = useUserColors(token);
   const localCourseColors = useCourseColorsPreference();
   const currentTime = useCurrentScheduleTime();
+
+  useEffect(() => {
+    if (import.meta.env.MODE === "test" || !token || !isOnline || !serverSyncEnabled) {
+      return;
+    }
+
+    let cancelled = false;
+    const pullLatestSchedule = () => {
+      void syncScheduleWithWorker(token).then((snapshot) => {
+        if (!cancelled) {
+          queryClient.setQueryData(SCHEDULE_QUERY_KEY, snapshot);
+        }
+      });
+    };
+
+    pullLatestSchedule();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        pullLatestSchedule();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [token, isOnline, serverSyncEnabled, queryClient]);
 
   const saveCustomBlockMutation = useSaveCustomScheduleBlockMutation(token);
   const deleteCustomBlockMutation = useDeleteCustomScheduleBlockMutation(token);

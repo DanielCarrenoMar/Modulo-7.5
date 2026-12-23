@@ -3,6 +3,7 @@ import {
   CalendarBlank,
   ChatCircleDots,
   Clock,
+  GearSix,
   type Icon,
 } from "@phosphor-icons/react";
 import { matchPath, NavLink, useLocation } from "react-router";
@@ -18,8 +19,8 @@ interface NavItem {
 const NAV_ITEMS: readonly NavItem[] = [
   { to: "/", label: "Materias", end: true, icon: BookOpen },
   { to: "/calendar", label: "Calendario", end: false, icon: CalendarBlank },
-  { to: "/chat", label: "Chat", end: false, icon: ChatCircleDots },
   { to: "/schedule", label: "Horario", end: false, icon: Clock },
+  { to: "/chat", label: "Chat", end: false, icon: ChatCircleDots },
 ];
 
 /**
@@ -32,10 +33,12 @@ export function BottomNav({
   hasUnreadChat = false,
   unreadChatCount = 0,
   hideOnMobile = false,
+  showSettings = false,
 }: {
   hasUnreadChat?: boolean;
   unreadChatCount?: number;
   hideOnMobile?: boolean;
+  showSettings?: boolean;
 }) {
   const { pathname } = useLocation();
   const activeIndex = NAV_ITEMS.findIndex((item) =>
@@ -111,6 +114,34 @@ export function BottomNav({
           </NavLink>
         ))}
       </div>
+
+      {showSettings ? (
+        <div className="hidden lg:mt-auto lg:block lg:border-t lg:border-[var(--surface-border)]/75 lg:p-3">
+          <NavLink
+            to="/settings"
+            end={false}
+            title="Ajustes"
+            className={({ isActive }) =>
+              `group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-200 ${
+                isActive
+                  ? "bg-[var(--brand-secondary-soft)] font-semibold text-[var(--brand-secondary)]"
+                  : "text-[var(--text-secondary)] opacity-80 hover:bg-[var(--surface-elevated)] hover:opacity-100"
+              }`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <GearSix
+                  weight={isActive ? "fill" : "regular"}
+                  aria-hidden="true"
+                  className="h-5 w-5 shrink-0 transition-transform duration-200"
+                />
+                <span className="truncate">Ajustes</span>
+              </>
+            )}
+          </NavLink>
+        </div>
+      ) : null}
     </nav>
   );
 }
