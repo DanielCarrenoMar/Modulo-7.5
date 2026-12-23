@@ -205,3 +205,35 @@ export function formatSelectedDayHeading(dateKey: string, todayDateKey: string):
   const month = SPANISH_SHORT_MONTHS[parts.month - 1] ?? "";
   return `${weekday} ${parts.day} ${month}`;
 }
+
+export function formatWeekHeading(
+  weekRow: readonly CalendarDayCell[],
+  todayDateKey: string,
+): string {
+  const firstDay = weekRow[0];
+  const lastDay = weekRow[weekRow.length - 1];
+  if (!firstDay || !lastDay) {
+    return "Semana";
+  }
+
+  const todayWeek = buildWeekRowForDate(todayDateKey, firstDay.year, firstDay.month);
+  const todayWeekStart = todayWeek[0]?.dateKey;
+  if (todayWeekStart) {
+    if (firstDay.dateKey === todayWeekStart) {
+      return "Esta semana";
+    }
+    if (firstDay.dateKey === shiftDateKey(todayWeekStart, 7)) {
+      return "Próxima semana";
+    }
+    if (firstDay.dateKey === shiftDateKey(todayWeekStart, -7)) {
+      return "Semana pasada";
+    }
+  }
+
+  const firstMonth = SPANISH_SHORT_MONTHS[firstDay.month - 1] ?? "";
+  const lastMonth = SPANISH_SHORT_MONTHS[lastDay.month - 1] ?? "";
+  if (firstDay.month === lastDay.month) {
+    return `Semana ${firstDay.day}–${lastDay.day} ${firstMonth}`;
+  }
+  return `Semana ${firstDay.day} ${firstMonth}–${lastDay.day} ${lastMonth}`;
+}

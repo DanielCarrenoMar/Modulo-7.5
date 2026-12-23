@@ -459,7 +459,7 @@ export function CollapsibleCalendar({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
-      style={{ touchAction: "pan-y" }}
+      style={{ touchAction: "none" }}
       className="select-none rounded-2xl border border-[var(--surface-border)]/70 bg-[var(--surface-card)] px-2 pt-3 pb-1 shadow-xs"
     >
       <div className="mb-2 flex items-center justify-between gap-2 px-2">

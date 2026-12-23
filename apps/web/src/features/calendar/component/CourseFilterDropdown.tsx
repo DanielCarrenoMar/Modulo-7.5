@@ -13,15 +13,21 @@ export interface CourseFilterOption {
 export interface CourseFilterDropdownProps {
   options: readonly CourseFilterOption[];
   selectedKeys: readonly CourseFilterKey[];
+  isWeekView?: boolean;
+  weekLabel?: string;
   onToggleKey: (key: CourseFilterKey) => void;
   onSelectAll: () => void;
+  onSelectWeekView?: () => void;
 }
 
 export function CourseFilterDropdown({
   options,
   selectedKeys,
+  isWeekView = false,
+  weekLabel = "Esta semana",
   onToggleKey,
   onSelectAll,
+  onSelectWeekView,
 }: CourseFilterDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -52,13 +58,16 @@ export function CourseFilterDropdown({
   }, [isOpen]);
 
   const isAllSelected = selectedKeys.length === 0;
+  const isAllOptionActive = !isWeekView && isAllSelected;
+  const isWeekOptionActive = isWeekView && isAllSelected;
   const selectedOptions = options.filter((option) => selectedKeys.includes(option.value));
 
   const hasCustomSelected = selectedKeys.includes("custom");
+  const defaultTriggerLabel = isWeekView ? weekLabel : "Todas las materias";
   const triggerLabel = isAllSelected
-    ? "Todas las materias"
+    ? defaultTriggerLabel
     : selectedOptions.length === 1
-      ? (selectedOptions[0]?.label ?? "Todas las materias")
+      ? (selectedOptions[0]?.label ?? defaultTriggerLabel)
       : hasCustomSelected
         ? `${selectedOptions.length} seleccionados`
         : `${selectedOptions.length} materias`;
@@ -121,25 +130,49 @@ export function CourseFilterDropdown({
             aria-multiselectable="true"
             className="absolute top-full left-0 z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-1.5 shadow-xl"
           >
-            <button
-              type="button"
-              role="option"
-              aria-selected={isAllSelected}
-              onClick={() => {
-                onSelectAll();
-                setIsOpen(false);
-              }}
-              className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
-                isAllSelected
-                  ? "bg-[var(--brand-primary)]/12 text-[var(--brand-primary)]"
-                  : "text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
-              }`}
-            >
-              <span>Todas las materias</span>
-              {isAllSelected ? (
-                <Check weight="bold" aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <div className="space-y-0.5">
+              <button
+                type="button"
+                role="option"
+                aria-selected={isAllOptionActive}
+                onClick={() => {
+                  onSelectAll();
+                  setIsOpen(false);
+                }}
+                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
+                  isAllOptionActive
+                    ? "bg-[var(--brand-primary)]/12 text-[var(--brand-primary)]"
+                    : "text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
+                }`}
+              >
+                <span>Todas las materias</span>
+                {isAllOptionActive ? (
+                  <Check weight="bold" aria-hidden="true" className="h-4 w-4 shrink-0" />
+                ) : null}
+              </button>
+
+              {onSelectWeekView ? (
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={isWeekOptionActive}
+                  onClick={() => {
+                    onSelectWeekView();
+                    setIsOpen(false);
+                  }}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
+                    isWeekOptionActive
+                      ? "bg-[var(--brand-primary)]/12 text-[var(--brand-primary)]"
+                      : "text-[var(--text-primary)] hover:bg-[var(--surface-elevated)]"
+                  }`}
+                >
+                  <span>{weekLabel}</span>
+                  {isWeekOptionActive ? (
+                    <Check weight="bold" aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  ) : null}
+                </button>
               ) : null}
-            </button>
+            </div>
 
             {options.length > 0 ? (
               <>

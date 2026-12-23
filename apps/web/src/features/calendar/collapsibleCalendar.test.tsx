@@ -9,6 +9,7 @@ import {
   buildMonthGrid,
   buildWeekRowForDate,
   formatSelectedDayHeading,
+  formatWeekHeading,
   getTodayDateKey,
   shiftDateKey,
 } from "./calendarGrid.ts";
@@ -34,6 +35,18 @@ describe("calendarGrid helpers", () => {
     expect(formatSelectedDayHeading("2026-12-24", "2026-12-23")).toBe("Mañana");
     expect(formatSelectedDayHeading("2026-12-22", "2026-12-23")).toBe("Ayer");
     expect(formatSelectedDayHeading("2026-12-25", "2026-12-23")).toBe("Vie 25 dic");
+  });
+
+  it("formats week headings relative to today", () => {
+    const thisWeek = buildWeekRowForDate("2026-12-23", 2026, 12);
+    const nextWeek = buildWeekRowForDate("2026-12-30", 2026, 12);
+    const prevWeek = buildWeekRowForDate("2026-12-16", 2026, 12);
+    const laterWeek = buildWeekRowForDate("2027-01-06", 2027, 1);
+
+    expect(formatWeekHeading(thisWeek, "2026-12-23")).toBe("Esta semana");
+    expect(formatWeekHeading(nextWeek, "2026-12-23")).toBe("Próxima semana");
+    expect(formatWeekHeading(prevWeek, "2026-12-23")).toBe("Semana pasada");
+    expect(formatWeekHeading(laterWeek, "2026-12-23")).toBe("Semana 3–9 ene");
   });
 });
 
@@ -129,19 +142,27 @@ describe("collapsible month/week calendar and floating + button", () => {
     expect(screen.getByLabelText("Fecha")).toHaveValue(inTwoDaysDateKey);
   });
 
-  it("locks list scrolling until the calendar collapses on initial downward scroll, then enables list scrolling", async () => {
+  it("keeps calendar in month view when scrolling the list, and filters to current week with Esta semana label when collapsed manually", async () => {
     const user = userEvent.setup();
     const todayDateKey = getTodayDateKey(Date.now());
-    const tomorrowDateKey = shiftDateKey(todayDateKey, 1);
+    const inTwoWeeksDateKey = shiftDateKey(todayDateKey, 14);
 
     await saveCustomEvents([
       {
-        id: "cal-scroll-phase-1",
+        id: "cal-week-this-1",
         courseId: 101,
         courseName: "Ingeniería de Software II",
-        title: "Informe Práctica",
-        date: tomorrowDateKey,
+        title: "Informe Esta Semana",
+        date: todayDateKey,
         weightPercent: 15,
+      },
+      {
+        id: "cal-week-later-1",
+        courseId: 102,
+        courseName: "Sistemas Distribuidos",
+        title: "Examen En Dos Semanas",
+        date: inTwoWeeksDateKey,
+        weightPercent: 25,
       },
     ]);
 
@@ -152,19 +173,68 @@ describe("collapsible month/week calendar and floating + button", () => {
 
     await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /calendario/i }));
-    await screen.findByText("Informe Práctica");
+    await screen.findByText("Informe Esta Semana");
+    expect(screen.getByText("Examen En Dos Semanas")).toBeInTheDocument();
 
     const calendar = screen.getByTestId("collapsible-calendar");
     const scrollArea = screen.getByTestId("calendar-events-scroll-area");
+    const filterTrigger = screen.getByRole("button", { name: /filtrar por materias/i });
 
     expect(calendar).toHaveAttribute("data-view-mode", "month");
-    expect(scrollArea.className).toContain("overflow-y-hidden");
+    expect(scrollArea.className).toContain("overflow-y-auto");
+    expect(filterTrigger).toHaveTextContent("Todas las materias");
 
-    // Initial downward scroll on the events list collapses ONLY the calendar
+    // Scrolling down on the events list does NOT collapse the calendar
     fireEvent.wheel(scrollArea, { deltaY: 60 });
+    expect(calendar).toHaveAttribute("data-view-mode", "month");
+    expect(filterTrigger).toHaveTextContent("Todas las materias");
+
+    // Swiping up directly on the calendar collapses to week view, shows Esta semana, and filters to the active week
+    fireEvent.touchStart(calendar, { touches: [{ clientX: 180, clientY: 220 }] });
+    fireEvent.touchMove(calendar, { touches: [{ clientX: 180, clientY: 160 }] });
+    fireEvent.touchEnd(calendar, { changedTouches: [{ clientX: 180, clientY: 160 }] });
 
     expect(calendar).toHaveAttribute("data-view-mode", "week");
-    expect(scrollArea.className).toContain("overflow-y-auto");
+    expect(filterTrigger).toHaveTextContent("Esta semana");
+    expect(screen.getByText("Informe Esta Semana")).toBeInTheDocument();
+    expect(screen.queryByText("Examen En Dos Semanas")).not.toBeInTheDocument();
+
+    // Expanding back to month view restores Todas las materias and all weeks
+    fireEvent.touchStart(calendar, { touches: [{ clientX: 180, clientY: 120 }] });
+    fireEvent.touchMove(calendar, { touches: [{ clientX: 180, clientY: 180 }] });
+    fireEvent.touchEnd(calendar, { changedTouches: [{ clientX: 180, clientY: 180 }] });
+
+    expect(calendar).toHaveAttribute("data-view-mode", "month");
+    expect(filterTrigger).toHaveTextContent("Todas las materias");
+    expect(screen.getByText("Examen En Dos Semanas")).toBeInTheDocument();
+
+    // Selecting Esta semana from the dropdown switches to week view, and selecting Todas las materias returns to month view
+    await user.click(filterTrigger);
+    let listbox = screen.getByRole("listbox", { name: /seleccionar materias/i });
+    expect(within(listbox).getByRole("option", { name: "Todas las materias" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(within(listbox).getByRole("option", { name: "Esta semana" })).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+
+    await user.click(within(listbox).getByRole("option", { name: "Esta semana" }));
+    expect(calendar).toHaveAttribute("data-view-mode", "week");
+    expect(filterTrigger).toHaveTextContent("Esta semana");
+    expect(screen.queryByText("Examen En Dos Semanas")).not.toBeInTheDocument();
+
+    await user.click(filterTrigger);
+    listbox = screen.getByRole("listbox", { name: /seleccionar materias/i });
+    expect(within(listbox).getByRole("option", { name: "Esta semana" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await user.click(within(listbox).getByRole("option", { name: "Todas las materias" }));
+    expect(calendar).toHaveAttribute("data-view-mode", "month");
+    expect(filterTrigger).toHaveTextContent("Todas las materias");
+    expect(screen.getByText("Examen En Dos Semanas")).toBeInTheDocument();
   });
 
   it("shows Todas las materias dropdown below the calendar and supports multi-select filtering", async () => {

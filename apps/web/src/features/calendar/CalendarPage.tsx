@@ -9,7 +9,7 @@ import {
   type CalendarDeadlineEvent,
 } from "@modulo7/shared";
 import { CalendarBlank, Plus } from "@phosphor-icons/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { PageLayout } from "../../app/layout/PageLayout.tsx";
 import { Button } from "../../component/Button.tsx";
@@ -18,8 +18,10 @@ import { PullToRefresh } from "../../component/PullToRefresh.tsx";
 import { CalendarAiExtractorControl } from "../ai/extractEvents/CalendarAiExtractorControl.tsx";
 import {
   buildEventDateCounts,
+  buildWeekRowForDate,
   formatDateKey,
   formatSelectedDayHeading,
+  formatWeekHeading,
   getTodayDateKey,
   parseDateKey,
   shiftDateKey,
@@ -36,10 +38,6 @@ import { SwipeableCalendarEventCard } from "./component/SwipeableCalendarEventCa
 import { useCalendarEvents } from "./useCalendarEvents.ts";
 
 const COURSE_FILTER_PARAM = "course";
-const TOUCH_COLLAPSE_THRESHOLD_PX = 16;
-const TOUCH_EXPAND_THRESHOLD_PX = 24;
-const WHEEL_TRIGGER_DELTA_PX = 4;
-const WHEEL_LOCK_MS = 360;
 
 function parseCourseFilterParam(rawValue: string | null): CourseFilterKey[] {
   if (!rawValue) {
@@ -71,13 +69,6 @@ function parseCourseFilterParam(rawValue: string | null): CourseFilterKey[] {
   return result;
 }
 
-function isInsideOverlay(target: EventTarget | null): boolean {
-  return (
-    target instanceof Element &&
-    target.closest('[role="dialog"], [role="listbox"]') !== null
-  );
-}
-
 export function CalendarPage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -106,136 +97,6 @@ export function CalendarPage() {
   const [focusedDateKey, setFocusedDateKey] = useState<string>(todayDateKey);
   const [isCalendarCollapsed, setIsCalendarCollapsed] = useState(false);
   const [isListScrolled, setIsListScrolled] = useState(false);
-
-  const pageContainerRef = useRef<HTMLDivElement>(null);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const isCollapsedRef = useRef(isCalendarCollapsed);
-  const wheelLockUntilRef = useRef(0);
-
-  useEffect(() => {
-    isCollapsedRef.current = isCalendarCollapsed;
-  }, [isCalendarCollapsed]);
-
-  useEffect(() => {
-    const container = pageContainerRef.current;
-    if (!container) {
-      return;
-    }
-
-    let touchStartX = 0;
-    let touchStartY = 0;
-    let touchTracking = false;
-    let touchConsumed = false;
-
-    const handleWheel = (event: WheelEvent) => {
-      if (isInsideOverlay(event.target)) {
-        return;
-      }
-
-      const now = Date.now();
-      if (now < wheelLockUntilRef.current) {
-        event.preventDefault();
-        return;
-      }
-
-      if (!isCollapsedRef.current && event.deltaY > WHEEL_TRIGGER_DELTA_PX) {
-        event.preventDefault();
-        wheelLockUntilRef.current = now + WHEEL_LOCK_MS;
-        isCollapsedRef.current = true;
-        setIsCalendarCollapsed(true);
-        return;
-      }
-
-      if (isCollapsedRef.current && event.deltaY < -WHEEL_TRIGGER_DELTA_PX) {
-        const listScrollTop = scrollContainerRef.current?.scrollTop ?? 0;
-        if (listScrollTop <= 0) {
-          event.preventDefault();
-          wheelLockUntilRef.current = now + WHEEL_LOCK_MS;
-          isCollapsedRef.current = false;
-          setIsCalendarCollapsed(false);
-        }
-      }
-    };
-
-    const handleTouchStart = (event: TouchEvent) => {
-      if (event.touches.length !== 1 || isInsideOverlay(event.target)) {
-        touchTracking = false;
-        return;
-      }
-      const touch = event.touches[0];
-      if (!touch) {
-        return;
-      }
-      touchStartX = touch.clientX;
-      touchStartY = touch.clientY;
-      touchTracking = true;
-      touchConsumed = false;
-    };
-
-    const handleTouchMove = (event: TouchEvent) => {
-      if (!touchTracking || event.touches.length !== 1) {
-        return;
-      }
-      if (touchConsumed) {
-        if (event.cancelable) {
-          event.preventDefault();
-        }
-        return;
-      }
-
-      const touch = event.touches[0];
-      if (!touch) {
-        return;
-      }
-
-      const deltaX = touch.clientX - touchStartX;
-      const deltaY = touch.clientY - touchStartY;
-      if (Math.abs(deltaX) > Math.abs(deltaY)) {
-        return;
-      }
-
-      if (!isCollapsedRef.current && deltaY <= -TOUCH_COLLAPSE_THRESHOLD_PX) {
-        if (event.cancelable) {
-          event.preventDefault();
-        }
-        touchConsumed = true;
-        isCollapsedRef.current = true;
-        setIsCalendarCollapsed(true);
-        return;
-      }
-
-      if (isCollapsedRef.current && deltaY >= TOUCH_EXPAND_THRESHOLD_PX) {
-        const listScrollTop = scrollContainerRef.current?.scrollTop ?? 0;
-        if (listScrollTop <= 0) {
-          if (event.cancelable) {
-            event.preventDefault();
-          }
-          touchConsumed = true;
-          isCollapsedRef.current = false;
-          setIsCalendarCollapsed(false);
-        }
-      }
-    };
-
-    const handleTouchEnd = () => {
-      touchTracking = false;
-      touchConsumed = false;
-    };
-
-    container.addEventListener("wheel", handleWheel, { passive: false });
-    container.addEventListener("touchstart", handleTouchStart, { passive: true });
-    container.addEventListener("touchmove", handleTouchMove, { passive: false });
-    container.addEventListener("touchend", handleTouchEnd, { passive: true });
-    container.addEventListener("touchcancel", handleTouchEnd, { passive: true });
-
-    return () => {
-      container.removeEventListener("wheel", handleWheel);
-      container.removeEventListener("touchstart", handleTouchStart);
-      container.removeEventListener("touchmove", handleTouchMove);
-      container.removeEventListener("touchend", handleTouchEnd);
-      container.removeEventListener("touchcancel", handleTouchEnd);
-    };
-  }, []);
 
   function setSelectedCourseFilters(nextFilters: readonly CourseFilterKey[]) {
     const nextParams = new URLSearchParams(searchParams);
@@ -349,6 +210,28 @@ export function CalendarPage() {
     );
   }, [filteredEvents, selectedDateKey]);
 
+  const activeCalendarDateKey = selectedDateKey ?? focusedDateKey;
+  const activeWeekRow = useMemo(
+    () =>
+      buildWeekRowForDate(
+        activeCalendarDateKey,
+        displayYearMonth.year,
+        displayYearMonth.month,
+      ),
+    [activeCalendarDateKey, displayYearMonth.month, displayYearMonth.year],
+  );
+  const activeWeekLabel = useMemo(
+    () => formatWeekHeading(activeWeekRow, todayDateKey),
+    [activeWeekRow, todayDateKey],
+  );
+  const activeWeekEvents = useMemo(() => {
+    const weekDateKeys = new Set(activeWeekRow.map((cell) => cell.dateKey));
+    return filteredEvents.filter((event) => {
+      const eventDateKey = formatUtcMinus4DateInput(event.dueAt);
+      return eventDateKey !== null && weekDateKeys.has(eventDateKey);
+    });
+  }, [activeWeekRow, filteredEvents]);
+
   const weekGroups = groupCalendarEventsByWeek(filteredEvents, nowMs);
   const hasCourseFilters = filterOptions.length > 0;
 
@@ -394,23 +277,17 @@ export function CalendarPage() {
   return (
     <PageLayout title="Calendario de entregas" fullHeight>
       <div
-        ref={(node) => {
-          pageContainerRef.current = node;
-          scrollContainerRef.current = node;
-        }}
         data-testid="calendar-events-scroll-area"
         onScroll={(scrollEvent) => {
           const scrolled = scrollEvent.currentTarget.scrollTop > 0;
           setIsListScrolled((prev) => (prev === scrolled ? prev : scrolled));
         }}
-        className={`h-full w-full overflow-x-clip ${
-          isCalendarCollapsed ? "overflow-y-auto overscroll-y-contain" : "overflow-y-hidden"
-        }`}
+        className="h-full w-full overflow-x-clip overflow-y-auto overscroll-y-contain"
       >
         <div className="mx-auto w-full max-w-md px-4 pt-3 pb-24 md:max-w-3xl lg:mx-0 lg:max-w-none lg:px-10 lg:pt-5 lg:pb-16 xl:px-12">
           <PullToRefresh
             onRefresh={refreshCalendarEvents}
-            disabled={isCalendarCollapsed || isListScrolled}
+            disabled={isListScrolled}
           >
             <section className="min-w-0 space-y-4">
               <div className="space-y-3">
@@ -439,9 +316,16 @@ export function CalendarPage() {
                       <CourseFilterDropdown
                         options={filterOptions}
                         selectedKeys={effectiveSelectedFilters}
+                        isWeekView={isCalendarCollapsed}
+                        weekLabel={activeWeekLabel}
                         onToggleKey={handleToggleCourseFilter}
                         onSelectAll={() => {
                           setSelectedCourseFilters([]);
+                          setIsCalendarCollapsed(false);
+                        }}
+                        onSelectWeekView={() => {
+                          setSelectedCourseFilters([]);
+                          setIsCalendarCollapsed(true);
                         }}
                       />
                     ) : null}
@@ -529,6 +413,33 @@ export function CalendarPage() {
                     </Button>
                   </div>
                 </div>
+              ) : isCalendarCollapsed ? (
+                activeWeekEvents.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-10 text-center">
+                    <CalendarBlank
+                      weight="regular"
+                      aria-hidden="true"
+                      className="h-14 w-14 text-[var(--text-secondary)]/40"
+                    />
+                    <p className="mt-3 text-sm font-medium text-[var(--text-secondary)]">
+                      Sin eventos
+                    </p>
+                    {effectiveSelectedFilters.length > 0 ? (
+                      <div className="mt-4">
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setSelectedCourseFilters([]);
+                          }}
+                        >
+                          Ver todas las materias
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  renderEventList(activeWeekEvents)
+                )
               ) : (
                 <div className="space-y-5">
                   {weekGroups.map((group) => {
