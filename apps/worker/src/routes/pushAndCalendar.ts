@@ -14,6 +14,7 @@ import {
 import { Hono, type Context } from "hono";
 import type { WorkerHonoEnv } from "../appEnv.ts";
 import type {
+  StoredCourseAbsenceEntry,
   StoredGlobalState,
   StoredRecentFileEntry,
   StoredUserRecord,
@@ -222,14 +223,49 @@ function normalizeRecentFiles(input: unknown): StoredRecentFileEntry[] {
     .slice(0, MAX_STORED_RECENT_FILES);
 }
 
+function normalizeCourseAbsences(input: unknown): Record<string, StoredCourseAbsenceEntry> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return {};
+  }
+  const normalized: Record<string, StoredCourseAbsenceEntry> = {};
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (!/^\d+$/.test(key) || Number(key) <= 0) {
+      continue;
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      continue;
+    }
+    const candidate = value as { count?: unknown; updatedAt?: unknown };
+    const count =
+      typeof candidate.count === "number" && Number.isFinite(candidate.count)
+        ? Math.max(0, Math.floor(candidate.count))
+        : Number.NaN;
+    const updatedAt =
+      typeof candidate.updatedAt === "string" && candidate.updatedAt.trim().length > 0
+        ? candidate.updatedAt.trim()
+        : "";
+    if (!Number.isFinite(count) || !updatedAt || Number.isNaN(Date.parse(updatedAt))) {
+      continue;
+    }
+    normalized[key] = { count, updatedAt };
+  }
+  return normalized;
+}
+
 function normalizeGlobalState(input: unknown): StoredGlobalState {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return { expandedModules: {}, recentFiles: [] };
   }
-  const raw = input as { expandedModules?: unknown; recentFiles?: unknown };
+  const raw = input as {
+    expandedModules?: unknown;
+    recentFiles?: unknown;
+    courseAbsences?: unknown;
+  };
+  const courseAbsences = normalizeCourseAbsences(raw.courseAbsences);
   return {
     expandedModules: normalizeExpandedModules(raw.expandedModules),
     recentFiles: normalizeRecentFiles(raw.recentFiles),
+    ...(Object.keys(courseAbsences).length > 0 ? { courseAbsences } : {}),
   };
 }
 
@@ -604,7 +640,26 @@ pushAndCalendarRoutes.put("/global-state", requireStore, requireCanvasAuth, asyn
     return c.json({ error: "Server sync is not enabled for this user" }, 404);
   }
 
-  const state = normalizeGlobalState(body.state);
+  const normalizedIncoming = normalizeGlobalState(body.state);
+  const rawStateObj =
+    body.state && typeof body.state === "object" && !Array.isArray(body.state)
+      ? (body.state as Record<string, unknown>)
+      : null;
+  const nextCourseAbsences =
+    rawStateObj && "courseAbsences" in rawStateObj
+      ? normalizeCourseAbsences(rawStateObj.courseAbsences)
+      : normalizeCourseAbsences(existing.globalState?.courseAbsences);
+  const state: StoredGlobalState = {
+    expandedModules:
+      rawStateObj && "expandedModules" in rawStateObj
+        ? normalizedIncoming.expandedModules
+        : normalizeExpandedModules(existing.globalState?.expandedModules),
+    recentFiles:
+      rawStateObj && "recentFiles" in rawStateObj
+        ? normalizedIncoming.recentFiles
+        : normalizeRecentFiles(existing.globalState?.recentFiles),
+    ...(Object.keys(nextCourseAbsences).length > 0 ? { courseAbsences: nextCourseAbsences } : {}),
+  };
   await store.upsertUser({
     ...existing,
     globalState: state,

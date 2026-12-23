@@ -85,6 +85,12 @@ export interface StoredConference extends CanvasConference {
   courseId: number;
 }
 
+export interface StoredCourseAbsence {
+  courseId: number;
+  count: number;
+  updatedAt: string;
+}
+
 export interface StoredMetaEntry {
   key: string;
   value: unknown;
@@ -140,6 +146,7 @@ export interface Modulo7DbTables {
   people: Table<StoredPerson, string>;
   conferences: Table<StoredConference, number>;
   scheduleBlocks: Table<ScheduleBlock, string>;
+  courseAbsences: Table<StoredCourseAbsence, number>;
   meta: Table<StoredMetaEntry, string>;
 }
 
@@ -241,6 +248,24 @@ function createDatabaseInstance(): Modulo7Database {
     people: "key, courseId, id",
     conferences: "id, courseId",
     scheduleBlocks: "id, nrc, dayOfWeek",
+    meta: "key",
+  });
+  db.version(4).stores({
+    courses: "id, isFavorite",
+    courseTabs: "courseId",
+    courseFrontPages: "courseId",
+    modules: "id, courseId",
+    files: "id, courseId",
+    fileBlobs: "fileId, courseId",
+    imageBlobs: "url, courseId",
+    assignments: "id, course_id",
+    assignmentDiffs: "id, courseId, assignmentId, detectedAt",
+    announcements: "id, courseId",
+    pages: "key, courseId, url",
+    people: "key, courseId, id",
+    conferences: "id, courseId",
+    scheduleBlocks: "id, nrc, dayOfWeek",
+    courseAbsences: "courseId",
     meta: "key",
   });
   db.on("versionchange", () => {

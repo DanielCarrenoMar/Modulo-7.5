@@ -204,6 +204,60 @@ export function matchCoursesToScheduleBlocks(
   };
 }
 
+export interface ResolvedScheduleMetadata {
+  startTime: string;
+  endTime: string;
+  room: string | null;
+  nrc: string;
+  courseName: string;
+  professor: string | null;
+}
+
+/**
+ * Resolves the first matching schedule block metadata for a course on a specific calendar date ("YYYY-MM-DD").
+ * Returns null if the course has no class on that weekday or no schedule blocks match.
+ */
+export function resolveScheduleBlockForCourseDate(
+  course: CanvasCourse,
+  dateInput: string,
+  blocks: readonly ScheduleBlock[],
+): ResolvedScheduleMetadata | null {
+  if (blocks.length === 0) {
+    return null;
+  }
+  const dateMatch = dateInput.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!dateMatch) {
+    return null;
+  }
+  const { matchedBlocks } = matchCoursesToScheduleBlocks([course], blocks);
+  if (matchedBlocks.length === 0) {
+    return null;
+  }
+
+  const year = Number.parseInt(dateMatch[1]!, 10);
+  const month = Number.parseInt(dateMatch[2]!, 10);
+  const day = Number.parseInt(dateMatch[3]!, 10);
+  const jsDay = new Date(year, month - 1, day).getDay(); // 0=Sun..6=Sat
+  const dayOfWeek = jsDay === 0 ? 7 : jsDay;
+
+  const sameDayBlock = [...matchedBlocks]
+    .sort((a, b) => a.startMinutes - b.startMinutes)
+    .find((block) => block.dayOfWeek === dayOfWeek);
+
+  if (!sameDayBlock) {
+    return null;
+  }
+
+  return {
+    startTime: sameDayBlock.startTime,
+    endTime: sameDayBlock.endTime,
+    room: sameDayBlock.room,
+    nrc: sameDayBlock.nrc,
+    courseName: sameDayBlock.canvasCourseName || sameDayBlock.courseName,
+    professor: sameDayBlock.professor,
+  };
+}
+
 /**
  * Resolves the scheduled start time ("HH:MM") for a course on a specific calendar date ("YYYY-MM-DD").
  * Returns `exactDayStartTime` when the course has a class on that weekday, and `earliestStartTime`

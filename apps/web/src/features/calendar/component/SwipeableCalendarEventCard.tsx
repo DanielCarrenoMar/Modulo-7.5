@@ -1,5 +1,20 @@
-import { formatCalendarAttachmentsLabel, type CalendarDeadlineEvent } from "@modulo7/shared";
-import { CalendarBlank, CaretRight, Paperclip, Percent, Timer, Trash } from "@phosphor-icons/react";
+import {
+  formatCalendarAttachmentsLabel,
+  type CalendarDeadlineEvent,
+  type ResolvedScheduleMetadata,
+} from "@modulo7/shared";
+import {
+  CalendarBlank,
+  CaretRight,
+  ChalkboardTeacher,
+  Clock,
+  Hash,
+  MapPin,
+  Paperclip,
+  Percent,
+  Timer,
+  Trash,
+} from "@phosphor-icons/react";
 import {
   useEffect,
   useRef,
@@ -15,6 +30,7 @@ interface SwipeableCalendarEventCardProps {
   formattedDueDate: string;
   daysRemaining: number | null;
   daysRemainingLabel: string | null;
+  scheduleInfo?: ResolvedScheduleMetadata | null;
   onDelete: (event: CalendarDeadlineEvent) => void;
 }
 
@@ -40,6 +56,7 @@ export function SwipeableCalendarEventCard({
   formattedDueDate,
   daysRemaining,
   daysRemainingLabel,
+  scheduleInfo,
   onDelete,
 }: SwipeableCalendarEventCardProps) {
   const { pathname, search } = useLocation();
@@ -232,6 +249,40 @@ export function SwipeableCalendarEventCard({
                 <p className="text-base leading-snug font-bold text-[var(--text-primary)]">
                   {event.title}
                 </p>
+
+                {scheduleInfo ? (
+                  <div
+                    data-testid={`calendar-schedule-meta-${event.uid}`}
+                    className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[var(--text-secondary)]"
+                  >
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                      <Clock weight="bold" aria-hidden="true" className="h-3 w-3 shrink-0" />
+                      <span>
+                        {scheduleInfo.startTime}–{scheduleInfo.endTime}
+                      </span>
+                    </span>
+                    {scheduleInfo.room ? (
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                        <MapPin weight="bold" aria-hidden="true" className="h-3 w-3 shrink-0" />
+                        <span>{scheduleInfo.room}</span>
+                      </span>
+                    ) : null}
+                    <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
+                      <Hash weight="bold" aria-hidden="true" className="h-3 w-3 shrink-0" />
+                      <span>{scheduleInfo.nrc}</span>
+                    </span>
+                    {scheduleInfo.professor ? (
+                      <span className="inline-flex min-w-0 items-center gap-1">
+                        <ChalkboardTeacher
+                          weight="bold"
+                          aria-hidden="true"
+                          className="h-3 w-3 shrink-0"
+                        />
+                        <span className="truncate">{scheduleInfo.professor}</span>
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
 
               <div className="flex min-w-0 items-center justify-between gap-2">

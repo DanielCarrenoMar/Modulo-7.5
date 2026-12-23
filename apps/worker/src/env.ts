@@ -13,6 +13,8 @@ export interface WorkerEnv {
   GOOGLE_REDIRECT_URI?: string;
   GOOGLE_CLOUD_PROJECT_ID?: string;
   TOKEN_ENCRYPTION_KEY?: string;
+  GITHUB_FEEDBACK_TOKEN?: string;
+  GITHUB_FEEDBACK_REPO?: string;
 }
 
 export interface WebPushDispatchMessage {

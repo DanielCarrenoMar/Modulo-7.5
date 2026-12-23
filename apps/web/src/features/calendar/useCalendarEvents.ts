@@ -217,6 +217,7 @@ export function useCalendarEvents() {
     strategy,
     favoriteCourses: favoriteCoursesQuery.data ?? [],
     courseColorById,
+    scheduleBlocks,
     isLoading,
     saveEventEdit,
     createCustomEvent,

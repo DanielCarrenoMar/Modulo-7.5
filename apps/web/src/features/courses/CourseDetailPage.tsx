@@ -13,6 +13,7 @@ import {
 import {
   ArrowUpRight,
   Books,
+  CalendarX,
   CheckSquare,
   DownloadSimple,
   House,
@@ -96,6 +97,7 @@ import {
   resolveCourseColor,
 } from "../../lib/domain/courseVisuals.ts";
 import { PaletteColorPickerModal } from "../settings/appearance/component/PaletteColorPickerModal.tsx";
+import { CourseAbsencesModal } from "./component/CourseAbsencesModal.tsx";
 import { ExternalRedirectCard } from "./component/ExternalRedirectCard.tsx";
 import { ModuleGroupCard } from "./component/ModuleGroupCard.tsx";
 import { SanitizedHtml } from "./component/SanitizedHtml.tsx";
@@ -625,6 +627,7 @@ export function CourseDetailPage() {
   const toggleFavoriteMutation = useToggleFavoriteCourseMutation(token);
   const updateCourseColorMutation = useUpdateCourseColorMutation(token);
   const [isColorPickerOpen, setIsColorPickerOpen] = useState(false);
+  const [isAbsencesModalOpen, setIsAbsencesModalOpen] = useState(false);
 
   const isCourseFavorite = favoritesQuery.data
     ? favoritesQuery.data.some((item) => item.id === courseId)
@@ -653,6 +656,14 @@ export function CourseDetailPage() {
             course: courseQuery.data,
             nextFavorite: !isCourseFavorite,
           });
+        },
+      },
+      {
+        id: "course-absences",
+        label: "Faltas",
+        icon: <CalendarX size={18} weight="bold" />,
+        onSelect: () => {
+          setIsAbsencesModalOpen(true);
         },
       },
       {
@@ -1111,6 +1122,17 @@ export function CourseDetailPage() {
                     ))}
                   </div>
                 )
+              ) : null}
+
+              {isAbsencesModalOpen ? (
+                <CourseAbsencesModal
+                  courseId={courseId}
+                  courseName={courseQuery.data?.name ?? `Curso ${courseId}`}
+                  course={courseQuery.data}
+                  onClose={() => {
+                    setIsAbsencesModalOpen(false);
+                  }}
+                />
               ) : null}
 
               {isColorPickerOpen ? (

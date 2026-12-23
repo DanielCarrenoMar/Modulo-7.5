@@ -295,9 +295,15 @@ export async function deleteCalendarEventOnWorker(
   );
 }
 
+export interface RemoteCourseAbsenceEntry {
+  count: number;
+  updatedAt: string;
+}
+
 export interface GlobalStatePayload {
   expandedModules?: Record<string, number[]>;
   recentFiles?: RecentFileEntry[];
+  courseAbsences?: Record<string, RemoteCourseAbsenceEntry>;
 }
 
 export interface GlobalStateSyncResponse {
@@ -343,4 +349,52 @@ export async function deleteScheduleOnWorker(
     token,
     "DELETE",
   );
+}
+
+export type FeedbackType = "bug" | "mejora" | "idea";
+
+export interface FeedbackSubmissionPayload {
+  type: FeedbackType;
+  title: string;
+  description: string;
+  metadata?: {
+    appVersion?: string;
+    platform?: string;
+    userAgent?: string;
+  };
+}
+
+export interface FeedbackSubmissionResponse {
+  ok: boolean;
+  issue: {
+    number: number;
+    url: string;
+    title: string;
+  };
+}
+
+export async function submitFeedbackOnWorker(
+  token: string,
+  payload: FeedbackSubmissionPayload,
+): Promise<FeedbackSubmissionResponse> {
+  const response = await fetch(`${getWorkerBaseUrl()}/feedback`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const data = (await response.json().catch(() => null)) as
+    | (FeedbackSubmissionResponse & { error?: string })
+    | { error?: string }
+    | null;
+
+  if (!response.ok) {
+    throw new Error(data?.error || `Error al enviar sugerencia (${response.status}).`);
+  }
+
+  return data as FeedbackSubmissionResponse;
 }

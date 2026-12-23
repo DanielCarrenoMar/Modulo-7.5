@@ -20,6 +20,79 @@ import {
 } from "./scheduleSync.ts";
 
 const VALID_NRC_PATTERN = /^\d{4,5}$/;
+const WEEKS_PER_MONTH = 4;
+const WEEKS_PER_SEMESTER = 15;
+const ABSENCE_LIMIT_RATIO = 0.25;
+
+export type CourseAbsenceStatus = "no_schedule" | "normal" | "warning" | "exceeded";
+
+export interface CourseAbsenceStats {
+  hasSchedule: boolean;
+  classesPerWeek: number;
+  monthlyClasses: number;
+  semesterClasses: number;
+  maxAbsences25: number;
+  absences: number;
+  percentOfSemester: number;
+  percentOfLimit: number;
+  status: CourseAbsenceStatus;
+}
+
+/**
+ * Calculates monthly and 15-week semester attendance totals and the fixed 25% absence cap
+ * from a course's matched weekly schedule blocks.
+ */
+export function calculateCourseAbsenceStats(
+  course: Pick<CanvasCourse, "id" | "course_code" | "name">,
+  scheduleBlocks: readonly ScheduleBlock[] | undefined,
+  currentAbsences: number,
+): CourseAbsenceStats {
+  const safeAbsences = Math.max(0, Math.floor(currentAbsences));
+  const blocks = scheduleBlocks ?? [];
+  const matched =
+    blocks.length > 0 ? matchCoursesToScheduleBlocks([course as CanvasCourse], blocks) : null;
+  const classesPerWeek = matched?.matchedBlocks.length ?? 0;
+
+  if (classesPerWeek === 0) {
+    return {
+      hasSchedule: false,
+      classesPerWeek: 0,
+      monthlyClasses: 0,
+      semesterClasses: 0,
+      maxAbsences25: 0,
+      absences: safeAbsences,
+      percentOfSemester: 0,
+      percentOfLimit: 0,
+      status: "no_schedule",
+    };
+  }
+
+  const monthlyClasses = classesPerWeek * WEEKS_PER_MONTH;
+  const semesterClasses = classesPerWeek * WEEKS_PER_SEMESTER;
+  const maxAbsences25 = Math.floor(semesterClasses * ABSENCE_LIMIT_RATIO);
+  const percentOfSemester = (safeAbsences / semesterClasses) * 100;
+  const percentOfLimit =
+    maxAbsences25 > 0 ? (safeAbsences / maxAbsences25) * 100 : safeAbsences > 0 ? 100 : 0;
+
+  let status: CourseAbsenceStatus = "normal";
+  if (safeAbsences > maxAbsences25 || percentOfSemester > ABSENCE_LIMIT_RATIO * 100) {
+    status = "exceeded";
+  } else if (safeAbsences > 0 && (percentOfSemester >= 18 || safeAbsences >= maxAbsences25 - 1)) {
+    status = "warning";
+  }
+
+  return {
+    hasSchedule: true,
+    classesPerWeek,
+    monthlyClasses,
+    semesterClasses,
+    maxAbsences25,
+    absences: safeAbsences,
+    percentOfSemester,
+    percentOfLimit,
+    status,
+  };
+}
 
 /**
  * Resolves a single display NRC for a course.

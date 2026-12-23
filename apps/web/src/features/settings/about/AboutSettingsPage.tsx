@@ -3,6 +3,7 @@ import { PageLayout } from "../../../app/layout/PageLayout.tsx";
 import { Card } from "../../../component/Card.tsx";
 import { Modulo7Logo } from "../../../component/Modulo7Logo.tsx";
 import { SettingsGroup, SettingsIconBadge, SettingsNavRow } from "../component/SettingsShared.tsx";
+import { FeedbackFormCard } from "./FeedbackFormCard.tsx";
 
 const APP_VERSION = "v1.0.0";
 const REPOSITORY_URL = "https://github.com/DanielCarrenoMar/Modulo-7.5";
@@ -77,6 +78,8 @@ export function AboutSettingsPage() {
           </div>
         ))}
       </SettingsGroup>
+
+      <FeedbackFormCard appVersion={APP_VERSION} />
 
       <SettingsGroup title="Código fuente">
         <a

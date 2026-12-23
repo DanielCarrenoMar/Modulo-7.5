@@ -57,9 +57,15 @@ export interface StoredRecentFileEntry {
   openedAt: string;
 }
 
+export interface StoredCourseAbsenceEntry {
+  count: number;
+  updatedAt: string;
+}
+
 export interface StoredGlobalState {
   expandedModules?: Record<string, number[]>;
   recentFiles?: StoredRecentFileEntry[];
+  courseAbsences?: Record<string, StoredCourseAbsenceEntry>;
 }
 
 export interface StoredUserRecord {

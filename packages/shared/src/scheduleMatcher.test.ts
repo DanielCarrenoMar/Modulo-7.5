@@ -3,6 +3,7 @@ import {
   applyScheduleTimesToCalendarEvents,
   extractCourseNrcs,
   matchCoursesToScheduleBlocks,
+  resolveScheduleBlockForCourseDate,
   resolveScheduleTimeForCourseDate,
 } from "./scheduleMatcher.ts";
 import type { CanvasCourse } from "./types/canvas.ts";
@@ -102,6 +103,27 @@ describe("resolveScheduleTimeForCourseDate", () => {
       exactDayStartTime: null,
       earliestStartTime: "08:00",
     });
+  });
+});
+
+describe("resolveScheduleBlockForCourseDate", () => {
+  it("returns full schedule metadata including professor for a matching weekday", () => {
+    const course: CanvasCourse = {
+      id: 1,
+      name: "Inteligencia Artificial",
+      course_code: "16570",
+    };
+
+    expect(resolveScheduleBlockForCourseDate(course, "2026-12-21", SAMPLE_BLOCKS)).toEqual({
+      startTime: "08:00",
+      endTime: "09:50",
+      room: "LBDAT",
+      nrc: "16570",
+      courseName: "Inteligencia Artificial",
+      professor: "Lárez Mata, Jesús José",
+    });
+
+    expect(resolveScheduleBlockForCourseDate(course, "2026-12-22", SAMPLE_BLOCKS)).toBeNull();
   });
 });
 

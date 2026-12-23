@@ -1,8 +1,10 @@
 import {
   formatCalendarCardDueDate,
   formatCalendarDaysRemaining,
+  formatUtcMinus4DateInput,
   getCalendarDaysRemaining,
   groupCalendarEventsByWeek,
+  resolveScheduleBlockForCourseDate,
 } from "@modulo7/shared";
 import { Plus, SlidersHorizontal } from "@phosphor-icons/react";
 import { useState } from "react";
@@ -46,6 +48,7 @@ export function CalendarPage() {
     nowMs,
     favoriteCourses,
     courseColorById,
+    scheduleBlocks,
     isLoading,
     invalidateCustomEvents,
     refreshCalendarEvents,
@@ -277,6 +280,23 @@ export function CalendarPage() {
                       const daysRemaining = getCalendarDaysRemaining(event.dueAt, nowMs);
                       const daysRemainingLabel =
                         daysRemaining !== null ? formatCalendarDaysRemaining(daysRemaining) : null;
+                      const eventDateInput = formatUtcMinus4DateInput(event.dueAt);
+                      const matchedCourse =
+                        event.courseId > 0
+                          ? (favoriteCourses.find((course) => course.id === event.courseId) ?? {
+                              id: event.courseId,
+                              name: event.courseName,
+                              course_code: "",
+                            })
+                          : null;
+                      const scheduleInfo =
+                        matchedCourse && eventDateInput && scheduleBlocks.length > 0
+                          ? resolveScheduleBlockForCourseDate(
+                              matchedCourse,
+                              eventDateInput,
+                              scheduleBlocks,
+                            )
+                          : null;
 
                       return (
                         <li key={event.uid} className="md:h-full">
@@ -285,6 +305,7 @@ export function CalendarPage() {
                             formattedDueDate={formattedDueDate}
                             daysRemaining={daysRemaining}
                             daysRemainingLabel={daysRemainingLabel}
+                            scheduleInfo={scheduleInfo}
                             onDelete={requestDeleteEvent}
                           />
                         </li>
