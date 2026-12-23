@@ -1,4 +1,9 @@
-import type { ScheduleBlock, ScheduleImportMeta } from "@modulo7/shared";
+import type {
+  CustomScheduleBlock,
+  ScheduleBlock,
+  ScheduleCustomization,
+  ScheduleImportMeta,
+} from "@modulo7/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
 import { getStoredServerSyncEnabled } from "../../lib/ui/preferences/preferencesStore.ts";
@@ -34,6 +39,41 @@ function isRemoteNewer(remoteUpdatedAt: string | null, localUpdatedAt: string | 
   return remoteMs > localMs;
 }
 
+function hasSyncableScheduleData(snapshot: ScheduleLocalSnapshot): boolean {
+  return Boolean(
+    snapshot.meta ||
+      snapshot.blocks.length > 0 ||
+      snapshot.customBlocks.length > 0,
+  );
+}
+
+function pushSnapshotInBackground(
+  token: string,
+  snapshot: ScheduleLocalSnapshot,
+  remoteRepository: RemoteScheduleRepository,
+): void {
+  if (!snapshot.updatedAt) {
+    return;
+  }
+  void remoteRepository
+    .upsert(token, {
+      meta: snapshot.meta,
+      blocks: snapshot.blocks,
+      customBlocks: snapshot.customBlocks,
+      customization: snapshot.customization,
+      updatedAt: snapshot.updatedAt,
+      deletedAt: null,
+    })
+    .then(async (response) => {
+      if (response.synced) {
+        await localScheduleRepository.markSynced();
+      }
+    })
+    .catch(() => {
+      // Keep pendingSync=true so the next sync retries.
+    });
+}
+
 export interface SaveScheduleOptimisticallyInput {
   blocks: readonly ScheduleBlock[];
   meta: ScheduleImportMeta;
@@ -61,21 +101,79 @@ export async function saveScheduleOptimistically({
   queryClient?.setQueryData<ScheduleLocalSnapshot>(SCHEDULE_QUERY_KEY, snapshot);
 
   if (shouldSyncRemote && getNavigatorOnline()) {
-    void remoteRepository
-      .upsert(token, {
-        meta,
-        blocks: [...blocks],
-        updatedAt,
-        deletedAt: null,
-      })
-      .then(async (response) => {
-        if (response.synced) {
-          await localScheduleRepository.markSynced();
-        }
-      })
-      .catch(() => {
-        // Keep pendingSync=true so the next sync retries.
-      });
+    pushSnapshotInBackground(token, snapshot, remoteRepository);
+  }
+
+  return snapshot;
+}
+
+export interface SaveCustomBlocksOptimisticallyInput {
+  customBlocks: readonly CustomScheduleBlock[];
+  token: string;
+  queryClient?: QueryClient;
+  serverSyncEnabled?: boolean;
+  remoteRepository?: RemoteScheduleRepository;
+}
+
+export async function saveCustomBlocksOptimistically({
+  customBlocks,
+  token,
+  queryClient,
+  serverSyncEnabled = getStoredServerSyncEnabled(),
+  remoteRepository = remoteScheduleRepository,
+}: SaveCustomBlocksOptimisticallyInput): Promise<ScheduleLocalSnapshot> {
+  const updatedAt = new Date().toISOString();
+  const shouldSyncRemote = Boolean(serverSyncEnabled && token);
+  const snapshot = await localScheduleRepository.saveCustomBlocks(customBlocks, {
+    updatedAt,
+    pendingSync: shouldSyncRemote,
+  });
+
+  queryClient?.setQueryData<ScheduleLocalSnapshot>(SCHEDULE_QUERY_KEY, snapshot);
+
+  if (shouldSyncRemote && getNavigatorOnline()) {
+    pushSnapshotInBackground(token, snapshot, remoteRepository);
+  }
+
+  return snapshot;
+}
+
+export interface SaveScheduleCustomizationOptimisticallyInput {
+  customization: ScheduleCustomization;
+  token: string;
+  queryClient?: QueryClient;
+  serverSyncEnabled?: boolean;
+  remoteRepository?: RemoteScheduleRepository;
+}
+
+export async function saveScheduleCustomizationOptimistically({
+  customization,
+  token,
+  queryClient,
+  serverSyncEnabled = getStoredServerSyncEnabled(),
+  remoteRepository = remoteScheduleRepository,
+}: SaveScheduleCustomizationOptimisticallyInput): Promise<ScheduleLocalSnapshot> {
+  const updatedAt = new Date().toISOString();
+  const shouldSyncRemote = Boolean(serverSyncEnabled && token);
+
+  queryClient?.setQueryData<ScheduleLocalSnapshot>(SCHEDULE_QUERY_KEY, (prev) =>
+    prev ? { ...prev, customization, updatedAt, pendingSync: shouldSyncRemote } : prev,
+  );
+
+  const snapshot = await localScheduleRepository.saveCustomization(customization, {
+    updatedAt,
+    pendingSync: shouldSyncRemote,
+  });
+
+  queryClient?.setQueryData<ScheduleLocalSnapshot>(SCHEDULE_QUERY_KEY, (prev) => {
+    if (prev?.updatedAt && isRemoteNewer(prev.updatedAt, snapshot.updatedAt)) {
+      return prev;
+    }
+    return snapshot;
+  });
+
+  if (shouldSyncRemote && getNavigatorOnline()) {
+    pushSnapshotInBackground(token, snapshot, remoteRepository);
   }
 
   return snapshot;
@@ -153,10 +251,12 @@ export async function syncScheduleWithWorker(
             await localScheduleRepository.markSynced();
             return { ...localSnapshot, pendingSync: false };
           }
-        } else if (localSnapshot.meta && localSnapshot.blocks.length > 0 && localSnapshot.updatedAt) {
+        } else if (localSnapshot.updatedAt) {
           const response = await remoteRepository.upsert(token, {
             meta: localSnapshot.meta,
             blocks: localSnapshot.blocks,
+            customBlocks: localSnapshot.customBlocks,
+            customization: localSnapshot.customization,
             updatedAt: localSnapshot.updatedAt,
             deletedAt: null,
           });
@@ -176,11 +276,13 @@ export async function syncScheduleWithWorker(
       const remoteSchedule = remote.schedule;
       if (!remoteSchedule) {
         // Remote is empty: push local schedule if present and not deleted.
-        if (localSnapshot.meta && localSnapshot.blocks.length > 0 && !localSnapshot.deletedAt) {
+        if (hasSyncableScheduleData(localSnapshot) && !localSnapshot.deletedAt) {
           const updatedAt = localSnapshot.updatedAt ?? new Date().toISOString();
           await remoteRepository.upsert(token, {
             meta: localSnapshot.meta,
             blocks: localSnapshot.blocks,
+            customBlocks: localSnapshot.customBlocks,
+            customization: localSnapshot.customization,
             updatedAt,
             deletedAt: null,
           });
@@ -197,22 +299,28 @@ export async function syncScheduleWithWorker(
             pendingSync: false,
           });
         }
-        if (remoteSchedule.meta && remoteSchedule.blocks.length > 0) {
-          return localScheduleRepository.save(remoteSchedule.blocks, remoteSchedule.meta, {
+        return localScheduleRepository.save(
+          remoteSchedule.blocks,
+          remoteSchedule.meta,
+          {
+            customBlocks: remoteSchedule.customBlocks ?? [],
+            customization: remoteSchedule.customization,
             updatedAt: remoteSchedule.updatedAt,
             pendingSync: false,
-          });
-        }
+          },
+        );
       } else if (
         localSnapshot.updatedAt &&
         isRemoteNewer(localSnapshot.updatedAt, remoteSchedule.updatedAt)
       ) {
         if (localSnapshot.deletedAt) {
           await remoteRepository.remove(token, localSnapshot.deletedAt);
-        } else if (localSnapshot.meta && localSnapshot.blocks.length > 0) {
+        } else {
           await remoteRepository.upsert(token, {
             meta: localSnapshot.meta,
             blocks: localSnapshot.blocks,
+            customBlocks: localSnapshot.customBlocks,
+            customization: localSnapshot.customization,
             updatedAt: localSnapshot.updatedAt,
             deletedAt: null,
           });

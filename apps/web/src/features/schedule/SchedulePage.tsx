@@ -1,26 +1,72 @@
-import { matchCoursesToScheduleBlocks } from "@modulo7/shared";
-import { UploadSimple, Warning } from "@phosphor-icons/react";
-import { useMemo, useState } from "react";
+import {
+  cloneDefaultScheduleCustomization,
+  matchCoursesToScheduleBlocks,
+  SCHEDULE_DAY_LABELS,
+  type CustomScheduleBlock,
+  type ScheduleCustomization,
+  type ScheduleDayOfWeek,
+} from "@modulo7/shared";
+import { PaintBrush, Plus, ShareNetwork, UploadSimple, Warning, X } from "@phosphor-icons/react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { PageLayout } from "../../app/layout/PageLayout.tsx";
+import { Button } from "../../component/Button.tsx";
 import { Card } from "../../component/Card.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
 import { usePat } from "../../lib/auth/canvasSession.ts";
-import { useFavoriteCourses } from "../../lib/canvas/canvasService.ts";
+import { useFavoriteCourses, useUserColors } from "../../lib/canvas/canvasService.ts";
+import { resolveCourseColor } from "../../lib/domain/courseVisuals.ts";
+import { useCourseColorsPreference } from "../../lib/ui/preferences/preferencesStore.ts";
+import { toast } from "../../lib/ui/toast/toastStore.ts";
 import { useAllCourses } from "../courses/coursesService.ts";
+import {
+  CustomScheduleBlockModal,
+  type CustomScheduleBlockInitialSlot,
+} from "./component/CustomScheduleBlockModal.tsx";
+import { ScheduleCustomizationModal } from "./component/ScheduleCustomizationModal.tsx";
 import { SchedulePdfImportPanel } from "./component/SchedulePdfImportPanel.tsx";
-import { WeeklyScheduleGrid } from "./component/WeeklyScheduleGrid.tsx";
-import { useCurrentScheduleTime, useScheduleData } from "./scheduleService.ts";
+import {
+  WeeklyScheduleGrid,
+  type ScheduleSlotSelection,
+} from "./component/WeeklyScheduleGrid.tsx";
+import {
+  exportScheduleToPngBlob,
+  shareOrDownloadSchedulePng,
+} from "./scheduleImageExporter.ts";
+import {
+  useCurrentScheduleTime,
+  useDeleteCustomScheduleBlockMutation,
+  useSaveCustomScheduleBlockMutation,
+  useSaveScheduleCustomizationMutation,
+  useScheduleData,
+} from "./scheduleService.ts";
 
 export function SchedulePage() {
   const token = usePat() ?? "";
   const scheduleQuery = useScheduleData();
   const favoritesQuery = useFavoriteCourses(token);
   const allCoursesQuery = useAllCourses(token);
+  const colorsQuery = useUserColors(token);
+  const localCourseColors = useCourseColorsPreference();
   const currentTime = useCurrentScheduleTime();
+
+  const saveCustomBlockMutation = useSaveCustomScheduleBlockMutation(token);
+  const deleteCustomBlockMutation = useDeleteCustomScheduleBlockMutation(token);
+  const saveCustomizationMutation = useSaveScheduleCustomizationMutation(token);
+
   const [showReplacePanel, setShowReplacePanel] = useState(false);
+  const [showCustomizationModal, setShowCustomizationModal] = useState(false);
+  const [customBlockModalOpen, setCustomBlockModalOpen] = useState(false);
+  const [editingCustomBlock, setEditingCustomBlock] = useState<CustomScheduleBlock | null>(null);
+  const [initialSlot, setInitialSlot] = useState<CustomScheduleBlockInitialSlot | null>(null);
+  const [isCreatingBlockMode, setIsCreatingBlockMode] = useState(false);
+  const [selectionStart, setSelectionStart] = useState<ScheduleSlotSelection | null>(null);
+  const [isExportingPng, setIsExportingPng] = useState(false);
+  const gridRef = useRef<HTMLDivElement | null>(null);
 
   const meta = scheduleQuery.data?.meta ?? null;
   const blocks = scheduleQuery.data?.blocks ?? [];
+  const customBlocks = scheduleQuery.data?.customBlocks ?? [];
+  const customization = scheduleQuery.data?.customization ?? cloneDefaultScheduleCustomization();
 
   const targetCourses = useMemo(() => {
     const favorites = favoritesQuery.data ?? [];
@@ -35,50 +81,210 @@ export function SchedulePage() {
     [targetCourses, blocks],
   );
 
+  const customColors = colorsQuery.data?.custom_colors;
+  const getCourseColor = useCallback(
+    (courseId: number) => resolveCourseColor(courseId, customColors, localCourseColors),
+    [customColors, localCourseColors],
+  );
+
+  const hasPdfSchedule = Boolean(meta && blocks.length > 0);
+  const hasAnyGridBlocks = matchResult.matchedBlocks.length > 0 || customBlocks.length > 0;
   const isLoading = scheduleQuery.isLoading;
+
+  const formatHour = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
+
+  const startCreatingBlockSelection = () => {
+    setShowReplacePanel(false);
+    setEditingCustomBlock(null);
+    setInitialSlot(null);
+    setSelectionStart(null);
+    setIsCreatingBlockMode(true);
+  };
+
+  const cancelCreatingBlockSelection = () => {
+    setIsCreatingBlockMode(false);
+    setSelectionStart(null);
+  };
+
+  const handleSelectSlot = (dayOfWeek: ScheduleDayOfWeek, hour: number) => {
+    if (!selectionStart || selectionStart.dayOfWeek !== dayOfWeek) {
+      setSelectionStart({ dayOfWeek, hour });
+      return;
+    }
+
+    const startHour = Math.min(selectionStart.hour, hour);
+    const endHour = Math.min(23, Math.max(selectionStart.hour, hour) + 1);
+    const startTime = formatHour(startHour);
+    const endTime = endHour <= startHour ? "23:59" : formatHour(endHour);
+
+    setIsCreatingBlockMode(false);
+    setSelectionStart(null);
+    setEditingCustomBlock(null);
+    setInitialSlot({ dayOfWeek, startTime, endTime });
+    setCustomBlockModalOpen(true);
+  };
+
+  const openNewCustomBlockModal = () => {
+    setEditingCustomBlock(null);
+    setInitialSlot(null);
+    setCustomBlockModalOpen(true);
+  };
+
+  const openEditCustomBlockModal = (block: CustomScheduleBlock) => {
+    setEditingCustomBlock(block);
+    setInitialSlot(null);
+    setCustomBlockModalOpen(true);
+  };
+
+  const handleSaveCustomBlock = (block: CustomScheduleBlock) => {
+    saveCustomBlockMutation.mutate(block, {
+      onSuccess: () => {
+        setCustomBlockModalOpen(false);
+        setEditingCustomBlock(null);
+        setInitialSlot(null);
+      },
+    });
+  };
+
+  const handleDeleteCustomBlock = (blockId: string) => {
+    deleteCustomBlockMutation.mutate(blockId, {
+      onSuccess: () => {
+        setCustomBlockModalOpen(false);
+        setEditingCustomBlock(null);
+        setInitialSlot(null);
+      },
+    });
+  };
+
+  const handleCustomizationChange = (next: ScheduleCustomization) => {
+    saveCustomizationMutation.mutate(next);
+  };
+
+  const handleSharePng = async () => {
+    if (isExportingPng) {
+      return;
+    }
+    setIsExportingPng(true);
+    try {
+      const { blob } = await exportScheduleToPngBlob({
+        blocks: matchResult.matchedBlocks,
+        customBlocks,
+        customization,
+        getCourseColor,
+        sourceElement: gridRef.current,
+      });
+      const result = await shareOrDownloadSchedulePng(blob, "horario.png");
+      if (result === "downloaded") {
+        toast.info("Horario descargado como imagen PNG.");
+      }
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "No se pudo exportar el horario como PNG.",
+      );
+    } finally {
+      setIsExportingPng(false);
+    }
+  };
 
   return (
     <PageLayout title="Horario" contentWidth="wide">
       {isLoading ? (
         <LoadingState label="Cargando horario..." />
-      ) : !meta || blocks.length === 0 ? (
-        <div className="mx-auto max-w-xl py-4">
+      ) : !hasPdfSchedule && customBlocks.length === 0 ? (
+        <div className="mx-auto max-w-xl space-y-4 py-4">
           <SchedulePdfImportPanel />
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button
+              variant="primary"
+              icon={<Plus weight="bold" className="h-4 w-4" />}
+              onClick={openNewCustomBlockModal}
+            >
+              Crear Bloque
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<PaintBrush weight="bold" className="h-4 w-4" />}
+              onClick={() => setShowCustomizationModal(true)}
+            >
+              Personalizar
+            </Button>
+          </div>
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-4 py-2.5">
-            <div className="min-w-0 text-xs text-[var(--text-secondary)]">
-              <span className="font-semibold text-[var(--text-primary)]">{meta.fileName}</span>
-              <span className="mx-1.5">·</span>
-              <span>
-                {matchResult.matchedCourseCount} materias vinculadas ({matchResult.matchedBlocks.length}{" "}
-                bloques)
-              </span>
-            </div>
-
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <button
               type="button"
+              disabled={isExportingPng || !hasAnyGridBlocks}
+              aria-label="Compartir horario como PNG"
+              title="Compartir horario"
+              onClick={() => {
+                void handleSharePng();
+              }}
+              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)] transition hover:border-[var(--text-primary)] hover:bg-[var(--text-primary)] hover:text-[var(--surface-card)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-[var(--surface-border)] disabled:hover:bg-[var(--surface-card)] disabled:hover:text-[var(--text-primary)]"
+            >
+              <ShareNetwork weight="bold" aria-hidden="true" className="h-4 w-4" />
+            </button>
+
+            <Button
+              variant="secondary"
+              icon={<UploadSimple weight="bold" className="h-4 w-4" />}
               onClick={() => {
                 setShowReplacePanel((prev) => !prev);
               }}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand-secondary)] hover:text-[var(--brand-secondary)]"
             >
-              <UploadSimple weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>{showReplacePanel ? "Cerrar" : "Reemplazar PDF"}</span>
-            </button>
+              {showReplacePanel ? "Cerrar" : meta ? "Reemplazar" : "Importar PDF"}
+            </Button>
+
+            <Button
+              variant="secondary"
+              icon={<PaintBrush weight="bold" className="h-4 w-4" />}
+              onClick={() => setShowCustomizationModal(true)}
+            >
+              Personalizar
+            </Button>
+
+            <Button
+              variant="primary"
+              icon={
+                isCreatingBlockMode ? (
+                  <X weight="bold" className="h-4 w-4" />
+                ) : (
+                  <Plus weight="bold" className="h-4 w-4" />
+                )
+              }
+              onClick={
+                isCreatingBlockMode ? cancelCreatingBlockSelection : startCreatingBlockSelection
+              }
+            >
+              {isCreatingBlockMode ? "Cancelar" : "Crear Bloque"}
+            </Button>
           </div>
+
+          {isCreatingBlockMode ? (
+            <div
+              role="status"
+              data-testid="schedule-create-block-banner"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--brand-primary)]/40 bg-[var(--brand-secondary-soft)]/40 px-3.5 py-2 text-xs text-[var(--text-primary)]"
+            >
+              <span>
+                {selectionStart
+                  ? `Inicio seleccionado: ${SCHEDULE_DAY_LABELS[selectionStart.dayOfWeek]} ${formatHour(selectionStart.hour)}. Pulsa la hora de fin.`
+                  : "Pulsa una hora en el calendario para elegir el inicio del nuevo bloque."}
+              </span>
+            </div>
+          ) : null}
 
           {showReplacePanel ? (
             <SchedulePdfImportPanel
-              hasExistingSchedule
+              hasExistingSchedule={hasPdfSchedule}
               onImported={() => {
                 setShowReplacePanel(false);
               }}
             />
           ) : null}
 
-          {matchResult.matchedBlocks.length === 0 ? (
+          {!hasAnyGridBlocks && meta ? (
             <Card className="flex items-start gap-3">
               <Warning
                 weight="fill"
@@ -97,10 +303,42 @@ export function SchedulePage() {
               </div>
             </Card>
           ) : (
-            <WeeklyScheduleGrid blocks={matchResult.matchedBlocks} currentTime={currentTime} />
+            <WeeklyScheduleGrid
+              gridRef={gridRef}
+              blocks={matchResult.matchedBlocks}
+              customBlocks={customBlocks}
+              currentTime={currentTime}
+              customization={customization}
+              getCourseColor={getCourseColor}
+              onSelectCustomBlock={openEditCustomBlockModal}
+              selectionMode={isCreatingBlockMode}
+              selectionStart={selectionStart}
+              onSelectSlot={handleSelectSlot}
+            />
           )}
         </div>
       )}
+
+      <CustomScheduleBlockModal
+        isOpen={customBlockModalOpen}
+        initialBlock={editingCustomBlock}
+        initialSlot={initialSlot}
+        isSaving={saveCustomBlockMutation.isPending || deleteCustomBlockMutation.isPending}
+        onClose={() => {
+          setCustomBlockModalOpen(false);
+          setEditingCustomBlock(null);
+          setInitialSlot(null);
+        }}
+        onSave={handleSaveCustomBlock}
+        onDelete={handleDeleteCustomBlock}
+      />
+
+      <ScheduleCustomizationModal
+        isOpen={showCustomizationModal}
+        customization={customization}
+        onChange={handleCustomizationChange}
+        onClose={() => setShowCustomizationModal(false)}
+      />
     </PageLayout>
   );
 }

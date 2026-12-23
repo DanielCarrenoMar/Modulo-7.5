@@ -1,4 +1,14 @@
-import type { ScheduleBlock, ScheduleDayOfWeek, ScheduleImportMeta } from "@modulo7/shared";
+import {
+  cloneDefaultScheduleCustomization,
+  hasDisallowedImagePayload,
+  MAX_CUSTOM_SCHEDULE_BLOCKS,
+  MAX_SCHEDULE_CUSTOMIZATION_BYTES,
+  sanitizeCustomScheduleBlocks,
+  sanitizeScheduleCustomization,
+  type ScheduleBlock,
+  type ScheduleDayOfWeek,
+  type ScheduleImportMeta,
+} from "@modulo7/shared";
 import { Hono } from "hono";
 import type { WorkerHonoEnv } from "../appEnv.ts";
 import { methodNotAllowed, requireCanvasAuth, requireStore } from "../middleware.ts";
@@ -128,6 +138,8 @@ scheduleRoutes.get("/", requireStore, requireCanvasAuth, async (c) => {
     schedule: {
       meta: record.meta,
       blocks: record.blocks,
+      customBlocks: record.customBlocks ?? [],
+      customization: record.customization ?? cloneDefaultScheduleCustomization(),
       updatedAt: record.updatedAt,
       deletedAt: record.deletedAt,
     },
@@ -160,6 +172,28 @@ scheduleRoutes.put("/", requireStore, requireCanvasAuth, async (c) => {
       ? body.deletedAt
       : null;
 
+  if (body.customization !== undefined) {
+    if (hasDisallowedImagePayload(body.customization)) {
+      return c.json({ error: "Images or external URLs are not allowed in schedule customization." }, 400);
+    }
+    const serializedCustomization = JSON.stringify(body.customization);
+    if (serializedCustomization.length > MAX_SCHEDULE_CUSTOMIZATION_BYTES) {
+      return c.json({ error: "Schedule customization payload is too large." }, 400);
+    }
+  }
+
+  if (body.customBlocks !== undefined) {
+    if (!Array.isArray(body.customBlocks)) {
+      return c.json({ error: "customBlocks must be an array." }, 400);
+    }
+    if (body.customBlocks.length > MAX_CUSTOM_SCHEDULE_BLOCKS) {
+      return c.json({ error: "Too many custom schedule blocks." }, 400);
+    }
+    if (hasDisallowedImagePayload(body.customBlocks)) {
+      return c.json({ error: "Images or external URLs are not allowed in custom blocks." }, 400);
+    }
+  }
+
   const rawBlocks = Array.isArray(body.blocks) ? body.blocks : [];
   const blocks: ScheduleBlock[] = [];
   for (const item of rawBlocks) {
@@ -169,8 +203,15 @@ scheduleRoutes.put("/", requireStore, requireCanvasAuth, async (c) => {
     }
   }
   const meta = incomingDeletedAt ? null : sanitizeScheduleMeta(body.meta, blocks);
+  const customBlocks = incomingDeletedAt ? [] : sanitizeCustomScheduleBlocks(body.customBlocks);
+  const customization = incomingDeletedAt
+    ? cloneDefaultScheduleCustomization()
+    : sanitizeScheduleCustomization(body.customization);
 
-  if (!incomingDeletedAt && (!meta || blocks.length === 0)) {
+  const hasCustomizationOrCustomBlocks =
+    body.customization !== undefined || customBlocks.length > 0;
+
+  if (!incomingDeletedAt && (!meta || blocks.length === 0) && !hasCustomizationOrCustomBlocks) {
     return c.json({ error: "A valid schedule meta and at least one block are required." }, 400);
   }
 
@@ -182,6 +223,8 @@ scheduleRoutes.put("/", requireStore, requireCanvasAuth, async (c) => {
       schedule: {
         meta: existing.meta,
         blocks: existing.blocks,
+        customBlocks: existing.customBlocks ?? [],
+        customization: existing.customization ?? cloneDefaultScheduleCustomization(),
         updatedAt: existing.updatedAt,
         deletedAt: existing.deletedAt,
       },
@@ -192,6 +235,8 @@ scheduleRoutes.put("/", requireStore, requireCanvasAuth, async (c) => {
     userId: auth.userId,
     meta,
     blocks: incomingDeletedAt ? [] : blocks,
+    customBlocks,
+    customization,
     updatedAt: incomingUpdatedAt,
     deletedAt: incomingDeletedAt,
   };
@@ -203,6 +248,8 @@ scheduleRoutes.put("/", requireStore, requireCanvasAuth, async (c) => {
     schedule: {
       meta: nextRecord.meta,
       blocks: nextRecord.blocks,
+      customBlocks: nextRecord.customBlocks,
+      customization: nextRecord.customization,
       updatedAt: nextRecord.updatedAt,
       deletedAt: nextRecord.deletedAt,
     },
@@ -231,6 +278,8 @@ scheduleRoutes.delete("/", requireStore, requireCanvasAuth, async (c) => {
       schedule: {
         meta: existing.meta,
         blocks: existing.blocks,
+        customBlocks: existing.customBlocks ?? [],
+        customization: existing.customization ?? cloneDefaultScheduleCustomization(),
         updatedAt: existing.updatedAt,
         deletedAt: existing.deletedAt,
       },
@@ -241,6 +290,8 @@ scheduleRoutes.delete("/", requireStore, requireCanvasAuth, async (c) => {
     userId: auth.userId,
     meta: null,
     blocks: [],
+    customBlocks: [],
+    customization: cloneDefaultScheduleCustomization(),
     updatedAt: effectiveTimestamp,
     deletedAt: effectiveTimestamp,
   };
@@ -252,6 +303,8 @@ scheduleRoutes.delete("/", requireStore, requireCanvasAuth, async (c) => {
     schedule: {
       meta: null,
       blocks: [],
+      customBlocks: [],
+      customization: tombstone.customization,
       updatedAt: tombstone.updatedAt,
       deletedAt: tombstone.deletedAt,
     },

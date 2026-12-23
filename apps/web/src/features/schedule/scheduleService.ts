@@ -2,7 +2,9 @@ import {
   extractCourseNrcs,
   matchCoursesToScheduleBlocks,
   type CanvasCourse,
+  type CustomScheduleBlock,
   type ScheduleBlock,
+  type ScheduleCustomization,
   type ScheduleDayOfWeek,
 } from "@modulo7/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,6 +17,8 @@ import {
 } from "./scheduleRepository.ts";
 import {
   clearScheduleOptimistically,
+  saveCustomBlocksOptimistically,
+  saveScheduleCustomizationOptimistically,
   saveScheduleOptimistically,
   SCHEDULE_QUERY_KEY,
 } from "./scheduleSync.ts";
@@ -155,6 +159,63 @@ export function useClearScheduleMutation(token: string) {
   return useMutation({
     mutationFn: async () =>
       clearScheduleOptimistically({
+        token,
+        queryClient,
+        serverSyncEnabled,
+      }),
+  });
+}
+
+export function useSaveCustomScheduleBlockMutation(token: string) {
+  const queryClient = useQueryClient();
+  const serverSyncEnabled = useServerSyncEnabled();
+
+  return useMutation({
+    mutationFn: async (block: CustomScheduleBlock) => {
+      const current = await localScheduleRepository.getSnapshot();
+      const existingIndex = current.customBlocks.findIndex((item) => item.id === block.id);
+      const nextBlocks = [...current.customBlocks];
+      if (existingIndex >= 0) {
+        nextBlocks[existingIndex] = block;
+      } else {
+        nextBlocks.push(block);
+      }
+      return saveCustomBlocksOptimistically({
+        customBlocks: nextBlocks,
+        token,
+        queryClient,
+        serverSyncEnabled,
+      });
+    },
+  });
+}
+
+export function useDeleteCustomScheduleBlockMutation(token: string) {
+  const queryClient = useQueryClient();
+  const serverSyncEnabled = useServerSyncEnabled();
+
+  return useMutation({
+    mutationFn: async (blockId: string) => {
+      const current = await localScheduleRepository.getSnapshot();
+      const nextBlocks = current.customBlocks.filter((item) => item.id !== blockId);
+      return saveCustomBlocksOptimistically({
+        customBlocks: nextBlocks,
+        token,
+        queryClient,
+        serverSyncEnabled,
+      });
+    },
+  });
+}
+
+export function useSaveScheduleCustomizationMutation(token: string) {
+  const queryClient = useQueryClient();
+  const serverSyncEnabled = useServerSyncEnabled();
+
+  return useMutation({
+    mutationFn: async (customization: ScheduleCustomization) =>
+      saveScheduleCustomizationOptimistically({
+        customization,
         token,
         queryClient,
         serverSyncEnabled,

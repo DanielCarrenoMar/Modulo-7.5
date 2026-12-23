@@ -1,16 +1,22 @@
-import type {
-  AppUpdateRecord,
-  CustomCalendarEvent,
-  PushPreferences,
-  ScheduleBlock,
-  ScheduleImportMeta,
-  WebPushSubscriptionPayload,
+import {
+  sanitizeCustomScheduleBlocks,
+  sanitizeScheduleCustomization,
+  type AppUpdateRecord,
+  type CustomCalendarEvent,
+  type CustomScheduleBlock,
+  type PushPreferences,
+  type ScheduleBlock,
+  type ScheduleCustomization,
+  type ScheduleImportMeta,
+  type WebPushSubscriptionPayload,
 } from "@modulo7/shared";
 
 export interface StoredUserScheduleRecord {
   userId: string;
   meta: ScheduleImportMeta | null;
   blocks: ScheduleBlock[];
+  customBlocks?: CustomScheduleBlock[];
+  customization?: ScheduleCustomization;
   courseCredits?: Record<string, number>;
   updatedAt: string;
   deletedAt: string | null;
@@ -211,6 +217,8 @@ interface D1UserScheduleRow {
   unique_nrcs: number;
   page_count: number;
   blocks_json: string;
+  custom_blocks_json?: string;
+  customization_json?: string;
   course_credits_json?: string;
   updated_at: string;
   deleted_at: string | null;
@@ -218,6 +226,8 @@ interface D1UserScheduleRow {
 
 function mapUserScheduleRow(row: D1UserScheduleRow): StoredUserScheduleRecord {
   const blocks = parseJsonField<ScheduleBlock[]>(row.blocks_json, []);
+  const customBlocksRaw = parseJsonField<unknown>(row.custom_blocks_json, []);
+  const customizationRaw = parseJsonField<unknown>(row.customization_json, {});
   const courseCredits = parseJsonField<Record<string, number>>(row.course_credits_json, {});
   const hasMeta = !row.deleted_at && row.file_name.trim().length > 0;
   return {
@@ -232,6 +242,8 @@ function mapUserScheduleRow(row: D1UserScheduleRow): StoredUserScheduleRecord {
         }
       : null,
     blocks: Array.isArray(blocks) ? blocks : [],
+    customBlocks: sanitizeCustomScheduleBlocks(customBlocksRaw),
+    customization: sanitizeScheduleCustomization(customizationRaw),
     courseCredits: courseCredits && typeof courseCredits === "object" ? courseCredits : {},
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at ?? null,
@@ -673,8 +685,8 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
         .prepare(
           `INSERT INTO user_schedules (
             user_id, file_name, imported_at, total_blocks, unique_nrcs, page_count,
-            blocks_json, course_credits_json, updated_at, deleted_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            blocks_json, custom_blocks_json, customization_json, course_credits_json, updated_at, deleted_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(user_id) DO UPDATE SET
             file_name = excluded.file_name,
             imported_at = excluded.imported_at,
@@ -682,6 +694,8 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
             unique_nrcs = excluded.unique_nrcs,
             page_count = excluded.page_count,
             blocks_json = excluded.blocks_json,
+            custom_blocks_json = excluded.custom_blocks_json,
+            customization_json = excluded.customization_json,
             course_credits_json = excluded.course_credits_json,
             updated_at = excluded.updated_at,
             deleted_at = excluded.deleted_at`,
@@ -694,6 +708,8 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
           record.meta?.uniqueNrcs ?? 0,
           record.meta?.pageCount ?? 0,
           JSON.stringify(record.blocks),
+          JSON.stringify(record.customBlocks ?? []),
+          JSON.stringify(record.customization ?? {}),
           JSON.stringify(record.courseCredits ?? {}),
           record.updatedAt,
           record.deletedAt ?? null,

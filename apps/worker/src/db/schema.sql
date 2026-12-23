@@ -113,6 +113,8 @@ CREATE TABLE IF NOT EXISTS user_schedules (
   unique_nrcs INTEGER NOT NULL DEFAULT 0,
   page_count INTEGER NOT NULL DEFAULT 0,
   blocks_json TEXT NOT NULL DEFAULT '[]',
+  custom_blocks_json TEXT NOT NULL DEFAULT '[]',
+  customization_json TEXT NOT NULL DEFAULT '{}',
   course_credits_json TEXT NOT NULL DEFAULT '{}',
   updated_at TEXT NOT NULL,
   deleted_at TEXT,

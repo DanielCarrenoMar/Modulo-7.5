@@ -91,4 +91,61 @@ describe("SchedulePage", () => {
       vi.useRealTimers();
     }
   });
+
+  it("creates and deletes a custom free block and applies visual customization and field visibility", async () => {
+    await localScheduleRepository.save(TEST_BLOCKS, TEST_META);
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+
+    await user.click(screen.getByRole("link", { name: /^horario$/i }));
+    expect(await screen.findByTestId("schedule-block-101-1-480-590")).toBeInTheDocument();
+
+    // Enter interactive block creation mode and pick start/end slots on the grid
+    await user.click(screen.getByRole("button", { name: /crear bloque/i }));
+    expect(screen.getByTestId("schedule-create-block-banner")).toBeInTheDocument();
+    await user.click(screen.getByTestId("schedule-slot-2-14"));
+    await user.click(screen.getByTestId("schedule-slot-2-15"));
+
+    // Modal opens prefilled with selected day & time range
+    expect(screen.getByLabelText(/inicio/i)).toHaveValue("14:00");
+    expect(screen.getByLabelText(/fin/i)).toHaveValue("16:00");
+    expect(screen.getByRole("button", { name: /color personalizado/i })).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/título \*/i), "Tutorías");
+    await user.type(screen.getByLabelText(/lugar/i), "A2-301");
+    await user.type(screen.getByLabelText(/profesor/i), "Prof. Pérez");
+    await user.click(screen.getByRole("button", { name: /agregar bloque/i }));
+
+    expect(await screen.findByText("Tutorías")).toBeInTheDocument();
+    expect(screen.getByText("( A2-301 )")).toBeInTheDocument();
+    expect(screen.getByText("Prof. Pérez")).toBeInTheDocument();
+
+    // Open customization modal, select style options, and hide professor + NRC
+    await user.click(screen.getByRole("button", { name: /personalizar/i }));
+    await user.click(screen.getByRole("button", { name: /^sólido$/i }));
+    await user.click(screen.getByRole("button", { name: /^temático$/i }));
+    await user.click(screen.getByRole("button", { name: /^estrellas$/i }));
+    await user.click(screen.getByRole("checkbox", { name: /profesor/i }));
+    await user.click(screen.getByRole("checkbox", { name: /nrc/i }));
+    await user.click(screen.getByRole("button", { name: /^listo$/i }));
+
+    const grid = screen.getByTestId("weekly-schedule-grid");
+    expect(grid).toHaveAttribute("data-canvas-theme", "dark_themed");
+    expect(grid).toHaveAttribute("data-block-style", "solid");
+    expect(grid).toHaveAttribute("data-decoration-preset", "stars");
+
+    const firstBlock = screen.getByTestId("schedule-block-101-1-480-590");
+    // Title always remains visible
+    expect(firstBlock).toHaveTextContent("Ingeniería de Software II");
+    expect(firstBlock).not.toHaveTextContent("Lárez Mata, Jesús");
+    expect(firstBlock).not.toHaveTextContent("101");
+
+    // Click custom block to edit & delete
+    await user.click(screen.getByRole("button", { name: /tutorías/i }));
+    await user.click(screen.getByRole("button", { name: /eliminar/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Tutorías")).not.toBeInTheDocument();
+    });
+  });
 });

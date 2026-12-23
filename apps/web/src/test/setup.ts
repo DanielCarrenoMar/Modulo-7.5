@@ -30,6 +30,7 @@ vi.mock("@phosphor-icons/react", () => {
 
   const iconNames = [
     "ArrowBendUpLeft",
+    "ArrowCounterClockwise",
     "ArrowDown",
     "ArrowLeft",
     "ArrowSquareOut",
@@ -105,6 +106,7 @@ vi.mock("@phosphor-icons/react", () => {
     "Minus",
     "Notebook",
     "NotePencil",
+    "PaintBrush",
     "Palette",
     "Paperclip",
     "PaperPlaneTilt",

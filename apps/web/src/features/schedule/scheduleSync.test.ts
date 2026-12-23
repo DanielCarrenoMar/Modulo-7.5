@@ -1,10 +1,17 @@
-import type { ScheduleBlock, ScheduleImportMeta } from "@modulo7/shared";
+import {
+  cloneDefaultScheduleCustomization,
+  type CustomScheduleBlock,
+  type ScheduleBlock,
+  type ScheduleImportMeta,
+} from "@modulo7/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clearActiveDatabaseForTests } from "../../lib/sync/db.ts";
 import { localScheduleRepository } from "./scheduleRepository.ts";
 import type { RemoteScheduleRepository } from "./remoteScheduleRepository.ts";
 import {
   clearScheduleOptimistically,
+  saveCustomBlocksOptimistically,
+  saveScheduleCustomizationOptimistically,
   saveScheduleOptimistically,
   syncScheduleWithWorker,
 } from "./scheduleSync.ts";
@@ -101,5 +108,66 @@ describe("scheduleRepository and scheduleSync", () => {
       remoteRepository: remote,
     });
     expect(remote.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("persists and syncs customBlocks and customization with the server", async () => {
+    const upsert = vi.fn().mockResolvedValue({ synced: true, schedule: null });
+    const remote: RemoteScheduleRepository = {
+      getSnapshot: vi.fn().mockResolvedValue({ synced: true, schedule: null }),
+      upsert,
+      remove: vi.fn().mockResolvedValue({ synced: true, schedule: null }),
+    };
+
+    const customBlock: CustomScheduleBlock = {
+      id: "custom-lab",
+      title: "Laboratorio",
+      dayOfWeek: 4,
+      startTime: "14:00",
+      endTime: "16:00",
+      startMinutes: 840,
+      endMinutes: 960,
+      room: "LBDAT",
+      secondaryText: "Práctica",
+      color: "#8B5CF6",
+    };
+
+    await saveCustomBlocksOptimistically({
+      customBlocks: [customBlock],
+      token: "tok",
+      serverSyncEnabled: true,
+      remoteRepository: remote,
+    });
+
+    const customization = {
+      ...cloneDefaultScheduleCustomization(),
+      canvasTheme: "dark_outline" as unknown as "dark_solid",
+      blockStyle: "outline" as const,
+      cornerStyle: "sharp" as const,
+      fieldVisibility: {
+        showRoom: false,
+        showProfessor: false,
+        showNrc: true,
+        showCompactRoom: false,
+      },
+    };
+
+    await saveScheduleCustomizationOptimistically({
+      customization: {
+        ...customization,
+        canvasTheme: "dark_solid",
+      },
+      token: "tok",
+      serverSyncEnabled: true,
+      remoteRepository: remote,
+    });
+
+    const snapshot = await localScheduleRepository.getSnapshot();
+    expect(snapshot.customBlocks).toHaveLength(1);
+    expect(snapshot.customBlocks[0]?.title).toBe("Laboratorio");
+    expect(snapshot.customization.blockStyle).toBe("outline");
+    expect(snapshot.customization.cornerStyle).toBe("sharp");
+    expect(snapshot.customization.fieldVisibility.showRoom).toBe(false);
+    expect(snapshot.customization.fieldVisibility.showCompactRoom).toBe(false);
+    expect(upsert).toHaveBeenCalled();
   });
 });

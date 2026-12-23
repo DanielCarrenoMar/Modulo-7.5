@@ -169,6 +169,13 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
         ...entry,
         meta: entry.meta ? { ...entry.meta } : null,
         blocks: [...entry.blocks],
+        customBlocks: entry.customBlocks ? entry.customBlocks.map((b) => ({ ...b })) : [],
+        customization: entry.customization
+          ? {
+              ...entry.customization,
+              fieldVisibility: { ...entry.customization.fieldVisibility },
+            }
+          : undefined,
       };
     },
     async upsertUserSchedule(record) {
@@ -176,6 +183,13 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
         ...record,
         meta: record.meta ? { ...record.meta } : null,
         blocks: [...record.blocks],
+        customBlocks: record.customBlocks ? record.customBlocks.map((b) => ({ ...b })) : [],
+        customization: record.customization
+          ? {
+              ...record.customization,
+              fieldVisibility: { ...record.customization.fieldVisibility },
+            }
+          : undefined,
       };
     },
     async deleteUserSchedule(userId) {

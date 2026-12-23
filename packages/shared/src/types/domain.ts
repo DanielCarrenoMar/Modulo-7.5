@@ -204,9 +204,48 @@ export interface ScheduleImportMeta {
   totalCredits?: number;
 }
 
+export interface CustomScheduleBlock {
+  id: string;
+  title: string;
+  dayOfWeek: ScheduleDayOfWeek;
+  startTime: string;
+  endTime: string;
+  startMinutes: number;
+  endMinutes: number;
+  room: string | null;
+  secondaryText: string | null;
+  color: string | null;
+}
+
+export type ScheduleCanvasTheme = "default" | "light" | "dark_solid" | "dark_themed";
+export type ScheduleBlockStyle = "pastel" | "outline" | "solid";
+export type ScheduleCornerStyle = "rounded" | "sharp";
+export type ScheduleGridLineStyle = "solid" | "dashed" | "subtle";
+export type ScheduleFontPreset = "sans" | "geometric" | "display_outline";
+export type ScheduleDecorationPreset = "none" | "stars" | "sparkles" | "dots";
+
+export interface ScheduleFieldVisibility {
+  showRoom: boolean;
+  showProfessor: boolean;
+  showNrc: boolean;
+  showCompactRoom: boolean;
+}
+
+export interface ScheduleCustomization {
+  canvasTheme: ScheduleCanvasTheme;
+  blockStyle: ScheduleBlockStyle;
+  cornerStyle: ScheduleCornerStyle;
+  gridLineStyle: ScheduleGridLineStyle;
+  fontPreset: ScheduleFontPreset;
+  decorationPreset: ScheduleDecorationPreset;
+  fieldVisibility: ScheduleFieldVisibility;
+}
+
 export interface ScheduleSyncPayload {
   meta: ScheduleImportMeta | null;
   blocks: ScheduleBlock[];
+  customBlocks?: CustomScheduleBlock[];
+  customization?: ScheduleCustomization;
   updatedAt: string;
   deletedAt: string | null;
 }
