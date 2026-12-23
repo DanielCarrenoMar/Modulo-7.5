@@ -1,4 +1,4 @@
-import { CloudCheck, HardDrives, Trash } from "@phosphor-icons/react";
+import { CloudArrowUp, CloudCheck, HardDrives, Trash } from "@phosphor-icons/react";
 import { useState } from "react";
 import { PageLayout } from "../../../app/layout/PageLayout.tsx";
 import { Card } from "../../../component/Card.tsx";
@@ -27,6 +27,7 @@ export function ScheduleSettingsPage() {
   const [confirmClear, setConfirmClear] = useState(false);
 
   const meta = scheduleQuery.data?.meta ?? null;
+  const pendingSync = Boolean(scheduleQuery.data?.pendingSync);
 
   async function handleConfirmClear() {
     try {
@@ -54,10 +55,17 @@ export function ScheduleSettingsPage() {
               </div>
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--brand-secondary-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-secondary)]">
                 {serverSyncEnabled ? (
-                  <>
-                    <CloudCheck weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
-                    <span>Sincronizado</span>
-                  </>
+                  pendingSync ? (
+                    <>
+                      <CloudArrowUp weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
+                      <span>Pendiente</span>
+                    </>
+                  ) : (
+                    <>
+                      <CloudCheck weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
+                      <span>Sincronizado</span>
+                    </>
+                  )
                 ) : (
                   <>
                     <HardDrives weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
