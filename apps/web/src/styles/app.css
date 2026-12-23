@@ -327,6 +327,32 @@
   }
 }
 
+@keyframes bottom-nav-center-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--text-primary) 30%, transparent);
+    opacity: 1;
+  }
+  100% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--text-primary) 30%, transparent);
+    opacity: 0;
+  }
+}
+
+.bottom-nav-center-pulse {
+  animation: bottom-nav-center-pulse 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.bottom-nav-indicator-bar {
+  background-color: color-mix(in srgb, var(--text-primary) 18%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bottom-nav-center-pulse {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 /* Course detail colored folder tabs & tinted actions */
 .course-folder-shell {
   --course-accent-text: color-mix(in srgb, var(--course-color) 82%, #000000);
