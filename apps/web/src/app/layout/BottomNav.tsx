@@ -18,8 +18,8 @@ interface NavItem {
 const NAV_ITEMS: readonly NavItem[] = [
   { to: "/", label: "Materias", end: true, icon: BookOpen },
   { to: "/calendar", label: "Calendario", end: false, icon: CalendarBlank },
-  { to: "/chat", label: "Chat", end: false, icon: ChatCircleDots },
   { to: "/schedule", label: "Horario", end: false, icon: Clock },
+  { to: "/chat", label: "Chat", end: false, icon: ChatCircleDots },
 ];
 
 /**
