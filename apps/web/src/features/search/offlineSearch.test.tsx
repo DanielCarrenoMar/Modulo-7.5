@@ -359,4 +359,30 @@ describe("offline global search across favorite courses via MiniSearch", () => {
 
     expect(await screen.findByText("Plan de Evaluación 2026-25.pdf")).toBeInTheDocument();
   });
+
+  it("shows empty state without history, saves recent searches, lets you re-run or clear them", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+
+    await user.click(screen.getByRole("link", { name: /buscar/i }));
+    expect(screen.getByText("Sin búsquedas")).toBeInTheDocument();
+
+    const searchInput = screen.getByRole("searchbox", { name: /búsqueda general/i });
+    await user.type(searchInput, "Laboratorio Raft");
+    expect((await screen.findAllByText("Laboratorio Raft")).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: /limpiar búsqueda/i }));
+    expect(screen.getByText("Búsquedas recientes")).toBeInTheDocument();
+    const chip = screen.getByRole("button", { name: "Laboratorio Raft" });
+    expect(chip).toBeInTheDocument();
+
+    await user.click(chip);
+    expect(searchInput).toHaveValue("Laboratorio Raft");
+    expect((await screen.findAllByText("Laboratorio Raft")).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: /limpiar búsqueda/i }));
+    await user.click(screen.getByRole("button", { name: /limpiar todo/i }));
+    expect(screen.queryByText("Búsquedas recientes")).not.toBeInTheDocument();
+    expect(screen.getByText("Sin búsquedas")).toBeInTheDocument();
+  });
 });
