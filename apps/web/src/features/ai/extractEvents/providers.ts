@@ -2,10 +2,15 @@ import {
   getUtcMinus4DateParts,
   type AiProviderConfig,
   type AiProxyRequestPayload,
+  type ExtractedEvaluation,
   type StructuredExtractionResult,
 } from "@modulo7/shared";
 import { getStoredPat } from "../../../lib/auth/canvasSession.ts";
 import { extractDateContextWindows } from "./candidates.ts";
+import {
+  extractEvaluationsDeterministically,
+  type DeterministicEvaluation,
+} from "./deterministic.ts";
 import { parseExtractedEvaluations, sanitizeEvaluationTitle } from "./parser.ts";
 import { extractWeightPercentForEvaluation } from "./weights.ts";
 
@@ -87,11 +92,18 @@ function resolveWorkerBaseUrl(explicitBaseUrl?: string): string {
   return typeof configured === "string" ? configured.trim().replace(/\/+$/, "") : "";
 }
 
-function buildProviderRequestSpec(
+const ENRICH_WEEK_DESCRIPTIONS_SYSTEM_PROMPT = [
+  "Eres un asistente académico.",
+  "Recibes evaluaciones cuya descripción actual es únicamente el número de semana, junto con los temas de esa semana (o semanas acumuladas).",
+  "Responde ÚNICAMENTE con un arreglo JSON válido con el formato: [{\"index\": number, \"description\": string}].",
+  "En 'description' resume brevemente qué se evalúa basándote solo en los temas dados (ej. 'Semana 2: Ética hacker, CTI, MITRE ATT&CK y operaciones de Red Team').",
+  "No inventes temas que no estén en el texto, ni cambies fechas ni porcentajes.",
+].join(" ");
+
+function buildProviderRequestSpecForPrompts(
   config: AiProviderConfig,
-  documents: readonly AiExtractionDocument[],
-  referenceDate: Date,
-  courseName?: string,
+  systemPrompt: string,
+  userPrompt: string,
 ): ProviderRequestSpec | { error: string } {
   const apiKey = config.apiKey.trim();
   const model = config.model.trim();
@@ -101,8 +113,6 @@ function buildProviderRequestSpec(
   if (!model) {
     return { error: "Falta especificar el modelo de IA." };
   }
-
-  const userPrompt = buildUserPrompt(documents, referenceDate, courseName);
 
   switch (config.provider) {
     case "openai":
@@ -116,7 +126,7 @@ function buildProviderRequestSpec(
           model,
           temperature: 0.1,
           messages: [
-            { role: "system", content: EXTRACTION_SYSTEM_PROMPT },
+            { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
           ],
         },
@@ -133,7 +143,7 @@ function buildProviderRequestSpec(
           model,
           temperature: 0.1,
           messages: [
-            { role: "system", content: EXTRACTION_SYSTEM_PROMPT },
+            { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
           ],
         },
@@ -163,7 +173,7 @@ function buildProviderRequestSpec(
           model,
           temperature: 0.1,
           messages: [
-            { role: "system", content: EXTRACTION_SYSTEM_PROMPT },
+            { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
           ],
         },
@@ -181,7 +191,7 @@ function buildProviderRequestSpec(
         body: {
           model,
           max_tokens: 2048,
-          system: EXTRACTION_SYSTEM_PROMPT,
+          system: systemPrompt,
           messages: [{ role: "user", content: userPrompt }],
         },
       };
@@ -197,7 +207,7 @@ function buildProviderRequestSpec(
           contents: [
             {
               role: "user",
-              parts: [{ text: `${EXTRACTION_SYSTEM_PROMPT}\n\n${userPrompt}` }],
+              parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }],
             },
           ],
           generationConfig: {
@@ -241,17 +251,13 @@ function extractResponseText(
   return typeof content === "string" ? content : null;
 }
 
-export async function requestAiEvaluationExtraction(
+async function executeAiPrompt(
   config: AiProviderConfig,
-  documents: AiExtractionDocument[],
-  options?: AiExtractionRequestOptions,
-): Promise<StructuredExtractionResult> {
-  if (documents.length === 0) {
-    return { ok: false, error: "Selecciona al menos un documento para extraer evaluaciones." };
-  }
-
-  const referenceDate = options?.referenceDate ?? new Date();
-  const spec = buildProviderRequestSpec(config, documents, referenceDate, options?.courseName);
+  systemPrompt: string,
+  userPrompt: string,
+  options?: Pick<AiExtractionRequestOptions, "fetchImpl" | "workerBaseUrl">,
+): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+  const spec = buildProviderRequestSpecForPrompts(config, systemPrompt, userPrompt);
   if ("error" in spec) {
     return { ok: false, error: spec.error };
   }
@@ -302,26 +308,7 @@ export async function requestAiEvaluationExtraction(
       };
     }
 
-    const parsed = parseExtractedEvaluations(rawText);
-    if (!parsed.ok) {
-      return parsed;
-    }
-
-    const enrichedEvaluations = parsed.evaluations.map((evaluation) => {
-      const sanitizedTitle = sanitizeEvaluationTitle(evaluation.title, options?.courseName);
-      const weightPercent = extractWeightPercentForEvaluation(
-        documents,
-        { title: sanitizedTitle, date: evaluation.date },
-        referenceDate,
-      );
-      return {
-        ...evaluation,
-        title: sanitizedTitle,
-        weightPercent,
-      };
-    });
-
-    return { ok: true, evaluations: enrichedEvaluations };
+    return { ok: true, text: rawText };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Error de red inesperado";
     return {
@@ -329,4 +316,175 @@ export async function requestAiEvaluationExtraction(
       error: `Error al consultar el proveedor de IA: ${message}`,
     };
   }
+}
+
+function stripJsonFence(raw: string): string {
+  const trimmed = raw.trim();
+  const match = /^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i.exec(trimmed);
+  return match && typeof match[1] === "string" ? match[1].trim() : trimmed;
+}
+
+/**
+ * Replaces descriptions ONLY for evaluations whose deterministic description
+ * was just the week number (hasWeekOnlyDescription === true) using weekTopics.
+ * Degrades gracefully by returning the original evaluations on any AI failure.
+ */
+export async function enrichWeekOnlyDescriptionsWithAi(
+  config: AiProviderConfig,
+  evaluations: readonly DeterministicEvaluation[],
+  options?: Pick<AiExtractionRequestOptions, "fetchImpl" | "workerBaseUrl" | "courseName">,
+): Promise<ExtractedEvaluation[]> {
+  const pending = evaluations
+    .map((evaluation, index) => ({ evaluation, index }))
+    .filter((entry) => entry.evaluation.hasWeekOnlyDescription && Boolean(entry.evaluation.weekTopics?.trim()));
+
+  if (pending.length === 0) {
+    return evaluations.map(({ title, date, weightPercent, notes }) => ({
+      title,
+      date,
+      weightPercent,
+      ...(notes ? { notes } : {}),
+    }));
+  }
+
+  const courseLine = options?.courseName?.trim() ? `Materia: ${options.courseName.trim()}.\n` : "";
+  const itemsPayload = pending.map(({ evaluation, index }) => ({
+    index,
+    title: evaluation.title,
+    date: evaluation.date,
+    week: evaluation.week ?? null,
+    currentDescription: evaluation.notes ?? "",
+    weekTopics: evaluation.weekTopics ?? "",
+  }));
+
+  const userPrompt = `${courseLine}Genera una descripción concisa de qué se evalúa para cada uno de estos elementos:\n${JSON.stringify(itemsPayload, null, 2)}`;
+
+  const aiResult = await executeAiPrompt(
+    config,
+    ENRICH_WEEK_DESCRIPTIONS_SYSTEM_PROMPT,
+    userPrompt,
+    options,
+  );
+
+  const descriptionByIndex = new Map<number, string>();
+  if (aiResult.ok) {
+    try {
+      const parsed = JSON.parse(stripJsonFence(aiResult.text)) as unknown;
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (
+            item &&
+            typeof item === "object" &&
+            typeof (item as { index?: unknown }).index === "number" &&
+            typeof (item as { description?: unknown }).description === "string"
+          ) {
+            const cleaned = (item as { description: string }).description.trim();
+            if (cleaned.length > 0) {
+              descriptionByIndex.set((item as { index: number }).index, cleaned);
+            }
+          }
+        }
+      }
+    } catch {
+      // Gracefully keep deterministic week-only descriptions
+    }
+  }
+
+  return evaluations.map((evaluation, index) => {
+    const replacement = descriptionByIndex.get(index);
+    const notes = replacement ?? evaluation.notes;
+    return {
+      title: evaluation.title,
+      date: evaluation.date,
+      weightPercent: evaluation.weightPercent,
+      ...(notes ? { notes } : {}),
+    };
+  });
+}
+
+/**
+ * Two-phase extraction entry point:
+ * 1) Deterministic extraction without AI.
+ * 2) If AI is configured: enrich only week-only descriptions (if >=1 found),
+ *    or fall back to full AI extraction (if 0 found).
+ */
+export async function extractEvaluationsWithOptionalAi(
+  config: AiProviderConfig | null,
+  documents: AiExtractionDocument[],
+  options?: AiExtractionRequestOptions,
+): Promise<StructuredExtractionResult> {
+  if (documents.length === 0) {
+    return { ok: false, error: "Selecciona al menos un documento para extraer evaluaciones." };
+  }
+
+  const referenceDate = options?.referenceDate ?? new Date();
+  const deterministic = extractEvaluationsDeterministically(documents, {
+    ...(options?.courseName ? { courseName: options.courseName } : {}),
+    referenceDate,
+    minDate: referenceDate,
+  });
+
+  if (deterministic.length > 0) {
+    if (config) {
+      const enriched = await enrichWeekOnlyDescriptionsWithAi(config, deterministic, options);
+      return { ok: true, evaluations: enriched };
+    }
+    return {
+      ok: true,
+      evaluations: deterministic.map(({ title, date, weightPercent, notes }) => ({
+        title,
+        date,
+        weightPercent,
+        ...(notes ? { notes } : {}),
+      })),
+    };
+  }
+
+  if (config) {
+    return requestAiEvaluationExtraction(config, documents, options);
+  }
+
+  return {
+    ok: false,
+    error:
+      "No se encontraron evaluaciones con fecha y ponderación en los documentos seleccionados. Configura un proveedor de IA si deseas analizar documentos con formato libre.",
+  };
+}
+
+export async function requestAiEvaluationExtraction(
+  config: AiProviderConfig,
+  documents: AiExtractionDocument[],
+  options?: AiExtractionRequestOptions,
+): Promise<StructuredExtractionResult> {
+  if (documents.length === 0) {
+    return { ok: false, error: "Selecciona al menos un documento para extraer evaluaciones." };
+  }
+
+  const referenceDate = options?.referenceDate ?? new Date();
+  const userPrompt = buildUserPrompt(documents, referenceDate, options?.courseName);
+  const aiResult = await executeAiPrompt(config, EXTRACTION_SYSTEM_PROMPT, userPrompt, options);
+  if (!aiResult.ok) {
+    return aiResult;
+  }
+
+  const parsed = parseExtractedEvaluations(aiResult.text);
+  if (!parsed.ok) {
+    return parsed;
+  }
+
+  const enrichedEvaluations = parsed.evaluations.map((evaluation) => {
+    const sanitizedTitle = sanitizeEvaluationTitle(evaluation.title, options?.courseName);
+    const weightPercent = extractWeightPercentForEvaluation(
+      documents,
+      { title: sanitizedTitle, date: evaluation.date },
+      referenceDate,
+    );
+    return {
+      ...evaluation,
+      title: sanitizedTitle,
+      weightPercent,
+    };
+  });
+
+  return { ok: true, evaluations: enrichedEvaluations };
 }

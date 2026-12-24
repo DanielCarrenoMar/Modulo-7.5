@@ -20,7 +20,8 @@ async function loadPdfJs() {
 }
 
 /**
- * Extracts plain text from all pages of a PDF Blob using pdfjs-dist.
+ * Extracts text from all pages of a PDF Blob using pdfjs-dist, preserving
+ * line breaks across rows and blocks so structured tables remain parseable.
  */
 export async function extractPdfTextFromBlob(blob: Blob): Promise<string> {
   const pdfjs = await loadPdfJs();
@@ -40,11 +41,42 @@ export async function extractPdfTextFromBlob(blob: Blob): Promise<string> {
     for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
       const page = await document.getPage(pageNumber);
       const textContent = await page.getTextContent();
-      const pageText = textContent.items
-        .map((item) => ("str" in item ? item.str : ""))
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .trim();
+      const lines: string[] = [];
+      let currentLine = "";
+      let lastY: number | null = null;
+
+      for (const item of textContent.items) {
+        if (!("str" in item)) {
+          continue;
+        }
+        const text = item.str;
+        const y = Array.isArray(item.transform) ? item.transform[5] : undefined;
+        const movedToNewRow =
+          lastY !== null && typeof y === "number" && Math.abs(y - lastY) > 4;
+
+        if (movedToNewRow && currentLine.trim().length > 0) {
+          lines.push(currentLine.replace(/[ \t]+/g, " ").trim());
+          currentLine = "";
+        }
+
+        if (text.length > 0) {
+          currentLine = currentLine.length > 0 ? `${currentLine} ${text}` : text;
+        }
+
+        if (item.hasEOL && currentLine.trim().length > 0) {
+          lines.push(currentLine.replace(/[ \t]+/g, " ").trim());
+          currentLine = "";
+          lastY = null;
+        } else if (typeof y === "number") {
+          lastY = y;
+        }
+      }
+
+      if (currentLine.trim().length > 0) {
+        lines.push(currentLine.replace(/[ \t]+/g, " ").trim());
+      }
+
+      const pageText = lines.join("\n").trim();
       if (pageText) {
         pages.push(pageText);
       }

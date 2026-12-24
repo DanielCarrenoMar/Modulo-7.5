@@ -25,9 +25,9 @@ export interface AiEvaluationExtractorModalProps {
   courses?: readonly CanvasCourse[];
   courseColorById?: Readonly<Record<number, string>>;
   candidates: EvaluationCandidate[];
-  providerConfig: AiProviderConfig;
+  providerConfig: AiProviderConfig | null;
   extractEvaluations: (
-    config: AiProviderConfig,
+    config: AiProviderConfig | null,
     documents: AiExtractionDocument[],
     options?: Pick<AiExtractionRequestOptions, "courseName">,
   ) => Promise<StructuredExtractionResult>;
@@ -219,6 +219,7 @@ export function AiEvaluationExtractorModal({
       }
 
       const nextDrafts: EditableEvaluationDraft[] = [];
+      const failedCourseErrors: string[] = [];
       for (const [targetCourseId, courseCandidates] of candidatesByCourse.entries()) {
         const documents: AiExtractionDocument[] = courseCandidates.map((candidate) => ({
           id: candidate.id,
@@ -231,8 +232,8 @@ export function AiEvaluationExtractorModal({
           courseName: targetCourseName,
         });
         if (!result.ok) {
-          setErrorMessage(result.error);
-          return;
+          failedCourseErrors.push(`${targetCourseName}: ${result.error}`);
+          continue;
         }
 
         result.evaluations.forEach((evaluation, index) => {
@@ -246,6 +247,20 @@ export function AiEvaluationExtractorModal({
             notes: evaluation.notes ?? "",
           });
         });
+      }
+
+      if (nextDrafts.length === 0) {
+        setErrorMessage(
+          failedCourseErrors[0] ??
+            "No se encontraron evaluaciones con fecha y ponderación en los documentos seleccionados.",
+        );
+        return;
+      }
+
+      if (failedCourseErrors.length > 0) {
+        setErrorMessage(
+          `No se pudieron extraer evaluaciones en: ${failedCourseErrors.join(" | ")}`,
+        );
       }
 
       setDrafts(nextDrafts);
@@ -368,7 +383,7 @@ export function AiEvaluationExtractorModal({
               id="ai-extractor-modal-title"
               className="text-lg font-bold text-[var(--text-primary)]"
             >
-              Extraer evaluaciones con IA
+              Extraer evaluaciones
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">{headerSubtitle}</p>
           </div>
@@ -397,8 +412,9 @@ export function AiEvaluationExtractorModal({
           ) : (
             <div className="space-y-4">
               <p className="text-xs text-[var(--text-secondary)]">
-                Selecciona los documentos que deseas enviar al modelo ({providerConfig.provider} /{" "}
-                {providerConfig.model}):
+                {providerConfig
+                  ? `Selecciona los documentos para extraer evaluaciones localmente y enriquecer descripciones de solo semana con IA (${providerConfig.provider} / ${providerConfig.model}):`
+                  : "Selecciona los documentos para extraer evaluaciones localmente sin IA:"}
               </p>
 
               <div className="space-y-4">

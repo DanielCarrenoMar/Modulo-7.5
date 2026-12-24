@@ -41,16 +41,27 @@ const DMY_DATE_PATTERN =
 const SPANISH_TEXTUAL_DATE_PATTERN =
   /\b(?:0?[1-9]|[12]\d|3[01])\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del)\s+(?:19|20)\d{2})?\b/gi;
 
-const EVALUATION_KEYWORDS = [
+const SPANISH_ABBREV_DATE_PATTERN =
+  /(?<!\d)(?:0?[1-9]|[12]\d|3[01])\s*[-\s]\s*(?:ene|feb|mar|abr|may|jun|jul|ago|sept|sep|oct|nov|dic)(?:\.?)(?![a-záéíóúñ])/gi;
+
+const STRONG_EVALUATION_KEYWORDS = [
   "plan de evaluacion",
-  "evaluacion",
-  "evaluaciones",
+  "plan de clase",
+  "plan de clases",
+  "plan_clase",
+  "planclase",
   "cronograma",
   "silabo",
   "syllabus",
+  "calendario",
+] as const;
+
+const EVALUATION_KEYWORDS = [
+  ...STRONG_EVALUATION_KEYWORDS,
+  "evaluacion",
+  "evaluaciones",
   "programa",
   "rubrica",
-  "calendario",
   "parcial",
 ] as const;
 
@@ -64,6 +75,11 @@ function normalizeForMatch(value: string): string {
 function hasEvaluationKeyword(value: string): boolean {
   const normalized = normalizeForMatch(value);
   return EVALUATION_KEYWORDS.some((keyword) => normalized.includes(keyword));
+}
+
+function hasStrongEvaluationKeyword(value: string): boolean {
+  const normalized = normalizeForMatch(value);
+  return STRONG_EVALUATION_KEYWORDS.some((keyword) => normalized.includes(keyword));
 }
 
 function stripHtmlTags(html: string): string {
@@ -117,7 +133,12 @@ function scoreCandidate(params: {
   return score;
 }
 
-const DATE_PATTERNS = [ISO_DATE_PATTERN, DMY_DATE_PATTERN, SPANISH_TEXTUAL_DATE_PATTERN] as const;
+const DATE_PATTERNS = [
+  ISO_DATE_PATTERN,
+  DMY_DATE_PATTERN,
+  SPANISH_TEXTUAL_DATE_PATTERN,
+  SPANISH_ABBREV_DATE_PATTERN,
+] as const;
 
 export const DEFAULT_DATE_CONTEXT_RADIUS_CHARS = 240;
 
@@ -128,18 +149,31 @@ export interface DateContextWindowOptions {
 
 const SPANISH_MONTHS: Readonly<Record<string, number>> = {
   enero: 1,
+  ene: 1,
   febrero: 2,
+  feb: 2,
   marzo: 3,
+  mar: 3,
   abril: 4,
+  abr: 4,
   mayo: 5,
+  may: 5,
   junio: 6,
+  jun: 6,
   julio: 7,
+  jul: 7,
   agosto: 8,
+  ago: 8,
   septiembre: 9,
   setiembre: 9,
+  sept: 9,
+  sep: 9,
   octubre: 10,
+  oct: 10,
   noviembre: 11,
+  nov: 11,
   diciembre: 12,
+  dic: 12,
 };
 
 function toDateKey(year: number, month: number, day: number): number {
@@ -178,6 +212,15 @@ export function parseDateSignalToKey(raw: string, fallbackYear: number): number 
     }
     const year = textualMatch[3] ? Number(textualMatch[3]) : fallbackYear;
     return toDateKey(year, month, Number(textualMatch[1]));
+  }
+
+  const abbrevMatch = /^(\d{1,2})\s*[-\s]\s*([a-záéíóú]+)\.?$/i.exec(normalized);
+  if (abbrevMatch) {
+    const month = SPANISH_MONTHS[abbrevMatch[2]!.toLowerCase()];
+    if (!month) {
+      return null;
+    }
+    return toDateKey(fallbackYear, month, Number(abbrevMatch[1]));
   }
 
   return null;
@@ -323,23 +366,34 @@ export async function rankEvaluationCandidates(
   const candidates: EvaluationCandidate[] = [];
   const scanOnDemandSet = new Set(input.scanOnDemandFileIds ?? []);
 
-  const frontPageText = input.frontPageHtml ? stripHtmlTags(input.frontPageHtml) : "";
-  const homeText =
-    frontPageText.length > 0 ? frontPageText : (input.publicDescription?.trim() ?? "");
-  if (homeText.length > 0) {
-    const homeTitle = input.frontPageTitle?.trim() || "Página de inicio";
-    input.onProgress?.(homeTitle);
-    candidates.push(buildPageCandidate(input.courseId, "front-page", homeTitle, homeText));
-  }
-
-  for (const page of input.pages ?? []) {
-    input.onProgress?.(page.title);
-    const pageText = stripHtmlTags(page.html);
-    candidates.push(buildPageCandidate(input.courseId, page.id, page.title, pageText));
-  }
-
-  for (const file of input.files ?? []) {
+  const courseFiles = input.files ?? [];
+  const hasKeywordMatchingFile = courseFiles.some((file) => {
     const title = file.displayName?.trim() || file.filename;
+    return hasStrongEvaluationKeyword(`${title} ${file.filename}`);
+  });
+
+  if (!hasKeywordMatchingFile) {
+    const frontPageText = input.frontPageHtml ? stripHtmlTags(input.frontPageHtml) : "";
+    const homeText =
+      frontPageText.length > 0 ? frontPageText : (input.publicDescription?.trim() ?? "");
+    if (homeText.length > 0) {
+      const homeTitle = input.frontPageTitle?.trim() || "Página de inicio";
+      input.onProgress?.(homeTitle);
+      candidates.push(buildPageCandidate(input.courseId, "front-page", homeTitle, homeText));
+    }
+
+    for (const page of input.pages ?? []) {
+      input.onProgress?.(page.title);
+      const pageText = stripHtmlTags(page.html);
+      candidates.push(buildPageCandidate(input.courseId, page.id, page.title, pageText));
+    }
+  }
+
+  for (const file of courseFiles) {
+    const title = file.displayName?.trim() || file.filename;
+    if (hasKeywordMatchingFile && !hasStrongEvaluationKeyword(`${title} ${file.filename}`)) {
+      continue;
+    }
     input.onProgress?.(title);
     const isPdf = isPdfFile(file);
     const source: EvaluationCandidateSource = isPdf ? "pdf" : "file";
