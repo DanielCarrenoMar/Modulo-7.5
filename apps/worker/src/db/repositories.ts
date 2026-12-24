@@ -106,6 +106,7 @@ export interface WorkerStore {
     fallbackUpdatedAt: string,
   ): Promise<void>;
   softDeleteCalendarEvent(userId: string, eventId: string, deletedAt: string): Promise<void>;
+  clearCalendarEventsData(userId: string): Promise<void>;
   getDeletedCanvasEventUids(userId: string): Promise<string[]>;
   addDeletedCanvasEventUids(
     userId: string,
@@ -469,6 +470,12 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
         )
         .bind(deletedAt, deletedAt, userId, eventId)
         .run();
+    },
+    async clearCalendarEventsData(userId) {
+      await db.batch([
+        db.prepare("DELETE FROM calendar_events WHERE user_id = ?").bind(userId),
+        db.prepare("DELETE FROM calendar_deleted_canvas_events WHERE user_id = ?").bind(userId),
+      ]);
     },
     async getDeletedCanvasEventUids(userId) {
       const result = await db

@@ -295,6 +295,16 @@ export async function deleteCalendarEventOnWorker(
   );
 }
 
+export async function clearCalendarEventsOnWorker(
+  token: string,
+): Promise<{ ok: boolean; deleted?: boolean }> {
+  return workerJsonRequest<{ ok: boolean; deleted?: boolean }>(
+    "/calendar/events",
+    token,
+    "DELETE",
+  );
+}
+
 export interface RemoteCourseAbsenceEntry {
   count: number;
   updatedAt: string;

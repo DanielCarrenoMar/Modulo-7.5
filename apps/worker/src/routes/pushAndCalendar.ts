@@ -780,6 +780,19 @@ pushAndCalendarRoutes.put("/calendar/events", requireStore, requireCanvasAuth, a
   return c.json({ ok: true, deletedEventUids, customEvents: finalCustomEvents });
 });
 
+pushAndCalendarRoutes.delete("/calendar/events", requireStore, requireCanvasAuth, async (c) => {
+  const store = c.get("store")!;
+  const auth = c.get("canvasAuth");
+
+  const existing = await store.getUserById(auth.userId);
+  if (!existing) {
+    return c.json({ ok: true, deleted: false });
+  }
+
+  await store.clearCalendarEventsData(auth.userId);
+  return c.json({ ok: true, deleted: true });
+});
+
 pushAndCalendarRoutes.delete(
   "/calendar/events/:uid",
   requireStore,

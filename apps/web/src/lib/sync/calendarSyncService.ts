@@ -1,10 +1,14 @@
 import type { CustomCalendarEvent } from "@modulo7/shared";
 import { getQueryClient } from "../../app/queryClient.ts";
+import { clearCourseEvalAssociations } from "../../features/ai/extractEvents/autoExtractStore.ts";
+import { getStoredPat } from "../auth/canvasSession.ts";
+import { clearCalendarEventsOnWorker } from "../platform/pushApi.ts";
 import {
   deleteCalendarEventOptimistically,
   saveCustomEventsOptimistically,
   type SaveCustomEventsOptimisticallyOptions,
 } from "./calendarSync.ts";
+import { clearStoredCalendarEventsData } from "./db.ts";
 
 export function setCustomCalendarEventsCache(events: CustomCalendarEvent[]): void {
   getQueryClient().setQueryData<CustomCalendarEvent[]>(["calendar", "custom-events"], events);
@@ -37,4 +41,22 @@ export function deleteCalendarEvent(uid: string, token: string): Promise<void> {
     token,
     queryClient: getQueryClient(),
   });
+}
+
+export async function wipeAllCalendarEventsData(): Promise<{ remoteDeleted: boolean }> {
+  const token = getStoredPat();
+  let remoteDeleted = false;
+
+  if (token) {
+    await clearCalendarEventsOnWorker(token);
+    remoteDeleted = true;
+  }
+
+  await clearStoredCalendarEventsData();
+  clearCourseEvalAssociations();
+  setCustomCalendarEventsCache([]);
+  setDeletedCalendarEventUidsCache([]);
+  await invalidateCalendarSyncQueries();
+
+  return { remoteDeleted };
 }

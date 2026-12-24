@@ -91,6 +91,10 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
         event.id === eventId ? { ...event, deletedAt, updatedAt: deletedAt } : event,
       );
     },
+    async clearCalendarEventsData(userId) {
+      Reflect.deleteProperty(calendarEventsByUser, userId);
+      Reflect.deleteProperty(deletedCanvasEventUidsByUser, userId);
+    },
     async getDeletedCanvasEventUids(userId) {
       return [...(deletedCanvasEventUidsByUser[userId] ?? [])];
     },

@@ -1152,6 +1152,15 @@ export async function saveCustomEvents(events: readonly CustomCalendarEvent[]): 
   await saveMetaValue(CUSTOM_EVENTS_META_KEY, [...events]);
 }
 
+export async function clearStoredCalendarEventsData(): Promise<void> {
+  await Promise.all([
+    saveMetaValue(CUSTOM_EVENTS_META_KEY, []),
+    saveMetaValue(PENDING_DELETED_CUSTOM_EVENT_IDS_META_KEY, []),
+    saveMetaValue(PENDING_UPDATED_CUSTOM_EVENT_IDS_META_KEY, []),
+    saveMetaValue(DELETED_CALENDAR_EVENT_UIDS_META_KEY, []),
+  ]);
+}
+
 export async function getAllStoredCustomEvents(): Promise<CustomCalendarEvent[]> {
   const stored = await getMetaValue<CustomCalendarEvent[]>(CUSTOM_EVENTS_META_KEY);
   return Array.isArray(stored) ? stored : [];

@@ -874,6 +874,77 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
     expect(ics).not.toContain("Parcial 1 (Supervisado)");
   });
 
+  it("clears all custom events and deleted canvas event UIDs on DELETE /calendar/events without deleting the user", async () => {
+    const store = createInMemoryWorkerStore();
+    const worker = createWorkerHandler({
+      fetchImpl: createCanvasFetchMock(),
+      store,
+      now: () => Date.parse("2026-11-26T12:00:00Z"),
+    });
+
+    await worker.fetch(
+      createRequest("https://worker.test/push/subscribe", {
+        method: "POST",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          subscription: null,
+          preferences: {
+            gradeNotificationsEnabled: false,
+            remindersEnabled: false,
+            reminderWindowsHours: [],
+            calendarFeedEnabled: true,
+          },
+          customEvents: [
+            {
+              id: "custom-wipe-1",
+              title: "Parcial a borrar",
+              date: "2026-12-12",
+              weightPercent: 30,
+              updatedAt: "2026-11-26T12:00:00.000Z",
+            },
+          ],
+          deletedEventUids: ["assignment-9002@modulo7.ucab.edu.ve"],
+        }),
+      }),
+      baseEnv,
+    );
+
+    const wipeRes = await worker.fetch(
+      createRequest("https://worker.test/calendar/events", {
+        method: "DELETE",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+    expect(wipeRes.status).toBe(200);
+    expect(await wipeRes.json()).toEqual({ ok: true, deleted: true });
+
+    const eventsRes = await worker.fetch(
+      createRequest("https://worker.test/calendar/events", {
+        method: "GET",
+        headers: {
+          Origin: "http://localhost:5173",
+          Authorization: `Bearer ${TEST_PAT}`,
+        },
+      }),
+      baseEnv,
+    );
+    expect(eventsRes.status).toBe(200);
+    expect(await eventsRes.json()).toMatchObject({
+      ok: true,
+      synced: true,
+      customEvents: [],
+      deletedEventUids: [],
+    });
+  });
+
   it("keeps the newer custom event by updatedAt/deletedAt on PUT /calendar/events", async () => {
     const store = createInMemoryWorkerStore();
     let currentNow = Date.parse("2026-11-26T12:00:00Z");
