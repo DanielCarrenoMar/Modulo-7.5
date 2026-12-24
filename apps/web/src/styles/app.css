@@ -78,22 +78,22 @@
 .dark {
   color-scheme: dark;
   /* Alineado con la paleta preset-oscuro (palettes.ts) */
-  --surface-bg: #1d2733;
-  --surface-card: #243242;
-  --surface-elevated: color-mix(in srgb, #f0f4f8 12%, #243242);
-  --surface-border: color-mix(in srgb, #f0f4f8 24%, #243242);
+  --surface-bg: #17212b;
+  --surface-card: #212b36;
+  --surface-elevated: color-mix(in srgb, #f0f4f8 12%, #212b36);
+  --surface-border: color-mix(in srgb, #f0f4f8 24%, #212b36);
   --text-primary: #f0f4f8;
-  --text-secondary: color-mix(in srgb, #f0f4f8 72%, #243242);
+  --text-secondary: color-mix(in srgb, #f0f4f8 72%, #212b36);
   --brand-primary: #2b8fe0;
   --brand-primary-hover: color-mix(in srgb, #2b8fe0 86%, #ffffff);
   --brand-primary-fg: #ffffff;
   --brand-secondary: #5eb5f7;
   --brand-secondary-hover: color-mix(in srgb, #5eb5f7 86%, #ffffff);
-  --brand-secondary-soft: color-mix(in srgb, #5eb5f7 18%, #243242);
-  --brand-secondary-border: color-mix(in srgb, #5eb5f7 38%, #243242);
+  --brand-secondary-soft: color-mix(in srgb, #5eb5f7 18%, #212b36);
+  --brand-secondary-border: color-mix(in srgb, #5eb5f7 38%, #212b36);
   --danger: #f87171;
-  --danger-soft: color-mix(in srgb, #f87171 16%, #243242);
-  --danger-border: color-mix(in srgb, #f87171 38%, #243242);
+  --danger-soft: color-mix(in srgb, #f87171 16%, #212b36);
+  --danger-border: color-mix(in srgb, #f87171 38%, #212b36);
   --accent: var(--brand-secondary);
 }
 
