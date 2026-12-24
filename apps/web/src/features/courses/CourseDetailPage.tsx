@@ -109,6 +109,7 @@ import {
   getCachedPdfPageCount,
   isPdfFile,
 } from "./moduleSelectionUtils.ts";
+import { useCourseSectionSwipe } from "./useCourseSectionSwipe.ts";
 
 type ConditionalCourseSection = "modules" | "announcements" | "people" | "conferences";
 type CourseSection = "home" | ConditionalCourseSection | "deliverables";
@@ -908,6 +909,47 @@ export function CourseDetailPage() {
   }, [courseId, token]);
 
   const tabListRef = useRef<HTMLDivElement | null>(null);
+  const visibleSectionIds = visibleSections.map((section) => section.id);
+  const isAnyModalOpen =
+    isNotebookModalOpen ||
+    isShareFilesModalOpen ||
+    isAbsencesModalOpen ||
+    isColorPickerOpen;
+
+  const handleSwipeNavigateSection = useCallback(
+    (nextSection: CourseSection) => {
+      void navigate(getCourseSectionPath(courseId, nextSection));
+    },
+    [courseId, navigate],
+  );
+
+  const {
+    dragOffsetX,
+    isDragging: isSwipingSection,
+    enterDirection: sectionEnterDirection,
+  } = useCourseSectionSwipe({
+    sections: visibleSectionIds,
+    currentSection,
+    onNavigateSection: handleSwipeNavigateSection,
+    disabled: isAnyModalOpen || effectiveSelectionMode,
+  });
+
+  const sectionContentMotionStyle: CSSProperties | undefined =
+    isSwipingSection || dragOffsetX !== 0
+      ? {
+          transform: `translate3d(${dragOffsetX}px, 0, 0)`,
+          transition: isSwipingSection
+            ? "none"
+            : "transform 200ms cubic-bezier(0.22, 1, 0.36, 1)",
+        }
+      : undefined;
+
+  const sectionEnterClassName =
+    sectionEnterDirection === "from-right"
+      ? "course-section-enter-from-right"
+      : sectionEnterDirection === "from-left"
+        ? "course-section-enter-from-left"
+        : "";
 
   useEffect(() => {
     const container = tabListRef.current;
@@ -985,8 +1027,11 @@ export function CourseDetailPage() {
             </div>
           </div>
 
-          <div className="-mt-px rounded-t-[20px] bg-[var(--surface-bg)]">
-            <div className={`${alignedContainerClass} space-y-4 pt-3.5 pb-6 lg:pt-5 lg:pb-8`}>
+          <div
+            data-testid="course-section-panel"
+            className="-mt-px min-h-[calc(100dvh-13rem)] overflow-x-clip rounded-t-[20px] bg-[var(--surface-bg)] lg:min-h-[calc(100dvh-8rem)]"
+          >
+            <div className={`${alignedContainerClass} pt-3.5 pb-6 lg:pt-5 lg:pb-8`}>
               {isNotebookModalOpen ? (
                 <NotebookExportModal
                   courseId={courseId}
@@ -1021,6 +1066,11 @@ export function CourseDetailPage() {
                   }}
                 />
               ) : null}
+
+              <div
+                style={sectionContentMotionStyle}
+                className={`space-y-4 ${sectionEnterClassName}`}
+              >
 
               {notebookExportResult ? (
                 <Card className="flex flex-wrap items-center justify-between gap-2 border-[var(--brand-primary)]/40 bg-[var(--brand-primary-soft)]/30">
@@ -1300,6 +1350,8 @@ export function CourseDetailPage() {
                   </div>
                 )
               ) : null}
+
+              </div>
 
               {isAbsencesModalOpen ? (
                 <CourseAbsencesModal

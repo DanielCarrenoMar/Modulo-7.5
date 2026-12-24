@@ -466,6 +466,43 @@
   --tab-bg: var(--surface-bg);
 }
 
+@keyframes course-section-slide-in-right {
+  from {
+    opacity: 0.45;
+    transform: translate3d(28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes course-section-slide-in-left {
+  from {
+    opacity: 0.45;
+    transform: translate3d(-28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.course-section-enter-from-right {
+  animation: course-section-slide-in-right 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.course-section-enter-from-left {
+  animation: course-section-slide-in-left 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .course-section-enter-from-right,
+  .course-section-enter-from-left {
+    animation: none;
+  }
+}
+
 /* Course-colored curved left bar on recent file rows */
 .recent-file-row {
   border-left-width: 4px;
