@@ -161,7 +161,7 @@ export function SearchPage() {
   }
 
   return (
-    <PageLayout title="Buscar" isSubmodule backTo="/" hideSearch>
+    <PageLayout title="Buscar" isSubmodule backTo="/">
       <section className="space-y-4">
         {selectedCourseId !== null && selectedCourseName ? (
           <div className="flex flex-wrap items-center gap-2" aria-label="Filtros de búsqueda">
