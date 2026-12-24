@@ -56,7 +56,9 @@ async function runSync(options?: {
   const canvasEvents = assignmentsToCalendarEvents(assignments, courseNameById).filter(
     (event) => !deletedUidSet.has(event.uid),
   );
-  const localCustomEvents = customEventsToCalendarEvents(customEvents);
+  const localCustomEvents = customEventsToCalendarEvents(customEvents, {
+    maxOverdueMs: Number.POSITIVE_INFINITY,
+  });
   const allCalendarEvents = [...canvasEvents, ...localCustomEvents].map((event) => ({
     uid: event.uid,
     source: event.source,
@@ -68,6 +70,7 @@ async function runSync(options?: {
     weight_percent: event.weightPercent ?? null,
     description: event.description ?? null,
     html_url: event.url ?? null,
+    file_origin: event.fileOrigin ?? null,
   }));
 
   const catalogPayload = {
