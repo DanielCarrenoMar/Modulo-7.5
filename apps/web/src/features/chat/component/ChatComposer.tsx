@@ -55,14 +55,18 @@ const IMAGE_MIME_EXTENSIONS: Record<string, string> = {
   "image/svg+xml": "svg",
 };
 
+const GENERIC_CLIPBOARD_IMAGE_NAME = /^(image|blob)(\.[a-z0-9]+)?$/i;
+
 function normalizePastedImageFile(file: File, index: number): File {
-  if (file.name && file.name.trim().length > 0) {
+  const trimmedName = file.name?.trim() ?? "";
+  if (trimmedName.length > 0 && !GENERIC_CLIPBOARD_IMAGE_NAME.test(trimmedName)) {
     return file;
   }
   const mime = (file.type || "image/png").toLowerCase();
   const ext = IMAGE_MIME_EXTENSIONS[mime] ?? "png";
+  const uniqueToken = Math.random().toString(36).slice(2, 6);
   const suffix = index > 0 ? `-${index + 1}` : "";
-  return new File([file], `imagen-${Date.now()}${suffix}.${ext}`, {
+  return new File([file], `imagen-${Date.now()}-${uniqueToken}${suffix}.${ext}`, {
     type: file.type || "image/png",
   });
 }

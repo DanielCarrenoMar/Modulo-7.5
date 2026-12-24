@@ -885,13 +885,48 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     expect(await screen.findByText("captura.png")).toBeInTheDocument();
     expect(await screen.findByText("Listo")).toBeInTheDocument();
     expect(preRegisterPayloads).toEqual([
-      expect.objectContaining({ name: "captura.png", content_type: "image/png", size: 4 }),
+      expect.objectContaining({
+        name: "captura.png",
+        content_type: "image/png",
+        size: 4,
+        on_duplicate: "rename",
+      }),
     ]);
+
+    // Pasting a generic browser clipboard filename ("image.png") generates a unique name
+    const genericClipboardImage = new File([new Uint8Array([137, 80, 78, 71])], "image.png", {
+      type: "image/png",
+    });
+    fireEvent.paste(composer, {
+      clipboardData: {
+        items: [
+          {
+            kind: "file",
+            type: "image/png",
+            getAsFile: () => genericClipboardImage,
+          },
+        ],
+        files: [genericClipboardImage],
+        getData: () => "",
+      },
+    });
+
+    await waitFor(() => {
+      expect(preRegisterPayloads).toHaveLength(2);
+    });
+    expect(preRegisterPayloads[1]?.name).toMatch(/^imagen-\d+-[a-z0-9]+\.png$/);
+    expect(preRegisterPayloads[1]).toEqual(
+      expect.objectContaining({
+        content_type: "image/png",
+        size: 4,
+        on_duplicate: "rename",
+      }),
+    );
 
     await user.click(screen.getByRole("button", { name: /^enviar$/i }));
 
     await waitFor(() => {
-      expect(sentPayloads).toEqual([{ body: "Adjunto", attachment_ids: [777] }]);
+      expect(sentPayloads).toEqual([{ body: "Adjunto", attachment_ids: [777, 777] }]);
     });
   });
 });

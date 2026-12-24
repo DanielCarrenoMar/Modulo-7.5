@@ -1,4 +1,5 @@
 import {
+  hasReplyBlock,
   parseReplyMessage,
   parseSharedCalendarMessage,
   stripReplyBlock,
@@ -148,7 +149,17 @@ export function getConversationPreviewText(body: string | null | undefined): str
   if (parsed) {
     return parsed.calendarName ? `Calendario: ${parsed.calendarName}` : "Calendario compartido";
   }
-  return stripSharedCalendarBlock(clean);
+  const withoutCalendar = stripSharedCalendarBlock(clean);
+  if (withoutCalendar) {
+    return withoutCalendar;
+  }
+  if (clean.includes("---M7-CALENDAR-START---")) {
+    return "Calendario compartido";
+  }
+  if (hasReplyBlock(body)) {
+    return "Respondió a un mensaje";
+  }
+  return "";
 }
 
 export function sortMessagesChronologically(

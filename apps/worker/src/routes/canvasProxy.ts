@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { stripReplyBlock } from "@modulo7/shared";
+import { hasReplyBlock, stripReplyBlock } from "@modulo7/shared";
 import type { StatusCode } from "hono/utils/http-status";
 import type { WorkerHonoEnv } from "../appEnv.ts";
 import type { WorkerStore } from "../db/repositories.ts";
@@ -174,7 +174,7 @@ function formatChatPushPreview(rawBody: unknown): string {
   }
   const compact = cleanBody.replace(/\s+/g, " ").trim();
   if (!compact) {
-    return "Tienes un nuevo mensaje.";
+    return hasReplyBlock(rawBody) ? "Respondió a un mensaje." : "Tienes un nuevo mensaje.";
   }
   return compact.length > 120 ? `${compact.slice(0, 117)}...` : compact;
 }
