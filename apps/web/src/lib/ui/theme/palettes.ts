@@ -38,7 +38,7 @@ export const PALETTE_CSS_TOKEN_NAMES = [
 export type PaletteCssTokenName = (typeof PALETTE_CSS_TOKEN_NAMES)[number];
 
 export const DEFAULT_CUSTOM_PALETTE_TOKENS: PaletteCoreTokens = {
-  surfaceBg: "#f4f6f8",
+  surfaceBg: "#ebf3fc",
   surfaceCard: "#ffffff",
   textPrimary: "#243442",
   brandPrimary: "#3463a7",
@@ -53,7 +53,7 @@ export const PREDEFINED_PALETTES: readonly LocalPalette[] = [
     isCustom: false,
     isDark: false,
     tokens: {
-      surfaceBg: "#f5f6f7",
+      surfaceBg: "#ebf3fc",
       surfaceCard: "#ffffff",
       textPrimary: "#334452",
       brandPrimary: "#3463a7",

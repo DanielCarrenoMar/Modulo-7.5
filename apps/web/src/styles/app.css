@@ -56,7 +56,7 @@
 
 :root {
   color-scheme: light;
-  --surface-bg: color-mix(in srgb, #334452 4%, #ffffff);
+  --surface-bg: #ebf3fc;
   --surface-card: #ffffff;
   --surface-elevated: color-mix(in srgb, #334452 7%, #ffffff);
   --surface-border: color-mix(in srgb, #334452 16%, #ffffff);
