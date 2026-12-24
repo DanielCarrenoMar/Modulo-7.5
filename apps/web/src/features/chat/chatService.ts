@@ -1,3 +1,4 @@
+import type { CanvasCourseUser } from "@modulo7/shared";
 import { useQuery } from "@tanstack/react-query";
 import { getQueryClient } from "../../app/queryClient.ts";
 import {
@@ -35,18 +36,27 @@ export function useChatCoursePeople(token: string, favoriteCourseIds: number[], 
     queryFn: async () => {
       const client = createCanvasRepository(token);
       const cached = await getStoredPeopleForCourses(favoriteCourseIds);
-      const fetched = await Promise.all(
+      const cachedByCourse = new Map<number, CanvasCourseUser[]>();
+      for (const person of cached) {
+        const list = cachedByCourse.get(person.courseId);
+        if (list) {
+          list.push(person);
+        } else {
+          cachedByCourse.set(person.courseId, [person]);
+        }
+      }
+      const perCourse = await Promise.all(
         favoriteCourseIds.map(async (courseId) => {
           try {
             const people = await client.getCoursePeople(courseId);
             await saveCoursePeople(courseId, people);
             return people;
           } catch {
-            return [];
+            return cachedByCourse.get(courseId) ?? [];
           }
         }),
       );
-      return [...cached, ...fetched.flat()];
+      return perCourse.flat();
     },
   });
 }

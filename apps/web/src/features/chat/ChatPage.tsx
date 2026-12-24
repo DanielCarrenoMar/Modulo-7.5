@@ -238,11 +238,20 @@ export function ChatPage() {
           avatar_url: person.avatar_url,
           registered_in_app: person.registered_in_app,
         });
-      } else if (!existing.avatar_url && person.avatar_url) {
-        mergedById.set(key, {
-          ...existing,
-          avatar_url: person.avatar_url,
-        });
+      } else {
+        const nextAvatarUrl = existing.avatar_url || person.avatar_url;
+        const nextRegisteredInApp =
+          Boolean(existing.registered_in_app) || Boolean(person.registered_in_app);
+        if (
+          nextAvatarUrl !== existing.avatar_url ||
+          nextRegisteredInApp !== Boolean(existing.registered_in_app)
+        ) {
+          mergedById.set(key, {
+            ...existing,
+            avatar_url: nextAvatarUrl,
+            registered_in_app: nextRegisteredInApp,
+          });
+        }
       }
     }
     return Array.from(mergedById.values())

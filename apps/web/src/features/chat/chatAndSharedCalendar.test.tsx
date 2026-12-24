@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
+import { saveCoursePeople } from "../../lib/sync/db.ts";
 
 const MOCK_CONVERSATIONS = [
   {
@@ -425,6 +426,29 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
 
     // Entering María Gómez's conversation also shows the badge in the header
     await user.click(screen.getByText("María Gómez"));
+    expect(await screen.findByText("En la app")).toBeInTheDocument();
+  });
+
+  it("refreshes stale cached course people so 'En la app' appears for newly registered contacts", async () => {
+    const user = userEvent.setup();
+    await saveCoursePeople(101, [
+      { id: 3004, name: "Sofía Cached", registered_in_app: false },
+    ]);
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () => HttpResponse.json([])),
+      http.get("*/canvas/api/v1/search/recipients", () => HttpResponse.json([])),
+      http.get("*/canvas/api/v1/courses/101/users", () =>
+        HttpResponse.json([
+          { id: 3004, name: "Sofía Cached", registered_in_app: true },
+        ]),
+      ),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+
+    await screen.findByText("Sofía Cached");
     expect(await screen.findByText("En la app")).toBeInTheDocument();
   });
 
