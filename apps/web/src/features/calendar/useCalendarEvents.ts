@@ -123,7 +123,10 @@ export function useCalendarEvents() {
     : [];
 
   const rawCustomEvents = customEventsQuery.data
-    ? customEventsToCalendarEvents(customEventsQuery.data, { courseColorById })
+    ? customEventsToCalendarEvents(customEventsQuery.data, {
+        courseColorById,
+        maxOverdueMs: Number.POSITIVE_INFINITY,
+      })
     : [];
   const customEvents = applyScheduleTimesToCalendarEvents(
     rawCustomEvents,
@@ -161,6 +164,7 @@ export function useCalendarEvents() {
       date: fields.dateInput,
       weightPercent: fields.weightPercent,
       ...(fields.description ? { description: fields.description } : {}),
+      fileOrigin: targetEvent.fileOrigin ?? null,
       updatedAt: nowIso,
       deletedAt: null,
     };
@@ -179,6 +183,7 @@ export function useCalendarEvents() {
     const record: CustomCalendarEvent = {
       id,
       ...newEvent,
+      fileOrigin: newEvent.fileOrigin ?? null,
       updatedAt: newEvent.updatedAt ?? nowIso,
       deletedAt: newEvent.deletedAt ?? null,
     };

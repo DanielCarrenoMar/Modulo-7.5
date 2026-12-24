@@ -12,7 +12,8 @@ import {
   type ScheduleBlock,
 } from "@modulo7/shared";
 import { Trash } from "@phosphor-icons/react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { getStoredFilesForCourses, getStoredPagesForCourses } from "../../lib/sync/db.ts";
 import { useScheduleData } from "../schedule/scheduleService.ts";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { getSafeBackToPath } from "../../app/layout/AppShell.tsx";
@@ -53,6 +54,7 @@ interface CalendarEventDetailFormProps {
   mode: "create" | "edit";
   defaultDateInput?: string;
   event?: CalendarDeadlineEvent;
+  fileOriginDisplay?: { label: string; link: string | null } | null;
   calendarAction?: CalendarIntegrationAction;
   favoriteCourses: readonly CourseOption[];
   scheduleBlocks: readonly ScheduleBlock[];
@@ -97,12 +99,14 @@ function CalendarEventDetailForm({
   mode,
   defaultDateInput,
   event,
+  fileOriginDisplay,
   calendarAction,
   favoriteCourses,
   scheduleBlocks,
   onDelete,
   onSubmit,
 }: CalendarEventDetailFormProps) {
+  const location = useLocation();
   const isCreateMode = mode === "create";
   const initialDateInput = event
     ? formatUtcMinus4DateInput(event.dueAt)
@@ -293,6 +297,40 @@ function CalendarEventDetailForm({
       </div>
 
       <Card className="space-y-3">
+        {event && typeof event.fileOrigin === "string" && event.fileOrigin.trim().length > 0 ? (
+          <div className="rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+            <p className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+              {event.color ? (
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: event.color }}
+                />
+              ) : null}
+              {(() => {
+                const originName = fileOriginDisplay?.label || event.fileOrigin.trim();
+                const courseLabel = event.courseName.trim();
+                const originLabel = courseLabel ? `${courseLabel}/${originName}` : originName;
+                if (fileOriginDisplay?.link) {
+                  return (
+                    <span>
+                      Este evento fue extraído de{" "}
+                      <Link
+                        to={fileOriginDisplay.link}
+                        state={{ backTo: location.pathname }}
+                        className="text-[var(--brand-primary)] underline underline-offset-2 hover:opacity-80"
+                      >
+                        {originLabel}
+                      </Link>
+                    </span>
+                  );
+                }
+                return <span>Este evento fue extraído de {originLabel}</span>;
+              })()}
+            </p>
+          </div>
+        ) : null}
+
         <label className="block text-xs font-medium text-[var(--text-secondary)]">
           <span className="flex items-center gap-1.5">
             {event?.color && String(event.courseId) === selectedCourseId ? (
@@ -420,6 +458,89 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
     : events.find(
         (candidate) => candidate.uid === decodedUid && !pendingDeletionUids.has(candidate.uid),
       );
+
+  const [fileOriginDisplay, setFileOriginDisplay] = useState<{
+    label: string;
+    link: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    const originValue =
+      typeof event?.fileOrigin === "string" ? event.fileOrigin.trim() : "";
+    const courseId = event?.courseId ?? 0;
+
+    if (!event || !originValue || !Number.isInteger(courseId) || courseId <= 0) {
+      setFileOriginDisplay(null);
+      return;
+    }
+
+    let cancelled = false;
+    const fileIdMatch = /^file-(\d+)$/.exec(originValue);
+    const pageUrlMatch = /^page-(.+)$/.exec(originValue);
+    const normalizedOrigin = originValue.toLowerCase();
+
+    void (async () => {
+      try {
+        const [files, pages] = await Promise.all([
+          getStoredFilesForCourses([courseId]),
+          getStoredPagesForCourses([courseId]),
+        ]);
+        if (cancelled) {
+          return;
+        }
+
+        const matchedFile = fileIdMatch
+          ? files.find((file) => file.id === Number(fileIdMatch[1]))
+          : (files.find(
+              (file) =>
+                file.display_name?.trim().toLowerCase() === normalizedOrigin ||
+                file.filename.trim().toLowerCase() === normalizedOrigin,
+            ) ??
+            files.find(
+              (file) =>
+                file.display_name?.trim().toLowerCase().includes(normalizedOrigin) ||
+                file.filename.trim().toLowerCase().includes(normalizedOrigin),
+            ));
+
+        if (matchedFile) {
+          setFileOriginDisplay({
+            label: matchedFile.display_name?.trim() || matchedFile.filename,
+            link: `/courses/${courseId}/files/${matchedFile.id}`,
+          });
+          return;
+        }
+
+        if (originValue === "front-page") {
+          setFileOriginDisplay({
+            label: "Página de inicio",
+            link: `/courses/${courseId}`,
+          });
+          return;
+        }
+
+        const matchedPage = pageUrlMatch
+          ? pages.find((page) => page.url === pageUrlMatch[1])
+          : pages.find((page) => page.title.trim().toLowerCase() === normalizedOrigin);
+        if (matchedPage) {
+          setFileOriginDisplay({
+            label: matchedPage.title,
+            link: `/courses/${courseId}/pages/${encodeURIComponent(matchedPage.url)}`,
+          });
+          return;
+        }
+
+        setFileOriginDisplay({ label: originValue, link: null });
+      } catch {
+        if (!cancelled) {
+          setFileOriginDisplay({ label: originValue, link: null });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [event?.uid, event?.courseId, event?.fileOrigin]);
 
   const pageTitle = isCreateMode ? "Nuevo evento" : (event?.title ?? "Evento");
 
@@ -577,6 +698,7 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
           key={event.uid}
           mode="edit"
           event={event}
+          fileOriginDisplay={fileOriginDisplay}
           calendarAction={calendarAction}
           favoriteCourses={favoriteCourses}
           scheduleBlocks={scheduleBlocks}

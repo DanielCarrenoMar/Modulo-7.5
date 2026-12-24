@@ -669,6 +669,13 @@ export function customEventsToCalendarEvents(
         ? customEvent.description.trim()
         : undefined;
 
+    const fileOrigin =
+      typeof customEvent.fileOrigin === "string" && customEvent.fileOrigin.trim().length > 0
+        ? customEvent.fileOrigin.trim()
+        : customEvent.fileOrigin === null
+          ? null
+          : undefined;
+
     const event: CalendarDeadlineEvent = {
       uid: formatCustomEventUid(customEvent.id),
       courseId,
@@ -678,6 +685,7 @@ export function customEventsToCalendarEvents(
       source: "custom_event",
       ...(hasWeight ? { weightPercent: customEvent.weightPercent as number } : {}),
       ...(description ? { description } : {}),
+      ...(fileOrigin !== undefined ? { fileOrigin } : {}),
       ...(color ? { color } : {}),
     };
 

@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS calendar_events (
   event_date TEXT NOT NULL,
   weight_percent REAL,
   description TEXT,
+  file_origin TEXT,
   updated_at TEXT NOT NULL,
   deleted_at TEXT,
   PRIMARY KEY (user_id, event_id),

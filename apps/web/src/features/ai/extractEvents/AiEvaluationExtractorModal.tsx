@@ -43,6 +43,7 @@ interface EditableEvaluationDraft {
   date: string;
   weightPercent: number | null;
   notes: string;
+  fileOrigin: string | null;
 }
 
 function buildEvaluationId(courseId: number, index: number, title: string): string {
@@ -236,6 +237,11 @@ export function AiEvaluationExtractorModal({
           continue;
         }
 
+        const fallbackDocOrigin =
+          documents
+            .map((doc) => doc.id.trim() || doc.title.trim())
+            .find((id) => id.length > 0) ?? null;
+
         result.evaluations.forEach((evaluation, index) => {
           nextDrafts.push({
             id: buildEvaluationId(targetCourseId, index, evaluation.title),
@@ -245,6 +251,7 @@ export function AiEvaluationExtractorModal({
             date: evaluation.date,
             weightPercent: evaluation.weightPercent,
             notes: evaluation.notes ?? "",
+            fileOrigin: evaluation.fileOrigin ?? fallbackDocOrigin,
           });
         });
       }
@@ -314,6 +321,7 @@ export function AiEvaluationExtractorModal({
           date: resolvedDate,
           weightPercent: draft.weightPercent,
           ...(draft.notes.trim().length > 0 ? { description: draft.notes.trim() } : {}),
+          fileOrigin: draft.fileOrigin,
         };
       });
   }

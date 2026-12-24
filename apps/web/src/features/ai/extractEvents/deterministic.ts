@@ -702,21 +702,28 @@ export function extractEvaluationsDeterministically(
       continue;
     }
 
+    const docFileOrigin = doc.id.trim() || doc.title.trim() || null;
+    const withOrigin = (items: DeterministicEvaluation[]): DeterministicEvaluation[] =>
+      items.map((item) => ({
+        ...item,
+        fileOrigin: docFileOrigin,
+      }));
+
     const formatA = parseFormatA(doc.content, options?.courseName);
     if (formatA.length > 0) {
-      collected.push(...formatA);
+      collected.push(...withOrigin(formatA));
       continue;
     }
 
     const formatB = parseFormatB(doc.content, options?.courseName);
     if (formatB.length > 0) {
-      collected.push(...formatB);
+      collected.push(...withOrigin(formatB));
       continue;
     }
 
     const formatC = parseFormatC(doc.content, options?.courseName, referenceDate);
     if (formatC.length > 0) {
-      collected.push(...formatC);
+      collected.push(...withOrigin(formatC));
     }
   }
 

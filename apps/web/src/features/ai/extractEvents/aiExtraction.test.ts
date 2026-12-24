@@ -276,7 +276,13 @@ describe("Step 3 — multi-provider BYOK adapters and structured output validati
       expect(result).toEqual({
         ok: true,
         evaluations: [
-          { title: "Parcial 1", date: "2026-05-12", weightPercent: 25, notes: "Temas 1-3" },
+          {
+            title: "Parcial 1",
+            date: "2026-05-12",
+            weightPercent: 25,
+            notes: "Temas 1-3",
+            fileOrigin: "doc-1",
+          },
         ],
       });
 
@@ -579,12 +585,14 @@ describe("Step 3 — multi-provider BYOK adapters and structured output validati
           date: "2026-05-15",
           weightPercent: 25,
           notes: "Semana 4 · Temas 1 y 2.",
+          fileOrigin: "doc-plan",
         },
         {
           title: "Entrega 1",
           date: "2026-06-12",
           weightPercent: 12.5,
           notes: "Semana 8 · Entregar prototipo funcional.",
+          fileOrigin: "doc-plan",
         },
       ],
     });

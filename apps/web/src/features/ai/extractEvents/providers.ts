@@ -339,11 +339,12 @@ export async function enrichWeekOnlyDescriptionsWithAi(
     .filter((entry) => entry.evaluation.hasWeekOnlyDescription && Boolean(entry.evaluation.weekTopics?.trim()));
 
   if (pending.length === 0) {
-    return evaluations.map(({ title, date, weightPercent, notes }) => ({
+    return evaluations.map(({ title, date, weightPercent, notes, fileOrigin }) => ({
       title,
       date,
       weightPercent,
       ...(notes ? { notes } : {}),
+      ...(fileOrigin !== undefined ? { fileOrigin } : {}),
     }));
   }
 
@@ -398,9 +399,13 @@ export async function enrichWeekOnlyDescriptionsWithAi(
       date: evaluation.date,
       weightPercent: evaluation.weightPercent,
       ...(notes ? { notes } : {}),
+      ...(evaluation.fileOrigin !== undefined ? { fileOrigin: evaluation.fileOrigin } : {}),
     };
   });
 }
+
+// Temporarily disabled so past evaluations from the current term can still be extracted.
+const FILTER_PAST_DETERMINISTIC_EVALUATIONS = false;
 
 /**
  * Two-phase extraction entry point:
@@ -418,10 +423,13 @@ export async function extractEvaluationsWithOptionalAi(
   }
 
   const referenceDate = options?.referenceDate ?? new Date();
-  const deterministic = extractEvaluationsDeterministically(documents, {
+  const baseDeterministicOptions = {
     ...(options?.courseName ? { courseName: options.courseName } : {}),
     referenceDate,
-    minDate: referenceDate,
+  };
+  const deterministic = extractEvaluationsDeterministically(documents, {
+    ...baseDeterministicOptions,
+    ...(FILTER_PAST_DETERMINISTIC_EVALUATIONS ? { minDate: referenceDate } : {}),
   });
 
   if (deterministic.length > 0) {
@@ -431,17 +439,29 @@ export async function extractEvaluationsWithOptionalAi(
     }
     return {
       ok: true,
-      evaluations: deterministic.map(({ title, date, weightPercent, notes }) => ({
+      evaluations: deterministic.map(({ title, date, weightPercent, notes, fileOrigin }) => ({
         title,
         date,
         weightPercent,
         ...(notes ? { notes } : {}),
+        ...(fileOrigin !== undefined ? { fileOrigin } : {}),
       })),
     };
   }
 
   if (config) {
     return requestAiEvaluationExtraction(config, documents, options);
+  }
+
+  if (FILTER_PAST_DETERMINISTIC_EVALUATIONS) {
+    const unfiltered = extractEvaluationsDeterministically(documents, baseDeterministicOptions);
+    if (unfiltered.length > 0) {
+      return {
+        ok: false,
+        error:
+          "Las evaluaciones encontradas en los documentos seleccionados ya pasaron (son anteriores a la fecha de hoy).",
+      };
+    }
   }
 
   return {
@@ -472,6 +492,11 @@ export async function requestAiEvaluationExtraction(
     return parsed;
   }
 
+  const fallbackFileOrigin =
+    documents
+      .map((doc) => doc.id.trim() || doc.title.trim())
+      .find((id) => id.length > 0) ?? null;
+
   const enrichedEvaluations = parsed.evaluations.map((evaluation) => {
     const sanitizedTitle = sanitizeEvaluationTitle(evaluation.title, options?.courseName);
     const weightPercent = extractWeightPercentForEvaluation(
@@ -483,6 +508,7 @@ export async function requestAiEvaluationExtraction(
       ...evaluation,
       title: sanitizedTitle,
       weightPercent,
+      fileOrigin: evaluation.fileOrigin ?? fallbackFileOrigin,
     };
   });
 

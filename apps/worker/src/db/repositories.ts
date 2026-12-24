@@ -201,6 +201,7 @@ interface D1CalendarEventRow {
   event_date: string;
   weight_percent: number | null;
   description: string | null;
+  file_origin?: string | null;
   updated_at: string;
   deleted_at: string | null;
 }
@@ -263,6 +264,10 @@ function mapCalendarEventRow(row: D1CalendarEventRow): CustomCalendarEvent {
     ...(typeof row.description === "string" && row.description.length > 0
       ? { description: row.description }
       : {}),
+    fileOrigin:
+      typeof row.file_origin === "string" && row.file_origin.trim().length > 0
+        ? row.file_origin.trim()
+        : null,
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at ?? null,
   };
@@ -424,8 +429,8 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
           .prepare(
             `INSERT INTO calendar_events (
               user_id, event_id, course_id, course_name, title, event_date,
-              weight_percent, description, updated_at, deleted_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              weight_percent, description, file_origin, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(user_id, event_id) DO UPDATE SET
               course_id = excluded.course_id,
               course_name = excluded.course_name,
@@ -433,6 +438,7 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
               event_date = excluded.event_date,
               weight_percent = excluded.weight_percent,
               description = excluded.description,
+              file_origin = excluded.file_origin,
               updated_at = excluded.updated_at,
               deleted_at = excluded.deleted_at`,
           )
@@ -445,6 +451,9 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
             event.date,
             event.weightPercent ?? null,
             event.description ?? null,
+            typeof event.fileOrigin === "string" && event.fileOrigin.trim().length > 0
+              ? event.fileOrigin.trim()
+              : null,
             event.updatedAt ?? fallbackUpdatedAt,
             event.deletedAt ?? null,
           ),

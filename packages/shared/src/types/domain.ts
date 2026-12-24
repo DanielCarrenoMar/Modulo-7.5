@@ -75,6 +75,7 @@ export interface CalendarDeadlineEvent {
   weightPercent?: number;
   color?: string;
   attachments?: CalendarEventAttachmentSummary;
+  fileOrigin?: string | null;
 }
 
 export interface CustomCalendarEvent {
@@ -85,6 +86,7 @@ export interface CustomCalendarEvent {
   date: string;
   weightPercent: number | null;
   description?: string;
+  fileOrigin?: string | null;
   updatedAt?: string;
   deletedAt?: string | null;
 }
@@ -143,6 +145,7 @@ export interface ExtractedEvaluation {
   date: string;
   weightPercent: number | null;
   notes?: string;
+  fileOrigin?: string | null;
 }
 
 export type EvaluationCandidateSource = "page" | "file" | "pdf";
