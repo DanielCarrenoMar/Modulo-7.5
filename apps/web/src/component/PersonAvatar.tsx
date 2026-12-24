@@ -2,45 +2,111 @@ import type { CanvasCourseUser } from "@modulo7/shared";
 import { useState } from "react";
 import { useCachedImageUrl } from "../lib/sync/imageCache.ts";
 
-function getPersonInitials(name: string): string {
-  const parts = name
-    .trim()
-    .split(/\s+/)
-    .filter((part) => part.length > 0 && !part.endsWith("."));
-  if (parts.length === 0) {
-    return "?";
+const AVATAR_BG_CLASSES = [
+  "bg-violet-500",
+  "bg-amber-500",
+  "bg-cyan-500",
+  "bg-emerald-500",
+  "bg-indigo-500",
+  "bg-teal-500",
+  "bg-fuchsia-500",
+  "bg-blue-500",
+  "bg-rose-500",
+  "bg-sky-500",
+] as const;
+
+const CANVAS_DEFAULT_AVATAR_PATTERN =
+  /\/images\/(?:messages\/avatar(?:-[a-z]+)?-\d+|dotted_pic)\.(?:png|jpe?g|gif|webp)(?:$|\?)/i;
+
+export function isCanvasDefaultAvatarUrl(url?: string | null): boolean {
+  if (!url) {
+    return false;
   }
-  const first = parts[0]?.[0] ?? "";
-  const second = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
-  return `${first}${second}`.toUpperCase() || "?";
+  return CANVAS_DEFAULT_AVATAR_PATTERN.test(url);
 }
 
-export function PersonAvatar({ person }: { person: CanvasCourseUser }) {
-  const resolvedAvatarUrl = useCachedImageUrl(person.avatar_url);
+function getAvatarBgClass(seed: string): string {
+  const normalized = seed.trim().toLowerCase();
+  let hash = 5381;
+  for (let i = 0; i < normalized.length; i += 1) {
+    hash = (hash * 33) ^ normalized.charCodeAt(i);
+  }
+  const index = (hash >>> 0) % AVATAR_BG_CLASSES.length;
+  return AVATAR_BG_CLASSES[index] ?? AVATAR_BG_CLASSES[0];
+}
+
+function PersonAvatarIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="h-[68%] w-[68%]">
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5.5 18.25c0-2.6 2.9-4.5 6.5-4.5s6.5 1.9 6.5 4.5c0 .97-.78 1.75-1.75 1.75h-9.5c-.97 0-1.75-.78-1.75-1.75Z" />
+    </svg>
+  );
+}
+
+function GroupAvatarIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="h-[68%] w-[68%]">
+      <circle cx="9.5" cy="9" r="3.2" />
+      <path d="M3.5 18.2c0-2.45 2.7-4.2 6-4.2s6 1.75 6 4.2c0 .88-.72 1.6-1.6 1.6H5.1c-.88 0-1.6-.72-1.6-1.6Z" />
+      <path d="M13.24 6.88a2.8 2.8 0 1 1-.18 4.52 4.3 4.3 0 0 0 .18-4.52Z" />
+      <path d="M15.4 14.35c2.75.25 5.1 1.7 5.1 3.9 0 .85-.7 1.55-1.55 1.55h-2.55c.45-.5.7-1.15.7-1.85 0-1.45-.65-2.7-1.7-3.6Z" />
+    </svg>
+  );
+}
+
+export function UserAvatar({
+  name,
+  avatarUrl,
+  isGroup = false,
+  className = "h-9 w-9",
+}: {
+  name: string;
+  avatarUrl?: string | null;
+  isGroup?: boolean;
+  className?: string;
+}) {
+  const effectiveAvatarUrl = isGroup || isCanvasDefaultAvatarUrl(avatarUrl) ? null : avatarUrl;
+  const resolvedAvatarUrl = useCachedImageUrl(effectiveAvatarUrl);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const imageFailed = Boolean(resolvedAvatarUrl && failedUrl === resolvedAvatarUrl);
+  const bgClass = getAvatarBgClass(name);
 
   if (resolvedAvatarUrl && !imageFailed) {
     return (
-      <img
-        src={resolvedAvatarUrl}
-        data-original-src={person.avatar_url ?? undefined}
-        alt={person.name}
-        loading="lazy"
-        onError={() => {
-          setFailedUrl(resolvedAvatarUrl);
-        }}
-        className="h-9 w-9 shrink-0 rounded-full border border-[var(--surface-border)] object-cover"
-      />
+      <div
+        className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full shadow-xs ${bgClass} ${className}`}
+      >
+        <img
+          src={resolvedAvatarUrl}
+          data-original-src={effectiveAvatarUrl ?? undefined}
+          alt={name}
+          loading="lazy"
+          onError={() => {
+            setFailedUrl(resolvedAvatarUrl);
+          }}
+          className="h-full w-full rounded-full object-cover"
+        />
+      </div>
     );
   }
 
   return (
-    <span
-      aria-hidden="true"
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--surface-border)] bg-[var(--surface-elevated)] text-xs font-semibold text-[var(--text-secondary)]"
+    <div
+      data-chat-avatar-fallback={isGroup ? "group" : "person"}
+      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full text-white shadow-xs ${bgClass} ${className}`}
     >
-      {getPersonInitials(person.name)}
-    </span>
+      {isGroup ? <GroupAvatarIcon /> : <PersonAvatarIcon />}
+    </div>
   );
+}
+
+export function PersonAvatar({
+  person,
+  className = "h-9 w-9",
+}: {
+  person: Pick<CanvasCourseUser, "name" | "avatar_url">;
+  className?: string;
+}) {
+  return <UserAvatar name={person.name} avatarUrl={person.avatar_url} className={className} />;
 }
