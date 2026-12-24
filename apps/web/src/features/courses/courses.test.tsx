@@ -121,7 +121,7 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     expect(screen.queryByText("Bases de Datos I (Semestre Pasado)")).not.toBeInTheDocument();
   });
 
-  it("places 'Favoritos' on the left, 'Todos' on the right, unifies the 'Todos' view with yellow border on favorites, and toggles favorite from the course 3-dots menu", async () => {
+  it("places 'Favoritos' on the left, 'Todos' on the right, unifies the 'Todos' view with a star indicator on favorites, and toggles favorite from the course 3-dots menu", async () => {
     const user = userEvent.setup();
     const deferred = createDeferred<Response>();
     let favoritesList = fixtureCourses.filter((course) => course.is_favorite);
@@ -159,8 +159,9 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
     );
     expect(screen.getByTestId("courses-tabs-view")).toBeInTheDocument();
     expect(await screen.findByText("Bases de Datos I (Semestre Pasado)")).toBeInTheDocument();
-    expect(screen.getByTestId("favorite-course-wrapper-101")).toHaveClass("border-amber-400");
-    expect(screen.queryByTestId("favorite-course-wrapper-99")).not.toBeInTheDocument();
+    expect(screen.getByTestId("favorite-course-indicator-101")).toBeInTheDocument();
+    expect(screen.queryByTestId("favorite-course-wrapper-101")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("favorite-course-indicator-99")).not.toBeInTheDocument();
 
     await user.click(screen.getByText("Bases de Datos I (Semestre Pasado)"));
 
@@ -191,7 +192,8 @@ describe("courses dashboard and optimistic favorites synchronization", () => {
 
     await user.click(screen.getByRole("button", { name: /^volver$/i }));
     await user.click(await screen.findByRole("button", { name: /^todos$/i }));
-    expect(await screen.findByTestId("favorite-course-wrapper-99")).toHaveClass("border-amber-400");
+    expect(await screen.findByTestId("favorite-course-indicator-99")).toBeInTheDocument();
+    expect(screen.queryByTestId("favorite-course-wrapper-99")).not.toBeInTheDocument();
   });
 
   it("rolls back optimistic unfavorite and shows an error message when DELETE fails", async () => {

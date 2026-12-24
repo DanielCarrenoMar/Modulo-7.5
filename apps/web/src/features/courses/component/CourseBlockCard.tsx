@@ -1,3 +1,4 @@
+import { Star } from "@phosphor-icons/react";
 import type { CanvasCourse } from "@modulo7/shared";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -7,9 +8,10 @@ interface CourseBlockCardProps {
   course: CanvasCourse;
   color: string;
   nrc?: string | null;
+  isFavorite?: boolean;
 }
 
-export function CourseBlockCard({ course, color, nrc }: CourseBlockCardProps) {
+export function CourseBlockCard({ course, color, nrc, isFavorite = false }: CourseBlockCardProps) {
   const resolvedImageUrl = useCachedImageUrl(course.image_download_url, {
     courseId: course.id,
     isCourseCover: true,
@@ -57,9 +59,21 @@ export function CourseBlockCard({ course, color, nrc }: CourseBlockCardProps) {
         </div>
 
         <div className="flex flex-1 flex-col items-start justify-start gap-1 p-3.5 lg:p-4">
-          <p className="line-clamp-2 text-sm font-semibold leading-snug text-[var(--text-primary)]">
-            {course.name}
-          </p>
+          <div className="flex w-full items-start justify-between gap-2">
+            <p className="line-clamp-2 text-sm font-semibold leading-snug text-[var(--text-primary)]">
+              {course.name}
+            </p>
+            {isFavorite ? (
+              <span
+                data-testid={`favorite-course-indicator-${course.id}`}
+                aria-label="Materia favorita"
+                title="Materia favorita"
+                className="mt-0.5 inline-flex shrink-0 items-center justify-center text-amber-500 dark:text-amber-300"
+              >
+                <Star size={15} weight="fill" aria-hidden="true" />
+              </span>
+            ) : null}
+          </div>
           {nrc ? (
             <span className="text-[11px] font-medium tabular-nums text-[var(--text-secondary)]">
               NRC {nrc}

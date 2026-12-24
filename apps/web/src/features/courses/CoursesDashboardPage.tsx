@@ -123,30 +123,15 @@ export function CoursesDashboardPage() {
   function renderCourseCard(course: CanvasCourse) {
     const color = resolveCourseColor(course.id, customColors, localCourseColors);
     const nrc = resolveCourseDisplayNrc(course, scheduleQuery.data?.blocks);
-    const card =
-      viewMode === "list" ? (
-        <CourseListRow course={course} color={color} nrc={nrc} />
-      ) : viewMode === "tabs" ? (
-        <CourseTabCard course={course} color={color} />
-      ) : (
-        <CourseBlockCard course={course} color={color} nrc={nrc} />
-      );
+    const showFavoriteStar = courseFilter === "all" && isCourseFavorite(course);
 
-    if (courseFilter === "all" && isCourseFavorite(course)) {
-      const favoriteBorderClass =
-        viewMode === "list"
-          ? "rounded-2xl border-2 border-amber-400 dark:border-amber-300"
-          : viewMode === "tabs"
-            ? "rounded-[24px] border-2 border-amber-400 dark:border-amber-300"
-            : "border-2 border-amber-400 dark:border-amber-300";
-      return (
-        <div data-testid={`favorite-course-wrapper-${course.id}`} className={favoriteBorderClass}>
-          {card}
-        </div>
-      );
+    if (viewMode === "list") {
+      return <CourseListRow course={course} color={color} nrc={nrc} isFavorite={showFavoriteStar} />;
     }
-
-    return card;
+    if (viewMode === "tabs") {
+      return <CourseTabCard course={course} color={color} isFavorite={showFavoriteStar} />;
+    }
+    return <CourseBlockCard course={course} color={color} nrc={nrc} isFavorite={showFavoriteStar} />;
   }
   const {
     activeDragId,

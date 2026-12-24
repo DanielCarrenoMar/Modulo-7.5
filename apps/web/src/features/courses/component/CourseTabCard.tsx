@@ -1,3 +1,4 @@
+import { Star } from "@phosphor-icons/react";
 import type { CanvasCourse } from "@modulo7/shared";
 import { useId, useState } from "react";
 import { Link } from "react-router";
@@ -6,9 +7,10 @@ import { useCachedImageUrl } from "../../../lib/sync/imageCache.ts";
 interface CourseTabCardProps {
   course: CanvasCourse;
   color: string;
+  isFavorite?: boolean;
 }
 
-export function CourseTabCard({ course, color }: CourseTabCardProps) {
+export function CourseTabCard({ course, color, isFavorite = false }: CourseTabCardProps) {
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, "");
   const sheenId = `tab-card-sheen-${safeId}`;
@@ -100,6 +102,17 @@ export function CourseTabCard({ course, color }: CourseTabCardProps) {
             clipPath={`url(#${clipId})`}
           />
         </svg>
+
+        {isFavorite ? (
+          <span
+            data-testid={`favorite-course-indicator-${course.id}`}
+            aria-label="Materia favorita"
+            title="Materia favorita"
+            className="pointer-events-none absolute right-3.5 top-[41%] z-20 inline-flex items-center justify-center text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)] sm:right-4"
+          >
+            <Star size={18} weight="fill" aria-hidden="true" />
+          </span>
+        ) : null}
 
         {/* Content layer inside the front pocket */}
         <div className="relative z-20 flex h-full flex-col justify-end px-3.5 pb-3.5 pt-[38%] sm:px-4 sm:pb-4">
