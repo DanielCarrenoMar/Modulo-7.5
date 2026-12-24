@@ -132,12 +132,15 @@ export interface WebPushSubscriptionPayload {
 
 export type AiProviderKind = "gemini" | "openrouter" | "openai" | "anthropic" | "openai_compatible";
 
+export type AiReasoningEffort = "minimal" | "low" | "medium" | "high" | "xhigh";
+
 export interface AiProviderConfig {
   provider: AiProviderKind;
   apiKey: string;
   model: string;
   baseUrl?: string;
   useWorkerProxy?: boolean;
+  reasoningEffort?: AiReasoningEffort;
 }
 
 export interface ExtractedEvaluation {

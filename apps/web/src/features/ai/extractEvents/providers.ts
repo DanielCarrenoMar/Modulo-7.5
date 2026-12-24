@@ -46,6 +46,7 @@ export interface AiExtractionRequestOptions {
   workerBaseUrl?: string;
   referenceDate?: Date;
   courseName?: string;
+  filterPastDates?: boolean;
 }
 
 interface ProviderRequestSpec {
@@ -72,11 +73,12 @@ function buildUserPrompt(
   documents: readonly AiExtractionDocument[],
   referenceDate: Date,
   courseName?: string,
+  filterPastDates = true,
 ): string {
   const todayIso = formatUtcMinus4IsoDate(referenceDate);
   const sections = documents.map((doc, index) => {
     const focusedContent = extractDateContextWindows(doc.content, {
-      minDate: referenceDate,
+      ...(filterPastDates ? { minDate: referenceDate } : {}),
       radiusChars: 360,
     });
     return `--- Documento ${index + 1}: ${doc.title} (id: ${doc.id}) ---\n${focusedContent}`;
@@ -84,7 +86,10 @@ function buildUserPrompt(
   const courseLine = courseName?.trim()
     ? `Materia (NO incluir en el título): ${courseName.trim()}.\n`
     : "";
-  return `Fecha actual: ${todayIso}.\n${courseLine}Extrae únicamente las evaluaciones y tareas con fecha igual o posterior a ${todayIso} de los siguientes documentos:\n\n${sections.join("\n\n")}`;
+  const dateRule = filterPastDates
+    ? `Extrae únicamente las evaluaciones y tareas con fecha igual o posterior a ${todayIso}`
+    : "Extrae todas las evaluaciones y tareas (incluyendo fechas pasadas)";
+  return `Fecha actual: ${todayIso}.\n${courseLine}${dateRule} de los siguientes documentos:\n\n${sections.join("\n\n")}`;
 }
 
 function resolveWorkerBaseUrl(explicitBaseUrl?: string): string {
@@ -114,6 +119,8 @@ function buildProviderRequestSpecForPrompts(
     return { error: "Falta especificar el modelo de IA." };
   }
 
+  const effort = config.reasoningEffort;
+
   switch (config.provider) {
     case "openai":
       return {
@@ -125,6 +132,7 @@ function buildProviderRequestSpecForPrompts(
         body: {
           model,
           temperature: 0.1,
+          ...(effort ? { reasoning_effort: effort } : {}),
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
@@ -142,6 +150,7 @@ function buildProviderRequestSpecForPrompts(
         body: {
           model,
           temperature: 0.1,
+          ...(effort ? { reasoning: { effort } } : {}),
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
@@ -172,6 +181,7 @@ function buildProviderRequestSpecForPrompts(
         body: {
           model,
           temperature: 0.1,
+          ...(effort ? { reasoning_effort: effort } : {}),
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
@@ -191,6 +201,7 @@ function buildProviderRequestSpecForPrompts(
         body: {
           model,
           max_tokens: 2048,
+          ...(effort ? { output_config: { effort: effort === "minimal" ? "low" : effort } } : {}),
           system: systemPrompt,
           messages: [{ role: "user", content: userPrompt }],
         },
@@ -212,6 +223,7 @@ function buildProviderRequestSpecForPrompts(
           ],
           generationConfig: {
             temperature: 0.1,
+            ...(effort ? { thinkingConfig: { thinkingLevel: effort } } : {}),
           },
         },
       };
@@ -404,8 +416,11 @@ export async function enrichWeekOnlyDescriptionsWithAi(
   });
 }
 
-// Temporarily disabled so past evaluations from the current term can still be extracted.
-const FILTER_PAST_DETERMINISTIC_EVALUATIONS = false;
+/**
+ * Single toggle controlling whether evaluations earlier than today are filtered out
+ * in both deterministic (no-AI) and AI extraction flows.
+ */
+export const FILTER_PAST_EVALUATIONS = false;
 
 /**
  * Two-phase extraction entry point:
@@ -423,13 +438,14 @@ export async function extractEvaluationsWithOptionalAi(
   }
 
   const referenceDate = options?.referenceDate ?? new Date();
+  const filterPastDates = options?.filterPastDates ?? FILTER_PAST_EVALUATIONS;
   const baseDeterministicOptions = {
     ...(options?.courseName ? { courseName: options.courseName } : {}),
     referenceDate,
   };
   const deterministic = extractEvaluationsDeterministically(documents, {
     ...baseDeterministicOptions,
-    ...(FILTER_PAST_DETERMINISTIC_EVALUATIONS ? { minDate: referenceDate } : {}),
+    ...(filterPastDates ? { minDate: referenceDate } : {}),
   });
 
   if (deterministic.length > 0) {
@@ -450,10 +466,13 @@ export async function extractEvaluationsWithOptionalAi(
   }
 
   if (config) {
-    return requestAiEvaluationExtraction(config, documents, options);
+    return requestAiEvaluationExtraction(config, documents, {
+      ...options,
+      filterPastDates,
+    });
   }
 
-  if (FILTER_PAST_DETERMINISTIC_EVALUATIONS) {
+  if (filterPastDates) {
     const unfiltered = extractEvaluationsDeterministically(documents, baseDeterministicOptions);
     if (unfiltered.length > 0) {
       return {
@@ -481,7 +500,13 @@ export async function requestAiEvaluationExtraction(
   }
 
   const referenceDate = options?.referenceDate ?? new Date();
-  const userPrompt = buildUserPrompt(documents, referenceDate, options?.courseName);
+  const filterPastDates = options?.filterPastDates ?? FILTER_PAST_EVALUATIONS;
+  const userPrompt = buildUserPrompt(
+    documents,
+    referenceDate,
+    options?.courseName,
+    filterPastDates,
+  );
   const aiResult = await executeAiPrompt(config, EXTRACTION_SYSTEM_PROMPT, userPrompt, options);
   if (!aiResult.ok) {
     return aiResult;

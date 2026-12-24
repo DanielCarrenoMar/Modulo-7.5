@@ -19,7 +19,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useAiProviderConfig } from "../../lib/domain/aiConfig.ts";
-import { AI_PROVIDER_CATALOG } from "../../lib/domain/aiModels.ts";
+import { AI_PROVIDER_CATALOG, getReasoningEffortLabel } from "../../lib/domain/aiModels.ts";
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
 import { useGraderLinkedFiles } from "../../lib/sync/graderService.ts";
 import { useMcpBridgeConfig } from "../../lib/mcp/mcpBridge.ts";
@@ -377,7 +377,13 @@ export function SettingsPage() {
           icon={Sparkle}
           iconColorClassName="bg-fuchsia-500"
           title="IA"
-          subtitle={aiProviderConfig ? aiProviderConfig.model : undefined}
+          subtitle={
+            aiProviderConfig
+              ? aiProviderConfig.reasoningEffort
+                ? `${aiProviderConfig.model} · Esfuerzo: ${getReasoningEffortLabel(aiProviderConfig.reasoningEffort)}`
+                : aiProviderConfig.model
+              : undefined
+          }
           value={
             aiProviderConfig
               ? AI_PROVIDER_CATALOG[aiProviderConfig.provider].label

@@ -17,14 +17,25 @@ import { extractWeightPercentForEvaluation } from "./weights.ts";
 describe("BYOK AI provider config storage (local-only)", () => {
   it("stores, reads, and clears BYOK configs for all supported providers in localStorage", () => {
     const configs: AiProviderConfig[] = [
-      { provider: "gemini", apiKey: "AIza-test-key", model: "gemini-2.0-flash" },
+      {
+        provider: "gemini",
+        apiKey: "AIza-test-key",
+        model: "gemini-2.0-flash",
+        reasoningEffort: "high",
+      },
       { provider: "openrouter", apiKey: "sk-or-test", model: "openai/gpt-4o-mini" },
-      { provider: "openai", apiKey: "sk-openai-test", model: "gpt-4o-mini" },
+      {
+        provider: "openai",
+        apiKey: "sk-openai-test",
+        model: "gpt-4o-mini",
+        reasoningEffort: "medium",
+      },
       {
         provider: "anthropic",
         apiKey: "sk-ant-test",
         model: "claude-3-5-sonnet-latest",
         useWorkerProxy: true,
+        reasoningEffort: "low",
       },
       {
         provider: "openai_compatible",
@@ -32,6 +43,7 @@ describe("BYOK AI provider config storage (local-only)", () => {
         model: "deepseek-chat",
         baseUrl: "https://custom-ai.example.com/v1",
         useWorkerProxy: true,
+        reasoningEffort: "xhigh",
       },
     ];
 
@@ -299,6 +311,117 @@ describe("Step 3 — multi-provider BYOK adapters and structured output validati
     }
   });
 
+  it("sends provider-specific reasoning effort parameters when configured and omits them by default", async () => {
+    const validJson = JSON.stringify([
+      { title: "Parcial 1", date: "2026-05-12", weightPercent: 25 },
+    ]);
+
+    const cases: Array<{
+      config: AiProviderConfig;
+      upstreamBody: unknown;
+      assertBody: (body: Record<string, unknown>) => void;
+    }> = [
+      {
+        config: {
+          provider: "gemini",
+          apiKey: "AIza-gem",
+          model: "gemini-helium",
+          reasoningEffort: "xhigh",
+        },
+        upstreamBody: { candidates: [{ content: { parts: [{ text: validJson }] } }] },
+        assertBody: (body) => {
+          expect(body.generationConfig).toEqual({
+            temperature: 0.1,
+            thinkingConfig: { thinkingLevel: "xhigh" },
+          });
+        },
+      },
+      {
+        config: {
+          provider: "openai",
+          apiKey: "sk-openai",
+          model: "gpt-4.1-nano",
+          reasoningEffort: "medium",
+        },
+        upstreamBody: { choices: [{ message: { content: validJson } }] },
+        assertBody: (body) => {
+          expect(body.reasoning_effort).toBe("medium");
+        },
+      },
+      {
+        config: {
+          provider: "openrouter",
+          apiKey: "sk-or",
+          model: "google/gemini-helium",
+          reasoningEffort: "low",
+        },
+        upstreamBody: { choices: [{ message: { content: validJson } }] },
+        assertBody: (body) => {
+          expect(body.reasoning).toEqual({ effort: "low" });
+        },
+      },
+      {
+        config: {
+          provider: "anthropic",
+          apiKey: "sk-ant",
+          model: "claude-sonnet-5-6",
+          reasoningEffort: "high",
+        },
+        upstreamBody: { content: [{ type: "text", text: validJson }] },
+        assertBody: (body) => {
+          expect(body.output_config).toEqual({ effort: "high" });
+        },
+      },
+      {
+        config: {
+          provider: "openai_compatible",
+          apiKey: "sk-custom",
+          model: "custom-model",
+          baseUrl: "https://my-llm.example.com/v1",
+          reasoningEffort: "minimal",
+        },
+        upstreamBody: { choices: [{ message: { content: validJson } }] },
+        assertBody: (body) => {
+          expect(body.reasoning_effort).toBe("minimal");
+        },
+      },
+      {
+        config: {
+          provider: "gemini",
+          apiKey: "AIza-gem",
+          model: "gemini-helium",
+        },
+        upstreamBody: { candidates: [{ content: { parts: [{ text: validJson }] } }] },
+        assertBody: (body) => {
+          expect(body.generationConfig).toEqual({ temperature: 0.1 });
+        },
+      },
+    ];
+
+    for (const testCase of cases) {
+      const fetchImpl = vi.fn<typeof fetch>(
+        async () =>
+          Reflect.construct(Response, [
+            JSON.stringify(testCase.upstreamBody),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ]) as Response,
+      );
+
+      const result = await requestAiEvaluationExtraction(
+        testCase.config,
+        [{ id: "doc-1", title: "Plan", content: "Parcial 1: 2026-05-12 (25%)" }],
+        { fetchImpl },
+      );
+
+      expect(result.ok).toBe(true);
+      const sentBody = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body ?? "{}")) as Record<
+        string,
+        unknown
+      >;
+      testCase.assertBody(sentBody);
+    }
+  });
+
   it("routes requests through Worker /ai/proxy when useWorkerProxy is enabled", async () => {
     const fetchImpl = vi.fn<typeof fetch>(
       async () =>
@@ -459,7 +582,7 @@ describe("Step 3 — multi-provider BYOK adapters and structured output validati
           content: `Parcial pasado 2026-11-10 (20%)\n${spacer}\nExamen hoy 01/12/2026 (20%)\n${spacer}\nExamen futuro 15 de diciembre de 2026 (40%)`,
         },
       ],
-      { fetchImpl, referenceDate: new Date(2026, 11, 1) },
+      { fetchImpl, referenceDate: new Date(2026, 11, 1), filterPastDates: true },
     );
 
     expect(result.ok).toBe(true);
@@ -502,7 +625,7 @@ describe("Step 3 — multi-provider BYOK adapters and structured output validati
           content: `Pasado 2026-11-30\n${spacer}\nHoy UTC-4 2026-12-01\n${spacer}\nFuturo 2026-12-02`,
         },
       ],
-      { fetchImpl, referenceDate: new Date("2026-12-02T02:00:00Z") },
+      { fetchImpl, referenceDate: new Date("2026-12-02T02:00:00Z"), filterPastDates: true },
     );
 
     const sentBody = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body ?? "{}")) as {

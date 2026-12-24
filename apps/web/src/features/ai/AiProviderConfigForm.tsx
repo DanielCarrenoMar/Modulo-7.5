@@ -1,4 +1,4 @@
-import type { AiProviderConfig, AiProviderKind } from "@modulo7/shared";
+import type { AiProviderConfig, AiProviderKind, AiReasoningEffort } from "@modulo7/shared";
 import { ArrowsClockwise, Eye, EyeSlash } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -10,6 +10,7 @@ import {
   AI_PROVIDER_CATALOG,
   AI_PROVIDER_KINDS,
   fetchProviderModels,
+  getReasoningEffortOptionsForProvider,
   type AiModelOption,
 } from "../../lib/domain/aiModels.ts";
 
@@ -26,6 +27,9 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
 
   const [provider, setProvider] = useState<AiProviderKind>(initialProvider);
   const [model, setModel] = useState<string>(savedConfig?.model ?? "");
+  const [reasoningEffort, setReasoningEffort] = useState<AiReasoningEffort | "">(
+    savedConfig?.reasoningEffort ?? "",
+  );
   const [apiKey, setApiKey] = useState<string>(savedConfig?.apiKey ?? "");
   const [showApiKey, setShowApiKey] = useState(false);
   const [baseUrl, setBaseUrl] = useState<string>(savedConfig?.baseUrl ?? "");
@@ -39,6 +43,7 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
 
   const catalogEntry = AI_PROVIDER_CATALOG[provider];
   const availableModels = fetchedModelsByProvider[provider] ?? [];
+  const effortOptions = getReasoningEffortOptionsForProvider(provider);
   const hasApiKey = apiKey.trim().length > 0;
   const isSavedModelNotFetchedYet =
     Boolean(model) && !forceCustomModel && availableModels.length === 0;
@@ -118,6 +123,13 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
   function handleProviderChange(nextProvider: AiProviderKind): void {
     setProvider(nextProvider);
     setModel("");
+    const nextEffortOptions = getReasoningEffortOptionsForProvider(nextProvider);
+    if (
+      reasoningEffort &&
+      !nextEffortOptions.some((option) => option.value === reasoningEffort)
+    ) {
+      setReasoningEffort("");
+    }
     setForceCustomModel(false);
     setModelsFeedback(null);
     setErrorMessage(null);
@@ -180,6 +192,7 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
       apiKey: trimmedKey,
       model: trimmedModel,
       ...(trimmedBaseUrl ? { baseUrl: trimmedBaseUrl } : {}),
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       useWorkerProxy,
     };
 
@@ -192,6 +205,7 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
     clearAiProviderConfig();
     setProvider("gemini");
     setModel("");
+    setReasoningEffort("");
     setApiKey("");
     setBaseUrl("");
     setFetchedModelsByProvider({});
@@ -345,6 +359,28 @@ export function AiProviderConfigForm({ onSaved, onCleared }: AiProviderConfigFor
           <p className="text-xs text-[var(--text-secondary)]">{modelsFeedback}</p>
         ) : null}
       </div>
+
+      <label className="block space-y-1 text-xs">
+        <span className="font-medium text-[var(--text-secondary)]">Nivel de esfuerzo</span>
+        <select
+          aria-label="Nivel de esfuerzo"
+          value={reasoningEffort}
+          onChange={(event) => {
+            setReasoningEffort(event.target.value as AiReasoningEffort | "");
+          }}
+          className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-base)] px-3 py-2 text-sm text-[var(--text-primary)]"
+        >
+          <option value="">Por defecto del modelo</option>
+          {effortOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <p className="text-[11px] text-[var(--text-secondary)]">
+          Controla la profundidad de razonamiento en modelos compatibles (ej. Gemini Helium, OpenAI o Anthropic).
+        </p>
+      </label>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--surface-border)]/70 pt-3">
         {savedConfig ? (

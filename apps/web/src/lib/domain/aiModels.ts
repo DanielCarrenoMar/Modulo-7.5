@@ -1,4 +1,32 @@
-import type { AiProviderKind } from "@modulo7/shared";
+import type { AiProviderKind, AiReasoningEffort } from "@modulo7/shared";
+
+export interface AiReasoningEffortOption {
+  value: AiReasoningEffort;
+  label: string;
+}
+
+export const AI_REASONING_EFFORT_OPTIONS: readonly AiReasoningEffortOption[] = [
+  { value: "minimal", label: "Mínimo" },
+  { value: "low", label: "Bajo" },
+  { value: "medium", label: "Medio" },
+  { value: "high", label: "Alto" },
+  { value: "xhigh", label: "Extra alto" },
+];
+
+export function getReasoningEffortOptionsForProvider(
+  provider: AiProviderKind,
+): readonly AiReasoningEffortOption[] {
+  if (provider === "anthropic") {
+    return AI_REASONING_EFFORT_OPTIONS.filter((option) => option.value !== "minimal");
+  }
+  return AI_REASONING_EFFORT_OPTIONS;
+}
+
+export function getReasoningEffortLabel(effort: AiReasoningEffort): string {
+  return (
+    AI_REASONING_EFFORT_OPTIONS.find((option) => option.value === effort)?.label ?? effort
+  );
+}
 
 export interface AiModelOption {
   id: string;

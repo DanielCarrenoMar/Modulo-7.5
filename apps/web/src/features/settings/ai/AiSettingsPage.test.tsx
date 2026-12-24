@@ -42,16 +42,17 @@ describe("Settings > Extras > IA", () => {
     expect(modelSelect).not.toBeDisabled();
 
     await user.selectOptions(modelSelect, "gpt-4.1-nano");
+    await user.selectOptions(screen.getByLabelText(/nivel de esfuerzo/i), "high");
     await user.click(screen.getByRole("button", { name: /guardar configuración/i }));
 
     expect(await screen.findByRole("heading", { name: /^extras$/i })).toBeInTheDocument();
-    expect(screen.getByText("gpt-4.1-nano")).toBeInTheDocument();
+    expect(screen.getByText(/gpt-4\.1-nano · esfuerzo: alto/i)).toBeInTheDocument();
 
     // Verify persistence across remount
     cleanup();
     window.history.replaceState({}, "", "/");
     render(<App />);
     await user.click(await screen.findByRole("link", { name: /ajustes/i }));
-    expect(await screen.findByText("gpt-4.1-nano")).toBeInTheDocument();
+    expect(await screen.findByText(/gpt-4\.1-nano · esfuerzo: alto/i)).toBeInTheDocument();
   });
 });

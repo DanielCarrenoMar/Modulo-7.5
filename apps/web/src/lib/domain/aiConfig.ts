@@ -1,4 +1,4 @@
-import type { AiProviderConfig, AiProviderKind } from "@modulo7/shared";
+import type { AiProviderConfig, AiProviderKind, AiReasoningEffort } from "@modulo7/shared";
 import { useSyncExternalStore } from "react";
 
 const AI_PROVIDER_CONFIG_STORAGE_KEY = "modulo7:ai-provider-config";
@@ -9,6 +9,14 @@ const VALID_PROVIDERS: ReadonlySet<AiProviderKind> = new Set([
   "openai",
   "anthropic",
   "openai_compatible",
+]);
+
+const VALID_REASONING_EFFORTS: ReadonlySet<AiReasoningEffort> = new Set([
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
 ]);
 
 type StoreListener = () => void;
@@ -69,6 +77,10 @@ function parseAiProviderConfig(raw: string | null): AiProviderConfig | null {
       ...(typeof parsed.useWorkerProxy === "boolean"
         ? { useWorkerProxy: parsed.useWorkerProxy }
         : {}),
+      ...(typeof parsed.reasoningEffort === "string" &&
+      VALID_REASONING_EFFORTS.has(parsed.reasoningEffort as AiReasoningEffort)
+        ? { reasoningEffort: parsed.reasoningEffort as AiReasoningEffort }
+        : {}),
     };
 
     return config;
@@ -96,6 +108,9 @@ export function saveAiProviderConfig(config: AiProviderConfig): void {
       : {}),
     ...(typeof config.useWorkerProxy === "boolean"
       ? { useWorkerProxy: config.useWorkerProxy }
+      : {}),
+    ...(config.reasoningEffort && VALID_REASONING_EFFORTS.has(config.reasoningEffort)
+      ? { reasoningEffort: config.reasoningEffort }
       : {}),
   };
 
