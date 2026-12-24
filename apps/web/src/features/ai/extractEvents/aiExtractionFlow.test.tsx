@@ -4,7 +4,16 @@ import {
   type CustomCalendarEvent,
   type StructuredExtractionResult,
 } from "@modulo7/shared";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
+
+function renderWithQueryClient(ui: ReactElement) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -62,7 +71,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
     const capture = setupIcsDownloadCapture();
     const extractEvaluations = vi.fn<
       (
-        config: AiProviderConfig,
+        config: AiProviderConfig | null,
         documents: Array<{ id: string; title: string; content: string }>,
         options?: { courseName?: string },
       ) => Promise<StructuredExtractionResult>
@@ -75,7 +84,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
 
     try {
       const savedCallback = vi.fn<(items: CustomCalendarEvent[]) => void>();
-      render(
+      renderWithQueryClient(
         <AiEvaluationExtractorModal
           courseId={101}
           courseName="Ingeniería de Software II"
@@ -92,7 +101,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       expect((planCheckbox as HTMLInputElement).checked).toBe(true);
       expect(screen.queryByRole("checkbox", { name: /Diapositivas Semana 1/i })).toBeNull();
 
-      await user.click(screen.getByRole("button", { name: /extraer/i }));
+      await user.click(screen.getByRole("button", { name: /^extraer$/i }));
 
       await waitFor(() => {
         expect(extractEvaluations).toHaveBeenCalledTimes(1);
@@ -146,7 +155,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
 
     const extractEvaluations = vi.fn<
       (
-        config: AiProviderConfig,
+        config: AiProviderConfig | null,
         documents: Array<{ id: string; title: string; content: string }>,
         options?: { courseName?: string },
       ) => Promise<StructuredExtractionResult>
@@ -163,7 +172,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       calendarFeedEnabled: false,
     });
 
-    const firstRender = render(
+    const firstRender = renderWithQueryClient(
       <AiEvaluationExtractorModal
         courseId={101}
         courseName="Ingeniería de Software II"
@@ -187,7 +196,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       calendarFeedEnabled: true,
     });
 
-    render(
+    renderWithQueryClient(
       <AiEvaluationExtractorModal
         courseId={101}
         courseName="Ingeniería de Software II"
@@ -245,7 +254,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       },
     ];
 
-    render(
+    renderWithQueryClient(
       <AiEvaluationExtractorModal
         courseId={101}
         courseName="Ingeniería de Software II"
@@ -268,7 +277,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
   });
 
   it("hides all files and shows an empty message when no dates are detected", () => {
-    render(
+    renderWithQueryClient(
       <AiEvaluationExtractorModal
         courseId={101}
         courseName="Ingeniería de Software II"
@@ -293,7 +302,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       .mockResolvedValue(sampleCandidates);
 
     try {
-      render(
+      renderWithQueryClient(
         <CalendarAiExtractorControl
           courses={[
             {
@@ -377,7 +386,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       },
     ];
 
-    render(
+    renderWithQueryClient(
       <AiEvaluationExtractorModal
         courses={[
           { id: 101, name: "Ingeniería de Software II", course_code: "ISW-2", is_favorite: true },
@@ -428,7 +437,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       ]);
 
     try {
-      render(
+      renderWithQueryClient(
         <CalendarAiExtractorControl
           courses={[
             { id: 101, name: "Ingeniería de Software II", course_code: "ISW-2", is_favorite: true },
@@ -489,7 +498,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       });
 
     try {
-      render(
+      renderWithQueryClient(
         <CalendarAiExtractorControl
           courses={[
             { id: 101, name: "Ingeniería de Software II", course_code: "ISW-2", is_favorite: true },
@@ -522,7 +531,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
     const onClose = vi.fn<() => void>();
     const extractEvaluations = vi.fn<
       (
-        config: AiProviderConfig,
+        config: AiProviderConfig | null,
         documents: Array<{ id: string; title: string; content: string }>,
         options?: { courseName?: string },
       ) => Promise<StructuredExtractionResult>
@@ -531,7 +540,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       evaluations: [{ title: "Parcial 1", date: "2026-12-15", weightPercent: 25 }],
     }));
 
-    render(
+    renderWithQueryClient(
       <AiEvaluationExtractorModal
         courseId={101}
         courseName="Ingeniería de Software II"
@@ -586,6 +595,61 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
     } finally {
       clearToasts();
       setStoredOfflineSyncEnabled(true);
+      clearAiProviderConfig();
+    }
+  });
+
+  it("runs deterministic extraction without any AI provider configured", async () => {
+    const user = userEvent.setup();
+    clearAiProviderConfig();
+    const rankSpy = vi
+      .spyOn(candidatesLib, "rankEvaluationCandidates")
+      .mockResolvedValue([
+        {
+          id: "plan-det",
+          courseId: 101,
+          title: "Plan_Clase_Bolsillo_17088.pdf",
+          source: "pdf",
+          filename: "Plan_Clase_Bolsillo_17088.pdf",
+          textContent: `PLAN DE EVALUACION
+EVALUACIONES SUMATIVAS
+Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
+    02         9.00    1.80   15/01/2027   Resolución de problemas.`,
+          downloaded: true,
+          priorityScore: 95,
+          detectedDates: ["15/01/2027"],
+          hasDateSignals: true,
+        },
+      ]);
+
+    try {
+      renderWithQueryClient(
+        <CalendarAiExtractorControl
+          courses={[
+            {
+              id: 101,
+              name: "Ciberseguridad Ofensiva",
+              course_code: "17088",
+              is_favorite: true,
+            },
+          ]}
+          courseColorById={{ 101: "#2A7F62" }}
+          onEvaluationsSaved={vi.fn<() => void>()}
+        />,
+      );
+
+      await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
+      await user.click(await screen.findByRole("button", { name: /continuar/i }));
+      await screen.findByRole("checkbox", { name: /Plan_Clase_Bolsillo_17088/i });
+      expect(screen.getByText(/extraer evaluaciones localmente sin IA/i)).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: /^extraer$/i }));
+      expect(await screen.findByDisplayValue("Resolución de problemas")).toBeInTheDocument();
+      expect(screen.getByDisplayValue("2027-01-15")).toBeInTheDocument();
+      expect(screen.getByDisplayValue("9")).toBeInTheDocument();
+      expect(screen.getByDisplayValue("Semana 2")).toBeInTheDocument();
+    } finally {
+      rankSpy.mockRestore();
       clearAiProviderConfig();
     }
   });

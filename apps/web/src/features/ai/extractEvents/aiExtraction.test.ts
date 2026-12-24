@@ -127,19 +127,10 @@ describe("Step 1 — economic evaluation candidate detection with dates", () => 
     expect(extractPdfText).toHaveBeenCalledTimes(1);
     expect(extractPdfText).toHaveBeenCalledWith(downloadedPdf, "pdf-downloaded");
 
-    const topIds = candidates.slice(0, 3).map((c) => c.id);
-    expect(topIds).toContain("pdf-downloaded");
-    expect(topIds).toContain("page-plan");
-    expect(topIds).toContain("front-page");
-    expect(candidates[candidates.length - 1]?.id).toBe("file-slides");
-
-    const downloadedCandidate = candidates.find((c) => c.id === "pdf-downloaded");
-    const pagePlanCandidate = candidates.find((c) => c.id === "page-plan");
-    expect(downloadedCandidate?.hasDateSignals).toBe(true);
-    expect(downloadedCandidate?.detectedDates.length).toBeGreaterThan(0);
-    expect(downloadedCandidate?.priorityScore).toBeGreaterThan(
-      pagePlanCandidate?.priorityScore ?? 0,
-    );
+    // When a file matches evaluation keywords, non-matching files/pages for the same course are discarded
+    expect(candidates.map((c) => c.id)).toEqual(["pdf-downloaded"]);
+    expect(candidates[0]?.hasDateSignals).toBe(true);
+    expect(candidates[0]?.detectedDates.length).toBeGreaterThan(0);
   });
 
   it("scans non-downloaded PDFs only when explicitly listed in scanOnDemandFileIds", async () => {

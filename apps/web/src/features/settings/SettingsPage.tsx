@@ -7,6 +7,7 @@ import {
   CloudArrowUp,
   CloudCheck,
   Confetti,
+  FolderOpen,
   HardDrives,
   Info,
   Palette,
@@ -20,6 +21,7 @@ import { useNavigate } from "react-router";
 import { useAiProviderConfig } from "../../lib/domain/aiConfig.ts";
 import { AI_PROVIDER_CATALOG } from "../../lib/domain/aiModels.ts";
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
+import { useGraderLinkedFiles } from "../../lib/sync/graderService.ts";
 import { useMcpBridgeConfig } from "../../lib/mcp/mcpBridge.ts";
 import { SCHEDULE_QUERY_KEY, syncScheduleWithWorker } from "../schedule/scheduleSync.ts";
 import { useScheduleData } from "../schedule/scheduleService.ts";
@@ -96,6 +98,10 @@ export function SettingsPage() {
   const lastSyncedAt = useLastSyncedAt();
   const aiProviderConfig = useAiProviderConfig();
   const googleDriveSession = useGoogleSession();
+  const graderLinkedFiles = useGraderLinkedFiles();
+  const graderLinkedCount = [graderLinkedFiles.prod, graderLinkedFiles.debug].filter(
+    Boolean,
+  ).length;
   const mcpBridgeConfig = useMcpBridgeConfig();
 
   const [serverUpdatedAt, setServerUpdatedAt] = useState<string | null>(null);
@@ -384,6 +390,14 @@ export function SettingsPage() {
           iconColorClassName="bg-blue-500"
           title="Servicios de Google"
           subtitle={googleDriveSession?.email || undefined}
+        />
+        <SettingsNavRow
+          to="/settings/grader"
+          icon={FolderOpen}
+          iconColorClassName="bg-emerald-600"
+          title="Grader"
+          subtitle="external_changes.json en Google Drive"
+          value={graderLinkedCount > 0 ? `${graderLinkedCount} vinculado${graderLinkedCount > 1 ? "s" : ""}` : undefined}
         />
         <div className="hidden md:block">
           <SettingsNavRow

@@ -1,11 +1,10 @@
 import type { CanvasCourse, EvaluationCandidate } from "@modulo7/shared";
 import { Sparkle } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useInRouterContext } from "react-router";
 import { rankEvaluationCandidates } from "./candidates.ts";
 import { useAiProviderConfig } from "../../../lib/domain/aiConfig.ts";
 import { extractPdfTextFromBlob } from "../readFiles/pdfText.ts";
-import { requestAiEvaluationExtraction } from "./providers.ts";
+import { extractEvaluationsWithOptionalAi } from "./providers.ts";
 import {
   getStoredCourseFrontPage,
   getStoredFileBlob,
@@ -42,7 +41,7 @@ function isPdfFile(filename: string, contentType?: string): boolean {
   return filename.toLowerCase().endsWith(".pdf");
 }
 
-type ModalMode = "closed" | "missing-provider" | "select-courses" | "extractor";
+type ModalMode = "closed" | "select-courses" | "extractor";
 
 export function CalendarAiExtractorControl({
   courses,
@@ -71,11 +70,6 @@ export function CalendarAiExtractorControl({
   const allCandidates = selectedCourses.flatMap((course) => candidatesByCourseId[course.id] ?? []);
 
   function handleOpenExtractor(): void {
-    if (!providerConfig) {
-      setMode("missing-provider");
-      return;
-    }
-
     if (!offlineSyncEnabled) {
       toast.info(
         "Solo se tienen en cuenta documentos guardados localmente. Te recomendamos activar la sincronización local.",
@@ -216,8 +210,6 @@ export function CalendarAiExtractorControl({
     };
   }, [mode, candidatesByCourseId, selectedCourses]);
 
-  const inRouter = useInRouterContext();
-
   return (
     <>
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -230,52 +222,7 @@ export function CalendarAiExtractorControl({
         </Button>
       </div>
 
-      {mode === "missing-provider" ? (
-        <dialog
-          open
-          aria-modal="true"
-          aria-labelledby="ai-missing-provider-title"
-          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
-        >
-          <Card className="w-full max-w-md space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <h2
-                id="ai-missing-provider-title"
-                className="text-lg font-bold text-[var(--text-primary)]"
-              >
-                Proveedor de IA requerido
-              </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("closed");
-                }}
-                className="rounded-lg border border-[var(--surface-border)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              >
-                Cerrar
-              </button>
-            </div>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Se necesita configurar un proveedor de IA para continuar.
-            </p>
-            {inRouter ? (
-              <div className="flex justify-end">
-                <Link
-                  to="/settings/ai"
-                  onClick={() => {
-                    setMode("closed");
-                  }}
-                  className="inline-flex items-center justify-center rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
-                >
-                  Configurar proveedor de IA
-                </Link>
-              </div>
-            ) : null}
-          </Card>
-        </dialog>
-      ) : null}
-
-      {mode === "select-courses" && providerConfig ? (
+      {mode === "select-courses" ? (
         <dialog
           open
           aria-modal="true"
@@ -375,7 +322,7 @@ export function CalendarAiExtractorControl({
         </dialog>
       ) : null}
 
-      {mode === "extractor" && providerConfig ? (
+      {mode === "extractor" ? (
         courses.length === 0 ? (
           <dialog
             open
@@ -465,7 +412,7 @@ export function CalendarAiExtractorControl({
             candidates={allCandidates}
             providerConfig={providerConfig}
             extractEvaluations={(config, documents, options) =>
-              requestAiEvaluationExtraction(config, documents, options)
+              extractEvaluationsWithOptionalAi(config, documents, options)
             }
             onSaved={() => {
               onEvaluationsSaved();
