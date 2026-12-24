@@ -30,6 +30,7 @@ import { AboutSettingsPage } from "../features/settings/about/AboutSettingsPage.
 import { AiSettingsPage } from "../features/settings/ai/AiSettingsPage.tsx";
 import { AppearanceSettingsPage } from "../features/settings/appearance/AppearanceSettingsPage.tsx";
 import { GoogleDriveSettingsPage } from "../features/settings/google-drive/GoogleDriveSettingsPage.tsx";
+import { GraderSettingsPage } from "../features/settings/grader/GraderSettingsPage.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { McpSettingsPage } from "../features/settings/mcp/McpSettingsPage.tsx";
 import { NotificationSettingsPage } from "../features/settings/notifications/NotificationSettingsPage.tsx";
@@ -146,6 +147,7 @@ export function createAppRoutes(): RouteObject[] {
         <Route path="/settings/storage" element={<StorageSettingsPage />} />
         <Route path="/settings/storage/usage" element={<StorageUsagePage />} />
         <Route path="/settings/google-drive" element={<GoogleDriveSettingsPage />} />
+        <Route path="/settings/grader" element={<GraderSettingsPage />} />
         <Route path="/settings/server-storage" element={<Navigate to="/settings" replace />} />
         <Route path="/settings/courses" element={<Navigate to="/settings/appearance" replace />} />
         <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
