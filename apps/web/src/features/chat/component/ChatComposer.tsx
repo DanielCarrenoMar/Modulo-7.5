@@ -13,7 +13,16 @@ import {
   TextStrikethrough,
   X,
 } from "@phosphor-icons/react";
-import { lazy, Suspense, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { applyMarkdownFormat, type MarkdownToolbarAction } from "../../../lib/domain/chatUtils.ts";
 
 const LazyEmojiPicker = lazy(() =>
@@ -32,6 +41,55 @@ export interface PendingAttachmentItem {
   size: number;
   status: "uploading" | "ready" | "error";
   fileId?: number;
+  previewUrl?: string;
+}
+
+const IMAGE_MIME_EXTENSIONS: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/png": "png",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/avif": "avif",
+  "image/bmp": "bmp",
+  "image/svg+xml": "svg",
+};
+
+function normalizePastedImageFile(file: File, index: number): File {
+  if (file.name && file.name.trim().length > 0) {
+    return file;
+  }
+  const mime = (file.type || "image/png").toLowerCase();
+  const ext = IMAGE_MIME_EXTENSIONS[mime] ?? "png";
+  const suffix = index > 0 ? `-${index + 1}` : "";
+  return new File([file], `imagen-${Date.now()}${suffix}.${ext}`, {
+    type: file.type || "image/png",
+  });
+}
+
+function extractPastedImages(clipboardData: DataTransfer | null): File[] {
+  if (!clipboardData) {
+    return [];
+  }
+  const images: File[] = [];
+  if (clipboardData.items && clipboardData.items.length > 0) {
+    for (const item of Array.from(clipboardData.items)) {
+      if (item.kind === "file" && item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          images.push(normalizePastedImageFile(file, images.length));
+        }
+      }
+    }
+  }
+  if (images.length === 0 && clipboardData.files && clipboardData.files.length > 0) {
+    for (const file of Array.from(clipboardData.files)) {
+      if (file.type.startsWith("image/")) {
+        images.push(normalizePastedImageFile(file, images.length));
+      }
+    }
+  }
+  return images;
 }
 
 interface ChatComposerProps {
@@ -42,7 +100,7 @@ interface ChatComposerProps {
   onClearReply: () => void;
   pendingAttachments: readonly PendingAttachmentItem[];
   onRemoveAttachment: (localId: string) => void;
-  onSelectFiles: (files: FileList) => void;
+  onSelectFiles: (files: FileList | File[]) => void;
   onOpenShareCalendar: () => void;
   onSubmit: (event?: FormEvent<HTMLFormElement>) => void;
 }
@@ -61,9 +119,52 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const onSelectFilesRef = useRef(onSelectFiles);
   const [showFormatBar, setShowFormatBar] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
+
+  useEffect(() => {
+    onSelectFilesRef.current = onSelectFiles;
+  }, [onSelectFiles]);
+
+  useEffect(() => {
+    function handleDocumentPaste(event: globalThis.ClipboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const images = extractPastedImages(event.clipboardData);
+      if (images.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      onSelectFilesRef.current(images);
+      textareaRef.current?.focus();
+    }
+
+    document.addEventListener("paste", handleDocumentPaste);
+    return () => {
+      document.removeEventListener("paste", handleDocumentPaste);
+    };
+  }, []);
+
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const images = extractPastedImages(event.clipboardData);
+    if (images.length === 0) {
+      return;
+    }
+    const plainText = event.clipboardData?.getData("text/plain") ?? "";
+    if (!plainText) {
+      event.preventDefault();
+    }
+    onSelectFiles(images);
+  }
 
   const hasUploading = pendingAttachments.some((a) => a.status === "uploading");
   const hasReadyAttachment = pendingAttachments.some((a) => a.status === "ready");
@@ -146,8 +247,15 @@ export function ChatComposer({
           {pendingAttachments.map((att) => (
             <span
               key={att.localId}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-xs text-[var(--text-primary)]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2 py-1 text-xs text-[var(--text-primary)]"
             >
+              {att.previewUrl ? (
+                <img
+                  src={att.previewUrl}
+                  alt={att.name}
+                  className="h-8 w-8 shrink-0 rounded object-cover"
+                />
+              ) : null}
               <span className="max-w-44 truncate font-medium">{att.name}</span>
               <span className="text-[10px] text-[var(--text-secondary)]">
                 {att.status === "uploading"
@@ -356,6 +464,7 @@ export function ChatComposer({
             resizeTextarea(e.currentTarget);
           }}
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
           placeholder="Escribe un mensaje..."
           className="max-h-36 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm leading-5 text-[var(--text-primary)] outline-none placeholder:text-[var(--text-secondary)]"
         />

@@ -99,6 +99,35 @@ export function ChatPage() {
   const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
   const [replyDraft, setReplyDraft] = useState<ReplyDraft | null>(null);
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachmentItem[]>([]);
+  const activePreviewUrlsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const currentUrls = new Set(
+      pendingAttachments
+        .map((item) => item.previewUrl)
+        .filter((url): url is string => Boolean(url)),
+    );
+    if (typeof URL.revokeObjectURL === "function") {
+      for (const prevUrl of activePreviewUrlsRef.current) {
+        if (!currentUrls.has(prevUrl)) {
+          URL.revokeObjectURL(prevUrl);
+        }
+      }
+    }
+    activePreviewUrlsRef.current = currentUrls;
+  }, [pendingAttachments]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof URL.revokeObjectURL !== "function") {
+        return;
+      }
+      for (const url of activePreviewUrlsRef.current) {
+        URL.revokeObjectURL(url);
+      }
+      activePreviewUrlsRef.current.clear();
+    };
+  }, []);
 
   // In-chat search, info panel, selection, modals
   const [isChatSearchOpen, setIsChatSearchOpen] = useState(false);
@@ -325,16 +354,26 @@ export function ChatPage() {
     el?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   }
 
-  async function handleSelectFiles(files: FileList): Promise<void> {
+  async function handleSelectFiles(files: FileList | File[]): Promise<void> {
     if (!token) {
       return;
     }
     const client = createCanvasRepository(token);
     for (const file of Array.from(files)) {
       const localId = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const previewUrl =
+        file.type.startsWith("image/") && typeof URL.createObjectURL === "function"
+          ? URL.createObjectURL(file)
+          : undefined;
       setPendingAttachments((prev) => [
         ...prev,
-        { localId, name: file.name, size: file.size, status: "uploading" },
+        {
+          localId,
+          name: file.name,
+          size: file.size,
+          status: "uploading",
+          ...(previewUrl ? { previewUrl } : {}),
+        },
       ]);
       try {
         const pre = await client.preRegisterConversationFileUpload({

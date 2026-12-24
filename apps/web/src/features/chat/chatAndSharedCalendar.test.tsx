@@ -800,4 +800,98 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
     });
     expect(nav.parentElement?.className).not.toContain("pb-20");
   });
+
+  it("allows pasting an image from the clipboard into the chat composer and sending it as an attachment", async () => {
+    const user = userEvent.setup();
+    const preRegisterPayloads: Array<{ name?: string; content_type?: string }> = [];
+    const sentPayloads: Array<{ body?: string; attachment_ids?: number[] }> = [];
+
+    mswServer.use(
+      http.get("*/canvas/api/v1/conversations", () => HttpResponse.json(MOCK_CONVERSATIONS)),
+      http.get("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json(MOCK_CONVERSATION_DETAIL),
+      ),
+      http.put("*/canvas/api/v1/conversations/701", () =>
+        HttpResponse.json({ id: 701, workflow_state: "read" }),
+      ),
+      http.post("*/canvas/api/v1/users/self/files", async ({ request }) => {
+        const payload = (await request.json()) as { name?: string; content_type?: string };
+        preRegisterPayloads.push(payload);
+        return HttpResponse.json({
+          upload_url: "https://storage.example.com/upload",
+          upload_params: { key: "abc" },
+          file_param: "file",
+        });
+      }),
+      http.post("*/canvas/upload", () =>
+        HttpResponse.json({
+          id: 777,
+          display_name: "captura.png",
+          filename: "captura.png",
+          url: "https://ucab.instructure.com/files/777/download",
+          size: 4,
+          "content-type": "image/png",
+        }),
+      ),
+      http.post("*/canvas/api/v1/conversations/701/add_message", async ({ request }) => {
+        const payload = (await request.json()) as { body?: string; attachment_ids?: number[] };
+        sentPayloads.push(payload);
+        return HttpResponse.json({
+          ...MOCK_CONVERSATION_DETAIL,
+          messages: [
+            {
+              id: 9901,
+              created_at: "2026-12-04T15:40:00Z",
+              body: payload.body ?? "",
+              author_id: fixtureProfile.id,
+              attachments: [
+                {
+                  id: 777,
+                  display_name: "captura.png",
+                  filename: "captura.png",
+                  "content-type": "image/png",
+                  url: "https://ucab.instructure.com/files/777/download",
+                },
+              ],
+            },
+          ],
+        });
+      }),
+    );
+
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /chat/i }));
+    await user.click(await screen.findByText("María Gómez"));
+
+    const composer = await screen.findByPlaceholderText(/escribe un mensaje/i);
+    const pastedImage = new File([new Uint8Array([137, 80, 78, 71])], "captura.png", {
+      type: "image/png",
+    });
+
+    fireEvent.paste(composer, {
+      clipboardData: {
+        items: [
+          {
+            kind: "file",
+            type: "image/png",
+            getAsFile: () => pastedImage,
+          },
+        ],
+        files: [pastedImage],
+        getData: () => "",
+      },
+    });
+
+    expect(await screen.findByText("captura.png")).toBeInTheDocument();
+    expect(await screen.findByText("Listo")).toBeInTheDocument();
+    expect(preRegisterPayloads).toEqual([
+      expect.objectContaining({ name: "captura.png", content_type: "image/png", size: 4 }),
+    ]);
+
+    await user.click(screen.getByRole("button", { name: /^enviar$/i }));
+
+    await waitFor(() => {
+      expect(sentPayloads).toEqual([{ body: "Adjunto", attachment_ids: [777] }]);
+    });
+  });
 });
