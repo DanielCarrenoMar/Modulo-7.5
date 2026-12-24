@@ -6,6 +6,7 @@ import {
   extractConversationAssets,
   filterChatMessages,
   formatFirstAndLastName,
+  getConversationPreviewText,
   groupMessagesForDisplay,
 } from "./chatUtils.ts";
 
@@ -104,5 +105,19 @@ describe("chatUtils", () => {
     expect(formatFirstAndLastName("Ana López")).toBe("Ana López");
     expect(formatFirstAndLastName("Gómez Pérez, María Eugenia")).toBe("María Gómez");
     expect(formatFirstAndLastName("Pedro")).toBe("Pedro");
+  });
+
+  it("hides truncated reply and calendar markers in conversation previews", () => {
+    expect(
+      getConversationPreviewText('---M7-REPLY-START--- {"version":1,"messageId":49...'),
+    ).toBe("Respondió a un mensaje");
+    expect(
+      getConversationPreviewText(
+        'Nos vemos a las 4 ---M7-REPLY-START--- {"version":1,"messageId":49...',
+      ),
+    ).toBe("Nos vemos a las 4");
+    expect(
+      getConversationPreviewText('---M7-CALENDAR-START--- {"version":1,"calendarName":"Par...'),
+    ).toBe("Calendario compartido");
   });
 });

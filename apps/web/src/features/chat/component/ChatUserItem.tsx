@@ -1,7 +1,4 @@
-import { UsersThree } from "@phosphor-icons/react";
-import { useState } from "react";
-import { useCachedImageUrl } from "../../../lib/sync/imageCache.ts";
-import { getParticipantInitials } from "../../../lib/domain/chatUtils.ts";
+import { UserAvatar } from "../../../component/PersonAvatar.tsx";
 
 export function RegisteredInAppBadge() {
   return (
@@ -11,27 +8,18 @@ export function RegisteredInAppBadge() {
   );
 }
 
-export function ChatUserAvatar({ name, avatarUrl }: { name: string; avatarUrl?: string | null }) {
-  const resolvedAvatarUrl = useCachedImageUrl(avatarUrl);
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const imageFailed = Boolean(resolvedAvatarUrl && failedUrl === resolvedAvatarUrl);
-
-  if (resolvedAvatarUrl && !imageFailed) {
-    return (
-      <img
-        src={resolvedAvatarUrl}
-        data-original-src={avatarUrl ?? undefined}
-        alt={name}
-        loading="lazy"
-        onError={() => {
-          setFailedUrl(resolvedAvatarUrl);
-        }}
-        className="h-full w-full rounded-full object-cover"
-      />
-    );
-  }
-
-  return <>{getParticipantInitials(name)}</>;
+export function ChatUserAvatar({
+  name,
+  avatarUrl,
+  isGroup = false,
+  className = "h-12 w-12",
+}: {
+  name: string;
+  avatarUrl?: string | null;
+  isGroup?: boolean;
+  className?: string;
+}) {
+  return <UserAvatar name={name} avatarUrl={avatarUrl} isGroup={isGroup} className={className} />;
 }
 
 export interface ChatUserItemProps {
@@ -60,10 +48,6 @@ export function ChatUserItem({
   registeredInApp = false,
   onClick,
 }: ChatUserItemProps) {
-  const avatarBgClass = isActive
-    ? "bg-white/20 text-[var(--brand-primary-fg)]"
-    : "bg-[var(--brand-primary-soft)] text-[var(--brand-primary)]";
-
   return (
     <li className="min-w-0">
       <button
@@ -76,15 +60,7 @@ export function ChatUserItem({
             : "hover:bg-[var(--surface-elevated)]"
         }`}
       >
-        <div
-          className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold ${avatarBgClass}`}
-        >
-          {isGroup ? (
-            <UsersThree aria-hidden="true" className="h-5 w-5" weight="bold" />
-          ) : (
-            <ChatUserAvatar name={name} avatarUrl={avatarUrl} />
-          )}
-        </div>
+        <ChatUserAvatar name={name} avatarUrl={avatarUrl} isGroup={isGroup} className="h-12 w-12" />
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">

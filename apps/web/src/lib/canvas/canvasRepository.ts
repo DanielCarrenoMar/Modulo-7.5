@@ -434,6 +434,7 @@ export function createCanvasRepository(token: string, repositoryOptions?: Canvas
           size: file.size,
           content_type: file.contentType || "application/octet-stream",
           parent_folder_path: "conversation attachments",
+          on_duplicate: "rename",
         }),
       });
     },

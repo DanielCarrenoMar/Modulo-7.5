@@ -1,5 +1,5 @@
 import type { SharedCalendarMessagePayload } from "@modulo7/shared";
-import { Calendar, FileArrowDown, Link as LinkIcon, UsersThree, X } from "@phosphor-icons/react";
+import { Calendar, FileArrowDown, Link as LinkIcon, X } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Link } from "react-router";
 import type {
@@ -66,9 +66,7 @@ export function ChatInfoPanel({
             to={`/people/${other.id}`}
             className="group flex flex-col items-center gap-2 rounded-2xl p-2 text-center transition hover:bg-[var(--surface-elevated)]/70"
           >
-            <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-[var(--brand-primary-soft)] text-lg font-bold text-[var(--brand-primary)]">
-              <ChatUserAvatar name={title} avatarUrl={other.avatar_url} />
-            </div>
+            <ChatUserAvatar name={title} avatarUrl={other.avatar_url} className="h-16 w-16" />
             <div>
               <div className="flex items-center justify-center gap-1.5">
                 <p className="text-base font-bold text-[var(--text-primary)] group-hover:text-[var(--brand-primary)]">
@@ -81,13 +79,12 @@ export function ChatInfoPanel({
           </Link>
         ) : (
           <div className="flex flex-col items-center gap-2 text-center">
-            <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-[var(--brand-primary-soft)] text-lg font-bold text-[var(--brand-primary)]">
-              {isGroup ? (
-                <UsersThree aria-hidden="true" className="h-7 w-7" weight="bold" />
-              ) : (
-                <ChatUserAvatar name={title} avatarUrl={other?.avatar_url} />
-              )}
-            </div>
+            <ChatUserAvatar
+              name={title}
+              avatarUrl={isGroup ? null : other?.avatar_url}
+              isGroup={isGroup}
+              className="h-16 w-16"
+            />
             <div>
               <div className="flex items-center justify-center gap-1.5">
                 <p className="text-base font-bold text-[var(--text-primary)]">{title}</p>
@@ -110,9 +107,7 @@ export function ChatInfoPanel({
                     to={`/people/${p.id}`}
                     className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-0.5 transition hover:text-[var(--brand-primary)]"
                   >
-                    <div className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--brand-primary-soft)] text-[10px] font-bold text-[var(--brand-primary)]">
-                      <ChatUserAvatar name={p.name} avatarUrl={p.avatar_url} />
-                    </div>
+                    <ChatUserAvatar name={p.name} avatarUrl={p.avatar_url} className="h-6 w-6" />
                     <span className="truncate font-medium text-[var(--text-primary)]">
                       {selfId !== undefined && p.id === selfId ? `${p.name} (Tú)` : p.name}
                     </span>

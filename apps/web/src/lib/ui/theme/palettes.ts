@@ -67,8 +67,8 @@ export const PREDEFINED_PALETTES: readonly LocalPalette[] = [
     isCustom: false,
     isDark: true,
     tokens: {
-      surfaceBg: "#1d2733",
-      surfaceCard: "#243242",
+      surfaceBg: "#17212b",
+      surfaceCard: "#212b36",
       textPrimary: "#f0f4f8",
       brandPrimary: "#2b8fe0",
       brandSecondary: "#5eb5f7",

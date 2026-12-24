@@ -65,9 +65,42 @@ function buildMergedPerson(entries: readonly StoredPerson[]): CanvasCourseUser {
   return merged;
 }
 
+function buildPersonProfileData(
+  entries: readonly StoredPerson[],
+  favoriteCourses: readonly CanvasCourse[],
+): PersonProfileData {
+  const courseById = new Map<number, CanvasCourse>(
+    favoriteCourses.map((course) => [course.id, course]),
+  );
+
+  const sharedCourses: SharedCourseEntry[] = [];
+  const seenCourseIds = new Set<number>();
+  for (const entry of entries) {
+    if (seenCourseIds.has(entry.courseId)) {
+      continue;
+    }
+    seenCourseIds.add(entry.courseId);
+    const course = courseById.get(entry.courseId) ?? {
+      id: entry.courseId,
+      name: `Materia ${entry.courseId}`,
+      course_code: "",
+    };
+    sharedCourses.push({
+      course,
+      roleLabel: getPersonRoleLabel(entry),
+    });
+  }
+
+  return {
+    person: buildMergedPerson(entries),
+    sharedCourses,
+  };
+}
+
 async function loadPersonProfile(
   token: string,
   personId: number,
+  onRevalidated?: (fresh: PersonProfileData) => void,
 ): Promise<PersonProfileData | null> {
   const [entriesInitial, storedFavoriteCourses] = await Promise.all([
     getStoredPersonEntriesById(personId),
@@ -98,38 +131,33 @@ async function loadPersonProfile(
     );
 
     entries = await getStoredPersonEntriesById(personId);
+  } else if (entries.length > 0 && getNavigatorOnline() && token && onRevalidated) {
+    const courseIdsToRefresh = Array.from(new Set(entries.map((entry) => entry.courseId)));
+    const coursesSnapshot = favoriteCourses;
+    void (async () => {
+      const client = createCanvasRepository(token);
+      await Promise.all(
+        courseIdsToRefresh.map(async (courseId) => {
+          try {
+            const people = await client.getCoursePeople(courseId);
+            await saveCoursePeople(courseId, people);
+          } catch {
+            // Skip courses without people access or transient errors.
+          }
+        }),
+      );
+      const refreshedEntries = await getStoredPersonEntriesById(personId);
+      if (refreshedEntries.length > 0) {
+        onRevalidated(buildPersonProfileData(refreshedEntries, coursesSnapshot));
+      }
+    })();
   }
 
   if (entries.length === 0) {
     return null;
   }
 
-  const courseById = new Map<number, CanvasCourse>(
-    favoriteCourses.map((course) => [course.id, course]),
-  );
-
-  const sharedCourses: SharedCourseEntry[] = [];
-  const seenCourseIds = new Set<number>();
-  for (const entry of entries) {
-    if (seenCourseIds.has(entry.courseId)) {
-      continue;
-    }
-    seenCourseIds.add(entry.courseId);
-    const course = courseById.get(entry.courseId) ?? {
-      id: entry.courseId,
-      name: `Materia ${entry.courseId}`,
-      course_code: "",
-    };
-    sharedCourses.push({
-      course,
-      roleLabel: getPersonRoleLabel(entry),
-    });
-  }
-
-  return {
-    person: buildMergedPerson(entries),
-    sharedCourses,
-  };
+  return buildPersonProfileData(entries, favoriteCourses);
 }
 
 export function PersonDetailPage() {
@@ -142,7 +170,10 @@ export function PersonDetailPage() {
   const personQuery = useQuery({
     queryKey: ["person-detail", token, personId],
     enabled: personId !== null,
-    queryFn: () => loadPersonProfile(token, personId!),
+    queryFn: ({ client, queryKey }) =>
+      loadPersonProfile(token, personId!, (fresh) => {
+        client.setQueryData(queryKey, fresh);
+      }),
   });
 
   const profileQuery = useUserProfile(token);

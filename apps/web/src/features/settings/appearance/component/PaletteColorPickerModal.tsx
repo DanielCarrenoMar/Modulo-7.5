@@ -101,8 +101,9 @@ export function PaletteColorPickerModal({
       ariaLabel={`Selector de color para ${label}`}
       closeAriaLabel="Cerrar selector de color"
       onClose={onCancel}
+      className="touch-none"
     >
-      <div className="px-6 pt-4 text-center">
+      <div className="px-6 pt-2 text-center">
         <p className="text-[11px] font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
           {label}
         </p>
@@ -136,11 +137,15 @@ export function PaletteColorPickerModal({
         </div>
       </div>
 
-      <div className="flex items-center justify-center gap-5 px-5 py-3">
+      <div
+        data-sheet-drag-ignore="true"
+        className="flex touch-none items-center justify-center gap-5 px-5 py-3"
+      >
         <Wheel
           color={hsva}
           width={220}
           height={220}
+          style={{ touchAction: "none" }}
           onChange={(color) => {
             setHsva((prev) => ({
               ...color.hsva,

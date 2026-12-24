@@ -25,6 +25,7 @@ import {
 } from "../../lib/canvas/cacheService.ts";
 import { useLastSeenActivityAt } from "../../lib/domain/activityStore.ts";
 import { useChatConversations } from "../../lib/domain/chatSharedService.ts";
+import { getConversationPreviewText } from "../../lib/domain/chatUtils.ts";
 import { useAppUpdates } from "../../lib/platform/appUpdatesService.ts";
 import {
   useActiveDownload,
@@ -252,7 +253,7 @@ export function AppShell() {
       const rawPreview = conv.last_message ?? "";
       const body = rawPreview.includes("---M7-CALENDAR-START---")
         ? "Te compartió eventos del calendario"
-        : rawPreview.trim() || "Tienes un nuevo mensaje en el chat.";
+        : getConversationPreviewText(rawPreview) || "Tienes un nuevo mensaje en el chat.";
       void showLocalNotification(`Nuevo mensaje de ${senderName}`, {
         body,
         tag: `chat-conversation-${conv.id}`,

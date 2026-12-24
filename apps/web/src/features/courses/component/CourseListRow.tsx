@@ -1,4 +1,4 @@
-import { CaretRight } from "@phosphor-icons/react";
+import { CaretRight, Star } from "@phosphor-icons/react";
 import type { CanvasCourse } from "@modulo7/shared";
 import { Link } from "react-router";
 
@@ -6,9 +6,10 @@ interface CourseListRowProps {
   course: CanvasCourse;
   color: string;
   nrc?: string | null;
+  isFavorite?: boolean;
 }
 
-export function CourseListRow({ course, color, nrc }: CourseListRowProps) {
+export function CourseListRow({ course, color, nrc, isFavorite = false }: CourseListRowProps) {
   return (
     <Link
       to={`/courses/${course.id}`}
@@ -33,12 +34,24 @@ export function CourseListRow({ course, color, nrc }: CourseListRowProps) {
               </span>
             ) : null}
           </div>
-          <CaretRight
-            size={16}
-            weight="bold"
-            aria-hidden="true"
-            className="shrink-0 text-[var(--text-secondary)] transition duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--brand-secondary)]"
-          />
+          <div className="flex shrink-0 items-center gap-2">
+            {isFavorite ? (
+              <span
+                data-testid={`favorite-course-indicator-${course.id}`}
+                aria-label="Materia favorita"
+                title="Materia favorita"
+                className="inline-flex items-center justify-center text-amber-500 dark:text-amber-300"
+              >
+                <Star size={16} weight="fill" aria-hidden="true" />
+              </span>
+            ) : null}
+            <CaretRight
+              size={16}
+              weight="bold"
+              aria-hidden="true"
+              className="shrink-0 text-[var(--text-secondary)] transition duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--brand-secondary)]"
+            />
+          </div>
         </div>
       </article>
     </Link>

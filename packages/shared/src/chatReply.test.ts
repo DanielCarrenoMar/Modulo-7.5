@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { parseReplyMessage, serializeReplyMessage, stripReplyBlock } from "./chatReply.ts";
+import {
+  hasReplyBlock,
+  parseReplyMessage,
+  serializeReplyMessage,
+  stripReplyBlock,
+} from "./chatReply.ts";
 
 describe("chatReply serialization", () => {
-  it("serializes and parses a reply block preserving message text", () => {
+  it("serializes message text before the reply block and parses both new and legacy formats", () => {
     const serialized = serializeReplyMessage(
       {
         messageId: 9001,
@@ -11,6 +16,8 @@ describe("chatReply serialization", () => {
       },
       "Sí, ya está listo en Canvas.",
     );
+
+    expect(serialized.startsWith("Sí, ya está listo en Canvas.\n---M7-REPLY-START---")).toBe(true);
 
     const parsed = parseReplyMessage(serialized);
     expect(parsed.reply).toEqual({
@@ -21,6 +28,29 @@ describe("chatReply serialization", () => {
     });
     expect(parsed.text).toBe("Sí, ya está listo en Canvas.");
     expect(stripReplyBlock(serialized)).toBe("Sí, ya está listo en Canvas.");
+
+    const legacy =
+      '---M7-REPLY-START---\n{"version":1,"messageId":9001,"authorName":"María Gómez","preview":"Prev"}\n---M7-REPLY-END---\nRespuesta legacy';
+    expect(parseReplyMessage(legacy)).toEqual({
+      reply: {
+        version: 1,
+        messageId: 9001,
+        authorName: "María Gómez",
+        preview: "Prev",
+      },
+      text: "Respuesta legacy",
+    });
+    expect(stripReplyBlock(legacy)).toBe("Respuesta legacy");
+  });
+
+  it("strips truncated reply blocks from Canvas last_message previews", () => {
+    const truncatedLegacy = '---M7-REPLY-START--- {"version":1,"messageId":49...';
+    expect(hasReplyBlock(truncatedLegacy)).toBe(true);
+    expect(stripReplyBlock(truncatedLegacy)).toBe("");
+
+    const truncatedNew = 'Sí, ya está listo ---M7-REPLY-START--- {"version":1,"messageId":49...';
+    expect(hasReplyBlock(truncatedNew)).toBe(true);
+    expect(stripReplyBlock(truncatedNew)).toBe("Sí, ya está listo");
   });
 
   it("truncates long previews and falls back cleanly on malformed blocks", () => {
@@ -43,5 +73,6 @@ describe("chatReply serialization", () => {
       reply: null,
       text: malformed,
     });
+    expect(stripReplyBlock(malformed)).toBe("Hola");
   });
 });

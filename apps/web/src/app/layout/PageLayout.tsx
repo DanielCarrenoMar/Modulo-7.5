@@ -218,7 +218,7 @@ export function PageLayout({
     <div
       className={`bg-[var(--surface-bg)] text-[var(--text-primary)] lg:pl-64 xl:pl-72 ${
         fullHeight
-          ? `flex h-dvh flex-col overflow-hidden ${hideBottomNav ? "pb-0" : "pb-20"} lg:pb-0`
+          ? "flex h-dvh flex-col overflow-hidden"
           : `min-h-dvh ${hideBottomNav ? "pb-0" : "pb-24"} lg:pb-0`
       }`}
     >

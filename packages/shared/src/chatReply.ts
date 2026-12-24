@@ -23,8 +23,9 @@ function normalizePreview(rawPreview: string): string {
 }
 
 /**
- * Serializes a quoted reply header block before the message body so it stays
- * human-readable in plain Canvas Inbox while allowing structured rendering in-app.
+ * Serializes a quoted reply metadata block after the message body so plain
+ * Canvas Inbox previews (which truncate `last_message`) show the reply text
+ * first while allowing structured rendering in-app.
  */
 export function serializeReplyMessage(
   reply: Omit<ChatReplyReference, "version">,
@@ -39,11 +40,15 @@ export function serializeReplyMessage(
 
   const trimmedText = messageText.trim();
   return [
+    ...(trimmedText ? [trimmedText] : []),
     REPLY_START_MARKER,
     JSON.stringify(payload),
     REPLY_END_MARKER,
-    ...(trimmedText ? [trimmedText] : []),
   ].join("\n");
+}
+
+export function hasReplyBlock(messageBody: string | null | undefined): boolean {
+  return typeof messageBody === "string" && messageBody.includes(REPLY_START_MARKER);
 }
 
 export function parseReplyMessage(messageBody: string): ParsedReplyMessage {
@@ -101,5 +106,27 @@ export function parseReplyMessage(messageBody: string): ParsedReplyMessage {
 }
 
 export function stripReplyBlock(messageBody: string): string {
-  return parseReplyMessage(messageBody).text;
+  if (!messageBody) {
+    return "";
+  }
+
+  const parsed = parseReplyMessage(messageBody);
+  if (parsed.reply !== null) {
+    return parsed.text;
+  }
+
+  const startIdx = messageBody.indexOf(REPLY_START_MARKER);
+  if (startIdx === -1) {
+    return messageBody;
+  }
+
+  const contentStart = startIdx + REPLY_START_MARKER.length;
+  const endIdx = messageBody.indexOf(REPLY_END_MARKER, contentStart);
+  const before = messageBody.slice(0, startIdx).trim();
+  if (endIdx === -1) {
+    return before;
+  }
+
+  const after = messageBody.slice(endIdx + REPLY_END_MARKER.length).trim();
+  return [before, after].filter(Boolean).join("\n");
 }
