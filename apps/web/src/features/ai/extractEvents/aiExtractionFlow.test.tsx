@@ -30,6 +30,7 @@ import { ToastViewport } from "../../../component/toast/ToastViewport.tsx";
 import { setupIcsDownloadCapture } from "../../../test/helpers.ts";
 import { mswServer } from "../../../test/msw.ts";
 import { AiEvaluationExtractorModal } from "./AiEvaluationExtractorModal.tsx";
+import { clearCourseEvalAssociations } from "./autoExtractStore.ts";
 import { CalendarAiExtractorControl } from "./CalendarAiExtractorControl.tsx";
 
 const sampleCandidates: EvaluationCandidate[] = [
@@ -294,12 +295,45 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
     ).toBeTruthy();
   });
 
-  it("keeps cached candidates when closing and reopening the file selector modal for the same course", async () => {
+  it("auto-extracts on mount (Option 3) and opens a single modal listing all courses with their associated document", async () => {
     const user = userEvent.setup();
-    saveAiProviderConfig(sampleProviderConfig);
+    clearAiProviderConfig();
+    clearCourseEvalAssociations();
+    const onEvaluationsSaved = vi.fn<() => void>();
     const rankSpy = vi
       .spyOn(candidatesLib, "rankEvaluationCandidates")
-      .mockResolvedValue(sampleCandidates);
+      .mockResolvedValue([
+        {
+          id: "file-10",
+          courseId: 101,
+          title: "Plan_Clase_Bolsillo_17088.pdf",
+          source: "pdf",
+          filename: "Plan_Clase_Bolsillo_17088.pdf",
+          textContent: `PLAN DE EVALUACION
+EVALUACIONES SUMATIVAS
+Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
+    02         9.00    1.80   15/01/2027   Resolución de problemas.`,
+          downloaded: true,
+          priorityScore: 95,
+          detectedDates: ["15/01/2027"],
+          hasDateSignals: true,
+        },
+        {
+          id: "file-20",
+          courseId: 101,
+          title: "Plan_Actualizado_17088.pdf",
+          source: "pdf",
+          filename: "Plan_Actualizado_17088.pdf",
+          textContent: `PLAN DE EVALUACION
+EVALUACIONES SUMATIVAS
+Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
+    05        20.00    4.00   02/02/2027   Parcial actualizado.`,
+          downloaded: true,
+          priorityScore: 90,
+          detectedDates: ["02/02/2027"],
+          hasDateSignals: true,
+        },
+      ]);
 
     try {
       renderWithQueryClient(
@@ -307,29 +341,45 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
           courses={[
             {
               id: 101,
-              name: "Ingeniería de Software II",
-              course_code: "ISW-2",
+              name: "Ciberseguridad Ofensiva",
+              course_code: "17088",
               is_favorite: true,
             },
           ]}
           courseColorById={{ 101: "#2A7F62" }}
-          onEvaluationsSaved={vi.fn<() => void>()}
+          onEvaluationsSaved={onEvaluationsSaved}
         />,
       );
 
-      await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
-      await user.click(await screen.findByRole("button", { name: /continuar/i }));
-      await screen.findByRole("checkbox", { name: /Plan de Evaluación 2026/i });
+      // Background extraction runs automatically without opening any modal
+      await waitFor(() => {
+        expect(onEvaluationsSaved).toHaveBeenCalled();
+      });
 
-      await user.click(screen.getByRole("button", { name: /cerrar/i }));
-      expect(screen.queryByRole("checkbox", { name: /Plan de Evaluación 2026/i })).toBeNull();
+      const storedAfterAuto = await getStoredCustomEvents();
+      expect(storedAfterAuto.some((ev) => ev.fileOrigin === "file-10")).toBe(true);
 
-      await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
-      await user.click(await screen.findByRole("button", { name: /continuar/i }));
-      await screen.findByRole("checkbox", { name: /Plan de Evaluación 2026/i });
-      expect(rankSpy).toHaveBeenCalledTimes(1);
+      // Clicking "Eventos extraídos" opens the single management modal directly
+      await user.click(screen.getByRole("button", { name: /eventos extraídos/i }));
+      expect(await screen.findByText("Ciberseguridad Ofensiva")).toBeInTheDocument();
+      expect(screen.getByText(/Plan_Clase_Bolsillo_17088\.pdf · 1 evaluación/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Seleccionar materias/i)).toBeNull();
+
+      // Changing the document prompts to delete or keep previous extracted events
+      const select = screen.getByLabelText(/Documento de evaluaciones para Ciberseguridad Ofensiva/i);
+      await user.selectOptions(select, "file-20");
+
+      expect(await screen.findByText(/¿Qué deseas hacer con ellas\?/i)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: /eliminar anteriores/i }));
+
+      await waitFor(async () => {
+        const storedAfterSwitch = await getStoredCustomEvents();
+        expect(storedAfterSwitch.some((ev) => ev.fileOrigin === "file-10")).toBe(false);
+        expect(storedAfterSwitch.some((ev) => ev.fileOrigin === "file-20")).toBe(true);
+      });
     } finally {
       rankSpy.mockRestore();
+      clearCourseEvalAssociations();
       clearAiProviderConfig();
     }
   });
@@ -416,22 +466,41 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
     expect(screen.getByText("2 fecha(s)")).toBeTruthy();
   });
 
-  it("lets the user select which courses to extract dates from (all selected by default, with select/deselect all) before scanning", async () => {
+  it("lets the user keep previous extracted events when switching a course document", async () => {
     const user = userEvent.setup();
-    saveAiProviderConfig(sampleProviderConfig);
+    clearAiProviderConfig();
+    clearCourseEvalAssociations();
     const rankSpy = vi
       .spyOn(candidatesLib, "rankEvaluationCandidates")
-      .mockImplementation(async (params) => [
+      .mockResolvedValue([
         {
-          id: `cand-${params.courseId}`,
-          courseId: params.courseId,
-          title: `Plan ${params.courseId}.pdf`,
+          id: "file-a",
+          courseId: 202,
+          title: "Plan_A.pdf",
           source: "pdf",
-          filename: `Plan ${params.courseId}.pdf`,
-          textContent: "2026-05-12",
+          filename: "Plan_A.pdf",
+          textContent: `PLAN DE EVALUACION
+EVALUACIONES SUMATIVAS
+Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
+    02        10.00    2.00   15/01/2027   Quiz inicial.`,
+          downloaded: true,
+          priorityScore: 95,
+          detectedDates: ["15/01/2027"],
+          hasDateSignals: true,
+        },
+        {
+          id: "file-b",
+          courseId: 202,
+          title: "Plan_B.pdf",
+          source: "pdf",
+          filename: "Plan_B.pdf",
+          textContent: `PLAN DE EVALUACION
+EVALUACIONES SUMATIVAS
+Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
+    06        15.00    3.00   10/02/2027   Taller complementario.`,
           downloaded: true,
           priorityScore: 90,
-          detectedDates: ["2026-05-12"],
+          detectedDates: ["10/02/2027"],
           hasDateSignals: true,
         },
       ]);
@@ -440,88 +509,33 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       renderWithQueryClient(
         <CalendarAiExtractorControl
           courses={[
-            { id: 101, name: "Ingeniería de Software II", course_code: "ISW-2", is_favorite: true },
             { id: 202, name: "Redes de Computadores", course_code: "RED-1", is_favorite: true },
           ]}
-          courseColorById={{ 101: "#2A7F62", 202: "#1B77AD" }}
+          courseColorById={{ 202: "#1B77AD" }}
           onEvaluationsSaved={vi.fn<() => void>()}
         />,
       );
 
-      await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
-
-      const swCheckbox = (await screen.findByRole("checkbox", {
-        name: /Ingeniería de Software II/i,
-      })) as HTMLInputElement;
-      const redesCheckbox = screen.getByRole("checkbox", {
-        name: /Redes de Computadores/i,
-      }) as HTMLInputElement;
-      expect(swCheckbox.checked).toBe(true);
-      expect(redesCheckbox.checked).toBe(true);
-
-      // Deselect all -> disables Continuar; Select all -> re-enables
-      await user.click(screen.getByRole("button", { name: /deseleccionar todas/i }));
-      expect(swCheckbox.checked).toBe(false);
-      expect(redesCheckbox.checked).toBe(false);
-      expect(screen.getByRole("button", { name: /continuar/i })).toBeDisabled();
-
-      await user.click(screen.getByRole("button", { name: /seleccionar todas/i }));
-      expect(swCheckbox.checked).toBe(true);
-      expect(redesCheckbox.checked).toBe(true);
-      expect(screen.getByRole("button", { name: /continuar/i })).toBeEnabled();
-
-      // Uncheck Redes so only Software II is scanned
-      await user.click(redesCheckbox);
-      await user.click(screen.getByRole("button", { name: /continuar/i }));
-
-      await screen.findByRole("checkbox", { name: /Plan 101/i });
-      expect(screen.queryByRole("checkbox", { name: /Plan 202/i })).toBeNull();
-      expect(rankSpy).toHaveBeenCalledTimes(1);
-      expect(rankSpy.mock.calls[0]?.[0].courseId).toBe(101);
-    } finally {
-      rankSpy.mockRestore();
-      clearAiProviderConfig();
-    }
-  });
-
-  it("shows an animated spinner and the current document being scanned while searching", async () => {
-    const user = userEvent.setup();
-    saveAiProviderConfig(sampleProviderConfig);
-    let resolveScan!: (value: EvaluationCandidate[]) => void;
-    const rankSpy = vi
-      .spyOn(candidatesLib, "rankEvaluationCandidates")
-      .mockImplementation((params) => {
-        params.onProgress?.("Cronograma 2026.pdf");
-        return new Promise<EvaluationCandidate[]>((resolve) => {
-          resolveScan = resolve;
-        });
+      await waitFor(async () => {
+        const stored = await getStoredCustomEvents();
+        expect(stored.some((ev) => ev.fileOrigin === "file-a")).toBe(true);
       });
 
-    try {
-      renderWithQueryClient(
-        <CalendarAiExtractorControl
-          courses={[
-            { id: 101, name: "Ingeniería de Software II", course_code: "ISW-2", is_favorite: true },
-          ]}
-          courseColorById={{ 101: "#2A7F62" }}
-          onEvaluationsSaved={vi.fn<() => void>()}
-        />,
+      await user.click(screen.getByRole("button", { name: /eventos extraídos/i }));
+      const select = await screen.findByLabelText(
+        /Documento de evaluaciones para Redes de Computadores/i,
       );
+      await user.selectOptions(select, "file-b");
+      await user.click(await screen.findByRole("button", { name: /conservar anteriores/i }));
 
-      await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
-      await user.click(await screen.findByRole("button", { name: /continuar/i }));
-
-      expect(await screen.findByText(/Buscando documentos en tus materias/i)).toBeTruthy();
-      expect(
-        await screen.findByText(/Ingeniería de Software II — Cronograma 2026\.pdf/i),
-      ).toBeTruthy();
-
-      resolveScan(sampleCandidates);
-      expect(
-        await screen.findByRole("checkbox", { name: /Plan de Evaluación 2026/i }),
-      ).toBeTruthy();
+      await waitFor(async () => {
+        const stored = await getStoredCustomEvents();
+        expect(stored.some((ev) => ev.fileOrigin === "file-a")).toBe(true);
+        expect(stored.some((ev) => ev.fileOrigin === "file-b")).toBe(true);
+      });
     } finally {
       rankSpy.mockRestore();
+      clearCourseEvalAssociations();
       clearAiProviderConfig();
     }
   });
@@ -561,14 +575,14 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
     expect(screen.queryByText(/Evaluaciones guardadas localmente/i)).toBeNull();
   });
 
-  it("shows an info toast recommending local sync when offline sync is disabled and user clicks Extraer eventos", async () => {
+  it("shows an info toast recommending local sync when offline sync is disabled and user clicks Eventos extraídos", async () => {
     const user = userEvent.setup();
     clearToasts();
     saveAiProviderConfig(sampleProviderConfig);
     setStoredOfflineSyncEnabled(false);
 
     try {
-      render(
+      renderWithQueryClient(
         <>
           <ToastViewport />
           <CalendarAiExtractorControl
@@ -586,7 +600,7 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
         </>,
       );
 
-      await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
+      await user.click(screen.getByRole("button", { name: /eventos extraídos/i }));
 
       expect(
         await screen.findByText(/solo se tienen en cuenta documentos guardados localmente/i),
@@ -595,61 +609,6 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
     } finally {
       clearToasts();
       setStoredOfflineSyncEnabled(true);
-      clearAiProviderConfig();
-    }
-  });
-
-  it("runs deterministic extraction without any AI provider configured", async () => {
-    const user = userEvent.setup();
-    clearAiProviderConfig();
-    const rankSpy = vi
-      .spyOn(candidatesLib, "rankEvaluationCandidates")
-      .mockResolvedValue([
-        {
-          id: "plan-det",
-          courseId: 101,
-          title: "Plan_Clase_Bolsillo_17088.pdf",
-          source: "pdf",
-          filename: "Plan_Clase_Bolsillo_17088.pdf",
-          textContent: `PLAN DE EVALUACION
-EVALUACIONES SUMATIVAS
-Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
-    02         9.00    1.80   15/01/2027   Resolución de problemas.`,
-          downloaded: true,
-          priorityScore: 95,
-          detectedDates: ["15/01/2027"],
-          hasDateSignals: true,
-        },
-      ]);
-
-    try {
-      renderWithQueryClient(
-        <CalendarAiExtractorControl
-          courses={[
-            {
-              id: 101,
-              name: "Ciberseguridad Ofensiva",
-              course_code: "17088",
-              is_favorite: true,
-            },
-          ]}
-          courseColorById={{ 101: "#2A7F62" }}
-          onEvaluationsSaved={vi.fn<() => void>()}
-        />,
-      );
-
-      await user.click(screen.getByRole("button", { name: /extraer eventos/i }));
-      await user.click(await screen.findByRole("button", { name: /continuar/i }));
-      await screen.findByRole("checkbox", { name: /Plan_Clase_Bolsillo_17088/i });
-      expect(screen.getByText(/extraer evaluaciones localmente sin IA/i)).toBeInTheDocument();
-
-      await user.click(screen.getByRole("button", { name: /^extraer$/i }));
-      expect(await screen.findByDisplayValue("Resolución de problemas")).toBeInTheDocument();
-      expect(screen.getByDisplayValue("2027-01-15")).toBeInTheDocument();
-      expect(screen.getByDisplayValue("9")).toBeInTheDocument();
-      expect(screen.getByDisplayValue("Semana 2")).toBeInTheDocument();
-    } finally {
-      rankSpy.mockRestore();
       clearAiProviderConfig();
     }
   });
