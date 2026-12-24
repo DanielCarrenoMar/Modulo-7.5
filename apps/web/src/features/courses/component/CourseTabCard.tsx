@@ -2,6 +2,7 @@ import { Star } from "@phosphor-icons/react";
 import type { CanvasCourse } from "@modulo7/shared";
 import { useId, useState } from "react";
 import { Link } from "react-router";
+import { isLightCourseColor } from "../../../lib/domain/courseVisuals.ts";
 import { useCachedImageUrl } from "../../../lib/sync/imageCache.ts";
 
 interface CourseTabCardProps {
@@ -28,6 +29,7 @@ export function CourseTabCard({ course, color, isFavorite = false }: CourseTabCa
     course.course_code && course.course_code.trim() !== course.name.trim()
       ? course.course_code.trim()
       : null;
+  const isLightColor = isLightCourseColor(color);
 
   const pocketPath =
     "M 0,48 Q 0,24 24,24 L 52,24 C 82,24 92,62 122,62 L 176,62 Q 200,62 200,86 L 200,148 Q 200,172 176,172 L 24,172 Q 0,172 0,148 Z";
@@ -108,7 +110,11 @@ export function CourseTabCard({ course, color, isFavorite = false }: CourseTabCa
             data-testid={`favorite-course-indicator-${course.id}`}
             aria-label="Materia favorita"
             title="Materia favorita"
-            className="pointer-events-none absolute right-3.5 top-[41%] z-20 inline-flex items-center justify-center text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)] sm:right-4"
+            className={`pointer-events-none absolute right-3.5 top-[41%] z-20 inline-flex items-center justify-center sm:right-4 ${
+              isLightColor
+                ? "text-amber-500 drop-shadow-[0_1px_1px_rgba(0,0,0,0.15)]"
+                : "text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
+            }`}
           >
             <Star size={18} weight="fill" aria-hidden="true" />
           </span>
@@ -118,11 +124,23 @@ export function CourseTabCard({ course, color, isFavorite = false }: CourseTabCa
         <div className="relative z-20 flex h-full flex-col justify-end px-3.5 pb-3.5 pt-[38%] sm:px-4 sm:pb-4">
           <div className="min-w-0">
             {subtitle ? (
-              <p className="truncate text-[11px] font-medium leading-tight text-white/85 drop-shadow-[0_1px_1px_rgba(0,0,0,0.1)]">
+              <p
+                className={`truncate text-[11px] font-medium leading-tight ${
+                  isLightColor
+                    ? "text-slate-900/75"
+                    : "text-white/85 drop-shadow-[0_1px_1px_rgba(0,0,0,0.1)]"
+                }`}
+              >
                 {subtitle}
               </p>
             ) : null}
-            <p className="mt-0.5 line-clamp-2 text-sm font-bold leading-snug text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.12)] sm:text-[15px]">
+            <p
+              className={`mt-0.5 line-clamp-2 text-sm font-bold leading-snug sm:text-[15px] ${
+                isLightColor
+                  ? "text-slate-900"
+                  : "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.12)]"
+              }`}
+            >
               {course.name}
             </p>
           </div>

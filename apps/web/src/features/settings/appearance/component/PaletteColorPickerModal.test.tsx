@@ -98,4 +98,55 @@ describe("PaletteColorPickerModal brightness slider", () => {
     fireEvent.click(screen.getByRole("button", { name: /guardar/i }));
     expect(onSave).toHaveBeenCalledWith("#112233");
   });
+
+  it("locks background scroll, ignores pull-to-refresh, and prevents touch scrolling while open", () => {
+    const { unmount } = render(
+      <PaletteColorPickerModal
+        isOpen
+        label="Color de Cálculo Diferencial."
+        initialColor="#3e56dd"
+        defaultColor="#3e56dd"
+        onCancel={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: /selector de color/i });
+    expect(dialog).toHaveAttribute("data-pull-to-refresh-ignore", "true");
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(document.documentElement.style.overscrollBehavior).toBe("none");
+
+    unmount();
+    expect(document.body.style.overflow).toBe("");
+    expect(document.documentElement.style.overscrollBehavior).toBe("");
+  });
+
+  it("dismisses when swiped down on the sheet header, but ignores drags inside the color picker controls", () => {
+    const onCancel = vi.fn();
+
+    render(
+      <PaletteColorPickerModal
+        isOpen
+        label="Color de Cálculo Diferencial."
+        initialColor="#3e56dd"
+        defaultColor="#3e56dd"
+        onCancel={onCancel}
+        onSave={vi.fn()}
+      />,
+    );
+
+    // Dragging inside the brightness slider must not close the sheet
+    const brightnessSlider = screen.getByLabelText("Brillo");
+    fireEvent.pointerDown(brightnessSlider, { pointerId: 1, pointerType: "touch", clientY: 100 });
+    fireEvent.pointerMove(brightnessSlider, { pointerId: 1, pointerType: "touch", clientY: 220 });
+    fireEvent.pointerUp(brightnessSlider, { pointerId: 1, pointerType: "touch", clientY: 220 });
+    expect(onCancel).not.toHaveBeenCalled();
+
+    // Swiping down on the sheet header closes the modal
+    const header = screen.getByText("Color de Cálculo Diferencial.");
+    fireEvent.pointerDown(header, { pointerId: 2, pointerType: "touch", clientY: 100 });
+    fireEvent.pointerMove(header, { pointerId: 2, pointerType: "touch", clientY: 210 });
+    fireEvent.pointerUp(header, { pointerId: 2, pointerType: "touch", clientY: 210 });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
 });
