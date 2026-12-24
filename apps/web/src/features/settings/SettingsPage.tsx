@@ -86,7 +86,13 @@ function formatSettingsDateTime(isoTimestamp: string | null): string | undefined
   });
 }
 
+function isWrappedEntryVisible(date: Date = Reflect.construct(Date, []) as Date): boolean {
+  const month = date.getMonth();
+  return month === 0 || month === 6;
+}
+
 export function SettingsPage() {
+  const isWrappedVisible = isWrappedEntryVisible();
   const navigate = useNavigate();
   const token = usePat() ?? "";
   const queryClient = useQueryClient();
@@ -349,29 +355,31 @@ export function SettingsPage() {
       </SettingsGroup>
 
       <SettingsGroup title="Extras">
-        <div className="flex items-center gap-3.5 px-4 py-3">
-          <SettingsIconBadge
-            icon={Confetti}
-            colorClassName="bg-gradient-to-br from-amber-500 via-pink-500 to-violet-600"
-          />
-          <div className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">
-              Wrapped anual
-            </span>
-            <span className="block truncate text-xs text-[var(--text-secondary)]">
-              Resumen de tu último año en Canvas
-            </span>
+        {isWrappedVisible ? (
+          <div className="flex items-center gap-3.5 px-4 py-3">
+            <SettingsIconBadge
+              icon={Confetti}
+              colorClassName="bg-gradient-to-br from-amber-500 via-pink-500 to-violet-600"
+            />
+            <div className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">
+                Wrapped anual
+              </span>
+              <span className="block truncate text-xs text-[var(--text-secondary)]">
+                Resumen de tu último año en Canvas
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                void navigate("/settings/wrapped");
+              }}
+              className="shrink-0 cursor-pointer rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] shadow-xs transition hover:bg-[var(--brand-primary-hover)] active:scale-95"
+            >
+              Ver Wrapped
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              void navigate("/settings/wrapped");
-            }}
-            className="shrink-0 cursor-pointer rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] shadow-xs transition hover:bg-[var(--brand-primary-hover)] active:scale-95"
-          >
-            Ver Wrapped
-          </button>
-        </div>
+        ) : null}
         <SettingsNavRow
           to="/settings/ai"
           icon={Sparkle}

@@ -62,7 +62,7 @@ function installMockCanvasPngExport() {
 describe("Wrapped feature from Settings > Extras", () => {
   it("opens fullscreen Wrapped from Settings Extras button, shows interstitial messages, toggles music & pause, and downloads PNG", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(Date.parse("2026-12-18T18:00:00Z"));
+    vi.setSystemTime(Date.parse("2027-01-15T18:00:00Z"));
     const canvasExportMock = installMockCanvasPngExport();
 
     try {
@@ -130,21 +130,43 @@ describe("Wrapped feature from Settings > Extras", () => {
   });
 
   it("shows an error fallback with retry button when Canvas courses request fails", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2026-07-15T18:00:00Z"));
     mswServer.use(
       http.get("*/canvas/api/v1/courses", () =>
         HttpResponse.json({ errors: [{ message: "Server error" }] }, { status: 500 }),
       ),
     );
 
-    const user = userEvent.setup();
-    await authenticateWithPat(user);
+    try {
+      const user = userEvent.setup();
+      await authenticateWithPat(user);
 
-    await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(screen.getByRole("button", { name: /ver wrapped/i }));
+      await user.click(screen.getByRole("link", { name: /ajustes/i }));
+      await user.click(screen.getByRole("button", { name: /ver wrapped/i }));
 
-    expect(
-      await screen.findByText(/no se pudo generar tu wrapped/i, undefined, { timeout: 5000 }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /reintentar/i })).toBeInTheDocument();
+      expect(
+        await screen.findByText(/no se pudo generar tu wrapped/i, undefined, { timeout: 5000 }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /reintentar/i })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("hides the Wrapped entry in Settings outside January and July", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2026-12-18T18:00:00Z"));
+
+    try {
+      const user = userEvent.setup();
+      await authenticateWithPat(user);
+
+      await user.click(screen.getByRole("link", { name: /ajustes/i }));
+      expect(screen.getByRole("heading", { level: 2, name: "Extras" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /ver wrapped/i })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

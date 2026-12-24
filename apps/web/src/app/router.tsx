@@ -1,5 +1,5 @@
 import type { DefaultStartTab } from "@modulo7/shared";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import {
   createRoutesFromElements,
   Navigate,
@@ -38,10 +38,27 @@ import { PrivacySettingsPage } from "../features/settings/privacy/PrivacySetting
 import { ScheduleSettingsPage } from "../features/settings/schedule/ScheduleSettingsPage.tsx";
 import { StorageSettingsPage } from "../features/settings/storage/StorageSettingsPage.tsx";
 import { StorageUsagePage } from "../features/settings/storage-usage/StorageUsagePage.tsx";
-import { WrappedPage } from "../features/wrapped/WrappedPage.tsx";
+import { lazyWithChunkRecovery } from "../lib/platform/chunkRecovery.ts";
 import { usePat } from "../lib/auth/canvasSession.ts";
 import { getStoredDefaultStartTab } from "../lib/ui/preferences/preferencesStore.ts";
 import { AppShell } from "./layout/AppShell.tsx";
+
+const LazyWrappedPage = lazyWithChunkRecovery<Record<string, never>>(() =>
+  import("../features/wrapped/WrappedPage.tsx").then((mod) => ({ default: mod.WrappedPage })),
+);
+
+function WrappedRouteFallback() {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#09090b] text-white"
+      role="status"
+      aria-live="polite"
+    >
+      <span className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-400/30 border-t-emerald-400" />
+      <span className="sr-only">Cargando Wrapped...</span>
+    </div>
+  );
+}
 
 const START_TAB_PATHS: Readonly<Record<DefaultStartTab, string>> = {
   courses: "/",
@@ -153,7 +170,14 @@ export function createAppRoutes(): RouteObject[] {
         <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
         <Route path="/settings/ai" element={<AiSettingsPage />} />
         <Route path="/settings/mcp" element={<McpSettingsPage />} />
-        <Route path="/settings/wrapped" element={<WrappedPage />} />
+        <Route
+          path="/settings/wrapped"
+          element={
+            <Suspense fallback={<WrappedRouteFallback />}>
+              <LazyWrappedPage />
+            </Suspense>
+          }
+        />
         <Route path="/settings/privacy" element={<PrivacySettingsPage />} />
         <Route path="/settings/about" element={<AboutSettingsPage />} />
         <Route path="/settings/privacy-policy" element={<PrivacyPolicyPage />} />
