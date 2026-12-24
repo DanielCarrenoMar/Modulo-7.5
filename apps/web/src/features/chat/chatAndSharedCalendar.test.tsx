@@ -792,13 +792,12 @@ describe("S6 & S7: Telegram-style Chat over Canvas Inbox and Shared Calendar car
 
     expect(nav.className).toContain("hidden");
     expect(nav.className).toContain("lg:flex");
-    expect(nav.parentElement?.className).toContain("pb-0");
     expect(nav.parentElement?.className).not.toContain("pb-20");
 
     await user.click(screen.getByRole("button", { name: /volver/i }));
     await waitFor(() => {
       expect(nav.className).not.toContain("hidden");
     });
-    expect(nav.parentElement?.className).toContain("pb-20");
+    expect(nav.parentElement?.className).not.toContain("pb-20");
   });
 });

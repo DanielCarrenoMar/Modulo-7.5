@@ -99,7 +99,7 @@ export function ChatListSidebar({
       </div>
 
       {/* Scrollable chat list */}
-      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-1.5 pb-20">
+      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-1.5 pb-24 lg:pb-1.5">
         {isLoading ? (
           <div className="p-3">
             <LoadingState label="Cargando conversaciones..." />
