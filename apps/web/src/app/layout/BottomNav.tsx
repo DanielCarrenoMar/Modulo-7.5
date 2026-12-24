@@ -8,6 +8,7 @@ import {
 } from "@phosphor-icons/react";
 import { matchPath, NavLink, useLocation } from "react-router";
 import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
+import { useVirtualKeyboardOpen } from "../../lib/ui/useVirtualKeyboardOpen.ts";
 
 interface NavItem {
   to: string;
@@ -41,6 +42,8 @@ export function BottomNav({
   showSettings?: boolean;
 }) {
   const { pathname } = useLocation();
+  const isVirtualKeyboardOpen = useVirtualKeyboardOpen();
+  const shouldHideOnMobile = hideOnMobile || isVirtualKeyboardOpen;
   const activeIndex = NAV_ITEMS.findIndex((item) =>
     Boolean(matchPath({ path: item.to, end: item.end }, pathname)),
   );
@@ -49,8 +52,9 @@ export function BottomNav({
   return (
     <nav
       aria-label="Navegación principal"
-      className={`${hideOnMobile ? "hidden " : ""
-        }pointer-events-none fixed inset-x-0 bottom-0 z-20 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pointer-events-auto lg:inset-x-auto lg:top-0 lg:left-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-[var(--surface-border)] lg:bg-[var(--surface-card)]/95 lg:px-0 lg:pb-0 lg:backdrop-blur-sm xl:w-72`}
+      className={`${
+        shouldHideOnMobile ? "hidden " : ""
+      }pointer-events-none fixed inset-x-0 bottom-0 z-20 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pointer-events-auto lg:inset-x-auto lg:top-0 lg:left-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-[var(--surface-border)] lg:bg-[var(--surface-card)]/95 lg:px-0 lg:pb-0 lg:backdrop-blur-sm xl:w-72`}
     >
       <div aria-hidden="true" className="hidden items-center gap-2.5 px-6 pt-6 pb-8 lg:flex">
         <Modulo7Logo className="h-8 w-8 shrink-0 text-[var(--text-primary)]" />
@@ -76,9 +80,10 @@ export function BottomNav({
             end={end}
             title={label}
             className={({ isActive }) =>
-              `group relative z-10 flex flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] leading-tight font-medium transition-colors duration-200 active:scale-95 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-sm lg:active:scale-100 ${isActive
-                ? "font-semibold text-[var(--brand-secondary)] lg:bg-[var(--brand-secondary-soft)]"
-                : "text-[var(--text-primary)]/75 hover:text-[var(--text-primary)] lg:text-[var(--text-secondary)] lg:opacity-80 lg:hover:bg-[var(--surface-elevated)] lg:hover:opacity-100"
+              `group relative z-10 flex flex-col items-center justify-center gap-0.5 rounded-full py-2 text-[11px] leading-tight font-medium transition-colors duration-200 active:scale-95 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:py-2.5 lg:text-sm lg:active:scale-100 ${
+                isActive
+                  ? "font-semibold text-[var(--brand-secondary)] lg:bg-[var(--brand-secondary-soft)]"
+                  : "text-[var(--text-primary)]/75 hover:text-[var(--text-primary)] lg:text-[var(--text-secondary)] lg:opacity-80 lg:hover:bg-[var(--surface-elevated)] lg:hover:opacity-100"
               }`
             }
           >
