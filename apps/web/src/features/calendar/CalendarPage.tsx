@@ -17,7 +17,7 @@ import { LoadingState } from "../../component/LoadingState.tsx";
 import { PullToRefresh } from "../../component/PullToRefresh.tsx";
 import { CalendarAiExtractorControl } from "../ai/extractEvents/CalendarAiExtractorControl.tsx";
 import {
-  buildEventDateCounts,
+  buildEventDateColors,
   buildWeekRowForDate,
   formatDateKey,
   formatSelectedDayHeading,
@@ -196,8 +196,8 @@ export function CalendarPage() {
     return event.courseId > 0 && effectiveSelectedFilters.includes(event.courseId);
   });
 
-  const eventCountsByDate = useMemo(
-    () => buildEventDateCounts(filteredEvents),
+  const eventColorsByDate = useMemo(
+    () => buildEventDateColors(filteredEvents),
     [filteredEvents],
   );
 
@@ -298,7 +298,7 @@ export function CalendarPage() {
                   selectedDateKey={selectedDateKey}
                   focusedDateKey={focusedDateKey}
                   isCollapsed={isCalendarCollapsed}
-                  eventCountsByDate={eventCountsByDate}
+                  eventColorsByDate={eventColorsByDate}
                   onSelectDate={handleSelectDate}
                   onCollapsedChange={setIsCalendarCollapsed}
                   onNavigatePrevious={() => {

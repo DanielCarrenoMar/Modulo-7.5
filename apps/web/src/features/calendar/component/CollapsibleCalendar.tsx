@@ -16,6 +16,7 @@ const ROW_HEIGHT_PX = 48;
 const SWIPE_VERTICAL_THRESHOLD_PX = 28;
 const SWIPE_HORIZONTAL_THRESHOLD_PX = 48;
 const SLIDE_TRANSITION_MS = 260;
+const MAX_VISIBLE_EVENT_DOTS = 5;
 
 export interface CollapsibleCalendarProps {
   displayYear: number;
@@ -24,7 +25,7 @@ export interface CollapsibleCalendarProps {
   selectedDateKey: string | null;
   focusedDateKey: string;
   isCollapsed: boolean;
-  eventCountsByDate: ReadonlyMap<string, number>;
+  eventColorsByDate: ReadonlyMap<string, readonly string[]>;
   onSelectDate: (dateKey: string) => void;
   onCollapsedChange: (collapsed: boolean) => void;
   onNavigatePrevious: () => void;
@@ -39,7 +40,7 @@ export function CollapsibleCalendar({
   selectedDateKey,
   focusedDateKey,
   isCollapsed,
-  eventCountsByDate,
+  eventColorsByDate,
   onSelectDate,
   onCollapsedChange,
   onNavigatePrevious,
@@ -364,13 +365,15 @@ export function CollapsibleCalendar({
   function renderDayCell(cell: CalendarDayCell, isPreview: boolean) {
     const isToday = cell.dateKey === todayDateKey;
     const isSelected = selectedDateKey !== null && cell.dateKey === selectedDateKey;
-    const eventCount = eventCountsByDate.get(cell.dateKey) ?? 0;
-    const hasEvents = eventCount > 0;
+    const eventColors = eventColorsByDate.get(cell.dateKey) ?? [];
+    const visibleDotColors = eventColors.slice(0, MAX_VISIBLE_EVENT_DOTS);
+    const hasEvents = visibleDotColors.length > 0;
+    const isDimmedOverflow = !cell.isCurrentMonth && !isCollapsed;
 
     let textToneClass = "font-medium text-[var(--text-primary)]";
     if (isSelected) {
       textToneClass = "font-bold text-[var(--brand-primary-fg)]";
-    } else if (!cell.isCurrentMonth && !isCollapsed) {
+    } else if (isDimmedOverflow) {
       textToneClass = "font-normal text-[var(--text-secondary)]/35";
     } else if (isToday) {
       textToneClass = "font-bold text-[var(--brand-primary)]";
@@ -385,15 +388,23 @@ export function CollapsibleCalendar({
         : "hover:bg-[var(--surface-elevated)]"
       } ${textToneClass}`;
 
-    const dotElement = hasEvents ? (
+    const dotsElement = hasEvents ? (
       <span
         aria-hidden="true"
-        data-testid={isPreview ? undefined : `calendar-dot-${cell.dateKey}`}
-        className={`h-1 w-1 rounded-full ${isSelected
-          ? "mt-0.5 bg-[var(--brand-primary-fg)]"
-          : "absolute -bottom-1 bg-[var(--text-secondary)]/55"
+        data-testid={isPreview ? undefined : `calendar-dots-${cell.dateKey}`}
+        className={`flex items-center justify-center gap-0.5 ${isSelected
+          ? "mt-0.5"
+          : `absolute -bottom-1 ${isDimmedOverflow ? "opacity-45" : ""}`
           }`}
-      />
+      >
+        {visibleDotColors.map((color, index) => (
+          <span
+            key={`${color}-${index}`}
+            className={`h-[5px] w-[5px] rounded-full ${isSelected ? "bg-[var(--brand-primary-fg)]" : ""}`}
+            style={isSelected ? undefined : { backgroundColor: color }}
+          />
+        ))}
+      </span>
     ) : null;
 
     if (isPreview) {
@@ -401,7 +412,7 @@ export function CollapsibleCalendar({
         <div key={cell.dateKey} className="flex h-12 items-center justify-center">
           <span className={circleClass}>
             <span>{cell.day}</span>
-            {dotElement}
+            {dotsElement}
           </span>
         </div>
       );
@@ -421,7 +432,7 @@ export function CollapsibleCalendar({
           className={`${circleClass} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)]`}
         >
           <span>{cell.day}</span>
-          {dotElement}
+          {dotsElement}
         </button>
       </div>
     );

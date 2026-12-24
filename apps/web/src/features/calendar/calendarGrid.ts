@@ -181,6 +181,26 @@ export function buildEventDateCounts(
   return counts;
 }
 
+export function buildEventDateColors(
+  events: readonly CalendarDeadlineEvent[],
+): Map<string, string[]> {
+  const colorsByDate = new Map<string, string[]>();
+  for (const event of events) {
+    const dateKey = formatUtcMinus4DateInput(event.dueAt);
+    if (!dateKey) {
+      continue;
+    }
+    const color = event.color ?? "var(--brand-primary)";
+    const existing = colorsByDate.get(dateKey);
+    if (existing) {
+      existing.push(color);
+    } else {
+      colorsByDate.set(dateKey, [color]);
+    }
+  }
+  return colorsByDate;
+}
+
 export function formatDayAriaLabel(cell: CalendarDayCell): string {
   const monthName = CALENDAR_MONTH_NAMES[cell.month - 1]?.toLowerCase() ?? "";
   return `${cell.day} de ${monthName} de ${cell.year}`;
