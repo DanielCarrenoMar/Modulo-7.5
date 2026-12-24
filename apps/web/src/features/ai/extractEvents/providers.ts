@@ -420,7 +420,7 @@ export async function enrichWeekOnlyDescriptionsWithAi(
  * Single toggle controlling whether evaluations earlier than today are filtered out
  * in both deterministic (no-AI) and AI extraction flows.
  */
-export const FILTER_PAST_EVALUATIONS = false;
+export const FILTER_PAST_EVALUATIONS = true;
 
 /**
  * Two-phase extraction entry point:
