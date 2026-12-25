@@ -305,8 +305,7 @@ export function SearchPage() {
             </div>
           )
         ) : isDebouncing || (documentsQuery.isPending && matches.length === 0) ? (
-          <div
-            role="status"
+          <output
             aria-live="polite"
             className="flex items-center gap-2.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3.5 py-3 text-sm text-[var(--text-secondary)]"
           >
@@ -322,7 +321,7 @@ export function SearchPage() {
                   ? `Buscando en ${selectedCourseName}...`
                   : "Buscando en materias y contenido guardado..."}
             </span>
-          </div>
+          </output>
         ) : matches.length === 0 ? (
           <EmptyState
             title="Sin resultados"

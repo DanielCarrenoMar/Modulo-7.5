@@ -36,8 +36,6 @@ export function BottomSheetDialog({
       dragStartYRef.current = null;
       dragOffsetRef.current = 0;
       activePointerIdRef.current = null;
-      setDragOffsetY(0);
-      setIsDragging(false);
       return;
     }
 
@@ -51,6 +49,15 @@ export function BottomSheetDialog({
       document.documentElement.style.overscrollBehavior = previousHtmlOverscroll;
     };
   }, [isOpen]);
+
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (prevIsOpen !== isOpen) {
+    setPrevIsOpen(isOpen);
+    if (!isOpen) {
+      setDragOffsetY(0);
+      setIsDragging(false);
+    }
+  }
 
   if (!isOpen) {
     return null;

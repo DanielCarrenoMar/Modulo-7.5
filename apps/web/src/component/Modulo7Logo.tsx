@@ -29,6 +29,7 @@ export function Modulo7Logo({
   if (!isChristmasSeason()) {
     return (
       <span
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
         role="img"
         aria-label="Logo de Módulo 7.5"
         className={`inline-block bg-current ${className}`}
@@ -43,6 +44,7 @@ export function Modulo7Logo({
 
   return (
     <span
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
       role="img"
       aria-label="Logo de Módulo 7.5"
       className={`relative inline-block ${className}`}

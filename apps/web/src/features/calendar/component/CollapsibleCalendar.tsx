@@ -522,6 +522,7 @@ export function CollapsibleCalendar({
       </div>
 
       <div
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
         role="row"
         aria-label="Días de la semana"
         className="mb-1 grid grid-cols-7 text-center"
@@ -531,6 +532,7 @@ export function CollapsibleCalendar({
           return (
             <div
               key={label}
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
               role="columnheader"
               className={`py-1 text-[11px] font-semibold tracking-wider ${isWeekend
                 ? "text-[var(--text-secondary)]/60"
@@ -584,6 +586,7 @@ export function CollapsibleCalendar({
                 {monthRows.map((week, rowIndex) => (
                   <div
                     key={week[0]?.dateKey ?? rowIndex}
+                    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
                     role="row"
                     aria-hidden={isCollapsed && rowIndex !== resolvedRowIndex}
                     className="grid grid-cols-7"

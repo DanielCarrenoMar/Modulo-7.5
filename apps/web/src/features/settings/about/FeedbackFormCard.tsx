@@ -162,8 +162,7 @@ export function FeedbackFormCard({ appVersion = "v1.0.0" }: { appVersion?: strin
         ) : null}
 
         {createdIssue ? (
-          <div
-            role="status"
+          <output
             className="flex items-start gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-800 dark:text-emerald-200"
           >
             <CheckCircle weight="fill" aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
@@ -179,7 +178,7 @@ export function FeedbackFormCard({ appVersion = "v1.0.0" }: { appVersion?: strin
                 <ArrowSquareOut weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
               </a>
             </div>
-          </div>
+          </output>
         ) : null}
 
         <div className="flex justify-end">

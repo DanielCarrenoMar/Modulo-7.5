@@ -100,7 +100,7 @@ export function SchedulePage() {
   const gridRef = useRef<HTMLDivElement | null>(null);
 
   const meta = scheduleQuery.data?.meta ?? null;
-  const blocks = scheduleQuery.data?.blocks ?? [];
+  const blocks = useMemo(() => scheduleQuery.data?.blocks ?? [], [scheduleQuery.data?.blocks]);
   const customBlocks = scheduleQuery.data?.customBlocks ?? [];
   const customization = scheduleQuery.data?.customization ?? cloneDefaultScheduleCustomization();
 
@@ -300,8 +300,7 @@ export function SchedulePage() {
           </div>
 
           {isCreatingBlockMode ? (
-            <div
-              role="status"
+            <output
               data-testid="schedule-create-block-banner"
               className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--brand-primary)]/40 bg-[var(--brand-secondary-soft)]/40 px-3.5 py-2 text-xs text-[var(--text-primary)]"
             >
@@ -310,7 +309,7 @@ export function SchedulePage() {
                   ? `Inicio seleccionado: ${SCHEDULE_DAY_LABELS[selectionStart.dayOfWeek]} ${formatHour(selectionStart.hour)}. Pulsa la hora de fin.`
                   : "Pulsa una hora en el calendario para elegir el inicio del nuevo bloque."}
               </span>
-            </div>
+            </output>
           ) : null}
 
           {showReplacePanel ? (

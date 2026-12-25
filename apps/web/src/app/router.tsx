@@ -49,14 +49,13 @@ const LazyWrappedPage = lazyWithChunkRecovery<Record<string, never>>(() =>
 
 function WrappedRouteFallback() {
   return (
-    <div
+    <output
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#09090b] text-white"
-      role="status"
       aria-live="polite"
     >
       <span className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-400/30 border-t-emerald-400" />
       <span className="sr-only">Cargando Wrapped...</span>
-    </div>
+    </output>
   );
 }
 

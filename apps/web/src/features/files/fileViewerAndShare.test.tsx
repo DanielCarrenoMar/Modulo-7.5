@@ -558,7 +558,7 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
 
   it("downloads the file directly from the header 3-dots menu", async () => {
     const user = userEvent.setup();
-    const shareMock = vi.fn().mockResolvedValue(undefined);
+    const shareMock = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "share", {
       configurable: true,
       value: shareMock,

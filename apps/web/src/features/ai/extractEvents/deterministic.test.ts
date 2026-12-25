@@ -493,16 +493,14 @@ describe("optional AI description enrichment", () => {
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.evaluations[0]).toMatchObject({
-        date: "2026-09-24",
-        weightPercent: 9,
-        title: "Resolución de problemas",
-        notes: "Semana 2: Ética hacker y CTI.",
-      });
-      // Untouched by AI response -> keeps deterministic fallback
-      expect(result.evaluations[1]?.notes).toBe("Semana 4");
-    }
+    expect(result.ok ? result.evaluations[0] : undefined).toMatchObject({
+      date: "2026-09-24",
+      weightPercent: 9,
+      title: "Resolución de problemas",
+      notes: "Semana 2: Ética hacker y CTI.",
+    });
+    // Untouched by AI response -> keeps deterministic fallback
+    expect(result.ok ? result.evaluations[1]?.notes : undefined).toBe("Semana 4");
   });
 
   it("works completely without AI when providerConfig is null", async () => {
@@ -513,10 +511,8 @@ describe("optional AI description enrichment", () => {
     );
 
     expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.evaluations).toHaveLength(4);
-      expect(result.evaluations[0]?.notes).toBe("Semana 2");
-    }
+    expect(result.ok ? result.evaluations : []).toHaveLength(4);
+    expect(result.ok ? result.evaluations[0]?.notes : undefined).toBe("Semana 2");
   });
 
   it("returns an informative error when no pattern matches and AI is null", async () => {
@@ -525,8 +521,6 @@ describe("optional AI description enrichment", () => {
     ]);
 
     expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error).toMatch(/No se encontraron evaluaciones/i);
-    }
+    expect(result.ok ? "" : result.error).toMatch(/No se encontraron evaluaciones/i);
   });
 });

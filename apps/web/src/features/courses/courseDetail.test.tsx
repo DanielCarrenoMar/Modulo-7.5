@@ -1,6 +1,5 @@
 import {
   fixtureAnnouncementsByCourse,
-  fixtureFrontPagesByCourse,
   fixtureModulesByCourse,
   fixturePagesByCourse,
 } from "@modulo7/shared/fixtures";

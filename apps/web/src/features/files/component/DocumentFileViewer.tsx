@@ -361,8 +361,16 @@ export function DocumentFileViewer({
     };
   }, []);
 
-  useEffect(() => {
+  const [prevDocKey, setPrevDocKey] = useState<{ blob: Blob | null | undefined; uri: string }>({
+    blob: pdfBlob,
+    uri,
+  });
+  if (prevDocKey.blob !== pdfBlob || prevDocKey.uri !== uri) {
+    setPrevDocKey({ blob: pdfBlob, uri });
     setHoveredGroupId(null);
+  }
+
+  useEffect(() => {
     notifiedEmptyPagesRef.current.clear();
     if (sessionRef.current && sessionRef.current.blob !== pdfBlob) {
       void sessionRef.current.session.destroy();
@@ -370,9 +378,9 @@ export function DocumentFileViewer({
     }
   }, [pdfBlob, uri]);
 
+  const canShowToolbarMount = fileKind === "pdf" && canCopyImages && Boolean(pdfBlob);
   useEffect(() => {
-    if (fileKind !== "pdf" || !canCopyImages || !pdfBlob) {
-      setToolbarMountNode(null);
+    if (!canShowToolbarMount) {
       return;
     }
 
@@ -395,11 +403,12 @@ export function DocumentFileViewer({
     return () => {
       observer.disconnect();
     };
-  }, [canCopyImages, fileKind, pdfBlob, uri]);
+  }, [canShowToolbarMount]);
 
+  const canShowPageOverlays =
+    fileKind === "pdf" && canCopyImages && exerciseCaptureEnabled && Boolean(pdfBlob);
   useEffect(() => {
-    if (fileKind !== "pdf" || !canCopyImages || !exerciseCaptureEnabled || !pdfBlob) {
-      setPageOverlays([]);
+    if (!canShowPageOverlays || !pdfBlob) {
       return;
     }
 
@@ -524,7 +533,7 @@ export function DocumentFileViewer({
       cancelled = true;
       pageDomObserver.disconnect();
     };
-  }, [canCopyImages, exerciseCaptureEnabled, fileKind, pdfBlob, uri, visiblePdfPage]);
+  }, [canShowPageOverlays, canCopyImages, exerciseCaptureEnabled, fileKind, pdfBlob, uri, visiblePdfPage]);
 
   async function resolvePageCanvas(
     pageNumber: number,

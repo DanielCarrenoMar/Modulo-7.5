@@ -129,7 +129,7 @@ describe("feedback worker route", () => {
 
   it("creates a GitHub issue with sanitized metadata and enforces rate limit", async () => {
     const capturedCalls: Array<{ url: string; body: Record<string, unknown> }> = [];
-    const githubHandler = vi.fn((url: string, init?: RequestInit) => {
+    const githubHandler = vi.fn<(url: string, init?: RequestInit) => Response>((url: string, init?: RequestInit) => {
       capturedCalls.push({
         url,
         body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,

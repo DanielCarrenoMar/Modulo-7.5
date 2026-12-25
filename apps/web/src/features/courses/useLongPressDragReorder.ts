@@ -45,7 +45,9 @@ export function useLongPressDragReorder({
   const dragOverIdRef = useRef<number | null>(null);
   const suppressClickRef = useRef(false);
   const onReorderByIdRef = useRef(onReorderById);
-  onReorderByIdRef.current = onReorderById;
+  useEffect(() => {
+    onReorderByIdRef.current = onReorderById;
+  }, [onReorderById]);
 
   const clearSession = useCallback(() => {
     const session = sessionRef.current;
@@ -88,9 +90,25 @@ export function useLongPressDragReorder({
     }
   }, []);
 
+  const [prevEnabled, setPrevEnabled] = useState(enabled);
+  if (prevEnabled !== enabled) {
+    setPrevEnabled(enabled);
+    if (!enabled) {
+      setActiveDragId(null);
+      setDragOverId(null);
+      setDragOffset(null);
+      setDragOriginRect(null);
+    }
+  }
+
   useEffect(() => {
     if (!enabled) {
-      clearSession();
+      const session = sessionRef.current;
+      if (session?.timerId !== null && session?.timerId !== undefined) {
+        window.clearTimeout(session.timerId);
+      }
+      sessionRef.current = null;
+      dragOverIdRef.current = null;
       return;
     }
 

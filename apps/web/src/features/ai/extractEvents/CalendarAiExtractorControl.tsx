@@ -171,10 +171,9 @@ export function CalendarAiExtractorControl({
     }
 
     let cancelled = false;
-    setIsLoadingCandidates(true);
-    setAssociations(getCourseEvalAssociations());
-
     void (async () => {
+      setIsLoadingCandidates(true);
+      setAssociations(getCourseEvalAssociations());
       try {
         const entries = await Promise.all(
           courses.map(async (course) => {
@@ -340,6 +339,7 @@ export function CalendarAiExtractorControl({
       </div>
 
       {isOpen ? (
+        // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
         <dialog
           open
           aria-modal="true"

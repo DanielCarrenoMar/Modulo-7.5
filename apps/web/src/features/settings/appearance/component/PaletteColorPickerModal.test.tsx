@@ -4,7 +4,7 @@ import { PaletteColorPickerModal } from "./PaletteColorPickerModal.tsx";
 
 describe("PaletteColorPickerModal brightness slider", () => {
   it("positions the brightness thumb at the top for 100% value and updates to match mouse and touch positions", () => {
-    const onSave = vi.fn();
+    const onSave = vi.fn<(color: string) => void>();
 
     render(
       <PaletteColorPickerModal
@@ -12,7 +12,7 @@ describe("PaletteColorPickerModal brightness slider", () => {
         label="Primario"
         initialColor="#ff0000"
         defaultColor="#ff0000"
-        onCancel={vi.fn()}
+        onCancel={vi.fn<() => void>()}
         onSave={onSave}
       />,
     );
@@ -60,8 +60,8 @@ describe("PaletteColorPickerModal brightness slider", () => {
         label="Color de materia"
         initialColor="#112233"
         defaultColor="#112233"
-        onCancel={vi.fn()}
-        onSave={vi.fn()}
+        onCancel={vi.fn<() => void>()}
+        onSave={vi.fn<(color: string) => void>()}
       />,
     );
 
@@ -78,7 +78,7 @@ describe("PaletteColorPickerModal brightness slider", () => {
   });
 
   it("does not render opacity controls and always saves an opaque hex color", () => {
-    const onSave = vi.fn();
+    const onSave = vi.fn<(color: string) => void>();
 
     render(
       <PaletteColorPickerModal
@@ -86,7 +86,7 @@ describe("PaletteColorPickerModal brightness slider", () => {
         label="Primario"
         initialColor="#11223380"
         defaultColor="#112233"
-        onCancel={vi.fn()}
+        onCancel={vi.fn<() => void>()}
         onSave={onSave}
       />,
     );
@@ -106,8 +106,8 @@ describe("PaletteColorPickerModal brightness slider", () => {
         label="Color de Cálculo Diferencial."
         initialColor="#3e56dd"
         defaultColor="#3e56dd"
-        onCancel={vi.fn()}
-        onSave={vi.fn()}
+        onCancel={vi.fn<() => void>()}
+        onSave={vi.fn<(color: string) => void>()}
       />,
     );
 
@@ -122,7 +122,7 @@ describe("PaletteColorPickerModal brightness slider", () => {
   });
 
   it("dismisses when swiped down on the sheet header, but ignores drags inside the color picker controls", () => {
-    const onCancel = vi.fn();
+    const onCancel = vi.fn<() => void>();
 
     render(
       <PaletteColorPickerModal
@@ -131,7 +131,7 @@ describe("PaletteColorPickerModal brightness slider", () => {
         initialColor="#3e56dd"
         defaultColor="#3e56dd"
         onCancel={onCancel}
-        onSave={vi.fn()}
+        onSave={vi.fn<(color: string) => void>()}
       />,
     );
 

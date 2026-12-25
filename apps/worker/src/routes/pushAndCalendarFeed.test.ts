@@ -1285,7 +1285,6 @@ describe("Push & calendar feed worker: push subscriptions, D1 encryption/deletio
   it("monitors favorite courses in scheduled cron for new and updated assignments, and cleans up on disable", async () => {
     const store = createInMemoryWorkerStore();
     const sentPushes: WebPushDispatchMessage[] = [];
-    const encryptionKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
     let canvasAssignments: Array<Record<string, unknown>> = [
       {

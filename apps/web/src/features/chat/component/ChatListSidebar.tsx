@@ -48,7 +48,7 @@ export function ChatListSidebar({
   unreadCount,
   isMarkingAllRead,
   onMarkAllRead,
-  onOpenNewGroup,
+  onOpenNewGroup: _onOpenNewGroup,
   onSelectConversation,
   onSelectRecipient,
 }: ChatListSidebarProps) {

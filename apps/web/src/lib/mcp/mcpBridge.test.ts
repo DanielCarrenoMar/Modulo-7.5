@@ -25,7 +25,8 @@ describe("mcpBridge implicit pairing with mcpSession", () => {
   });
 
   it("pairs implicitly and stores session in mcpSession on first authenticated request", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const authHeaders: Array<string | null> = [];
+    const fetchMock = vi.fn<typeof fetch>(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/pair")) {
         return new Response(
@@ -35,7 +36,7 @@ describe("mcpBridge implicit pairing with mcpSession", () => {
       }
       const auth = new Headers(init?.headers).get("Authorization");
       if (url.endsWith("/active-document")) {
-        expect(auth).toBe("Bearer tok-123");
+        authHeaders.push(auth);
         return new Response(JSON.stringify({ ok: true }), { status: 200 });
       }
       return new Response(null, { status: 404 });
@@ -49,6 +50,7 @@ describe("mcpBridge implicit pairing with mcpSession", () => {
     });
 
     expect(ok).toBe(true);
+    expect(authHeaders).toEqual(["Bearer tok-123"]);
     expect(getStoredMcpSession()?.token).toBe("tok-123");
     expect(getStoredMcpSession()?.bridgeUrl).toBe("http://127.0.0.1:8765");
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -62,8 +64,9 @@ describe("mcpBridge implicit pairing with mcpSession", () => {
       pairedAt: Date.now(),
     });
     let activeCalls = 0;
+    const authHeaders: Array<string | null> = [];
 
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchMock = vi.fn<typeof fetch>(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/pair")) {
         return new Response(
@@ -79,11 +82,10 @@ describe("mcpBridge implicit pairing with mcpSession", () => {
       if (url.endsWith("/active-document")) {
         activeCalls += 1;
         const auth = new Headers(init?.headers).get("Authorization");
+        authHeaders.push(auth);
         if (activeCalls === 1) {
-          expect(auth).toBe("Bearer stale-tok");
           return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
         }
-        expect(auth).toBe("Bearer fresh-tok");
         return new Response(JSON.stringify({ ok: true }), { status: 200 });
       }
       return new Response(null, { status: 404 });
@@ -97,12 +99,14 @@ describe("mcpBridge implicit pairing with mcpSession", () => {
     });
 
     expect(ok).toBe(true);
+    expect(authHeaders).toEqual(["Bearer stale-tok", "Bearer fresh-tok"]);
     expect(getStoredMcpSession()?.token).toBe("fresh-tok");
     expect(activeCalls).toBe(2);
   });
 
   it("checks health and pairs when checking bridge status", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const authHeaders: Array<string | null> = [];
+    const fetchMock = vi.fn<typeof fetch>(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/health")) {
         return new Response(JSON.stringify({ ok: true, synced_files_count: 3 }), { status: 200 });
@@ -119,7 +123,7 @@ describe("mcpBridge implicit pairing with mcpSession", () => {
         );
       }
       if (url.endsWith("/active-document")) {
-        expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer tok-health");
+        authHeaders.push(new Headers(init?.headers).get("Authorization"));
         return new Response(
           JSON.stringify({ has_document: true, filename: "doc.pdf", markdown_chars: 120 }),
           { status: 200 },
@@ -133,6 +137,7 @@ describe("mcpBridge implicit pairing with mcpSession", () => {
     expect(status.ok).toBe(true);
     expect(status.hasDocument).toBe(true);
     expect(status.filename).toBe("doc.pdf");
+    expect(authHeaders).toEqual(["Bearer tok-health"]);
     expect(await pairMcpBridge("http://127.0.0.1:8765")).toBe("tok-health");
   });
 });

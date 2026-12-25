@@ -24,7 +24,7 @@ const SAMPLE_BLOCKS: MatchedScheduleBlock[] = [
 
 describe("WeeklyScheduleGrid auto-scroll", () => {
   it("centers today's column when the grid overflows horizontally", () => {
-    const scrollToSpy = vi.fn();
+    const scrollToSpy = vi.fn<(options: ScrollToOptions) => void>();
 
     const { container, rerender } = render(
       <MemoryRouter>
@@ -62,7 +62,7 @@ describe("WeeklyScheduleGrid auto-scroll", () => {
   });
 
   it("does not scroll when there is no horizontal overflow", () => {
-    const scrollToSpy = vi.fn();
+    const scrollToSpy = vi.fn<(options: ScrollToOptions) => void>();
 
     const { container, rerender } = render(
       <MemoryRouter>

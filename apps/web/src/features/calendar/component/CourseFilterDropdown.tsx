@@ -125,6 +125,7 @@ export function CourseFilterDropdown({
 
         {isOpen ? (
           <div
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
             role="listbox"
             aria-label="Seleccionar materias"
             aria-multiselectable="true"
@@ -133,6 +134,7 @@ export function CourseFilterDropdown({
             <div className="space-y-0.5">
               <button
                 type="button"
+                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
                 role="option"
                 aria-selected={isAllOptionActive}
                 onClick={() => {
@@ -154,6 +156,7 @@ export function CourseFilterDropdown({
               {onSelectWeekView ? (
                 <button
                   type="button"
+                  // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
                   role="option"
                   aria-selected={isWeekOptionActive}
                   onClick={() => {
@@ -184,6 +187,7 @@ export function CourseFilterDropdown({
                       <button
                         key={option.key}
                         type="button"
+                        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
                         role="option"
                         aria-selected={isSelected}
                         onClick={() => {

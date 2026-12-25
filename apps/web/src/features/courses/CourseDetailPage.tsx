@@ -709,6 +709,7 @@ export function CourseDetailPage() {
         },
       },
     ];
+  // oxlint-disable-next-line react/preserve-manual-memoization
   }, [
     courseId,
     courseQuery.data,

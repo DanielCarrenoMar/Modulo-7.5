@@ -41,26 +41,26 @@ const SAMPLE_CUSTOM_BLOCK: CustomScheduleBlock = {
 
 function createFake2DContext() {
   return {
-    scale: vi.fn(),
-    setTransform: vi.fn(),
-    clearRect: vi.fn(),
-    save: vi.fn(),
-    restore: vi.fn(),
-    beginPath: vi.fn(),
-    closePath: vi.fn(),
-    rect: vi.fn(),
-    moveTo: vi.fn(),
-    lineTo: vi.fn(),
-    arc: vi.fn(),
-    arcTo: vi.fn(),
-    clip: vi.fn(),
-    fill: vi.fn(),
-    stroke: vi.fn(),
-    fillRect: vi.fn(),
-    fillText: vi.fn(),
-    setLineDash: vi.fn(),
+    scale: vi.fn<(...args: unknown[]) => void>(),
+    setTransform: vi.fn<(...args: unknown[]) => void>(),
+    clearRect: vi.fn<(...args: unknown[]) => void>(),
+    save: vi.fn<() => void>(),
+    restore: vi.fn<() => void>(),
+    beginPath: vi.fn<() => void>(),
+    closePath: vi.fn<() => void>(),
+    rect: vi.fn<(...args: unknown[]) => void>(),
+    moveTo: vi.fn<(...args: unknown[]) => void>(),
+    lineTo: vi.fn<(...args: unknown[]) => void>(),
+    arc: vi.fn<(...args: unknown[]) => void>(),
+    arcTo: vi.fn<(...args: unknown[]) => void>(),
+    clip: vi.fn<() => void>(),
+    fill: vi.fn<() => void>(),
+    stroke: vi.fn<() => void>(),
+    fillRect: vi.fn<(...args: unknown[]) => void>(),
+    fillText: vi.fn<(...args: unknown[]) => void>(),
+    setLineDash: vi.fn<(...args: unknown[]) => void>(),
     measureText: (text: string) => ({ width: text.length * 6 }),
-    createRadialGradient: () => ({ addColorStop: vi.fn() }),
+    createRadialGradient: () => ({ addColorStop: vi.fn<(...args: unknown[]) => void>() }),
     fillStyle: "",
     strokeStyle: "",
     lineWidth: 1,
@@ -81,7 +81,7 @@ describe("scheduleImageExporter", () => {
     expect(supportsHtmlInCanvas()).toBe(false);
     class FakeContext2D {}
     Object.defineProperty(FakeContext2D.prototype, "drawElementImage", {
-      value: vi.fn(),
+      value: vi.fn<(...args: unknown[]) => void>(),
       configurable: true,
     });
     Object.defineProperty(globalThis, "CanvasRenderingContext2D", {
@@ -124,7 +124,7 @@ describe("scheduleImageExporter", () => {
   });
 
   it("uses native HTML-in-Canvas when drawElementImage is supported", async () => {
-    const drawElementImage = vi.fn();
+    const drawElementImage = vi.fn<(...args: unknown[]) => void>();
     class FakeContext2D {}
     Object.defineProperty(FakeContext2D.prototype, "drawElementImage", {
       value: drawElementImage,
@@ -163,7 +163,7 @@ describe("scheduleImageExporter", () => {
   });
 
   it("falls back to Canvas 2D when HTML-in-Canvas outputs only transparent pixels", async () => {
-    const drawElementImage = vi.fn();
+    const drawElementImage = vi.fn<(...args: unknown[]) => void>();
     class FakeContext2D {}
     Object.defineProperty(FakeContext2D.prototype, "drawElementImage", {
       value: drawElementImage,
@@ -177,7 +177,7 @@ describe("scheduleImageExporter", () => {
     const fakeCtx = {
       ...createFake2DContext(),
       drawElementImage,
-      getImageData: vi.fn((_x: number, _y: number, w: number) => ({
+      getImageData: vi.fn<(_x: number, _y: number, w: number) => { data: Uint8ClampedArray }>((_x: number, _y: number, w: number) => ({
         data: new Uint8ClampedArray(w * 4), // all alpha = 0 (transparent)
       })),
     };
@@ -204,8 +204,8 @@ describe("scheduleImageExporter", () => {
 
   it("uses Web Share API when available and falls back to download otherwise", async () => {
     const blob = new Blob(["png"], { type: "image/png" });
-    const shareMock = vi.fn().mockResolvedValue(undefined);
-    const canShareMock = vi.fn().mockReturnValue(true);
+    const shareMock = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const canShareMock = vi.fn<() => boolean>().mockReturnValue(true);
 
     Object.defineProperty(navigator, "share", { value: shareMock, configurable: true });
     Object.defineProperty(navigator, "canShare", { value: canShareMock, configurable: true });

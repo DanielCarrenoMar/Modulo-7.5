@@ -15,10 +15,7 @@ function bannerHeader(y: number) {
 describe("parseScheduleFromPdfPages (Banner PDF)", () => {
   it("returns no_text error when PDF has no selectable text items", () => {
     const result = parseScheduleFromPdfPages([{ pageNumber: 1, items: [] }]);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.code).toBe("no_text");
-    }
+    expect(result).toMatchObject({ ok: false, code: "no_text" });
   });
 
   it("returns no_headers error when PDF lacks Banner column headers", () => {
@@ -28,10 +25,7 @@ describe("parseScheduleFromPdfPages (Banner PDF)", () => {
         items: [{ str: "Documento cualquiera sin horario", x: 10, y: 100, width: 100 }],
       },
     ]);
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.code).toBe("no_headers");
-    }
+    expect(result).toMatchObject({ ok: false, code: "no_headers" });
   });
 
   it("extracts NRC, course title, credits, room, professor, split time tokens, and cross-page continuations", () => {

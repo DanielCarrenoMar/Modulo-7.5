@@ -7,7 +7,6 @@ import { App } from "../../App.tsx";
 import { getStoredCustomEvents, saveCustomEvents } from "../../lib/sync/db.ts";
 import {
   authenticateWithPat,
-  setNavigatorOnline,
   setupIcsDownloadCapture,
 } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";

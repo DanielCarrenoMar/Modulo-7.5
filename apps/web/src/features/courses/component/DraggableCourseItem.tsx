@@ -40,6 +40,7 @@ export function DraggableCourseItem({
 
   return (
     <>
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <li
         ref={(element) => registerItem(courseId, element)}
         data-testid={`course-item-${courseId}`}

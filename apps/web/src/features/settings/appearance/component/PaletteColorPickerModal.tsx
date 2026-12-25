@@ -112,6 +112,7 @@ export function PaletteColorPickerModal({
       <div className="flex items-center gap-3 px-6 pt-3 pb-4">
         <div
           aria-label="Color seleccionado"
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
           role="img"
           className="h-9 w-9 shrink-0 rounded-lg border border-[var(--surface-border)] shadow-inner"
           style={{

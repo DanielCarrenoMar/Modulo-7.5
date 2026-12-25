@@ -7,7 +7,7 @@ import {
   type ScheduleDayOfWeek,
 } from "@modulo7/shared";
 import { Plus, Trash, X } from "@phosphor-icons/react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { BottomSheetDialog } from "../../../component/BottomSheetDialog.tsx";
 import { Button } from "../../../component/Button.tsx";
 
@@ -72,29 +72,34 @@ export function CustomScheduleBlockModal({
       (swatch) => swatch.value.toLowerCase() === color.toLowerCase(),
     );
 
-  useEffect(() => {
-    if (!isOpen) {
-      return;
+  const [prevOpenState, setPrevOpenState] = useState({ isOpen, initialBlock, initialSlot });
+  if (
+    prevOpenState.isOpen !== isOpen ||
+    prevOpenState.initialBlock !== initialBlock ||
+    prevOpenState.initialSlot !== initialSlot
+  ) {
+    setPrevOpenState({ isOpen, initialBlock, initialSlot });
+    if (isOpen) {
+      if (initialBlock) {
+        setTitle(initialBlock.title);
+        setDayOfWeek(initialBlock.dayOfWeek);
+        setStartTime(initialBlock.startTime);
+        setEndTime(initialBlock.endTime);
+        setRoom(initialBlock.room ?? "");
+        setSecondaryText(initialBlock.secondaryText ?? "");
+        setColor(initialBlock.color ?? "");
+      } else {
+        setTitle("");
+        setDayOfWeek(initialSlot?.dayOfWeek ?? 1);
+        setStartTime(initialSlot?.startTime ?? "14:00");
+        setEndTime(initialSlot?.endTime ?? "15:30");
+        setRoom("");
+        setSecondaryText("");
+        setColor("");
+      }
+      setError(null);
     }
-    if (initialBlock) {
-      setTitle(initialBlock.title);
-      setDayOfWeek(initialBlock.dayOfWeek);
-      setStartTime(initialBlock.startTime);
-      setEndTime(initialBlock.endTime);
-      setRoom(initialBlock.room ?? "");
-      setSecondaryText(initialBlock.secondaryText ?? "");
-      setColor(initialBlock.color ?? "");
-    } else {
-      setTitle("");
-      setDayOfWeek(initialSlot?.dayOfWeek ?? 1);
-      setStartTime(initialSlot?.startTime ?? "14:00");
-      setEndTime(initialSlot?.endTime ?? "15:30");
-      setRoom("");
-      setSecondaryText("");
-      setColor("");
-    }
-    setError(null);
-  }, [isOpen, initialBlock, initialSlot]);
+  }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

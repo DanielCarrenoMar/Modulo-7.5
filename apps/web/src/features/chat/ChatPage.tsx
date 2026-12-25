@@ -636,7 +636,7 @@ export function ChatPage() {
     }
   }
 
-  async function handleCreateGroupConversation(input: {
+  async function _handleCreateGroupConversation(input: {
     recipientIds: string[];
     subject?: string;
     body: string;

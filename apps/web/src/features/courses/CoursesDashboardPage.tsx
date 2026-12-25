@@ -166,10 +166,9 @@ export function CoursesDashboardPage() {
     <PageLayout title="Mis materias">
       <PullToRefresh onRefresh={handleRefresh} disabled={activeDragId !== null}>
       <section className="space-y-4">
-        <div
-          role="group"
+        <fieldset
           aria-label="Filtrar materias"
-          className="flex flex-wrap items-center gap-2"
+          className="m-0 flex flex-wrap items-center gap-2 border-0 p-0"
         >
           {COURSE_FILTER_OPTIONS.map((option) => {
             const isActive = courseFilter === option.value;
@@ -191,7 +190,7 @@ export function CoursesDashboardPage() {
               </button>
             );
           })}
-        </div>
+        </fieldset>
 
         {activeQuery.isPending ? (
           <LoadingState

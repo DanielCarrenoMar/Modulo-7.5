@@ -3,10 +3,10 @@ import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocumentFileViewer } from "./DocumentFileViewer.tsx";
 
-const mockOpenPdfExerciseSession = vi.fn();
-const mockCropCanvasRegionToPngBlob = vi.fn();
-const mockStitchCanvasRegionsToPngBlob = vi.fn();
-const mockCopyPngBlobToClipboard = vi.fn();
+const mockOpenPdfExerciseSession = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockCropCanvasRegionToPngBlob = vi.fn<(...args: unknown[]) => Promise<Blob>>();
+const mockStitchCanvasRegionsToPngBlob = vi.fn<(...args: unknown[]) => Promise<Blob>>();
+const mockCopyPngBlobToClipboard = vi.fn<(...args: unknown[]) => Promise<void>>();
 
 vi.mock("../pdfExerciseDetector.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../pdfExerciseDetector.ts")>();
@@ -463,7 +463,7 @@ describe("DocumentFileViewer exercise capture tool", () => {
 
   function enableClipboardImageSupport() {
     Object.defineProperty(navigator, "clipboard", {
-      value: { write: vi.fn(async () => {}) },
+      value: { write: vi.fn<() => Promise<void>>(async () => {}) },
       configurable: true,
     });
     Object.defineProperty(globalThis, "ClipboardItem", {
@@ -515,14 +515,14 @@ describe("DocumentFileViewer exercise capture tool", () => {
 
     mockOpenPdfExerciseSession.mockResolvedValue({
       numPages: 3,
-      detectPage: vi.fn(async (pageNumber: number) => ({
+      detectPage: vi.fn<(pageNumber: number) => Promise<unknown>>(async (pageNumber: number) => ({
         pageNumber,
         hasText: true,
         regions: pageNumber === 1 ? [region] : [],
         leadingContinuation: null,
       })),
-      renderPageToCanvas: vi.fn(),
-      destroy: vi.fn(async () => {}),
+      renderPageToCanvas: vi.fn<(...args: unknown[]) => void>(),
+      destroy: vi.fn<() => Promise<void>>(async () => {}),
     });
     mockCropCanvasRegionToPngBlob.mockResolvedValue(croppedBlob);
     mockCopyPngBlobToClipboard.mockResolvedValue(undefined);
@@ -592,7 +592,7 @@ describe("DocumentFileViewer exercise capture tool", () => {
 
     mockOpenPdfExerciseSession.mockResolvedValue({
       numPages: 2,
-      detectPage: vi.fn(async (pageNumber: number) => {
+      detectPage: vi.fn<(pageNumber: number) => Promise<unknown>>(async (pageNumber: number) => {
         if (pageNumber === 1) {
           return {
             pageNumber: 1,
@@ -608,8 +608,8 @@ describe("DocumentFileViewer exercise capture tool", () => {
           leadingContinuation: contRegion,
         };
       }),
-      renderPageToCanvas: vi.fn(),
-      destroy: vi.fn(async () => {}),
+      renderPageToCanvas: vi.fn<(...args: unknown[]) => void>(),
+      destroy: vi.fn<() => Promise<void>>(async () => {}),
     });
     mockStitchCanvasRegionsToPngBlob.mockResolvedValue(stitchedBlob);
     mockCopyPngBlobToClipboard.mockResolvedValue(undefined);
@@ -672,14 +672,14 @@ describe("DocumentFileViewer exercise capture tool", () => {
 
       mockOpenPdfExerciseSession.mockResolvedValue({
         numPages: 3,
-        detectPage: vi.fn(async (pageNumber: number) => ({
+        detectPage: vi.fn<(pageNumber: number) => Promise<unknown>>(async (pageNumber: number) => ({
           pageNumber,
           hasText: true,
           regions: pageNumber === 1 ? [region] : [],
           leadingContinuation: null,
         })),
-        renderPageToCanvas: vi.fn(),
-        destroy: vi.fn(async () => {}),
+        renderPageToCanvas: vi.fn<(...args: unknown[]) => void>(),
+        destroy: vi.fn<() => Promise<void>>(async () => {}),
       });
 
       render(

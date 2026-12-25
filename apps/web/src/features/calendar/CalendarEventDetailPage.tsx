@@ -464,13 +464,15 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
     link: string | null;
   } | null>(null);
 
-  useEffect(() => {
-    const originValue =
-      typeof event?.fileOrigin === "string" ? event.fileOrigin.trim() : "";
-    const courseId = event?.courseId ?? 0;
+  const eventFileOrigin = typeof event?.fileOrigin === "string" ? event.fileOrigin.trim() : "";
+  const eventCourseId = event?.courseId ?? 0;
+  const hasEventForOrigin = Boolean(event);
 
-    if (!event || !originValue || !Number.isInteger(courseId) || courseId <= 0) {
-      setFileOriginDisplay(null);
+  useEffect(() => {
+    const originValue = eventFileOrigin;
+    const courseId = eventCourseId;
+
+    if (!hasEventForOrigin || !originValue || !Number.isInteger(courseId) || courseId <= 0) {
       return;
     }
 
@@ -540,7 +542,12 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
     return () => {
       cancelled = true;
     };
-  }, [event?.uid, event?.courseId, event?.fileOrigin]);
+  }, [hasEventForOrigin, eventCourseId, eventFileOrigin]);
+
+  const effectiveFileOriginDisplay =
+    !hasEventForOrigin || !eventFileOrigin || !Number.isInteger(eventCourseId) || eventCourseId <= 0
+      ? null
+      : fileOriginDisplay;
 
   const pageTitle = isCreateMode ? "Nuevo evento" : (event?.title ?? "Evento");
 
@@ -698,7 +705,7 @@ export function CalendarEventDetailPage({ mode = "edit" }: { mode?: "create" | "
           key={event.uid}
           mode="edit"
           event={event}
-          fileOriginDisplay={fileOriginDisplay}
+          fileOriginDisplay={effectiveFileOriginDisplay}
           calendarAction={calendarAction}
           favoriteCourses={favoriteCourses}
           scheduleBlocks={scheduleBlocks}

@@ -14,24 +14,6 @@ import {
 import { authenticateWithPat, createDeferred } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
 
-function findFavoriteButtonForCourse(courseName: string): HTMLButtonElement {
-  const titleNode = screen.getByText(courseName);
-  let current: HTMLElement | null = titleNode.parentElement;
-
-  while (current && current !== document.body) {
-    const buttons = Array.from(current.querySelectorAll("button")).filter((btn) => {
-      const label = `${btn.textContent ?? ""} ${btn.getAttribute("aria-label") ?? ""}`;
-      return /favorit/i.test(label) || btn.hasAttribute("aria-pressed");
-    });
-    if (buttons.length === 1 && buttons[0]) {
-      return buttons[0];
-    }
-    current = current.parentElement;
-  }
-
-  throw Error(`Could not locate unique favorite toggle button for course "${courseName}"`);
-}
-
 async function longPressAndDragCourse(sourceCourseId: number, targetCourseId: number) {
   const sourceItem = screen.getByTestId(`course-item-${sourceCourseId}`);
   const targetItem = screen.getByTestId(`course-item-${targetCourseId}`);

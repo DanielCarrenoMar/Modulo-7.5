@@ -140,6 +140,7 @@ export function SelectableModuleFileRow({
   }
 
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <li
       style={canLongPress ? { WebkitTouchCallout: "none" } : undefined}
       className={canLongPress ? "select-none" : undefined}
@@ -231,7 +232,7 @@ export function ModuleItemRow({
 
     return (
       <li
-        aria-disabled="true"
+        data-disabled="true"
         className={`flex select-none items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium text-[var(--text-primary)] opacity-50 ${
           isExternal
             ? "border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)]"

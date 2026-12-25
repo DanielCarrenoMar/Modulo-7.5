@@ -240,7 +240,7 @@ describe("clipboard image support and copy", () => {
     expect(supportsClipboardImageWrite()).toBe(false);
 
     Object.defineProperty(navigator, "clipboard", {
-      value: { write: vi.fn() },
+      value: { write: vi.fn<() => Promise<void>>() },
       configurable: true,
     });
     Object.defineProperty(globalThis, "ClipboardItem", {
@@ -251,7 +251,7 @@ describe("clipboard image support and copy", () => {
   });
 
   it("returns true and writes an image/png ClipboardItem when supported", async () => {
-    const writeMock = vi.fn(async (_items: ClipboardItem[]) => {});
+    const writeMock = vi.fn<(items: ClipboardItem[]) => Promise<void>>(async (_items: ClipboardItem[]) => {});
     class MockClipboardItem {
       items: Record<string, Blob>;
       constructor(items: Record<string, Blob>) {

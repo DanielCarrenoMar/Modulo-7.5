@@ -59,9 +59,9 @@ describe("scheduleRepository and scheduleSync", () => {
 
   it("does not call remote repository when serverSyncEnabled is false", async () => {
     const remote: RemoteScheduleRepository = {
-      getSnapshot: vi.fn(),
-      upsert: vi.fn(),
-      remove: vi.fn(),
+      getSnapshot: vi.fn<RemoteScheduleRepository["getSnapshot"]>(),
+      upsert: vi.fn<RemoteScheduleRepository["upsert"]>(),
+      remove: vi.fn<RemoteScheduleRepository["remove"]>(),
     };
 
     await saveScheduleOptimistically({
@@ -82,7 +82,7 @@ describe("scheduleRepository and scheduleSync", () => {
 
   it("pulls newer remote schedule and propagates deletions when serverSyncEnabled is true", async () => {
     const remote: RemoteScheduleRepository = {
-      getSnapshot: vi.fn().mockResolvedValue({
+      getSnapshot: vi.fn<RemoteScheduleRepository["getSnapshot"]>().mockResolvedValue({
         synced: true,
         schedule: {
           meta: META,
@@ -91,8 +91,8 @@ describe("scheduleRepository and scheduleSync", () => {
           deletedAt: null,
         },
       }),
-      upsert: vi.fn().mockResolvedValue({ synced: true, schedule: null }),
-      remove: vi.fn().mockResolvedValue({ synced: true, schedule: null }),
+      upsert: vi.fn<RemoteScheduleRepository["upsert"]>().mockResolvedValue({ synced: true, schedule: null }),
+      remove: vi.fn<RemoteScheduleRepository["remove"]>().mockResolvedValue({ synced: true, schedule: null }),
     };
 
     const pulled = await syncScheduleWithWorker("tok", {
@@ -111,11 +111,11 @@ describe("scheduleRepository and scheduleSync", () => {
   });
 
   it("persists and syncs customBlocks and customization with the server", async () => {
-    const upsert = vi.fn().mockResolvedValue({ synced: true, schedule: null });
+    const upsert = vi.fn<RemoteScheduleRepository["upsert"]>().mockResolvedValue({ synced: true, schedule: null });
     const remote: RemoteScheduleRepository = {
-      getSnapshot: vi.fn().mockResolvedValue({ synced: true, schedule: null }),
+      getSnapshot: vi.fn<RemoteScheduleRepository["getSnapshot"]>().mockResolvedValue({ synced: true, schedule: null }),
       upsert,
-      remove: vi.fn().mockResolvedValue({ synced: true, schedule: null }),
+      remove: vi.fn<RemoteScheduleRepository["remove"]>().mockResolvedValue({ synced: true, schedule: null }),
     };
 
     const customBlock: CustomScheduleBlock = {

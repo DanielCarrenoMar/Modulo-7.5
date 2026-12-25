@@ -133,6 +133,7 @@ export function AssignmentDetailView() {
           .join(",")
       : undefined;
 
+  // oxlint-disable-next-line react/preserve-manual-memoization
   const enqueueFiles = useCallback(
     (incomingFiles: File[]) => {
       if (!assignment || incomingFiles.length === 0) {
@@ -161,13 +162,21 @@ export function AssignmentDetailView() {
         ]);
       }
     },
+    // oxlint-disable-next-line react/preserve-manual-memoization
     [assignment],
   );
+
+  const [prevCanOnlineUpload, setPrevCanOnlineUpload] = useState(canOnlineUpload);
+  if (prevCanOnlineUpload !== canOnlineUpload) {
+    setPrevCanOnlineUpload(canOnlineUpload);
+    if (!canOnlineUpload) {
+      setIsDragging(false);
+    }
+  }
 
   useEffect(() => {
     if (!canOnlineUpload) {
       dragCounterRef.current = 0;
-      setIsDragging(false);
       return;
     }
 
