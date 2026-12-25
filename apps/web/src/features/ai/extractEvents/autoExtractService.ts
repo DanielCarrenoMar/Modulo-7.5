@@ -12,6 +12,8 @@ import {
 import { getStoredPat } from "../../../lib/auth/canvasSession.ts";
 import { localCalendarRepository } from "../../../lib/sync/localCalendarRepository.ts";
 import { saveCustomCalendarEvents } from "../../../lib/sync/calendarSyncService.ts";
+import { getGraderSyncConfig } from "../../../lib/sync/graderService.ts";
+import { syncEvaluationsToGrader } from "../../../lib/sync/graderSyncService.ts";
 import {
   getStoredCourseFrontPage,
   getStoredFileBlob,
@@ -200,6 +202,15 @@ export async function persistCourseExtractedEvents({
       token: pat ?? "",
       courseColors: courseColorById,
       shouldSyncWithServer: preferences.calendarFeedEnabled,
+    });
+  }
+
+  if (nextEvents.length > 0 && getGraderSyncConfig().syncEvaluationsEnabled) {
+    void syncEvaluationsToGrader({
+      events: nextEvents,
+      currentCourses: [course],
+    }).catch(() => {
+      // Best-effort background sync to Grader.
     });
   }
 

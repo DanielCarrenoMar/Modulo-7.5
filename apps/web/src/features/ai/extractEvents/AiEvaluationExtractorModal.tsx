@@ -15,6 +15,8 @@ import { useScheduleData } from "../../schedule/scheduleService.ts";
 import { getStoredPat } from "../../../lib/auth/canvasSession.ts";
 import { getStoredPushPreferences } from "../../../lib/ui/preferences/preferencesStore.ts";
 import { saveCustomCalendarEvents } from "../../../lib/sync/calendarSyncService.ts";
+import { getGraderSyncConfig } from "../../../lib/sync/graderService.ts";
+import { syncEvaluationsToGrader } from "../../../lib/sync/graderSyncService.ts";
 import { Card } from "../../../component/Card.tsx";
 import { FileItemRow } from "../../../component/FileItemRow.tsx";
 
@@ -348,6 +350,14 @@ export function AiEvaluationExtractorModal({
         courseColors: resolvedColorById,
         shouldSyncWithServer: preferences.calendarFeedEnabled,
       });
+      if (getGraderSyncConfig().syncEvaluationsEnabled) {
+        void syncEvaluationsToGrader({
+          events: evaluations,
+          currentCourses: courses,
+        }).catch(() => {
+          // Best-effort background sync to Grader.
+        });
+      }
       onSaved?.(evaluations);
       onClose?.();
     } catch (error) {

@@ -11,6 +11,7 @@ export interface GoogleDriveFilePickerOptions {
   mimeTypes?: string;
   developerKey?: string;
   appId?: string;
+  multiSelect?: boolean;
 }
 
 interface PickerResponseDocument {
@@ -56,6 +57,7 @@ interface GooglePickerNamespace {
   };
   Feature: {
     NAV_HIDDEN: string;
+    MULTISELECT_ENABLED: string;
   };
   DocsView: new (viewId: string) => GoogleDocsViewInstance;
   PickerBuilder: new () => GooglePickerBuilderInstance;
@@ -161,6 +163,65 @@ export function loadGooglePickerApi(): Promise<GooglePickerNamespace> {
   });
 
   return pickerLoadPromise;
+}
+
+export async function openGoogleDriveMultiFilePicker(
+  options: GoogleDriveFilePickerOptions,
+): Promise<PickedDriveFile[]> {
+  const developerKey = options.developerKey ?? getGooglePickerDeveloperKey();
+  const appId = options.appId ?? getGooglePickerAppId();
+
+  if (!developerKey) {
+    throw new GooglePickerConfigError();
+  }
+
+  const pickerApi = await loadGooglePickerApi();
+
+  return new Promise<PickedDriveFile[]>((resolve) => {
+    const view = new pickerApi.DocsView(pickerApi.ViewId.DOCS)
+      .setIncludeFolders(true)
+      .setSelectFolderEnabled(false)
+      .setMode(pickerApi.DocsViewMode.LIST);
+
+    if (options.query) {
+      view.setQuery(options.query);
+    }
+
+    if (options.mimeTypes) {
+      view.setMimeTypes(options.mimeTypes);
+    }
+
+    const builder = new pickerApi.PickerBuilder()
+      .addView(view)
+      .setOAuthToken(options.accessToken)
+      .setDeveloperKey(developerKey)
+      .setTitle(options.title)
+      .enableFeature(pickerApi.Feature.MULTISELECT_ENABLED)
+      .setCallback((data) => {
+        if (data.action === pickerApi.Action.PICKED) {
+          const picked = (data.docs ?? [])
+            .filter((doc): doc is { id: string; name: string; mimeType?: string } =>
+              Boolean(doc.id && doc.name),
+            )
+            .map((doc) => ({
+              id: doc.id,
+              name: doc.name,
+              mimeType: doc.mimeType ?? "application/json",
+            }));
+          resolve(picked);
+          return;
+        }
+        if (data.action === pickerApi.Action.CANCEL) {
+          resolve([]);
+        }
+      });
+
+    if (appId) {
+      builder.setAppId(appId);
+    }
+
+    builder.build().setVisible(true);
+  });
 }
 
 export async function openGoogleDriveFilePicker(

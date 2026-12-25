@@ -2,115 +2,76 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { authenticateWithPat } from "../../../test/helpers.ts";
-import { getLinkedGraderFile } from "../../../lib/sync/graderService.ts";
+import {
+  getLinkedGraderFile,
+  getReadyGraderVariants,
+  setLinkedGraderFile,
+} from "../../../lib/sync/graderService.ts";
 
-interface MockPickerCall {
-  query?: string;
-  mimeTypes?: string;
-  title?: string;
-  oauthToken?: string;
-  developerKey?: string;
-  appId?: string;
-  includeFolders?: boolean;
-  selectFolderEnabled?: boolean;
+function installActiveGoogleSession(): void {
+  localStorage.setItem(
+    "modulo7:google-drive-session",
+    JSON.stringify({
+      accessToken: "ya29.grader-token",
+      expiresAt: Date.now() + 3_600_000,
+      email: "student@ucab.edu.ve",
+    }),
+  );
 }
 
-function installMockGooglePicker(options: {
-  result?: { action: "picked" | "cancel"; doc?: { id: string; name: string; mimeType?: string } };
-  calls: MockPickerCall[];
-}) {
+function installMockMultiSelectPicker(
+  docs: Array<{ id: string; name: string; mimeType?: string }>,
+  featuresEnabled: string[],
+) {
   class MockDocsView {
-    private readonly record: MockPickerCall;
-
-    constructor() {
-      this.record = {};
-      options.calls.push(this.record);
-    }
-
-    setIncludeFolders(include: boolean) {
-      this.record.includeFolders = include;
+    setIncludeFolders() {
       return this;
     }
-
-    setSelectFolderEnabled(enabled: boolean) {
-      this.record.selectFolderEnabled = enabled;
+    setSelectFolderEnabled() {
       return this;
     }
-
-    setMimeTypes(mimeTypes: string) {
-      this.record.mimeTypes = mimeTypes;
+    setMimeTypes() {
       return this;
     }
-
-    setQuery(query: string) {
-      this.record.query = query;
+    setQuery() {
       return this;
     }
-
     setMode() {
       return this;
     }
   }
 
   class MockPickerBuilder {
-    private callback: ((data: { action: string; docs?: Array<{ id: string; name: string; mimeType?: string }> }) => void) | null =
-      null;
-    private record: MockPickerCall | null = null;
-
+    private callback: ((data: { action: string; docs?: typeof docs }) => void) | null = null;
     addView() {
-      this.record = options.calls.at(-1) ?? null;
       return this;
     }
-
-    setOAuthToken(token: string) {
-      if (this.record) {
-        this.record.oauthToken = token;
-      }
+    setOAuthToken() {
       return this;
     }
-
-    setDeveloperKey(key: string) {
-      if (this.record) {
-        this.record.developerKey = key;
-      }
+    setDeveloperKey() {
       return this;
     }
-
-    setAppId(appId: string) {
-      if (this.record) {
-        this.record.appId = appId;
-      }
+    setAppId() {
       return this;
     }
-
-    setTitle(title: string) {
-      if (this.record) {
-        this.record.title = title;
-      }
+    setTitle() {
       return this;
     }
-
-    setCallback(
-      cb: (data: { action: string; docs?: Array<{ id: string; name: string; mimeType?: string }> }) => void,
-    ) {
+    enableFeature(feature: string) {
+      featuresEnabled.push(feature);
+      return this;
+    }
+    setCallback(cb: (data: { action: string; docs?: typeof docs }) => void) {
       this.callback = cb;
       return this;
     }
-
-    enableFeature() {
-      return this;
-    }
-
     build() {
       return {
         setVisible: (visible: boolean) => {
-          if (!visible || !this.callback || !options.result) {
-            return;
+          if (visible && this.callback) {
+            this.callback({ action: "picked", docs });
           }
-          this.callback({
-            action: options.result.action,
-            ...(options.result.doc ? { docs: [options.result.doc] } : {}),
-          });
         },
       };
     }
@@ -121,23 +82,25 @@ function installMockGooglePicker(options: {
       ViewId: { DOCS: "docs" },
       DocsViewMode: { LIST: "list" },
       Action: { PICKED: "picked", CANCEL: "cancel" },
-      Feature: { NAV_HIDDEN: "nav_hidden" },
+      Feature: { NAV_HIDDEN: "nav_hidden", MULTISELECT_ENABLED: "multiselect_enabled" },
       DocsView: MockDocsView,
       PickerBuilder: MockPickerBuilder,
     },
   };
 }
 
-describe("Grader settings page and pre-filtered Google Picker", () => {
+describe("Grader settings page with multi-select Google Picker (drive.file)", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
     delete window.google;
     delete window.gapi;
     localStorage.removeItem("modulo7:grader-linked-files");
+    localStorage.removeItem("modulo7:grader-sync-config");
     localStorage.removeItem("modulo7:google-drive-session");
   });
 
-  it("links to Grader from Settings > Extras and displays both prod and debug targets", async () => {
+  it("shows a single connection toggle without the 6 individual file picker buttons", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
 
@@ -147,142 +110,136 @@ describe("Grader settings page and pre-filtered Google Picker", () => {
 
     await user.click(graderLink);
     expect(await screen.findByRole("heading", { level: 1, name: /grader/i })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Activar conexión con Grader" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /seleccionar/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("Opciones de sincronización")).not.toBeInTheDocument();
     expect(
-      screen.getByText("Grader com.app.grader/data/external_changes.json"),
-    ).toBeInTheDocument();
+      screen.queryByRole("switch", { name: "Sincronizar materias con Grader" }),
+    ).not.toBeInTheDocument();
     expect(
-      screen.getByText("Grader com.app.grader.debug/data/external_changes.json"),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/sesión inactiva/i)).toBeInTheDocument();
+      screen.queryByRole("switch", { name: "Sincronizar evaluaciones con Grader" }),
+    ).not.toBeInTheDocument();
   });
 
-  it("opens a pre-filtered Google Picker for external_changes.json and persists linked file per variant", async () => {
+  it("enables MULTISELECT_ENABLED and links all 3 files of a variant in a single step", async () => {
     vi.stubEnv("VITE_GOOGLE_API_KEY", "AIzaMockPickerKey");
-    vi.stubEnv("VITE_GOOGLE_APP_ID", "123456789");
+    installActiveGoogleSession();
 
-    localStorage.setItem(
-      "modulo7:google-drive-session",
-      JSON.stringify({
-        accessToken: "ya29.grader-token",
-        expiresAt: Date.now() + 3_600_000,
-        email: "student@ucab.edu.ve",
-      }),
+    const featuresEnabled: string[] = [];
+    installMockMultiSelectPicker(
+      [
+        { id: "p-ext", name: "external_changes.json", mimeType: "application/json" },
+        { id: "p-courses", name: "courses.json", mimeType: "application/json" },
+        { id: "p-grades", name: "grades.json", mimeType: "application/json" },
+      ],
+      featuresEnabled,
     );
 
-    const calls: MockPickerCall[] = [];
-    installMockGooglePicker({
-      calls,
-      result: {
-        action: "picked",
-        doc: {
-          id: "file-prod-123",
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(await screen.findByRole("link", { name: /grader/i }));
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("Forbidden", { status: 403 }),
+    );
+
+    await user.click(screen.getByRole("switch", { name: "Activar conexión con Grader" }));
+
+    await waitFor(() => {
+      expect(getReadyGraderVariants()).toEqual(["prod"]);
+    });
+    expect(featuresEnabled).toContain("multiselect_enabled");
+    expect(screen.getByText(/Conectado con Grader \(3 archivos\)/i)).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Sincronizar materias con Grader" })).toBeEnabled();
+    expect(
+      screen.getByRole("switch", { name: "Sincronizar evaluaciones con Grader" }),
+    ).toBeEnabled();
+  });
+
+  it("shows a message when the picked files do not contain a complete 3-file Grader set", async () => {
+    vi.stubEnv("VITE_GOOGLE_API_KEY", "AIzaMockPickerKey");
+    installActiveGoogleSession();
+    installMockMultiSelectPicker(
+      [{ id: "other-1", name: "random.json", mimeType: "application/json" }],
+      [],
+    );
+
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(await screen.findByRole("link", { name: /grader/i }));
+
+    await user.click(screen.getByRole("switch", { name: "Activar conexión con Grader" }));
+
+    const messages = await screen.findAllByText(
+      "Primero tienes que activar la opción de sincronización con Google Drive en Grader.",
+    );
+    expect(messages.length).toBeGreaterThanOrEqual(1);
+    expect(getReadyGraderVariants()).toEqual([]);
+  });
+
+  it("migrates legacy single-file localStorage shape to externalChanges slot", () => {
+    localStorage.setItem(
+      "modulo7:grader-linked-files",
+      JSON.stringify({
+        prod: {
+          variant: "prod",
+          fileId: "legacy-id",
           name: "external_changes.json",
           mimeType: "application/json",
+          folderPath: "Grader com.app.grader/data",
+          linkedAt: "2026-12-01T00:00:00.000Z",
         },
-      },
-    });
-
-    const user = userEvent.setup();
-    await authenticateWithPat(user);
-    await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(await screen.findByRole("link", { name: /grader/i }));
-
-    await user.click(screen.getByRole("button", { name: "Seleccionar archivo (Grader)" }));
-
-    await waitFor(() => {
-      expect(getLinkedGraderFile("prod")).toMatchObject({
-        variant: "prod",
-        fileId: "file-prod-123",
-        name: "external_changes.json",
-        folderPath: "Grader com.app.grader/data",
-      });
-    });
-    expect(getLinkedGraderFile("debug")).toBeNull();
-
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({
-      query: "external_changes.json",
-      mimeTypes: "application/json",
-      oauthToken: "ya29.grader-token",
-      developerKey: "AIzaMockPickerKey",
-      appId: "123456789",
-      includeFolders: true,
-      selectFolderEnabled: false,
-      title: "Selecciona external_changes.json en Grader com.app.grader/data",
-    });
-
-    expect(await screen.findByText("Vinculado: external_changes.json")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /desvincular/i }));
-    await waitFor(() => {
-      expect(getLinkedGraderFile("prod")).toBeNull();
-    });
-  });
-
-  it("uses the debug folder path when selecting Grader Debug", async () => {
-    vi.stubEnv("VITE_GOOGLE_API_KEY", "AIzaMockPickerKey");
-
-    localStorage.setItem(
-      "modulo7:google-drive-session",
-      JSON.stringify({
-        accessToken: "ya29.debug-token",
-        expiresAt: Date.now() + 3_600_000,
       }),
     );
 
-    const calls: MockPickerCall[] = [];
-    installMockGooglePicker({
-      calls,
-      result: {
-        action: "picked",
-        doc: {
-          id: "file-debug-456",
-          name: "external_changes.json",
-          mimeType: "application/json",
-        },
-      },
+    expect(getLinkedGraderFile("prod", "externalChanges")).toMatchObject({
+      variant: "prod",
+      fileKind: "externalChanges",
+      fileId: "legacy-id",
     });
-
-    const user = userEvent.setup();
-    await authenticateWithPat(user);
-    await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(await screen.findByRole("link", { name: /grader/i }));
-
-    await user.click(screen.getByRole("button", { name: "Seleccionar archivo (Grader Debug)" }));
-
-    await waitFor(() => {
-      expect(getLinkedGraderFile("debug")).toMatchObject({
-        variant: "debug",
-        fileId: "file-debug-456",
-        name: "external_changes.json",
-        folderPath: "Grader com.app.grader.debug/data",
-      });
-    });
-    expect(calls[0]?.title).toBe(
-      "Selecciona external_changes.json en Grader com.app.grader.debug/data",
-    );
+    expect(getReadyGraderVariants()).toEqual([]);
   });
 
-  it("shows a clear error when VITE_GOOGLE_API_KEY is missing", async () => {
-    vi.stubEnv("VITE_GOOGLE_API_KEY", "");
-
-    localStorage.setItem(
-      "modulo7:google-drive-session",
-      JSON.stringify({
-        accessToken: "ya29.active-token",
-        expiresAt: Date.now() + 3_600_000,
-      }),
-    );
+  it("enables sync switches when a variant is already connected", async () => {
+    setLinkedGraderFile({
+      variant: "prod",
+      fileKind: "externalChanges",
+      fileId: "p-ext",
+      name: "external_changes.json",
+      mimeType: "application/json",
+      folderPath: "Grader com.app.grader/data",
+      linkedAt: "2026-12-01T00:00:00.000Z",
+    });
+    setLinkedGraderFile({
+      variant: "prod",
+      fileKind: "courses",
+      fileId: "p-courses",
+      name: "courses.json",
+      mimeType: "application/json",
+      folderPath: "Grader com.app.grader/data",
+      linkedAt: "2026-12-01T00:00:00.000Z",
+    });
+    setLinkedGraderFile({
+      variant: "prod",
+      fileKind: "grades",
+      fileId: "p-grades",
+      name: "grades.json",
+      mimeType: "application/json",
+      folderPath: "Grader com.app.grader/data",
+      linkedAt: "2026-12-01T00:00:00.000Z",
+    });
 
     const user = userEvent.setup();
     await authenticateWithPat(user);
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
     await user.click(await screen.findByRole("link", { name: /grader/i }));
 
-    await user.click(screen.getByRole("button", { name: "Seleccionar archivo (Grader)" }));
-
+    expect(screen.getByText(/Conectado con Grader \(3 archivos\)/i)).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Sincronizar materias con Grader" })).toBeEnabled();
     expect(
-      await screen.findByText(/falta configurar VITE_GOOGLE_API_KEY/i),
-    ).toBeInTheDocument();
+      screen.getByRole("switch", { name: "Sincronizar evaluaciones con Grader" }),
+    ).toBeEnabled();
   });
 });

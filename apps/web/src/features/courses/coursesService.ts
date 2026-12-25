@@ -31,6 +31,8 @@ import {
   updateDevicePreferences,
 } from "../../lib/ui/preferences/preferencesService.ts";
 import { toast } from "../../lib/ui/toast/toastStore.ts";
+import { getGraderSyncConfig } from "../../lib/sync/graderService.ts";
+import { syncCurrentCoursesToGrader } from "../../lib/sync/graderSyncService.ts";
 
 export interface ToggleFavoriteCourseVariables {
   course: CanvasCourse;
@@ -51,6 +53,11 @@ export function useToggleFavoriteCourseMutation(token: string) {
         ? await client.addFavoriteCourse(course.id)
         : await client.removeFavoriteCourse(course.id);
       await setCourseFavoriteStatus(course, nextFavorite);
+      if (nextFavorite && getGraderSyncConfig().syncCoursesEnabled) {
+        void syncCurrentCoursesToGrader([course]).catch(() => {
+          // Best-effort background sync to Grader.
+        });
+      }
       return updated;
     },
     onMutate: async ({ course, nextFavorite }) => {

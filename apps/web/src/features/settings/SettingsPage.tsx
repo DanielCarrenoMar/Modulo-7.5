@@ -7,7 +7,6 @@ import {
   CloudArrowUp,
   CloudCheck,
   Confetti,
-  FolderOpen,
   HardDrives,
   Info,
   Palette,
@@ -21,7 +20,12 @@ import { useNavigate } from "react-router";
 import { useAiProviderConfig } from "../../lib/domain/aiConfig.ts";
 import { AI_PROVIDER_CATALOG, getReasoningEffortLabel } from "../../lib/domain/aiModels.ts";
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
-import { useGraderLinkedFiles } from "../../lib/sync/graderService.ts";
+import {
+  countLinkedFilesForVariant,
+  getReadyGraderVariants,
+  useGraderLinkedFiles,
+} from "../../lib/sync/graderService.ts";
+import { GraderLogo } from "../../component/GraderLogo.tsx";
 import { useMcpBridgeConfig } from "../../lib/mcp/mcpBridge.ts";
 import { SCHEDULE_QUERY_KEY, syncScheduleWithWorker } from "../schedule/scheduleSync.ts";
 import { useScheduleData } from "../schedule/scheduleService.ts";
@@ -105,9 +109,20 @@ export function SettingsPage() {
   const aiProviderConfig = useAiProviderConfig();
   const googleDriveSession = useGoogleSession();
   const graderLinkedFiles = useGraderLinkedFiles();
-  const graderLinkedCount = [graderLinkedFiles.prod, graderLinkedFiles.debug].filter(
-    Boolean,
-  ).length;
+  const graderReadyVariants = getReadyGraderVariants(graderLinkedFiles);
+  const graderTotalLinkedFiles =
+    countLinkedFilesForVariant(graderLinkedFiles.prod) +
+    countLinkedFilesForVariant(graderLinkedFiles.debug);
+  const graderStatusValue =
+    graderReadyVariants.length > 0
+      ? `${graderReadyVariants.length} lista${graderReadyVariants.length > 1 ? "s" : ""}`
+      : graderTotalLinkedFiles > 0
+        ? `${graderTotalLinkedFiles}/6 archivos`
+        : undefined;
+  const graderSubtitle =
+    graderReadyVariants.length > 0
+      ? `Sincronizando: ${graderReadyVariants.map((variant) => (variant === "prod" ? "Grader" : "Debug")).join(", ")}`
+      : "Vincula los 3 JSON en Google Drive";
   const mcpBridgeConfig = useMcpBridgeConfig();
 
   const [serverUpdatedAt, setServerUpdatedAt] = useState<string | null>(null);
@@ -407,11 +422,11 @@ export function SettingsPage() {
         />
         <SettingsNavRow
           to="/settings/grader"
-          icon={FolderOpen}
-          iconColorClassName="bg-emerald-600"
+          customIcon={<GraderLogo className="h-6 w-6" />}
+          iconColorClassName="bg-[#8B23CC]"
           title="Grader"
-          subtitle="external_changes.json en Google Drive"
-          value={graderLinkedCount > 0 ? `${graderLinkedCount} vinculado${graderLinkedCount > 1 ? "s" : ""}` : undefined}
+          subtitle={graderSubtitle}
+          value={graderStatusValue}
         />
         <div className="hidden md:block">
           <SettingsNavRow

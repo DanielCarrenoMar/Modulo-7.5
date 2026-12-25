@@ -38,24 +38,30 @@ export function SettingsGroup({ title, footer, children }: SettingsGroupProps) {
 }
 
 interface SettingsIconBadgeProps {
-  icon: Icon;
+  icon?: Icon;
+  customIcon?: ReactNode;
   colorClassName: string;
 }
 
-export function SettingsIconBadge({ icon: IconComponent, colorClassName }: SettingsIconBadgeProps) {
+export function SettingsIconBadge({
+  icon: IconComponent,
+  customIcon,
+  colorClassName,
+}: SettingsIconBadgeProps) {
   return (
     <span
       aria-hidden="true"
       className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-xs ${colorClassName}`}
     >
-      <IconComponent weight="fill" className="h-5 w-5" />
+      {customIcon ?? (IconComponent ? <IconComponent weight="fill" className="h-5 w-5" /> : null)}
     </span>
   );
 }
 
 interface SettingsNavRowProps {
   to: string;
-  icon: Icon;
+  icon?: Icon;
+  customIcon?: ReactNode;
   iconColorClassName: string;
   title: string;
   subtitle?: string;
@@ -65,6 +71,7 @@ interface SettingsNavRowProps {
 export function SettingsNavRow({
   to,
   icon,
+  customIcon,
   iconColorClassName,
   title,
   subtitle,
@@ -75,7 +82,7 @@ export function SettingsNavRow({
       to={to}
       className="flex items-center gap-3.5 px-4 py-3 transition hover:bg-[var(--surface-elevated)]/60 active:bg-[var(--surface-elevated)]"
     >
-      <SettingsIconBadge icon={icon} colorClassName={iconColorClassName} />
+      <SettingsIconBadge icon={icon} customIcon={customIcon} colorClassName={iconColorClassName} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">
           {title}

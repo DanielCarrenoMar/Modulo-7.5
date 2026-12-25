@@ -9,3 +9,4 @@ export * from "./chatReply.ts";
 export * from "./scheduleParser.ts";
 export * from "./scheduleMatcher.ts";
 export * from "./scheduleCustomization.ts";
+export * from "./grader.ts";
