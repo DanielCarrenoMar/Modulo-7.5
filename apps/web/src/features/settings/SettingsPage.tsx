@@ -396,24 +396,6 @@ export function SettingsPage() {
           </div>
         ) : null}
         <SettingsNavRow
-          to="/settings/ai"
-          icon={Sparkle}
-          iconColorClassName="bg-fuchsia-500"
-          title="IA"
-          subtitle={
-            aiProviderConfig
-              ? aiProviderConfig.reasoningEffort
-                ? `${aiProviderConfig.model} · Esfuerzo: ${getReasoningEffortLabel(aiProviderConfig.reasoningEffort)}`
-                : aiProviderConfig.model
-              : undefined
-          }
-          value={
-            aiProviderConfig
-              ? AI_PROVIDER_CATALOG[aiProviderConfig.provider].label
-              : "Sin configurar"
-          }
-        />
-        <SettingsNavRow
           to="/settings/google-drive"
           icon={CloudArrowUp}
           iconColorClassName="bg-blue-500"
@@ -438,6 +420,24 @@ export function SettingsPage() {
             value={mcpBridgeConfig.enabled ? "Activo" : "Inactivo"}
           />
         </div>
+        <SettingsNavRow
+          to="/settings/ai"
+          icon={Sparkle}
+          iconColorClassName="bg-fuchsia-500"
+          title="Enriquecer herramientas con IA"
+          subtitle={
+            aiProviderConfig
+              ? aiProviderConfig.reasoningEffort
+                ? `${aiProviderConfig.model} · Esfuerzo: ${getReasoningEffortLabel(aiProviderConfig.reasoningEffort)}`
+                : aiProviderConfig.model
+              : undefined
+          }
+          value={
+            aiProviderConfig
+              ? AI_PROVIDER_CATALOG[aiProviderConfig.provider].label
+              : "Sin configurar"
+          }
+        />
       </SettingsGroup>
 
       <SettingsGroup title="Cuenta">
