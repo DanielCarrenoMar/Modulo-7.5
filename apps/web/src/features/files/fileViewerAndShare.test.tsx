@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fixtureFilesByCourse, fixtureModulesByCourse } from "@modulo7/shared/fixtures";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
+import { getStoredFileBlob } from "../../lib/sync/db.ts";
 import { setStoredAutoDownloadLimitMb } from "../../lib/ui/preferences/preferencesStore.ts";
 import {
   authenticateWithPat,
@@ -598,5 +601,53 @@ describe("integrated PDF and image viewers plus native Open / Share", () => {
       anchorClickSpy.mockRestore();
       Reflect.deleteProperty(navigator, "share");
     }
+  });
+
+  it("opens a downloaded PDF offline even when the file was never opened online first", async () => {
+    const user = userEvent.setup();
+    mswServer.use(
+      http.get("*/canvas/download", () => {
+        const pdfBytes = createMinimalPdfBytes();
+        return HttpResponse.arrayBuffer(pdfBytes.slice().buffer, {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }),
+    );
+
+    const firstRender = await authenticateWithPat(user);
+    await waitFor(async () => {
+      expect(await getStoredFileBlob(8001)).not.toBeNull();
+    });
+
+    firstRender.unmount();
+    setNavigatorOnline(false);
+    blockAllCanvasNetworkRequests();
+
+    render(<App />);
+    await screen.findByText("Ingeniería de Software II");
+    await openCourse101FirstModule(user);
+    await user.click(getLinkOrButton(/Guía de Arquitectura Limpia\.pdf/i));
+
+    await waitFor(
+      () => {
+        expect(
+          screen.getByRole("region", { name: /visor.*pdf|Guía de Arquitectura Limpia\.pdf/i }),
+        ).toBeInTheDocument();
+        expect(screen.getByTestId("react-doc-viewer")).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
+    expect(screen.queryByText(/no se pudo cargar el visor/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/archivo no disponible sin conexión/i)).not.toBeInTheDocument();
+  });
+
+  it("does not exclude DocumentFileViewer or pdf.worker from PWA precaching in vite.config.ts", () => {
+    const viteConfigPath = resolve(process.cwd(), "vite.config.ts");
+    const viteConfigSource = readFileSync(viteConfigPath, "utf8");
+    const globIgnoresMatch = viteConfigSource.match(/globIgnores\s*:\s*\[([^\]]*)\]/);
+    const globIgnoresContent = globIgnoresMatch?.[1] ?? "";
+
+    expect(globIgnoresContent).not.toContain("DocumentFileViewer");
+    expect(globIgnoresContent).not.toContain("pdf.worker");
   });
 });
