@@ -99,7 +99,6 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ["**/*.{js,mjs,css,html,ico,png,svg,ttf,woff2}"],
-        globIgnores: ["**/DocumentFileViewer-*", "**/pdf.worker*"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),
