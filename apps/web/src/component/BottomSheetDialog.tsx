@@ -14,6 +14,24 @@ export interface BottomSheetDialogProps {
   children: ReactNode;
 }
 
+function isAtScrollTop(target: Element | null, boundary: HTMLElement): boolean {
+  let node: Element | null = target;
+  while (node && node !== boundary) {
+    if (node instanceof HTMLElement && node.scrollTop > 0) {
+      const overflowY = window.getComputedStyle(node).overflowY;
+      if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") {
+        return false;
+      }
+    }
+    node = node.parentElement;
+  }
+  return boundary.scrollTop <= 0;
+}
+
+function isIgnoredDragTarget(target: Element | null): boolean {
+  return Boolean(target?.closest("[data-sheet-drag-ignore], input, textarea, select, button, a"));
+}
+
 /** Shared bottom-sheet modal dialog (slides from bottom on mobile, centered on sm+). */
 export function BottomSheetDialog({
   isOpen,
@@ -24,17 +42,29 @@ export function BottomSheetDialog({
   children,
 }: BottomSheetDialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
   const dragStartYRef = useRef<number | null>(null);
+  const dragStartXRef = useRef(0);
   const dragStartTimeRef = useRef(0);
   const dragOffsetRef = useRef(0);
+  const dragFromHandleRef = useRef(false);
+  const isDraggingRef = useRef(false);
+  const isScrollGestureRef = useRef(false);
   const activePointerIdRef = useRef<number | null>(null);
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
     if (!isOpen) {
       dragStartYRef.current = null;
       dragOffsetRef.current = 0;
+      dragFromHandleRef.current = false;
+      isDraggingRef.current = false;
+      isScrollGestureRef.current = false;
       activePointerIdRef.current = null;
       return;
     }
@@ -44,7 +74,122 @@ export function BottomSheetDialog({
     document.body.style.overflow = "hidden";
     document.documentElement.style.overscrollBehavior = "none";
 
+    const panel = panelRef.current;
+    if (!panel) {
+      return () => {
+        document.body.style.overflow = previousBodyOverflow;
+        document.documentElement.style.overscrollBehavior = previousHtmlOverscroll;
+      };
+    }
+    const panelEl: HTMLDivElement = panel;
+
+    function resetDragState() {
+      dragStartYRef.current = null;
+      dragOffsetRef.current = 0;
+      dragFromHandleRef.current = false;
+      isDraggingRef.current = false;
+      isScrollGestureRef.current = false;
+      setIsDragging(false);
+      setDragOffsetY(0);
+    }
+
+    function handleTouchStart(event: TouchEvent) {
+      const touch = event.touches[0];
+      if (event.touches.length !== 1 || !touch) {
+        resetDragState();
+        return;
+      }
+      const target = event.target instanceof Element ? event.target : null;
+      const fromHandle = Boolean(target?.closest("[data-sheet-drag-handle]"));
+      if (!fromHandle && isIgnoredDragTarget(target)) {
+        return;
+      }
+      if (!fromHandle && !isAtScrollTop(target, panelEl)) {
+        return;
+      }
+      dragStartYRef.current = touch.clientY;
+      dragStartXRef.current = touch.clientX;
+      dragStartTimeRef.current = Date.now();
+      dragOffsetRef.current = 0;
+      dragFromHandleRef.current = fromHandle;
+      isDraggingRef.current = false;
+      isScrollGestureRef.current = false;
+    }
+
+    function handleTouchMove(event: TouchEvent) {
+      const touch = event.touches[0];
+      if (
+        dragStartYRef.current === null ||
+        isScrollGestureRef.current ||
+        event.touches.length !== 1 ||
+        !touch
+      ) {
+        return;
+      }
+      const deltaY = touch.clientY - dragStartYRef.current;
+      const deltaX = touch.clientX - dragStartXRef.current;
+
+      if (!isDraggingRef.current) {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!dragFromHandleRef.current && !isAtScrollTop(target, panelEl)) {
+          isScrollGestureRef.current = true;
+          return;
+        }
+        if (deltaY < 0) {
+          isScrollGestureRef.current = true;
+          return;
+        }
+        if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) >= DRAG_SLOP_PX) {
+          isScrollGestureRef.current = true;
+          return;
+        }
+        if (deltaY < DRAG_SLOP_PX) {
+          return;
+        }
+        isDraggingRef.current = true;
+        setIsDragging(true);
+      }
+
+      if (event.cancelable) {
+        event.preventDefault();
+      }
+      const nextOffset = Math.max(0, deltaY);
+      dragOffsetRef.current = nextOffset;
+      setDragOffsetY(nextOffset);
+    }
+
+    function handleTouchEnd(allowDismiss: boolean) {
+      if (dragStartYRef.current === null) {
+        return;
+      }
+      const offset = dragOffsetRef.current;
+      const elapsedMs = Math.max(1, Date.now() - dragStartTimeRef.current);
+      const velocity = offset / elapsedMs;
+      const shouldClose =
+        allowDismiss &&
+        (offset >= DISMISS_DISTANCE_PX ||
+          (offset >= DISMISS_FLICK_DISTANCE_PX && velocity >= DISMISS_FLICK_VELOCITY));
+
+      resetDragState();
+
+      if (shouldClose) {
+        onCloseRef.current();
+      }
+    }
+
+    const onTouchEnd = () => handleTouchEnd(true);
+    const onTouchCancel = () => handleTouchEnd(false);
+
+    panel.addEventListener("touchstart", handleTouchStart, { passive: true });
+    panel.addEventListener("touchmove", handleTouchMove, { passive: false });
+    panel.addEventListener("touchend", onTouchEnd, { passive: true });
+    panel.addEventListener("touchcancel", onTouchCancel, { passive: true });
+
     return () => {
+      panel.removeEventListener("touchstart", handleTouchStart);
+      panel.removeEventListener("touchmove", handleTouchMove);
+      panel.removeEventListener("touchend", onTouchEnd);
+      panel.removeEventListener("touchcancel", onTouchCancel);
       document.body.style.overflow = previousBodyOverflow;
       document.documentElement.style.overscrollBehavior = previousHtmlOverscroll;
     };
@@ -64,24 +209,34 @@ export function BottomSheetDialog({
   }
 
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType === "touch") {
+      return;
+    }
     if (event.pointerType === "mouse" && event.button !== 0) {
       return;
     }
     const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest("[data-sheet-drag-ignore], input, textarea, select, button, a")) {
+    const fromHandle = Boolean(target?.closest("[data-sheet-drag-handle]"));
+    if (!fromHandle && isIgnoredDragTarget(target)) {
       return;
     }
-    if (panelRef.current && panelRef.current.scrollTop > 0) {
+    if (!fromHandle && panelRef.current && !isAtScrollTop(target, panelRef.current)) {
       return;
     }
     dragStartYRef.current = event.clientY;
     dragStartTimeRef.current = Date.now();
     dragOffsetRef.current = 0;
+    dragFromHandleRef.current = fromHandle;
+    isDraggingRef.current = false;
     activePointerIdRef.current = event.pointerId;
   }
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
-    if (dragStartYRef.current === null || activePointerIdRef.current !== event.pointerId) {
+    if (
+      event.pointerType === "touch" ||
+      dragStartYRef.current === null ||
+      activePointerIdRef.current !== event.pointerId
+    ) {
       return;
     }
     const deltaY = event.clientY - dragStartYRef.current;
@@ -92,10 +247,11 @@ export function BottomSheetDialog({
       }
       return;
     }
-    if (!isDragging && deltaY < DRAG_SLOP_PX) {
+    if (!isDraggingRef.current && deltaY < DRAG_SLOP_PX) {
       return;
     }
-    if (!isDragging) {
+    if (!isDraggingRef.current) {
+      isDraggingRef.current = true;
       setIsDragging(true);
       try {
         event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -108,7 +264,11 @@ export function BottomSheetDialog({
   }
 
   function finishDrag(event: PointerEvent<HTMLDivElement>, allowDismiss: boolean) {
-    if (dragStartYRef.current === null || activePointerIdRef.current !== event.pointerId) {
+    if (
+      event.pointerType === "touch" ||
+      dragStartYRef.current === null ||
+      activePointerIdRef.current !== event.pointerId
+    ) {
       return;
     }
     const offset = dragOffsetRef.current;
@@ -129,6 +289,8 @@ export function BottomSheetDialog({
 
     dragStartYRef.current = null;
     dragOffsetRef.current = 0;
+    dragFromHandleRef.current = false;
+    isDraggingRef.current = false;
     activePointerIdRef.current = null;
     setIsDragging(false);
     setDragOffsetY(0);
@@ -171,7 +333,8 @@ export function BottomSheetDialog({
       >
         <div
           aria-hidden="true"
-          className="flex cursor-grab justify-center pt-2.5 pb-1 active:cursor-grabbing"
+          data-sheet-drag-handle="true"
+          className="flex cursor-grab touch-none justify-center pt-2.5 pb-2 select-none active:cursor-grabbing"
         >
           <span className="h-1 w-10 rounded-full bg-[var(--surface-border)]" />
         </div>
