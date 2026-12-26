@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
@@ -100,6 +102,24 @@ export default defineConfig({
       injectManifest: {
         globPatterns: ["**/*.{js,mjs,css,html,ico,png,svg,ttf,woff2}"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        manifestTransforms: [
+          (entries) => {
+            const headersPath = resolve(import.meta.dirname, "public/_headers");
+            const headersHash = createHash("sha256")
+              .update(readFileSync(headersPath))
+              .digest("hex")
+              .slice(0, 8);
+            const manifest = entries.map((entry) =>
+              entry.url === "index.html" || entry.url === "/index.html"
+                ? {
+                    ...entry,
+                    revision: entry.revision ? `${entry.revision}-${headersHash}` : headersHash,
+                  }
+                : entry,
+            );
+            return { manifest, warnings: [] };
+          },
+        ],
       },
     }),
   ],
