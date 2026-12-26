@@ -20,11 +20,7 @@ import { useNavigate } from "react-router";
 import { useAiProviderConfig } from "../../lib/domain/aiConfig.ts";
 import { AI_PROVIDER_CATALOG, getReasoningEffortLabel } from "../../lib/domain/aiModels.ts";
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
-import {
-  countLinkedFilesForVariant,
-  getReadyGraderVariants,
-  useGraderLinkedFiles,
-} from "../../lib/sync/graderService.ts";
+import { useGraderSyncConfig } from "../../lib/sync/graderService.ts";
 import { GraderLogo } from "../../component/GraderLogo.tsx";
 import { useMcpBridgeConfig } from "../../lib/mcp/mcpBridge.ts";
 import { SCHEDULE_QUERY_KEY, syncScheduleWithWorker } from "../schedule/scheduleSync.ts";
@@ -108,21 +104,24 @@ export function SettingsPage() {
   const lastSyncedAt = useLastSyncedAt();
   const aiProviderConfig = useAiProviderConfig();
   const googleDriveSession = useGoogleSession();
-  const graderLinkedFiles = useGraderLinkedFiles();
-  const graderReadyVariants = getReadyGraderVariants(graderLinkedFiles);
-  const graderTotalLinkedFiles =
-    countLinkedFilesForVariant(graderLinkedFiles.prod) +
-    countLinkedFilesForVariant(graderLinkedFiles.debug);
-  const graderStatusValue =
-    graderReadyVariants.length > 0
-      ? `${graderReadyVariants.length} lista${graderReadyVariants.length > 1 ? "s" : ""}`
-      : graderTotalLinkedFiles > 0
-        ? `${graderTotalLinkedFiles}/6 archivos`
-        : undefined;
-  const graderSubtitle =
-    graderReadyVariants.length > 0
-      ? `Sincronizando: ${graderReadyVariants.map((variant) => (variant === "prod" ? "Grader" : "Debug")).join(", ")}`
-      : "Vincula los 3 JSON en Google Drive";
+  const graderSyncConfig = useGraderSyncConfig();
+  const isGoogleActive = googleDriveSession !== null;
+  const hasGraderSyncEnabled =
+    graderSyncConfig.syncCoursesEnabled || graderSyncConfig.syncEvaluationsEnabled;
+  const graderStatusValue = !isGoogleActive
+    ? "Inactiva"
+    : hasGraderSyncEnabled
+      ? "Activa"
+      : "Disponible";
+  const graderSubtitle = !isGoogleActive
+    ? "Requiere cuenta de Google iniciada"
+    : graderSyncConfig.syncCoursesEnabled && graderSyncConfig.syncEvaluationsEnabled
+      ? "Sincronizando materias y evaluaciones"
+      : graderSyncConfig.syncCoursesEnabled
+        ? "Sincronizando materias"
+        : graderSyncConfig.syncEvaluationsEnabled
+          ? "Sincronizando evaluaciones"
+          : "Cuenta de Google conectada";
   const mcpBridgeConfig = useMcpBridgeConfig();
 
   const [serverUpdatedAt, setServerUpdatedAt] = useState<string | null>(null);

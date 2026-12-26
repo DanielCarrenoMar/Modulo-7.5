@@ -40,7 +40,7 @@ function throwForDriveResponse(status: number, fileId: string, action: "leer" | 
   if (status === 403) {
     throw createGraderDriveError(
       "DRIVE_ACCESS_DENIED",
-      `Sin permiso para ${action} el archivo vinculado en Google Drive. Vuelve a seleccionarlo en Google Picker.`,
+      `Sin permiso para ${action} el archivo de Grader en Google Drive. Verifica tu sesión de Google.`,
       status,
     );
   }
@@ -61,7 +61,12 @@ function throwForDriveResponse(status: number, fileId: string, action: "leer" | 
 interface DriveFileMetadata {
   id?: string;
   name?: string;
+  mimeType?: string;
   parents?: string[];
+}
+
+interface DriveFilesListResponse {
+  files?: DriveFileMetadata[];
 }
 
 function matchGraderFileKind(fileName: string): GraderFileKind | null {
@@ -72,6 +77,38 @@ function matchGraderFileKind(fileName: string): GraderFileKind | null {
     }
   }
   return null;
+}
+
+async function queryDriveFiles(
+  accessToken: string,
+  query: string,
+  fields: string,
+): Promise<DriveFileMetadata[]> {
+  const url = `${DRIVE_FILES_API_BASE}?q=${encodeURIComponent(query)}&fields=${encodeURIComponent(fields)}`;
+  const response = await fetch(url, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: "application/json",
+    },
+  });
+  if (!response.ok) {
+    throwForDriveResponse(response.status, "query", "leer");
+  }
+  const data = (await response.json()) as DriveFilesListResponse;
+  return data.files ?? [];
+}
+
+async function findDriveFolderId(
+  accessToken: string,
+  folderName: string,
+  parentId?: string,
+): Promise<string | null> {
+  const escapedName = folderName.replaceAll("'", "\\'");
+  const parentClause = parentId ? ` and '${parentId}' in parents` : "";
+  const query = `name = '${escapedName}' and mimeType = 'application/vnd.google-apps.folder'${parentClause} and trashed = false`;
+  const files = await queryDriveFiles(accessToken, query, "files(id,name)");
+  return files[0]?.id ?? null;
 }
 
 async function fetchDriveFileMetadata(
@@ -129,6 +166,69 @@ async function resolveVariantFromParentId(
 export interface GraderPickedClassificationResult {
   linkedFiles: LinkedGraderFilesMap;
   readyVariants: GraderVariant[];
+}
+
+/**
+ * Descubre automáticamente los archivos de Grader (`external_changes.json`,
+ * `courses.json`, `grades.json`) en las carpetas de Google Drive de cada variante
+ * usando únicamente la sesión activa de Google.
+ */
+export async function discoverGraderDriveFiles(): Promise<GraderPickedClassificationResult> {
+  const accessToken = await googleSession.requireAccessToken();
+  const linkedAt = new Date().toISOString();
+  const linkedFiles: LinkedGraderFilesMap = {};
+  const readyVariants: GraderVariant[] = [];
+
+  for (const variant of ["prod", "debug"] as const) {
+    const target = GRADER_TARGETS[variant];
+    const [rootFolderName, subFolderName = "data"] = target.folderPath.split("/");
+    if (!rootFolderName) {
+      continue;
+    }
+
+    const rootFolderId = await findDriveFolderId(accessToken, rootFolderName);
+    if (!rootFolderId) {
+      continue;
+    }
+
+    const dataFolderId = await findDriveFolderId(accessToken, subFolderName, rootFolderId);
+    if (!dataFolderId) {
+      continue;
+    }
+
+    const files = await queryDriveFiles(
+      accessToken,
+      `'${dataFolderId}' in parents and trashed = false`,
+      "files(id,name,mimeType)",
+    );
+
+    const variantFiles: LinkedGraderVariantFiles = {};
+    for (const file of files) {
+      if (!file.id || !file.name) {
+        continue;
+      }
+      const kind = matchGraderFileKind(file.name);
+      if (!kind) {
+        continue;
+      }
+      variantFiles[kind] = {
+        variant,
+        fileKind: kind,
+        fileId: file.id,
+        name: file.name,
+        mimeType: file.mimeType || "application/json",
+        folderPath: target.folderPath,
+        linkedAt,
+      };
+    }
+
+    if (isGraderVariantReady(variantFiles)) {
+      linkedFiles[variant] = variantFiles;
+      readyVariants.push(variant);
+    }
+  }
+
+  return { linkedFiles, readyVariants };
 }
 
 /**

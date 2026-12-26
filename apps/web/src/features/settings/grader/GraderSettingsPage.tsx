@@ -9,15 +9,8 @@ import {
   useGoogleSession,
 } from "../../../lib/auth/googleSession.ts";
 import {
-  GooglePickerConfigError,
-  openGoogleDriveMultiFilePicker,
-} from "../../../lib/sync/googlePicker.ts";
-import { classifyPickedGraderFiles } from "../../../lib/sync/graderDriveClient.ts";
-import {
-  clearAllLinkedGraderFiles,
   getReadyGraderVariants,
   GRADER_TARGETS,
-  replaceAllLinkedGraderFiles,
   updateGraderSyncConfig,
   useGraderLinkedFiles,
   useGraderSyncConfig,
@@ -61,7 +54,6 @@ export function GraderSettingsPage() {
 
   const isSessionActive = session !== null;
   const readyVariants = getReadyGraderVariants(linkedFiles);
-  const isConnected = readyVariants.length > 0;
   const readyLabels = formatVariantsLabel(readyVariants);
 
   async function startGooglePermissionFlow(): Promise<void> {
@@ -73,84 +65,24 @@ export function GraderSettingsPage() {
     }
   }
 
-  async function handleConnectGrader(): Promise<void> {
+  async function handleStartGoogleLogin(): Promise<void> {
     if (isConnecting) {
       return;
     }
-
     setStatusMessage(null);
-    if (!isSessionActive) {
-      setIsConnecting(true);
-      await startGooglePermissionFlow();
-      setIsConnecting(false);
-      return;
-    }
-
     setIsConnecting(true);
     try {
-      const accessToken = await googleSession.requireAccessToken();
-      const picked = await openGoogleDriveMultiFilePicker({
-        accessToken,
-        title: "Selecciona los 3 JSON (external_changes, courses y grades) de Grader",
-        query: "",
-        mimeTypes: "application/json",
-        multiSelect: true,
-      });
-
-      if (picked.length === 0) {
-        return;
-      }
-
-      const result = await classifyPickedGraderFiles(picked);
-      if (result.readyVariants.length === 0) {
-        setStatusMessage(MISSING_GRADER_DRIVE_MESSAGE);
-        toast.info(MISSING_GRADER_DRIVE_MESSAGE);
-        return;
-      }
-
-      replaceAllLinkedGraderFiles(result.linkedFiles);
-      const label = formatVariantsLabel(result.readyVariants);
-      const count = result.readyVariants.length * 3;
-      setStatusMessage(null);
-      toast.info(`Conectado con ${label} (${count} archivos vinculados).`);
-    } catch (error) {
-      if (error instanceof GoogleSessionExpiredError) {
-        toast.info("Tu sesión de Google expiró. Vuelve a iniciar sesión.");
-        await startGooglePermissionFlow();
-        return;
-      }
-      if (error instanceof GooglePickerConfigError) {
-        toast.error(error.message);
-      } else {
-        toast.error("No se pudo abrir Google Picker para seleccionar los archivos de Grader.");
-      }
+      await startGooglePermissionFlow();
     } finally {
       setIsConnecting(false);
     }
   }
 
-  function handleDisconnectGrader(): void {
-    clearAllLinkedGraderFiles();
-    updateGraderSyncConfig({
-      syncCoursesEnabled: false,
-      syncEvaluationsEnabled: false,
-    });
-    setStatusMessage(null);
-    toast.info("Se desactivó la conexión con Grader.");
-  }
-
-  function handleToggleConnection(): void {
-    if (isConnected) {
-      handleDisconnectGrader();
-    } else {
-      void handleConnectGrader();
-    }
-  }
-
   async function runCoursesSync(): Promise<void> {
-    if (!isConnected || isSyncingCourses) {
+    if (!isSessionActive || isSyncingCourses) {
       return;
     }
+    setStatusMessage(null);
     setIsSyncingCourses(true);
     try {
       const summary = await syncCurrentCoursesToGrader();
@@ -165,8 +97,16 @@ export function GraderSettingsPage() {
         } else {
           toast.info("Todas tus materias favoritas ya están sincronizadas en Grader.");
         }
+      } else if (summary.errors.length === 0) {
+        setStatusMessage(MISSING_GRADER_DRIVE_MESSAGE);
+        toast.info(MISSING_GRADER_DRIVE_MESSAGE);
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof GoogleSessionExpiredError) {
+        toast.info("Tu sesión de Google expiró. Vuelve a iniciar sesión.");
+        await startGooglePermissionFlow();
+        return;
+      }
       toast.error("No se pudieron sincronizar las materias con Grader.");
     } finally {
       setIsSyncingCourses(false);
@@ -174,9 +114,10 @@ export function GraderSettingsPage() {
   }
 
   async function runEvaluationsSync(): Promise<void> {
-    if (!isConnected || isSyncingEvaluations) {
+    if (!isSessionActive || isSyncingEvaluations) {
       return;
     }
+    setStatusMessage(null);
     setIsSyncingEvaluations(true);
     try {
       const summary = await syncEvaluationsToGrader();
@@ -196,6 +137,9 @@ export function GraderSettingsPage() {
         } else {
           toast.info("No hay cambios nuevos de evaluaciones para enviar a Grader.");
         }
+      } else if (summary.errors.length === 0) {
+        setStatusMessage(MISSING_GRADER_DRIVE_MESSAGE);
+        toast.info(MISSING_GRADER_DRIVE_MESSAGE);
       }
       if (summary.skippedOverWeightLimit.length > 0) {
         const first = summary.skippedOverWeightLimit[0];
@@ -203,7 +147,12 @@ export function GraderSettingsPage() {
           `${summary.skippedOverWeightLimit.length} evaluación(es) omitida(s) por superar el límite de 100% (ej. ${first?.courseName}: "${first?.title}").`,
         );
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof GoogleSessionExpiredError) {
+        toast.info("Tu sesión de Google expiró. Vuelve a iniciar sesión.");
+        await startGooglePermissionFlow();
+        return;
+      }
       toast.error("No se pudieron sincronizar las evaluaciones con Grader.");
     } finally {
       setIsSyncingEvaluations(false);
@@ -213,7 +162,7 @@ export function GraderSettingsPage() {
   function handleToggleCoursesSync(): void {
     const nextEnabled = !syncConfig.syncCoursesEnabled;
     updateGraderSyncConfig({ syncCoursesEnabled: nextEnabled });
-    if (nextEnabled && isConnected && isSessionActive) {
+    if (nextEnabled && isSessionActive) {
       void runCoursesSync();
     }
   }
@@ -221,7 +170,7 @@ export function GraderSettingsPage() {
   function handleToggleEvaluationsSync(): void {
     const nextEnabled = !syncConfig.syncEvaluationsEnabled;
     updateGraderSyncConfig({ syncEvaluationsEnabled: nextEnabled });
-    if (nextEnabled && isConnected && isSessionActive) {
+    if (nextEnabled && isSessionActive) {
       void runEvaluationsSync();
     }
   }
@@ -252,63 +201,36 @@ export function GraderSettingsPage() {
                   Integración con Grader
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  {isConnected
-                    ? `Conectado con ${readyLabels} (${readyVariants.length * 3} archivos).`
-                    : isSessionActive
-                      ? `Sesión de Google activa${session?.email ? ` (${session.email})` : ""}.`
-                      : "Sesión de Google inactiva."}
+                  {isSessionActive
+                    ? `Sesión de Google activa${session?.email ? ` (${session.email})` : ""}.`
+                    : "Sesión de Google inactiva."}
                 </p>
                 <p className="text-[11px] text-[var(--text-secondary)]">
-                  Usa <code>drive.file</code> con selección múltiple: elige juntos{" "}
-                  <code>external_changes.json</code>, <code>courses.json</code> y{" "}
-                  <code>grades.json</code> de tu carpeta de Grader (o ambos si tienes{" "}
-                  <code>Grader</code> y <code>Grader Debug</code>).
+                  {isSessionActive
+                    ? "Solo necesitas tener tu cuenta de Google iniciada para sincronizar materias y evaluaciones con Grader."
+                    : "Inicia sesión en Servicios de Google para activar la integración con Grader."}
                 </p>
               </div>
             </div>
 
-            <button
-              id="grader-connection-switch"
-              type="button"
-              role="switch"
-              aria-checked={isConnected}
-              aria-label="Activar conexión con Grader"
-              disabled={isConnecting}
-              onClick={handleToggleConnection}
-              className={`relative mt-1 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                isConnected ? "bg-[var(--brand-primary)]" : "bg-[var(--surface-border)]"
-              }`}
-            >
-              <span
-                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                  isConnected ? "translate-x-5" : "translate-x-0.5"
-                }`}
-              />
-            </button>
-          </div>
-
-          {isConnected ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--surface-border)]/60 pt-3">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            {isSessionActive ? (
+              <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                 <CheckCircle weight="fill" aria-hidden="true" className="h-4 w-4" />
-                {readyLabels}
+                Activa
               </span>
+            ) : (
               <button
                 type="button"
                 disabled={isConnecting}
                 onClick={() => {
-                  void handleConnectGrader();
+                  void handleStartGoogleLogin();
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                className="mt-1 shrink-0 rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
               >
-                <ArrowsClockwise
-                  aria-hidden="true"
-                  className={`h-3.5 w-3.5 ${isConnecting ? "animate-spin" : ""}`}
-                />
-                {isConnecting ? "Seleccionando..." : "Cambiar selección"}
+                {isConnecting ? "Conectando..." : "Iniciar sesión con Google"}
               </button>
-            </div>
-          ) : null}
+            )}
+          </div>
 
           {statusMessage ? (
             <output className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-200">
@@ -318,121 +240,125 @@ export function GraderSettingsPage() {
           ) : null}
         </Card>
 
-        {isConnected ? (
+        {isSessionActive ? (
           <SettingsGroup
             title="Opciones de sincronización"
-            footer={`Las sincronizaciones se ejecutan automáticamente sobre: ${readyLabels}.`}
+            footer={
+              readyVariants.length > 0
+                ? `Las sincronizaciones se ejecutan automáticamente sobre: ${readyLabels}.`
+                : "Las sincronizaciones se ejecutan automáticamente con tu carpeta de Grader en Google Drive."
+            }
           >
-          <div className="space-y-2 px-4 py-3.5">
-            <div className="flex items-center justify-between gap-3">
-              <label
-                htmlFor="grader-sync-courses-switch"
-                className={`min-w-0 flex-1 ${isConnected ? "cursor-pointer" : "cursor-default"}`}
-              >
-                <span className="block text-sm font-semibold text-[var(--text-primary)]">
-                  Sincronizar materias con Grader
-                </span>
-                {lastCoursesSyncLabel ? (
-                  <span className="block text-xs text-[var(--text-secondary)]">
-                    Última: {lastCoursesSyncLabel}
+            <div className="space-y-2 px-4 py-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <label
+                  htmlFor="grader-sync-courses-switch"
+                  className="min-w-0 flex-1 cursor-pointer"
+                >
+                  <span className="block text-sm font-semibold text-[var(--text-primary)]">
+                    Sincronizar materias con Grader
                   </span>
-                ) : null}
-              </label>
-              <button
-                id="grader-sync-courses-switch"
-                type="button"
-                role="switch"
-                aria-checked={syncConfig.syncCoursesEnabled}
-                aria-label="Sincronizar materias con Grader"
-                disabled={!isConnected}
-                onClick={handleToggleCoursesSync}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                  syncConfig.syncCoursesEnabled
-                    ? "bg-[var(--brand-primary)]"
-                    : "bg-[var(--surface-border)]"
-                }`}
-              >
-                <span
-                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                    syncConfig.syncCoursesEnabled ? "translate-x-5" : "translate-x-0.5"
+                  {lastCoursesSyncLabel ? (
+                    <span className="block text-xs text-[var(--text-secondary)]">
+                      Última: {lastCoursesSyncLabel}
+                    </span>
+                  ) : null}
+                </label>
+                <button
+                  id="grader-sync-courses-switch"
+                  type="button"
+                  role="switch"
+                  aria-checked={syncConfig.syncCoursesEnabled}
+                  aria-label="Sincronizar materias con Grader"
+                  disabled={!isSessionActive}
+                  onClick={handleToggleCoursesSync}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                    syncConfig.syncCoursesEnabled
+                      ? "bg-[var(--brand-primary)]"
+                      : "bg-[var(--surface-border)]"
                   }`}
-                />
-              </button>
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                      syncConfig.syncCoursesEnabled ? "translate-x-5" : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+              </div>
+              <div>
+                <button
+                  type="button"
+                  disabled={!isSessionActive || isSyncingCourses}
+                  onClick={() => {
+                    void runCoursesSync();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <ArrowsClockwise
+                    aria-hidden="true"
+                    className={`h-3.5 w-3.5 ${isSyncingCourses ? "animate-spin" : ""}`}
+                  />
+                  {isSyncingCourses ? "Sincronizando materias..." : "Sincronizar materias ahora"}
+                </button>
+              </div>
             </div>
-            <div>
-              <button
-                type="button"
-                disabled={!isConnected || !isSessionActive || isSyncingCourses}
-                onClick={() => {
-                  void runCoursesSync();
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <ArrowsClockwise
-                  aria-hidden="true"
-                  className={`h-3.5 w-3.5 ${isSyncingCourses ? "animate-spin" : ""}`}
-                />
-                {isSyncingCourses ? "Sincronizando materias..." : "Sincronizar materias ahora"}
-              </button>
-            </div>
-          </div>
 
-          <div className="space-y-2 px-4 py-3.5">
-            <div className="flex items-center justify-between gap-3">
-              <label
-                htmlFor="grader-sync-evaluations-switch"
-                className={`min-w-0 flex-1 ${isConnected ? "cursor-pointer" : "cursor-default"}`}
-              >
-                <span className="block text-sm font-semibold text-[var(--text-primary)]">
-                  Sincronizar evaluaciones con Grader
-                </span>
-                {lastEvaluationsSyncLabel ? (
-                  <span className="block text-xs text-[var(--text-secondary)]">
-                    Última: {lastEvaluationsSyncLabel}
+            <div className="space-y-2 px-4 py-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <label
+                  htmlFor="grader-sync-evaluations-switch"
+                  className="min-w-0 flex-1 cursor-pointer"
+                >
+                  <span className="block text-sm font-semibold text-[var(--text-primary)]">
+                    Sincronizar evaluaciones con Grader
                   </span>
-                ) : null}
-              </label>
-              <button
-                id="grader-sync-evaluations-switch"
-                type="button"
-                role="switch"
-                aria-checked={syncConfig.syncEvaluationsEnabled}
-                aria-label="Sincronizar evaluaciones con Grader"
-                disabled={!isConnected}
-                onClick={handleToggleEvaluationsSync}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                  syncConfig.syncEvaluationsEnabled
-                    ? "bg-[var(--brand-primary)]"
-                    : "bg-[var(--surface-border)]"
-                }`}
-              >
-                <span
-                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                    syncConfig.syncEvaluationsEnabled ? "translate-x-5" : "translate-x-0.5"
+                  {lastEvaluationsSyncLabel ? (
+                    <span className="block text-xs text-[var(--text-secondary)]">
+                      Última: {lastEvaluationsSyncLabel}
+                    </span>
+                  ) : null}
+                </label>
+                <button
+                  id="grader-sync-evaluations-switch"
+                  type="button"
+                  role="switch"
+                  aria-checked={syncConfig.syncEvaluationsEnabled}
+                  aria-label="Sincronizar evaluaciones con Grader"
+                  disabled={!isSessionActive}
+                  onClick={handleToggleEvaluationsSync}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                    syncConfig.syncEvaluationsEnabled
+                      ? "bg-[var(--brand-primary)]"
+                      : "bg-[var(--surface-border)]"
                   }`}
-                />
-              </button>
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                      syncConfig.syncEvaluationsEnabled ? "translate-x-5" : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+              </div>
+              <div>
+                <button
+                  type="button"
+                  disabled={!isSessionActive || isSyncingEvaluations}
+                  onClick={() => {
+                    void runEvaluationsSync();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <ArrowsClockwise
+                    aria-hidden="true"
+                    className={`h-3.5 w-3.5 ${isSyncingEvaluations ? "animate-spin" : ""}`}
+                  />
+                  {isSyncingEvaluations
+                    ? "Sincronizando evaluaciones..."
+                    : "Sincronizar evaluaciones ahora"}
+                </button>
+              </div>
             </div>
-            <div>
-              <button
-                type="button"
-                disabled={!isConnected || !isSessionActive || isSyncingEvaluations}
-                onClick={() => {
-                  void runEvaluationsSync();
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <ArrowsClockwise
-                  aria-hidden="true"
-                  className={`h-3.5 w-3.5 ${isSyncingEvaluations ? "animate-spin" : ""}`}
-                />
-                {isSyncingEvaluations
-                  ? "Sincronizando evaluaciones..."
-                  : "Sincronizar evaluaciones ahora"}
-              </button>
-            </div>
-          </div>
-        </SettingsGroup>
+          </SettingsGroup>
         ) : null}
       </div>
     </PageLayout>

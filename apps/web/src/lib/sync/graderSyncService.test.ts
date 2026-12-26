@@ -176,4 +176,67 @@ describe("graderSyncService", () => {
       "ADD_GRADE",
     ]);
   });
+
+  it("auto-discovers Grader Drive files using active Google session when none are cached", async () => {
+    const writtenBodies = new Map<string, GraderExternalChangesFile>();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (init?.method === "PATCH") {
+        const match = /\/files\/([^?]+)/.exec(url);
+        const fileId = match?.[1] ?? "";
+        writtenBodies.set(fileId, JSON.parse(String(init.body)) as GraderExternalChangesFile);
+        return new Response("{}", { status: 200 });
+      }
+      if (url.includes("q=")) {
+        const decoded = decodeURIComponent(url);
+        if (decoded.includes("Grader com.app.grader.debug")) {
+          return new Response(JSON.stringify({ files: [] }), { status: 200 });
+        }
+        if (decoded.includes("Grader com.app.grader")) {
+          return new Response(
+            JSON.stringify({ files: [{ id: "root-prod", name: "Grader com.app.grader" }] }),
+            { status: 200 },
+          );
+        }
+        if (decoded.includes("'root-prod' in parents")) {
+          return new Response(
+            JSON.stringify({ files: [{ id: "data-prod", name: "data" }] }),
+            { status: 200 },
+          );
+        }
+        if (decoded.includes("'data-prod' in parents")) {
+          return new Response(
+            JSON.stringify({
+              files: [
+                { id: "auto-ext", name: "external_changes.json", mimeType: "application/json" },
+                { id: "auto-courses", name: "courses.json", mimeType: "application/json" },
+                { id: "auto-grades", name: "grades.json", mimeType: "application/json" },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+      }
+      if (url.includes("auto-courses")) {
+        return new Response(JSON.stringify({ schemaVersion: 1, items: [] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          schemaVersion: 1,
+          description: "desc",
+          operations: [],
+          processedOperations: [],
+        }),
+        { status: 200 },
+      );
+    });
+
+    const summary = await syncCurrentCoursesToGrader([
+      { id: 7, name: "Algoritmos", course_code: "ALG1" },
+    ]);
+
+    expect(summary.variantsSynced).toEqual(["prod"]);
+    expect(summary.createdCount).toBe(1);
+    expect(writtenBodies.get("auto-ext")?.operations).toHaveLength(1);
+  });
 });

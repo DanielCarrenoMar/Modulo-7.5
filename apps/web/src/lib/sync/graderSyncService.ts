@@ -11,14 +11,20 @@ import {
   type SkippedOverWeightEvaluation,
 } from "@modulo7/shared";
 import { getStoredFavoriteCourses } from "./db.ts";
-import { readGraderJsonFile, writeGraderJsonFile } from "./graderDriveClient.ts";
+import {
+  discoverGraderDriveFiles,
+  readGraderJsonFile,
+  writeGraderJsonFile,
+} from "./graderDriveClient.ts";
 import {
   getLinkedGraderFiles,
   getReadyGraderVariants,
   GRADER_TARGETS,
   isGraderVariantReady,
+  replaceAllLinkedGraderFiles,
   updateGraderSyncConfig,
   type GraderVariant,
+  type LinkedGraderFilesMap,
 } from "./graderService.ts";
 import { localCalendarRepository } from "./localCalendarRepository.ts";
 
@@ -52,11 +58,30 @@ function getErrorMessage(error: unknown): string {
   return "Error desconocido al sincronizar con Grader.";
 }
 
+async function resolveReadyGraderFiles(): Promise<{
+  linkedMap: LinkedGraderFilesMap;
+  readyVariants: GraderVariant[];
+}> {
+  const cachedMap = getLinkedGraderFiles();
+  const cachedVariants = getReadyGraderVariants(cachedMap);
+  if (cachedVariants.length > 0) {
+    return { linkedMap: cachedMap, readyVariants: cachedVariants };
+  }
+
+  const discovered = await discoverGraderDriveFiles();
+  if (discovered.readyVariants.length > 0) {
+    replaceAllLinkedGraderFiles(discovered.linkedFiles);
+  }
+  return {
+    linkedMap: discovered.linkedFiles,
+    readyVariants: discovered.readyVariants,
+  };
+}
+
 export async function syncCurrentCoursesToGrader(
   currentCourses?: readonly CanvasCourse[],
 ): Promise<GraderCoursesSyncSummary> {
-  const linkedMap = getLinkedGraderFiles();
-  const readyVariants = getReadyGraderVariants(linkedMap);
+  const { linkedMap, readyVariants } = await resolveReadyGraderFiles();
   const summary: GraderCoursesSyncSummary = {
     variantsSynced: [],
     createdCount: 0,
@@ -120,8 +145,7 @@ export interface SyncEvaluationsToGraderOptions {
 export async function syncEvaluationsToGrader(
   options: SyncEvaluationsToGraderOptions = {},
 ): Promise<GraderEvaluationsSyncSummary> {
-  const linkedMap = getLinkedGraderFiles();
-  const readyVariants = getReadyGraderVariants(linkedMap);
+  const { linkedMap, readyVariants } = await resolveReadyGraderFiles();
   const summary: GraderEvaluationsSyncSummary = {
     variantsSynced: [],
     coursesCreatedCount: 0,

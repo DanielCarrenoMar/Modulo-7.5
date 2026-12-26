@@ -10,6 +10,7 @@ import {
   useGoogleDriveDuplicationEnabled,
   useGoogleDriveLimitMb,
 } from "../../../lib/sync/driveService.ts";
+import { clearAllLinkedGraderFiles } from "../../../lib/sync/graderService.ts";
 import { usePat } from "../../../lib/auth/canvasSession.ts";
 import { Card } from "../../../component/Card.tsx";
 
@@ -120,6 +121,7 @@ export function GoogleDriveSettingsPage() {
     setPendingDriveDuplication(false);
     googleSession.setStored(null);
     setStoredGoogleDriveDuplicationEnabled(false);
+    clearAllLinkedGraderFiles();
   }
 
   function handleToggleDuplication(): void {
