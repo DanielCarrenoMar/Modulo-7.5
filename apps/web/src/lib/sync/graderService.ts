@@ -59,12 +59,12 @@ export const GRADER_TARGETS: Readonly<Record<GraderVariant, GraderTargetConfig>>
 };
 
 export interface LinkedGraderFile {
-  variant: GraderVariant;
+  variant?: GraderVariant;
   fileKind: GraderFileKind;
   fileId: string;
   name: string;
   mimeType: string;
-  folderPath: string;
+  folderPath?: string;
   linkedAt: string;
 }
 
@@ -75,6 +75,18 @@ export interface LinkedGraderVariantFiles {
 }
 
 export type LinkedGraderFilesMap = Partial<Record<GraderVariant, LinkedGraderVariantFiles>>;
+
+export interface GraderIntegration {
+  id: string;
+  label: string;
+  variant?: GraderVariant;
+  files: LinkedGraderVariantFiles;
+  createdAt: string;
+}
+
+export type ReadyGraderIntegration = GraderIntegration & {
+  files: Required<LinkedGraderVariantFiles>;
+};
 
 export interface GraderSyncConfig {
   syncCoursesEnabled: boolean;
@@ -91,6 +103,7 @@ export interface GraderPickerConfig {
   folderPath: string;
 }
 
+const GRADER_INTEGRATIONS_KEY = "modulo7:grader-integrations";
 const GRADER_LINKED_FILES_KEY = "modulo7:grader-linked-files";
 const GRADER_SYNC_CONFIG_KEY = "modulo7:grader-sync-config";
 
@@ -141,7 +154,9 @@ export function subscribeGraderSyncConfig(listener: GraderListener): () => void 
   };
 }
 
-let cachedRaw: string | null | undefined;
+let cachedIntegrationsRaw: string | null | undefined;
+let cachedLegacyRaw: string | null | undefined;
+let cachedIntegrations: GraderIntegration[] = [];
 let cachedMap: LinkedGraderFilesMap = {};
 
 let cachedSyncConfigRaw: string | null | undefined;
@@ -151,73 +166,75 @@ function isGraderFileKind(value: unknown): value is GraderFileKind {
   return value === "externalChanges" || value === "courses" || value === "grades";
 }
 
-function isValidLinkedFile(
-  value: unknown,
-  fallbackVariant: GraderVariant,
-  fallbackKind: GraderFileKind,
-): value is LinkedGraderFile {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-  const candidate = value as Partial<LinkedGraderFile>;
-  const variant = candidate.variant === "prod" || candidate.variant === "debug"
-    ? candidate.variant
-    : fallbackVariant;
-  const fileKind = isGraderFileKind(candidate.fileKind) ? candidate.fileKind : fallbackKind;
-  return (
-    (variant === "prod" || variant === "debug") &&
-    isGraderFileKind(fileKind) &&
-    typeof candidate.fileId === "string" &&
-    candidate.fileId.length > 0 &&
-    typeof candidate.name === "string" &&
-    candidate.name.length > 0 &&
-    typeof candidate.mimeType === "string" &&
-    typeof candidate.folderPath === "string" &&
-    typeof candidate.linkedAt === "string"
-  );
+function isGraderVariant(value: unknown): value is GraderVariant {
+  return value === "prod" || value === "debug";
 }
 
 function normalizeLinkedFile(
   value: unknown,
-  variant: GraderVariant,
-  fileKind: GraderFileKind,
+  fallbackKind: GraderFileKind,
+  fallbackVariant?: GraderVariant,
 ): LinkedGraderFile | undefined {
-  if (!isValidLinkedFile(value, variant, fileKind)) {
+  if (!value || typeof value !== "object") {
     return undefined;
   }
+  const candidate = value as Partial<LinkedGraderFile>;
+  if (
+    typeof candidate.fileId !== "string" ||
+    candidate.fileId.length === 0 ||
+    typeof candidate.name !== "string" ||
+    candidate.name.length === 0
+  ) {
+    return undefined;
+  }
+  const fileKind = isGraderFileKind(candidate.fileKind) ? candidate.fileKind : fallbackKind;
+  const variant = isGraderVariant(candidate.variant) ? candidate.variant : fallbackVariant;
+  const mimeType = typeof candidate.mimeType === "string" ? candidate.mimeType : "application/json";
+  const linkedAt =
+    typeof candidate.linkedAt === "string" && candidate.linkedAt.length > 0
+      ? candidate.linkedAt
+      : new Date().toISOString();
+  const folderPath =
+    typeof candidate.folderPath === "string"
+      ? candidate.folderPath
+      : variant
+        ? GRADER_TARGETS[variant].folderPath
+        : undefined;
+
   return {
-    ...value,
-    variant,
+    ...(variant ? { variant } : {}),
     fileKind,
+    fileId: candidate.fileId,
+    name: candidate.name,
+    mimeType,
+    ...(folderPath ? { folderPath } : {}),
+    linkedAt,
   };
 }
 
 function parseVariantFiles(
   rawVariant: unknown,
-  variant: GraderVariant,
-): { files: LinkedGraderVariantFiles; migrated: boolean } {
+  fallbackVariant?: GraderVariant,
+): LinkedGraderVariantFiles {
   if (!rawVariant || typeof rawVariant !== "object") {
-    return { files: {}, migrated: false };
+    return {};
   }
   const record = rawVariant as Record<string, unknown>;
 
-  // Formato legacy: { variant, fileId, name, mimeType, folderPath, linkedAt }
+  // Formato legacy de un único archivo: { variant, fileId, name, mimeType, folderPath, linkedAt }
   if (typeof record.fileId === "string") {
-    const legacyFile = normalizeLinkedFile(record, variant, "externalChanges");
-    return {
-      files: legacyFile ? { externalChanges: legacyFile } : {},
-      migrated: legacyFile !== undefined,
-    };
+    const legacyFile = normalizeLinkedFile(record, "externalChanges", fallbackVariant);
+    return legacyFile ? { externalChanges: legacyFile } : {};
   }
 
   const files: LinkedGraderVariantFiles = {};
   for (const kind of GRADER_FILE_KINDS) {
-    const normalized = normalizeLinkedFile(record[kind], variant, kind);
+    const normalized = normalizeLinkedFile(record[kind], kind, fallbackVariant);
     if (normalized) {
       files[kind] = normalized;
     }
   }
-  return { files, migrated: false };
+  return files;
 }
 
 function hasAnyLinkedFile(variantFiles: LinkedGraderVariantFiles | undefined): boolean {
@@ -227,49 +244,276 @@ function hasAnyLinkedFile(variantFiles: LinkedGraderVariantFiles | undefined): b
   return Boolean(variantFiles.externalChanges || variantFiles.courses || variantFiles.grades);
 }
 
-export function getLinkedGraderFiles(): LinkedGraderFilesMap {
-  const raw = localStorage.getItem(GRADER_LINKED_FILES_KEY);
-  if (raw === cachedRaw) {
-    return cachedMap;
-  }
-  cachedRaw = raw;
-  if (!raw) {
-    cachedMap = {};
-    return cachedMap;
-  }
+function parseStoredIntegrations(raw: string): GraderIntegration[] {
   try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const next: LinkedGraderFilesMap = {};
-    let migratedAny = false;
-
-    for (const variant of GRADER_VARIANTS) {
-      const { files, migrated } = parseVariantFiles(parsed[variant], variant);
-      if (migrated) {
-        migratedAny = true;
-      }
-      if (hasAnyLinkedFile(files)) {
-        next[variant] = files;
-      }
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) {
+      return [];
     }
-
-    if (migratedAny) {
-      const serialized = JSON.stringify(next);
-      localStorage.setItem(GRADER_LINKED_FILES_KEY, serialized);
-      cachedRaw = serialized;
+    const result: GraderIntegration[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== "object") {
+        continue;
+      }
+      const candidate = item as Partial<GraderIntegration>;
+      const id =
+        typeof candidate.id === "string" && candidate.id.trim().length > 0
+          ? candidate.id.trim()
+          : crypto.randomUUID();
+      const variant = isGraderVariant(candidate.variant) ? candidate.variant : undefined;
+      const label =
+        typeof candidate.label === "string" && candidate.label.trim().length > 0
+          ? candidate.label.trim()
+          : variant
+            ? GRADER_TARGETS[variant].label
+            : `Grader ${result.length + 1}`;
+      const files = parseVariantFiles(candidate.files, variant);
+      const createdAt =
+        typeof candidate.createdAt === "string" && candidate.createdAt.length > 0
+          ? candidate.createdAt
+          : new Date().toISOString();
+      result.push({
+        id,
+        label,
+        ...(variant ? { variant } : {}),
+        files,
+        createdAt,
+      });
     }
-
-    cachedMap = next;
-    return cachedMap;
+    return result;
   } catch {
-    cachedMap = {};
-    return cachedMap;
+    return [];
   }
 }
 
-function writeLinkedGraderFiles(next: LinkedGraderFilesMap): void {
-  localStorage.setItem(GRADER_LINKED_FILES_KEY, JSON.stringify(next));
-  cachedRaw = undefined;
+function migrateLegacyLinkedFiles(rawLegacy: string): GraderIntegration[] {
+  try {
+    const parsed = JSON.parse(rawLegacy) as Record<string, unknown>;
+    const migrated: GraderIntegration[] = [];
+    for (const variant of GRADER_VARIANTS) {
+      const files = parseVariantFiles(parsed[variant], variant);
+      if (!hasAnyLinkedFile(files)) {
+        continue;
+      }
+      const firstLinkedAt =
+        files.externalChanges?.linkedAt ??
+        files.courses?.linkedAt ??
+        files.grades?.linkedAt ??
+        new Date().toISOString();
+      migrated.push({
+        id: variant,
+        label: GRADER_TARGETS[variant].label,
+        variant,
+        files,
+        createdAt: firstLinkedAt,
+      });
+    }
+    return migrated;
+  } catch {
+    return [];
+  }
+}
+
+function buildLinkedMapFromIntegrations(integrations: readonly GraderIntegration[]): LinkedGraderFilesMap {
+  const map: LinkedGraderFilesMap = {};
+  for (const integration of integrations) {
+    const targetVariant =
+      integration.variant ??
+      (!map.prod ? "prod" : !map.debug ? "debug" : undefined);
+    if (!targetVariant || map[targetVariant]) {
+      continue;
+    }
+    if (hasAnyLinkedFile(integration.files)) {
+      map[targetVariant] = integration.files;
+    }
+  }
+  return map;
+}
+
+function writeGraderIntegrations(next: GraderIntegration[]): void {
+  const serialized = JSON.stringify(next);
+  localStorage.setItem(GRADER_INTEGRATIONS_KEY, serialized);
+  localStorage.removeItem(GRADER_LINKED_FILES_KEY);
+  cachedIntegrationsRaw = serialized;
+  cachedLegacyRaw = null;
+  cachedIntegrations = next;
+  cachedMap = buildLinkedMapFromIntegrations(next);
   notifyGraderListeners();
+}
+
+export function getGraderIntegrations(): readonly GraderIntegration[] {
+  const raw = localStorage.getItem(GRADER_INTEGRATIONS_KEY);
+  const rawLegacy = localStorage.getItem(GRADER_LINKED_FILES_KEY);
+  if (raw === cachedIntegrationsRaw && rawLegacy === cachedLegacyRaw) {
+    return cachedIntegrations;
+  }
+
+  cachedIntegrationsRaw = raw;
+  cachedLegacyRaw = rawLegacy;
+
+  if (raw !== null) {
+    cachedIntegrations = parseStoredIntegrations(raw);
+    cachedMap = buildLinkedMapFromIntegrations(cachedIntegrations);
+    return cachedIntegrations;
+  }
+
+  if (rawLegacy) {
+    const migrated = migrateLegacyLinkedFiles(rawLegacy);
+    if (migrated.length > 0) {
+      const serialized = JSON.stringify(migrated);
+      localStorage.setItem(GRADER_INTEGRATIONS_KEY, serialized);
+      localStorage.removeItem(GRADER_LINKED_FILES_KEY);
+      cachedIntegrationsRaw = serialized;
+      cachedLegacyRaw = null;
+      cachedIntegrations = migrated;
+      cachedMap = buildLinkedMapFromIntegrations(migrated);
+      return cachedIntegrations;
+    }
+  }
+
+  cachedIntegrations = [];
+  cachedMap = {};
+  return cachedIntegrations;
+}
+
+export function useGraderIntegrations(): readonly GraderIntegration[] {
+  return useSyncExternalStore(subscribeGraderFiles, getGraderIntegrations, () => []);
+}
+
+export function countLinkedFilesForVariant(variantFiles?: LinkedGraderVariantFiles): number {
+  if (!variantFiles) {
+    return 0;
+  }
+  return GRADER_FILE_KINDS.filter((kind) => Boolean(variantFiles[kind])).length;
+}
+
+export function countIntegrationFiles(integration: GraderIntegration): number {
+  return countLinkedFilesForVariant(integration.files);
+}
+
+export function isGraderVariantReady(
+  variantFiles: LinkedGraderVariantFiles | undefined,
+): variantFiles is Required<LinkedGraderVariantFiles> {
+  return Boolean(variantFiles?.externalChanges && variantFiles.courses && variantFiles.grades);
+}
+
+export function isGraderIntegrationReady(
+  integration: GraderIntegration,
+): integration is ReadyGraderIntegration {
+  return isGraderVariantReady(integration.files);
+}
+
+export function getReadyGraderIntegrations(
+  integrations: readonly GraderIntegration[] = getGraderIntegrations(),
+): ReadyGraderIntegration[] {
+  return integrations.filter(isGraderIntegrationReady);
+}
+
+export function getNextGraderIntegrationLabel(
+  existing: readonly GraderIntegration[] = getGraderIntegrations(),
+  detectedVariant?: GraderVariant | null,
+): string {
+  const existingLabels = new Set(existing.map((item) => item.label.trim().toLowerCase()));
+  const baseLabel = detectedVariant ? GRADER_TARGETS[detectedVariant].label : "Grader";
+  if (!existingLabels.has(baseLabel.toLowerCase())) {
+    return baseLabel;
+  }
+  let suffix = 2;
+  while (existingLabels.has(`${baseLabel} ${suffix}`.toLowerCase())) {
+    suffix += 1;
+  }
+  return `${baseLabel} ${suffix}`;
+}
+
+export function addGraderIntegration(input: {
+  id?: string;
+  label?: string;
+  variant?: GraderVariant | null;
+  files?: LinkedGraderVariantFiles;
+}): GraderIntegration {
+  const current = [...getGraderIntegrations()];
+  const variant = input.variant ?? undefined;
+  const label =
+    input.label?.trim() || getNextGraderIntegrationLabel(current, variant);
+  const integration: GraderIntegration = {
+    id: input.id?.trim() || crypto.randomUUID(),
+    label,
+    ...(variant ? { variant } : {}),
+    files: input.files ? { ...input.files } : {},
+    createdAt: new Date().toISOString(),
+  };
+  writeGraderIntegrations([...current, integration]);
+  return integration;
+}
+
+export function upsertGraderIntegrationFiles(
+  integrationId: string,
+  filesPatch: LinkedGraderVariantFiles,
+  options?: { label?: string; variant?: GraderVariant | null },
+): GraderIntegration | null {
+  const current = [...getGraderIntegrations()];
+  const index = current.findIndex((item) => item.id === integrationId);
+  if (index === -1) {
+    return null;
+  }
+  const existing = current[index];
+  if (!existing) {
+    return null;
+  }
+  const nextVariant = options?.variant ?? existing.variant;
+  const updated: GraderIntegration = {
+    ...existing,
+    ...(options?.label?.trim() ? { label: options.label.trim() } : {}),
+    ...(nextVariant ? { variant: nextVariant } : {}),
+    files: {
+      ...existing.files,
+      ...filesPatch,
+    },
+  };
+  current[index] = updated;
+  writeGraderIntegrations(current);
+  return updated;
+}
+
+export function renameGraderIntegration(integrationId: string, nextLabel: string): void {
+  const trimmed = nextLabel.trim();
+  if (!trimmed) {
+    return;
+  }
+  const current = [...getGraderIntegrations()];
+  const index = current.findIndex((item) => item.id === integrationId);
+  if (index === -1) {
+    return;
+  }
+  const existing = current[index];
+  if (!existing) {
+    return;
+  }
+  current[index] = {
+    ...existing,
+    label: trimmed,
+  };
+  writeGraderIntegrations(current);
+}
+
+export function removeGraderIntegration(integrationId: string): void {
+  const current = getGraderIntegrations();
+  const next = current.filter((item) => item.id !== integrationId);
+  if (next.length === current.length) {
+    return;
+  }
+  writeGraderIntegrations(next);
+}
+
+export function clearAllGraderIntegrations(): void {
+  writeGraderIntegrations([]);
+}
+
+// --- Compatibilidad con helpers existentes basados en variantes ---
+
+export function getLinkedGraderFiles(): LinkedGraderFilesMap {
+  getGraderIntegrations();
+  return cachedMap;
 }
 
 export function getLinkedGraderFile(
@@ -283,68 +527,96 @@ export function getLinkedGraderVariantFiles(variant: GraderVariant): LinkedGrade
   return getLinkedGraderFiles()[variant] ?? {};
 }
 
-export function countLinkedFilesForVariant(variantFiles?: LinkedGraderVariantFiles): number {
-  if (!variantFiles) {
-    return 0;
-  }
-  return GRADER_FILE_KINDS.filter((kind) => Boolean(variantFiles[kind])).length;
-}
-
-export function isGraderVariantReady(
-  variantFiles: LinkedGraderVariantFiles | undefined,
-): variantFiles is Required<LinkedGraderVariantFiles> {
-  return Boolean(variantFiles?.externalChanges && variantFiles.courses && variantFiles.grades);
-}
-
 export function getReadyGraderVariants(
   map: LinkedGraderFilesMap = getLinkedGraderFiles(),
 ): GraderVariant[] {
   return GRADER_VARIANTS.filter((variant) => isGraderVariantReady(map[variant]));
 }
 
-export function setLinkedGraderFile(file: Omit<LinkedGraderFile, "fileKind"> & {
-  fileKind?: GraderFileKind;
-}): void {
+export function setLinkedGraderFile(
+  file: Omit<LinkedGraderFile, "fileKind"> & {
+    variant: GraderVariant;
+    fileKind?: GraderFileKind;
+  },
+): void {
   const fileKind = file.fileKind ?? "externalChanges";
-  const current = getLinkedGraderFiles();
-  const variantFiles = current[file.variant] ?? {};
-  writeLinkedGraderFiles({
-    ...current,
-    [file.variant]: {
-      ...variantFiles,
-      [fileKind]: {
-        ...file,
-        fileKind,
+  const current = [...getGraderIntegrations()];
+  const index = current.findIndex(
+    (item) => item.variant === file.variant || item.id === file.variant,
+  );
+  const normalizedFile: LinkedGraderFile = {
+    ...file,
+    fileKind,
+  };
+  if (index >= 0) {
+    const existing = current[index];
+    if (existing) {
+      current[index] = {
+        ...existing,
+        variant: file.variant,
+        files: {
+          ...existing.files,
+          [fileKind]: normalizedFile,
+        },
+      };
+    }
+  } else {
+    current.push({
+      id: file.variant,
+      label: GRADER_TARGETS[file.variant].label,
+      variant: file.variant,
+      files: {
+        [fileKind]: normalizedFile,
       },
-    },
-  });
+      createdAt: file.linkedAt || new Date().toISOString(),
+    });
+  }
+  writeGraderIntegrations(current);
 }
 
 export function clearLinkedGraderFile(
   variant: GraderVariant,
   fileKind: GraderFileKind = "externalChanges",
 ): void {
-  const current = { ...getLinkedGraderFiles() };
-  const variantFiles = current[variant];
-  if (!variantFiles) {
+  const current = [...getGraderIntegrations()];
+  const index = current.findIndex((item) => item.variant === variant || item.id === variant);
+  if (index === -1) {
     return;
   }
-  const nextVariantFiles: LinkedGraderVariantFiles = { ...variantFiles };
-  delete nextVariantFiles[fileKind];
-  if (hasAnyLinkedFile(nextVariantFiles)) {
-    current[variant] = nextVariantFiles;
-  } else {
-    delete current[variant];
+  const existing = current[index];
+  if (!existing) {
+    return;
   }
-  writeLinkedGraderFiles(current);
+  const nextFiles: LinkedGraderVariantFiles = { ...existing.files };
+  delete nextFiles[fileKind];
+  if (hasAnyLinkedFile(nextFiles)) {
+    current[index] = { ...existing, files: nextFiles };
+  } else {
+    current.splice(index, 1);
+  }
+  writeGraderIntegrations(current);
 }
 
 export function replaceAllLinkedGraderFiles(next: LinkedGraderFilesMap): void {
-  writeLinkedGraderFiles(next);
+  const integrations: GraderIntegration[] = [];
+  for (const variant of GRADER_VARIANTS) {
+    const variantFiles = next[variant];
+    if (!variantFiles || !hasAnyLinkedFile(variantFiles)) {
+      continue;
+    }
+    integrations.push({
+      id: variant,
+      label: GRADER_TARGETS[variant].label,
+      variant,
+      files: variantFiles,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  writeGraderIntegrations(integrations);
 }
 
 export function clearAllLinkedGraderFiles(): void {
-  writeLinkedGraderFiles({});
+  clearAllGraderIntegrations();
 }
 
 export function useGraderLinkedFiles(): LinkedGraderFilesMap {

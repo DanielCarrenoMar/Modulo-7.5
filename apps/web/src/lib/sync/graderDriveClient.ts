@@ -7,6 +7,7 @@ import {
   isGraderVariantReady,
   type GraderFileKind,
   type GraderVariant,
+  type LinkedGraderFile,
   type LinkedGraderFilesMap,
   type LinkedGraderVariantFiles,
 } from "./graderService.ts";
@@ -40,7 +41,7 @@ function throwForDriveResponse(status: number, fileId: string, action: "leer" | 
   if (status === 403) {
     throw createGraderDriveError(
       "DRIVE_ACCESS_DENIED",
-      `Sin permiso para ${action} el archivo de Grader en Google Drive. Verifica tu sesión de Google.`,
+      `Sin permiso para ${action} el archivo vinculado en Google Drive. Vuelve a seleccionarlo en Google Picker.`,
       status,
     );
   }
@@ -61,15 +62,10 @@ function throwForDriveResponse(status: number, fileId: string, action: "leer" | 
 interface DriveFileMetadata {
   id?: string;
   name?: string;
-  mimeType?: string;
   parents?: string[];
 }
 
-interface DriveFilesListResponse {
-  files?: DriveFileMetadata[];
-}
-
-function matchGraderFileKind(fileName: string): GraderFileKind | null {
+export function matchGraderFileKind(fileName: string): GraderFileKind | null {
   const normalized = fileName.trim();
   for (const kind of GRADER_FILE_KINDS) {
     if (GRADER_FILE_SPECS[kind].fileName === normalized) {
@@ -77,38 +73,6 @@ function matchGraderFileKind(fileName: string): GraderFileKind | null {
     }
   }
   return null;
-}
-
-async function queryDriveFiles(
-  accessToken: string,
-  query: string,
-  fields: string,
-): Promise<DriveFileMetadata[]> {
-  const url = `${DRIVE_FILES_API_BASE}?q=${encodeURIComponent(query)}&fields=${encodeURIComponent(fields)}`;
-  const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      Accept: "application/json",
-    },
-  });
-  if (!response.ok) {
-    throwForDriveResponse(response.status, "query", "leer");
-  }
-  const data = (await response.json()) as DriveFilesListResponse;
-  return data.files ?? [];
-}
-
-async function findDriveFolderId(
-  accessToken: string,
-  folderName: string,
-  parentId?: string,
-): Promise<string | null> {
-  const escapedName = folderName.replaceAll("'", "\\'");
-  const parentClause = parentId ? ` and '${parentId}' in parents` : "";
-  const query = `name = '${escapedName}' and mimeType = 'application/vnd.google-apps.folder'${parentClause} and trashed = false`;
-  const files = await queryDriveFiles(accessToken, query, "files(id,name)");
-  return files[0]?.id ?? null;
 }
 
 async function fetchDriveFileMetadata(
@@ -163,94 +127,41 @@ async function resolveVariantFromParentId(
   return detected;
 }
 
-export interface GraderPickedClassificationResult {
-  linkedFiles: LinkedGraderFilesMap;
-  readyVariants: GraderVariant[];
+export interface GraderPickedGroup {
+  detectedVariant: GraderVariant | null;
+  files: LinkedGraderVariantFiles;
+  isComplete: boolean;
+}
+
+export interface GraderPickedGroupingResult {
+  groups: GraderPickedGroup[];
+  ignoredFileNames: string[];
+}
+
+interface InternalGroupBuilder {
+  key: string | null;
+  detectedVariant: GraderVariant | null;
+  files: LinkedGraderVariantFiles;
 }
 
 /**
- * Descubre automáticamente los archivos de Grader (`external_changes.json`,
- * `courses.json`, `grades.json`) en las carpetas de Google Drive de cada variante
- * usando únicamente la sesión activa de Google.
+ * Agrupa archivos seleccionados mediante Google Picker (scope `drive.file`)
+ * en una o más integraciones de Grader por nombre (`external_changes.json`,
+ * `courses.json`, `grades.json`) y carpeta padre cuando esté disponible.
  */
-export async function discoverGraderDriveFiles(): Promise<GraderPickedClassificationResult> {
-  const accessToken = await googleSession.requireAccessToken();
-  const linkedAt = new Date().toISOString();
-  const linkedFiles: LinkedGraderFilesMap = {};
-  const readyVariants: GraderVariant[] = [];
-
-  for (const variant of ["prod", "debug"] as const) {
-    const target = GRADER_TARGETS[variant];
-    const [rootFolderName, subFolderName = "data"] = target.folderPath.split("/");
-    if (!rootFolderName) {
-      continue;
-    }
-
-    const rootFolderId = await findDriveFolderId(accessToken, rootFolderName);
-    if (!rootFolderId) {
-      continue;
-    }
-
-    const dataFolderId = await findDriveFolderId(accessToken, subFolderName, rootFolderId);
-    if (!dataFolderId) {
-      continue;
-    }
-
-    const files = await queryDriveFiles(
-      accessToken,
-      `'${dataFolderId}' in parents and trashed = false`,
-      "files(id,name,mimeType)",
-    );
-
-    const variantFiles: LinkedGraderVariantFiles = {};
-    for (const file of files) {
-      if (!file.id || !file.name) {
-        continue;
-      }
-      const kind = matchGraderFileKind(file.name);
-      if (!kind) {
-        continue;
-      }
-      variantFiles[kind] = {
-        variant,
-        fileKind: kind,
-        fileId: file.id,
-        name: file.name,
-        mimeType: file.mimeType || "application/json",
-        folderPath: target.folderPath,
-        linkedAt,
-      };
-    }
-
-    if (isGraderVariantReady(variantFiles)) {
-      linkedFiles[variant] = variantFiles;
-      readyVariants.push(variant);
-    }
-  }
-
-  return { linkedFiles, readyVariants };
-}
-
-/**
- * Clasifica archivos seleccionados mediante Google Picker (scope `drive.file`)
- * por nombre (`external_changes.json`, `courses.json`, `grades.json`) y carpeta
- * padre para identificar automáticamente `prod` y/o `debug`.
- */
-export async function classifyPickedGraderFiles(
+export async function groupPickedGraderFiles(
   pickedFiles: readonly PickedDriveFile[],
-): Promise<GraderPickedClassificationResult> {
+): Promise<GraderPickedGroupingResult> {
   const accessToken = await googleSession.requireAccessToken();
   const linkedAt = new Date().toISOString();
   const parentVariantCache = new Map<string, GraderVariant | null>();
-
-  const groupedByKey = new Map<
-    string,
-    { detectedVariant: GraderVariant | null; files: Partial<Record<GraderFileKind, PickedDriveFile>> }
-  >();
+  const builders: InternalGroupBuilder[] = [];
+  const ignoredFileNames: string[] = [];
 
   for (const file of pickedFiles) {
     const kind = matchGraderFileKind(file.name);
     if (!kind) {
+      ignoredFileNames.push(file.name);
       continue;
     }
 
@@ -261,79 +172,78 @@ export async function classifyPickedGraderFiles(
       parentId,
       parentVariantCache,
     );
-    const groupKey = detectedVariant ? `variant:${detectedVariant}` : `parent:${parentId ?? "default"}`;
-    const existing = groupedByKey.get(groupKey) ?? {
-      detectedVariant,
-      files: {},
+
+    const groupKey = detectedVariant
+      ? `variant:${detectedVariant}`
+      : parentId
+        ? `parent:${parentId}`
+        : null;
+
+    let targetGroup =
+      (groupKey
+        ? builders.find((group) => group.key === groupKey && !group.files[kind])
+        : undefined) ??
+      builders.find((group) => !group.key && !group.files[kind]);
+
+    if (!targetGroup) {
+      targetGroup = {
+        key: groupKey,
+        detectedVariant,
+        files: {},
+      };
+      builders.push(targetGroup);
+    } else if (!targetGroup.detectedVariant && detectedVariant) {
+      targetGroup.detectedVariant = detectedVariant;
+    }
+
+    const linkedFile: LinkedGraderFile = {
+      ...(detectedVariant ? { variant: detectedVariant } : {}),
+      fileKind: kind,
+      fileId: file.id,
+      name: file.name,
+      mimeType: file.mimeType || "application/json",
+      ...(detectedVariant ? { folderPath: GRADER_TARGETS[detectedVariant].folderPath } : {}),
+      linkedAt,
     };
-    existing.files[kind] = file;
-    groupedByKey.set(groupKey, existing);
+
+    targetGroup.files[kind] = linkedFile;
   }
 
+  const groups: GraderPickedGroup[] = builders.map((builder) => ({
+    detectedVariant: builder.detectedVariant,
+    files: builder.files,
+    isComplete: isGraderVariantReady(builder.files),
+  }));
+
+  return { groups, ignoredFileNames };
+}
+
+export interface GraderPickedClassificationResult {
+  linkedFiles: LinkedGraderFilesMap;
+  readyVariants: GraderVariant[];
+}
+
+export async function classifyPickedGraderFiles(
+  pickedFiles: readonly PickedDriveFile[],
+): Promise<GraderPickedClassificationResult> {
+  const { groups } = await groupPickedGraderFiles(pickedFiles);
   const linkedFiles: LinkedGraderFilesMap = {};
   const readyVariants: GraderVariant[] = [];
-  const unassignedGroups: Array<Partial<Record<GraderFileKind, PickedDriveFile>>> = [];
+  const fallbackOrder: GraderVariant[] = ["prod", "debug"];
 
-  for (const group of groupedByKey.values()) {
-    const variantFiles: LinkedGraderVariantFiles = {};
-    const targetVariant = group.detectedVariant;
-
-    if (targetVariant) {
-      for (const kind of GRADER_FILE_KINDS) {
-        const file = group.files[kind];
-        if (!file) {
-          continue;
-        }
-        variantFiles[kind] = {
-          variant: targetVariant,
-          fileKind: kind,
-          fileId: file.id,
-          name: file.name,
-          mimeType: file.mimeType || "application/json",
-          folderPath: GRADER_TARGETS[targetVariant].folderPath,
-          linkedAt,
-        };
-      }
-      if (isGraderVariantReady(variantFiles)) {
-        linkedFiles[targetVariant] = variantFiles;
-        if (!readyVariants.includes(targetVariant)) {
-          readyVariants.push(targetVariant);
-        }
-      }
-    } else {
-      unassignedGroups.push(group.files);
+  for (const group of groups) {
+    if (!group.isComplete) {
+      continue;
     }
-  }
-
-  // Fallback compatible con drive.file cuando Google no permite leer la carpeta padre.
-  const fallbackOrder: GraderVariant[] = (["prod", "debug"] as const).filter(
-    (variant) => !linkedFiles[variant],
-  );
-  for (const groupFiles of unassignedGroups) {
-    const candidateVariant = fallbackOrder.shift();
-    if (!candidateVariant) {
-      break;
+    const targetVariant =
+      group.detectedVariant && !linkedFiles[group.detectedVariant]
+        ? group.detectedVariant
+        : fallbackOrder.find((variant) => !linkedFiles[variant]);
+    if (!targetVariant) {
+      continue;
     }
-    const variantFiles: LinkedGraderVariantFiles = {};
-    for (const kind of GRADER_FILE_KINDS) {
-      const file = groupFiles[kind];
-      if (!file) {
-        continue;
-      }
-      variantFiles[kind] = {
-        variant: candidateVariant,
-        fileKind: kind,
-        fileId: file.id,
-        name: file.name,
-        mimeType: file.mimeType || "application/json",
-        folderPath: GRADER_TARGETS[candidateVariant].folderPath,
-        linkedAt,
-      };
-    }
-    if (isGraderVariantReady(variantFiles)) {
-      linkedFiles[candidateVariant] = variantFiles;
-      readyVariants.push(candidateVariant);
-    }
+    linkedFiles[targetVariant] = group.files;
+    readyVariants.push(targetVariant);
   }
 
   return { linkedFiles, readyVariants };

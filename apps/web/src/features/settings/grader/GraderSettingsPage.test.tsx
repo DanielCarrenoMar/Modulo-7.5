@@ -8,7 +8,9 @@ import { createAppRoutes } from "../../../app/router.tsx";
 import { setStoredPat } from "../../../lib/auth/canvasSession.ts";
 import { authenticateWithPat } from "../../../test/helpers.ts";
 import {
+  getGraderIntegrations,
   getLinkedGraderFile,
+  getReadyGraderIntegrations,
   getReadyGraderVariants,
 } from "../../../lib/sync/graderService.ts";
 
@@ -21,18 +23,105 @@ function installActiveGoogleSession(): void {
       email: "student@ucab.edu.ve",
     }),
   );
+  // Confirm Grader works without Google Drive document duplication enabled.
+  localStorage.setItem("modulo7:google-drive-duplication-enabled", "false");
 }
 
-describe("Grader settings page with Google session-only integration", () => {
+function installMockPickerQueue(
+  responses: Array<Array<{ id: string; name: string; mimeType?: string }>>,
+  featuresEnabled: string[] = [],
+) {
+  let callIndex = 0;
+
+  class MockDocsView {
+    setIncludeFolders() {
+      return this;
+    }
+    setSelectFolderEnabled() {
+      return this;
+    }
+    setMimeTypes() {
+      return this;
+    }
+    setQuery() {
+      return this;
+    }
+    setMode() {
+      return this;
+    }
+  }
+
+  class MockPickerBuilder {
+    private callback:
+      | ((data: { action: string; docs?: Array<{ id: string; name: string; mimeType?: string }> }) => void)
+      | null = null;
+    addView() {
+      return this;
+    }
+    setOAuthToken() {
+      return this;
+    }
+    setDeveloperKey() {
+      return this;
+    }
+    setAppId() {
+      return this;
+    }
+    setTitle() {
+      return this;
+    }
+    enableFeature(feature: string) {
+      featuresEnabled.push(feature);
+      return this;
+    }
+    setCallback(
+      cb: (data: {
+        action: string;
+        docs?: Array<{ id: string; name: string; mimeType?: string }>;
+      }) => void,
+    ) {
+      this.callback = cb;
+      return this;
+    }
+    build() {
+      return {
+        setVisible: (visible: boolean) => {
+          if (visible && this.callback) {
+            const docs = responses[callIndex] ?? [];
+            callIndex += 1;
+            this.callback({ action: "picked", docs });
+          }
+        },
+      };
+    }
+  }
+
+  window.google = {
+    picker: {
+      ViewId: { DOCS: "docs" },
+      DocsViewMode: { LIST: "list" },
+      Action: { PICKED: "picked", CANCEL: "cancel" },
+      Feature: { NAV_HIDDEN: "nav_hidden", MULTISELECT_ENABLED: "multiselect_enabled" },
+      DocsView: MockDocsView,
+      PickerBuilder: MockPickerBuilder,
+    },
+  };
+}
+
+describe("Grader settings page with multi-integration 3-file grouping", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+    delete window.google;
+    delete window.gapi;
+    localStorage.removeItem("modulo7:grader-integrations");
     localStorage.removeItem("modulo7:grader-linked-files");
     localStorage.removeItem("modulo7:grader-sync-config");
     localStorage.removeItem("modulo7:google-drive-session");
+    localStorage.removeItem("modulo7:google-drive-duplication-enabled");
   });
 
-  it("prompts for Google sign-in and hides sync options when Google session is inactive", async () => {
+  it("prompts for Google sign-in and hides integrations and sync options when Google session is inactive", async () => {
     const user = userEvent.setup();
     await authenticateWithPat(user);
 
@@ -45,38 +134,22 @@ describe("Grader settings page with Google session-only integration", () => {
     expect(
       screen.getByRole("button", { name: "Iniciar sesión con Google" }),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("switch", { name: "Activar conexión con Grader" }),
-    ).not.toBeInTheDocument();
     expect(screen.queryByText("Opciones de sincronización")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("switch", { name: "Sincronizar materias con Grader" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("switch", { name: "Sincronizar evaluaciones con Grader" }),
-    ).not.toBeInTheDocument();
   });
 
-  it("enables sync options immediately when Google session is active without picking files", async () => {
+  it("blocks syncing until all 3 required files of an integration are selected, even with Google session active", async () => {
+    vi.stubEnv("VITE_GOOGLE_API_KEY", "AIzaMockPickerKey");
     installActiveGoogleSession();
-
-    const user = userEvent.setup();
-    await authenticateWithPat(user);
-    await user.click(screen.getByRole("link", { name: /ajustes/i }));
-    await user.click(await screen.findByRole("link", { name: /grader/i }));
-
-    expect(
-      screen.getByText(/Sesión de Google activa \(student@ucab\.edu\.ve\)/i),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Activa")).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "Sincronizar materias con Grader" })).toBeEnabled();
-    expect(
-      screen.getByRole("switch", { name: "Sincronizar evaluaciones con Grader" }),
-    ).toBeEnabled();
-  });
-
-  it("shows a message when Drive discovery finds no Grader sync folder", async () => {
-    installActiveGoogleSession();
+    installMockPickerQueue([
+      [
+        { id: "p-ext", name: "external_changes.json", mimeType: "application/json" },
+        { id: "p-courses", name: "courses.json", mimeType: "application/json" },
+      ],
+      [{ id: "p-grades", name: "grades.json", mimeType: "application/json" }],
+    ]);
 
     const user = userEvent.setup();
     await authenticateWithPat(user);
@@ -84,16 +157,89 @@ describe("Grader settings page with Google session-only integration", () => {
     await user.click(await screen.findByRole("link", { name: /grader/i }));
 
     vi.spyOn(globalThis, "fetch").mockImplementation(() =>
-      Promise.resolve(new Response(JSON.stringify({ files: [] }), { status: 200 })),
+      Promise.resolve(new Response("Forbidden", { status: 403 })),
     );
 
-    await user.click(screen.getByRole("button", { name: "Sincronizar materias ahora" }));
+    // Initially 0 integrations -> switches disabled
+    expect(screen.getByRole("switch", { name: "Sincronizar materias con Grader" })).toBeDisabled();
+    expect(
+      screen.getByRole("switch", { name: "Sincronizar evaluaciones con Grader" }),
+    ).toBeDisabled();
 
-    const messages = await screen.findAllByText(
-      "Primero tienes que activar la opción de sincronización con Google Drive en Grader.",
+    // Select only 2 of 3 files -> creates incomplete integration, sync still disabled
+    await user.click(screen.getByRole("button", { name: "Agregar integración con Grader" }));
+    expect(await screen.findByText("Incompleta (2/3)")).toBeInTheDocument();
+    expect(getReadyGraderIntegrations()).toHaveLength(0);
+    expect(screen.getByRole("switch", { name: "Sincronizar materias con Grader" })).toBeDisabled();
+
+    // Pick the missing 3rd file -> integration becomes 3/3 and sync switches enable
+    await user.click(screen.getByRole("button", { name: "Seleccionar grades.json" }));
+    expect(await screen.findByText("Lista (3/3)")).toBeInTheDocument();
+    expect(getReadyGraderIntegrations()).toHaveLength(1);
+    expect(screen.getByRole("switch", { name: "Sincronizar materias con Grader" })).toBeEnabled();
+    expect(
+      screen.getByRole("switch", { name: "Sincronizar evaluaciones con Grader" }),
+    ).toBeEnabled();
+  });
+
+  it("allows adding a second 3-file Grader integration (e.g. Grader Debug) so both sync together", async () => {
+    vi.stubEnv("VITE_GOOGLE_API_KEY", "AIzaMockPickerKey");
+    installActiveGoogleSession();
+    const featuresEnabled: string[] = [];
+    installMockPickerQueue(
+      [
+        [
+          { id: "main-ext", name: "external_changes.json", mimeType: "application/json" },
+          { id: "main-courses", name: "courses.json", mimeType: "application/json" },
+          { id: "main-grades", name: "grades.json", mimeType: "application/json" },
+        ],
+        [
+          { id: "dbg-ext", name: "external_changes.json", mimeType: "application/json" },
+          { id: "dbg-courses", name: "courses.json", mimeType: "application/json" },
+          { id: "dbg-grades", name: "grades.json", mimeType: "application/json" },
+        ],
+      ],
+      featuresEnabled,
     );
-    expect(messages.length).toBeGreaterThanOrEqual(1);
-    expect(getReadyGraderVariants()).toEqual([]);
+
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(await screen.findByRole("link", { name: /grader/i }));
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      Promise.resolve(new Response("Forbidden", { status: 403 })),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Agregar integración con Grader" }));
+    await waitFor(() => {
+      expect(getReadyGraderIntegrations()).toHaveLength(1);
+    });
+
+    await user.click(screen.getByRole("button", { name: "Agregar otra integración" }));
+    await waitFor(() => {
+      expect(getReadyGraderIntegrations()).toHaveLength(2);
+    });
+
+    expect(featuresEnabled).toContain("multiselect_enabled");
+    expect(screen.getByText("2 listas")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Renombrar Grader" })).toBeInTheDocument();
+    expect(screen.getByText("Grader 2")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Las sincronizaciones se ejecutan a la vez sobre \(2\): Grader y Grader 2/i),
+    ).toBeInTheDocument();
+
+    // Rename second integration to "Grader Debug"
+    await user.click(screen.getByRole("button", { name: "Renombrar Grader 2" }));
+    const input = screen.getByRole("textbox", { name: "Nombre de la integración" });
+    await user.clear(input);
+    await user.type(input, "Grader Debug");
+    await user.click(screen.getByRole("button", { name: "Guardar nombre" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Renombrar Grader Debug" }),
+    ).toBeInTheDocument();
+    expect(getGraderIntegrations().map((item) => item.label)).toEqual(["Grader", "Grader Debug"]);
   });
 
   it("migrates legacy single-file localStorage shape to externalChanges slot", () => {
@@ -117,6 +263,7 @@ describe("Grader settings page with Google session-only integration", () => {
       fileId: "legacy-id",
     });
     expect(getReadyGraderVariants()).toEqual([]);
+    expect(getReadyGraderIntegrations()).toHaveLength(0);
   });
 
   it("always navigates back to /settings when clicking Back, ignoring history", async () => {

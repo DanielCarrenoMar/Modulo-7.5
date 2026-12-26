@@ -10,30 +10,25 @@ import {
   type GraderGradesShardData,
   type SkippedOverWeightEvaluation,
 } from "@modulo7/shared";
+import { googleSession } from "../auth/googleSession.ts";
 import { getStoredFavoriteCourses } from "./db.ts";
+import { readGraderJsonFile, writeGraderJsonFile } from "./graderDriveClient.ts";
 import {
-  discoverGraderDriveFiles,
-  readGraderJsonFile,
-  writeGraderJsonFile,
-} from "./graderDriveClient.ts";
-import {
-  getLinkedGraderFiles,
-  getReadyGraderVariants,
-  GRADER_TARGETS,
-  isGraderVariantReady,
-  replaceAllLinkedGraderFiles,
+  getReadyGraderIntegrations,
   updateGraderSyncConfig,
   type GraderVariant,
-  type LinkedGraderFilesMap,
 } from "./graderService.ts";
 import { localCalendarRepository } from "./localCalendarRepository.ts";
 
 export interface GraderVariantSyncError {
-  variant: GraderVariant;
+  integrationId: string;
+  label: string;
+  variant?: GraderVariant;
   message: string;
 }
 
 export interface GraderCoursesSyncSummary {
+  integrationsSynced: string[];
   variantsSynced: GraderVariant[];
   createdCount: number;
   skippedCount: number;
@@ -41,6 +36,7 @@ export interface GraderCoursesSyncSummary {
 }
 
 export interface GraderEvaluationsSyncSummary {
+  integrationsSynced: string[];
   variantsSynced: GraderVariant[];
   coursesCreatedCount: number;
   createdCount: number;
@@ -58,54 +54,30 @@ function getErrorMessage(error: unknown): string {
   return "Error desconocido al sincronizar con Grader.";
 }
 
-async function resolveReadyGraderFiles(): Promise<{
-  linkedMap: LinkedGraderFilesMap;
-  readyVariants: GraderVariant[];
-}> {
-  const cachedMap = getLinkedGraderFiles();
-  const cachedVariants = getReadyGraderVariants(cachedMap);
-  if (cachedVariants.length > 0) {
-    return { linkedMap: cachedMap, readyVariants: cachedVariants };
-  }
-
-  const discovered = await discoverGraderDriveFiles();
-  if (discovered.readyVariants.length > 0) {
-    replaceAllLinkedGraderFiles(discovered.linkedFiles);
-  }
-  return {
-    linkedMap: discovered.linkedFiles,
-    readyVariants: discovered.readyVariants,
-  };
-}
-
 export async function syncCurrentCoursesToGrader(
   currentCourses?: readonly CanvasCourse[],
 ): Promise<GraderCoursesSyncSummary> {
-  const { linkedMap, readyVariants } = await resolveReadyGraderFiles();
+  const readyIntegrations = getReadyGraderIntegrations();
   const summary: GraderCoursesSyncSummary = {
+    integrationsSynced: [],
     variantsSynced: [],
     createdCount: 0,
     skippedCount: 0,
     errors: [],
   };
 
-  if (readyVariants.length === 0) {
+  if (readyIntegrations.length === 0 || !googleSession.getStored()) {
     return summary;
   }
 
   const courses = currentCourses ?? (await getStoredFavoriteCourses());
   const nowMillis = Date.now();
 
-  for (const variant of readyVariants) {
-    const variantFiles = linkedMap[variant];
-    if (!isGraderVariantReady(variantFiles)) {
-      continue;
-    }
-
+  for (const integration of readyIntegrations) {
     try {
       const [coursesShard, externalChanges] = await Promise.all([
-        readGraderJsonFile<GraderCoursesShardData>(variantFiles.courses.fileId),
-        readGraderJsonFile<GraderExternalChangesFile>(variantFiles.externalChanges.fileId),
+        readGraderJsonFile<GraderCoursesShardData>(integration.files.courses.fileId),
+        readGraderJsonFile<GraderExternalChangesFile>(integration.files.externalChanges.fileId),
       ]);
 
       const plan = planGraderCoursesSync({
@@ -116,21 +88,29 @@ export async function syncCurrentCoursesToGrader(
       });
 
       if (plan.coursesToCreate.length > 0) {
-        await writeGraderJsonFile(variantFiles.externalChanges.fileId, plan.nextExternalChanges);
+        await writeGraderJsonFile(
+          integration.files.externalChanges.fileId,
+          plan.nextExternalChanges,
+        );
       }
 
-      summary.variantsSynced.push(variant);
+      summary.integrationsSynced.push(integration.id);
+      if (integration.variant) {
+        summary.variantsSynced.push(integration.variant);
+      }
       summary.createdCount += plan.coursesToCreate.length;
       summary.skippedCount += plan.skippedCount;
     } catch (error) {
       summary.errors.push({
-        variant,
-        message: `${GRADER_TARGETS[variant].label}: ${getErrorMessage(error)}`,
+        integrationId: integration.id,
+        label: integration.label,
+        ...(integration.variant ? { variant: integration.variant } : {}),
+        message: `${integration.label}: ${getErrorMessage(error)}`,
       });
     }
   }
 
-  if (summary.variantsSynced.length > 0) {
+  if (summary.integrationsSynced.length > 0) {
     updateGraderSyncConfig({ lastCoursesSyncAt: new Date(nowMillis).toISOString() });
   }
 
@@ -145,8 +125,9 @@ export interface SyncEvaluationsToGraderOptions {
 export async function syncEvaluationsToGrader(
   options: SyncEvaluationsToGraderOptions = {},
 ): Promise<GraderEvaluationsSyncSummary> {
-  const { linkedMap, readyVariants } = await resolveReadyGraderFiles();
+  const readyIntegrations = getReadyGraderIntegrations();
   const summary: GraderEvaluationsSyncSummary = {
+    integrationsSynced: [],
     variantsSynced: [],
     coursesCreatedCount: 0,
     createdCount: 0,
@@ -157,7 +138,7 @@ export async function syncEvaluationsToGrader(
     errors: [],
   };
 
-  if (readyVariants.length === 0) {
+  if (readyIntegrations.length === 0 || !googleSession.getStored()) {
     return summary;
   }
 
@@ -170,17 +151,12 @@ export async function syncEvaluationsToGrader(
   const nowMillis = Date.now();
   const seenOverWeightIds = new Set<string>();
 
-  for (const variant of readyVariants) {
-    const variantFiles = linkedMap[variant];
-    if (!isGraderVariantReady(variantFiles)) {
-      continue;
-    }
-
+  for (const integration of readyIntegrations) {
     try {
       const [coursesShard, gradesShard, externalChanges] = await Promise.all([
-        readGraderJsonFile<GraderCoursesShardData>(variantFiles.courses.fileId),
-        readGraderJsonFile<GraderGradesShardData>(variantFiles.grades.fileId),
-        readGraderJsonFile<GraderExternalChangesFile>(variantFiles.externalChanges.fileId),
+        readGraderJsonFile<GraderCoursesShardData>(integration.files.courses.fileId),
+        readGraderJsonFile<GraderGradesShardData>(integration.files.grades.fileId),
+        readGraderJsonFile<GraderExternalChangesFile>(integration.files.externalChanges.fileId),
       ]);
 
       const plan = planGraderEvaluationsSync({
@@ -198,10 +174,16 @@ export async function syncEvaluationsToGrader(
         plan.evaluationsToUpdate.length > 0;
 
       if (hasWrites) {
-        await writeGraderJsonFile(variantFiles.externalChanges.fileId, plan.nextExternalChanges);
+        await writeGraderJsonFile(
+          integration.files.externalChanges.fileId,
+          plan.nextExternalChanges,
+        );
       }
 
-      summary.variantsSynced.push(variant);
+      summary.integrationsSynced.push(integration.id);
+      if (integration.variant) {
+        summary.variantsSynced.push(integration.variant);
+      }
       summary.coursesCreatedCount += plan.coursesToCreate.length;
       summary.createdCount += plan.evaluationsToCreate.length;
       summary.updatedCount += plan.evaluationsToUpdate.length;
@@ -216,13 +198,15 @@ export async function syncEvaluationsToGrader(
       }
     } catch (error) {
       summary.errors.push({
-        variant,
-        message: `${GRADER_TARGETS[variant].label}: ${getErrorMessage(error)}`,
+        integrationId: integration.id,
+        label: integration.label,
+        ...(integration.variant ? { variant: integration.variant } : {}),
+        message: `${integration.label}: ${getErrorMessage(error)}`,
       });
     }
   }
 
-  if (summary.variantsSynced.length > 0) {
+  if (summary.integrationsSynced.length > 0) {
     updateGraderSyncConfig({ lastEvaluationsSyncAt: new Date(nowMillis).toISOString() });
   }
 

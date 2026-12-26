@@ -20,7 +20,11 @@ import { useNavigate } from "react-router";
 import { useAiProviderConfig } from "../../lib/domain/aiConfig.ts";
 import { AI_PROVIDER_CATALOG, getReasoningEffortLabel } from "../../lib/domain/aiModels.ts";
 import { useGoogleSession } from "../../lib/auth/googleSession.ts";
-import { useGraderSyncConfig } from "../../lib/sync/graderService.ts";
+import {
+  getReadyGraderIntegrations,
+  useGraderIntegrations,
+  useGraderSyncConfig,
+} from "../../lib/sync/graderService.ts";
 import { GraderLogo } from "../../component/GraderLogo.tsx";
 import { useMcpBridgeConfig } from "../../lib/mcp/mcpBridge.ts";
 import { SCHEDULE_QUERY_KEY, syncScheduleWithWorker } from "../schedule/scheduleSync.ts";
@@ -104,24 +108,26 @@ export function SettingsPage() {
   const lastSyncedAt = useLastSyncedAt();
   const aiProviderConfig = useAiProviderConfig();
   const googleDriveSession = useGoogleSession();
+  const graderIntegrations = useGraderIntegrations();
+  const graderReadyIntegrations = getReadyGraderIntegrations(graderIntegrations);
   const graderSyncConfig = useGraderSyncConfig();
   const isGoogleActive = googleDriveSession !== null;
   const hasGraderSyncEnabled =
     graderSyncConfig.syncCoursesEnabled || graderSyncConfig.syncEvaluationsEnabled;
   const graderStatusValue = !isGoogleActive
     ? "Inactiva"
-    : hasGraderSyncEnabled
-      ? "Activa"
-      : "Disponible";
+    : graderReadyIntegrations.length > 0
+      ? `${graderReadyIntegrations.length} lista${graderReadyIntegrations.length > 1 ? "s" : ""}`
+      : graderIntegrations.length > 0
+        ? "Incompleta"
+        : "Sin configurar";
   const graderSubtitle = !isGoogleActive
     ? "Requiere cuenta de Google iniciada"
-    : graderSyncConfig.syncCoursesEnabled && graderSyncConfig.syncEvaluationsEnabled
-      ? "Sincronizando materias y evaluaciones"
-      : graderSyncConfig.syncCoursesEnabled
-        ? "Sincronizando materias"
-        : graderSyncConfig.syncEvaluationsEnabled
-          ? "Sincronizando evaluaciones"
-          : "Cuenta de Google conectada";
+    : graderReadyIntegrations.length > 0
+      ? `${hasGraderSyncEnabled ? "Sincronizando" : "Listas"}: ${graderReadyIntegrations.map((item) => item.label).join(", ")}`
+      : graderIntegrations.length > 0
+        ? "Faltan archivos por seleccionar"
+        : "Agrega los 3 JSON de Grader";
   const mcpBridgeConfig = useMcpBridgeConfig();
 
   const [serverUpdatedAt, setServerUpdatedAt] = useState<string | null>(null);
