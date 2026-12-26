@@ -10,15 +10,15 @@ import {
   type GraderGradesShardData,
   type SkippedOverWeightEvaluation,
 } from "@modulo7/shared";
-import { googleSession } from "../auth/googleSession.ts";
-import { getStoredFavoriteCourses } from "./db.ts";
+import { googleSession } from "../../auth/googleSession.ts";
+import { getStoredFavoriteCourses } from "../../sync/db.ts";
 import { readGraderJsonFile, writeGraderJsonFile } from "./graderDriveClient.ts";
 import {
   getReadyGraderIntegrations,
   updateGraderSyncConfig,
   type GraderVariant,
 } from "./graderService.ts";
-import { localCalendarRepository } from "./localCalendarRepository.ts";
+import { localCalendarRepository } from "../../sync/localCalendarRepository.ts";
 
 export interface GraderVariantSyncError {
   integrationId: string;

@@ -42,7 +42,7 @@ import {
   hasGoogleScope,
   useGoogleSession,
 } from "../../lib/auth/googleSession.ts";
-import { driveRepository } from "../../lib/sync/driveRepository.ts";
+import { driveRepository } from "../../lib/external/drive/driveRepository.ts";
 import { notebookRepository, type CreateGeminiNotebookResult } from "./notebookRepository.ts";
 import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
 import { getStoredFileBlob, getStoredFilesForCourses } from "../../lib/sync/db.ts";

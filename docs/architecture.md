@@ -69,7 +69,8 @@ apps/web/src/
 ├── lib/                         # Infraestructura transversal del cliente (agrupada por responsabilidad)
 │   ├── auth/                    # Sesiones y credenciales (Canvas PAT, Google Drive, MCP)
 │   ├── canvas/                  # Cliente Canvas API, queries TanStack, scheduler, errores y caché
-│   ├── sync/                    # Motor local-first: IndexedDB (db.ts), localStorage, sync offline/remota, calendario y Drive
+│   ├── sync/                    # Motor local-first: IndexedDB (db.ts), localStorage, sync offline/remota y calendario
+│   ├── external/                # Integraciones con servicios externos agrupadas por carpeta (drive/, grader/)
 │   ├── platform/                # Capacidades de dispositivo y runtime (PWA/conectividad, chunk recovery, Push, App Updates, deviceService)
 │   ├── mcp/                     # Integración con puente MCP y documento activo
 │   ├── ui/                      # Preferencias, tema/paletas, toasts, sanitización HTML y parser Markdown

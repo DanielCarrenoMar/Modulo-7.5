@@ -44,8 +44,8 @@ import {
   setCustomCalendarEventsCache,
   setDeletedCalendarEventUidsCache,
 } from "../../lib/sync/calendarSyncService.ts";
-import { driveRepository } from "../../lib/sync/driveRepository.ts";
-import { useGoogleDriveDuplicationEnabled } from "../../lib/sync/driveService.ts";
+import { driveRepository } from "../../lib/external/drive/driveRepository.ts";
+import { useGoogleDriveDuplicationEnabled } from "../../lib/external/drive/driveService.ts";
 import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import {
   cancelInFlightAutoOfflineSync,

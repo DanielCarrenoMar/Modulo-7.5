@@ -12,8 +12,8 @@ import {
 import { getStoredPat } from "../../../lib/auth/canvasSession.ts";
 import { localCalendarRepository } from "../../../lib/sync/localCalendarRepository.ts";
 import { saveCustomCalendarEvents } from "../../../lib/sync/calendarSyncService.ts";
-import { getGraderSyncConfig } from "../../../lib/sync/graderService.ts";
-import { syncEvaluationsToGrader } from "../../../lib/sync/graderSyncService.ts";
+import { getGraderSyncConfig } from "../../../lib/external/grader/graderService.ts";
+import { syncEvaluationsToGrader } from "../../../lib/external/grader/graderSyncService.ts";
 import {
   getStoredCourseFrontPage,
   getStoredFileBlob,

@@ -1,5 +1,5 @@
-import { googleSession, GoogleSessionExpiredError } from "../auth/googleSession.ts";
-import type { PickedDriveFile } from "./googlePicker.ts";
+import { googleSession, GoogleSessionExpiredError } from "../../auth/googleSession.ts";
+import type { PickedDriveFile } from "../drive/googlePicker.ts";
 import {
   GRADER_FILE_KINDS,
   GRADER_FILE_SPECS,

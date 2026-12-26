@@ -24,7 +24,7 @@ import {
   getReadyGraderIntegrations,
   useGraderIntegrations,
   useGraderSyncConfig,
-} from "../../lib/sync/graderService.ts";
+} from "../../lib/external/grader/graderService.ts";
 import { GraderLogo } from "../../component/GraderLogo.tsx";
 import { useMcpBridgeConfig } from "../../lib/mcp/mcpBridge.ts";
 import { SCHEDULE_QUERY_KEY, syncScheduleWithWorker } from "../schedule/scheduleSync.ts";

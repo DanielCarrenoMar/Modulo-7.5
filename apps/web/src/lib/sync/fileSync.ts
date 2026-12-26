@@ -2,7 +2,7 @@ import type { CanvasFile, CanvasModule } from "@modulo7/shared";
 import { createCanvasRepository } from "../canvas/canvasRepository.ts";
 import { isCanvasApiError } from "../canvas/errors.ts";
 import { runWithConcurrency, type CanvasRequestPriority } from "../canvas/requestScheduler.ts";
-import { driveRepository } from "./driveRepository.ts";
+import { driveRepository } from "../external/drive/driveRepository.ts";
 import {
   finishDownloadProgress,
   startDownloadProgress,

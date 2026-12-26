@@ -31,8 +31,8 @@ import {
   updateDevicePreferences,
 } from "../../lib/ui/preferences/preferencesService.ts";
 import { toast } from "../../lib/ui/toast/toastStore.ts";
-import { getGraderSyncConfig } from "../../lib/sync/graderService.ts";
-import { syncCurrentCoursesToGrader } from "../../lib/sync/graderSyncService.ts";
+import { getGraderSyncConfig } from "../../lib/external/grader/graderService.ts";
+import { syncCurrentCoursesToGrader } from "../../lib/external/grader/graderSyncService.ts";
 
 export interface ToggleFavoriteCourseVariables {
   course: CanvasCourse;

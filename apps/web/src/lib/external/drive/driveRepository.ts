@@ -1,19 +1,19 @@
 import type { CanvasCourse, CanvasFile } from "@modulo7/shared";
-import { createCanvasRepository } from "../canvas/canvasRepository.ts";
-import { googleSession } from "../auth/googleSession.ts";
+import { createCanvasRepository } from "../../canvas/canvasRepository.ts";
+import { googleSession } from "../../auth/googleSession.ts";
 import {
   finishDownloadProgress,
   getNavigatorOnline,
   isCellularConnection,
   startDownloadProgress,
-} from "../platform/connectivity.ts";
+} from "../../platform/connectivity.ts";
 import {
   getStoredCourseFiles,
   getStoredFavoriteCourses,
   getStoredFileBlob,
   onDatabaseReset,
-} from "./db.ts";
-import { getStoredOfflineSyncOnCellular } from "../ui/preferences/preferencesStore.ts";
+} from "../../sync/db.ts";
+import { getStoredOfflineSyncOnCellular } from "../../ui/preferences/preferencesStore.ts";
 import {
   getStoredGoogleDriveDuplicationEnabled,
   getStoredGoogleDriveLimitMb,

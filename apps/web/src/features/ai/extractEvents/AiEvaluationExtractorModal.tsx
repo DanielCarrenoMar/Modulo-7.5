@@ -15,8 +15,8 @@ import { useScheduleData } from "../../schedule/scheduleService.ts";
 import { getStoredPat } from "../../../lib/auth/canvasSession.ts";
 import { getStoredPushPreferences } from "../../../lib/ui/preferences/preferencesStore.ts";
 import { saveCustomCalendarEvents } from "../../../lib/sync/calendarSyncService.ts";
-import { getGraderSyncConfig } from "../../../lib/sync/graderService.ts";
-import { syncEvaluationsToGrader } from "../../../lib/sync/graderSyncService.ts";
+import { getGraderSyncConfig } from "../../../lib/external/grader/graderService.ts";
+import { syncEvaluationsToGrader } from "../../../lib/external/grader/graderSyncService.ts";
 import { Card } from "../../../component/Card.tsx";
 import { FileItemRow } from "../../../component/FileItemRow.tsx";
 

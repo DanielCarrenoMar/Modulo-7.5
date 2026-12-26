@@ -3,13 +3,13 @@ import { PageLayout } from "../../../app/layout/PageLayout.tsx";
 import { useSearchParams } from "react-router";
 import { toast } from "../../../lib/ui/toast/toastStore.ts";
 import { googleSession, useGoogleSession } from "../../../lib/auth/googleSession.ts";
-import { driveRepository } from "../../../lib/sync/driveRepository.ts";
+import { driveRepository } from "../../../lib/external/drive/driveRepository.ts";
 import {
   setStoredGoogleDriveDuplicationEnabled,
   setStoredGoogleDriveLimitMb,
   useGoogleDriveDuplicationEnabled,
   useGoogleDriveLimitMb,
-} from "../../../lib/sync/driveService.ts";
+} from "../../../lib/external/drive/driveService.ts";
 import { usePat } from "../../../lib/auth/canvasSession.ts";
 import { Card } from "../../../component/Card.tsx";
 

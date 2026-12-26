@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
-import { GoogleSessionExpiredError, googleSession } from "../auth/googleSession.ts";
-import { mswServer } from "../../test/msw.ts";
+import { GoogleSessionExpiredError, googleSession } from "../../auth/googleSession.ts";
+import { mswServer } from "../../../test/msw.ts";
 import { driveRepository } from "./driveRepository.ts";
 
 describe("exportCourseToNotebook Drive sync format and deduplication", () => {
