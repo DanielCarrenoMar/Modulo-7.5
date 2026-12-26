@@ -148,90 +148,91 @@ export function GoogleDriveSettingsPage() {
       title="Servicios de Google"
       isSubmodule
       backTo="/settings"
+      forceBackTo
       contentWidth="narrow"
     >
       <div className="space-y-4">
-      <Card className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-bold text-[var(--text-primary)]">Cuenta de Google</h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              {isSessionActive ? "Sesión activa" : "Sesión inactiva"}
-              {session?.email ? ` (${session.email})` : ""}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-              Conecta tu cuenta de Google para usar Gemini Notebook y Google Drive.
-            </p>
-          </div>
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">Cuenta de Google</h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                {isSessionActive ? "Sesión activa" : "Sesión inactiva"}
+                {session?.email ? ` (${session.email})` : ""}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                Conecta tu cuenta de Google para usar Gemini Notebook y Google Drive.
+              </p>
+            </div>
 
-          {isSessionActive ? (
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
-            >
-              Cerrar sesión
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={isStartingAuth || isCompletingAuth}
-              onClick={() => {
-                void handleStartLogin();
-              }}
-              className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
-            >
-              {isCompletingAuth ? "Conectando..." : "Iniciar sesión con Google"}
-            </button>
-          )}
-        </div>
-      </Card>
-
-      <Card className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <label
-              htmlFor="drive-duplication-switch"
-              className="block cursor-pointer text-sm font-semibold text-[var(--text-primary)]"
-            >
-              Duplicar documentos en Google Drive
-            </label>
+            {isSessionActive ? (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+              >
+                Cerrar sesión
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isStartingAuth || isCompletingAuth}
+                onClick={() => {
+                  void handleStartLogin();
+                }}
+                className="rounded-xl bg-[var(--brand-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
+              >
+                {isCompletingAuth ? "Conectando..." : "Iniciar sesión con Google"}
+              </button>
+            )}
           </div>
-          <button
-            id="drive-duplication-switch"
-            type="button"
-            role="switch"
-            aria-checked={duplicationEnabled}
-            aria-label="Duplicar documentos en Google Drive"
-            onClick={handleToggleDuplication}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
-              duplicationEnabled ? "bg-[var(--brand-primary)]" : "bg-[var(--surface-border)]"
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition ${
-                duplicationEnabled ? "translate-x-6" : "translate-x-1"
+        </Card>
+
+        <Card className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <label
+                htmlFor="drive-duplication-switch"
+                className="block cursor-pointer text-sm font-semibold text-[var(--text-primary)]"
+              >
+                Duplicar documentos en Google Drive
+              </label>
+            </div>
+            <button
+              id="drive-duplication-switch"
+              type="button"
+              role="switch"
+              aria-checked={duplicationEnabled}
+              aria-label="Duplicar documentos en Google Drive"
+              onClick={handleToggleDuplication}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
+                duplicationEnabled ? "bg-[var(--brand-primary)]" : "bg-[var(--surface-border)]"
               }`}
-            />
-          </button>
-        </div>
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition ${
+                  duplicationEnabled ? "translate-x-6" : "translate-x-1"
+                }`}
+              />
+            </button>
+          </div>
 
-        <label className="block space-y-1 text-xs font-medium text-[var(--text-secondary)]">
-          <span>Límite máximo por archivo en Google Drive (MB)</span>
-          <input
-            type="number"
-            min={0}
-            step={1}
-            value={driveLimitMb}
-            onChange={(e) => {
-              setStoredGoogleDriveLimitMb(Number(e.target.value));
-            }}
-            className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-primary)]"
-          />
-        </label>
-      </Card>
-    </div>
+          <label className="block space-y-1 text-xs font-medium text-[var(--text-secondary)]">
+            <span>Límite máximo por archivo en Google Drive (MB)</span>
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={driveLimitMb}
+              onChange={(e) => {
+                setStoredGoogleDriveLimitMb(Number(e.target.value));
+              }}
+              className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-input)] px-3 py-2 text-sm text-[var(--text-primary)]"
+            />
+          </label>
+        </Card>
+      </div>
     </PageLayout>
   );
 }
