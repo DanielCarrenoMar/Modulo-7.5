@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.tsx";
 import { authenticateWithPat } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
@@ -132,5 +132,48 @@ describe("S4: Custom calendar events and manual event creation in CalendarEventD
     expect(await screen.findByText("Defensa de Proyecto")).toBeInTheDocument();
     expect(screen.getByText(/Mié 16 dic\s*•\s*2:30 PM/i)).toBeInTheDocument();
     expect(screen.queryByText(/vence:/i)).not.toBeInTheDocument();
+  });
+
+  it("renders the create-event icon button to the left of 'Eventos extraídos' on desktop and hides the mobile FAB", async () => {
+    const user = userEvent.setup();
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      configurable: true,
+      value: vi.fn<(query: string) => MediaQueryList>((query: string) => ({
+        matches: query.includes("min-width: 1024px"),
+        media: query,
+        onchange: null,
+        addListener: vi.fn<() => void>(),
+        removeListener: vi.fn<() => void>(),
+        addEventListener: vi.fn<() => void>(),
+        removeEventListener: vi.fn<() => void>(),
+        dispatchEvent: vi.fn<() => boolean>(() => false),
+      })),
+    });
+
+    try {
+      await authenticateWithPat(user);
+      await user.click(screen.getByRole("link", { name: /calendario/i }));
+      await screen.findByRole("heading", { name: "Calendario de entregas" });
+
+      const desktopCreateBtn = screen.getByTestId("calendar-create-event-desktop");
+      const extractBtn = screen.getByRole("button", { name: /eventos extraídos/i });
+      expect(screen.queryByTestId("calendar-create-event-fab")).not.toBeInTheDocument();
+      // Icon-only button with no visible text content, placed before "Eventos extraídos" in DOM order
+      expect(desktopCreateBtn.textContent?.trim()).toBe("");
+      expect(
+        desktopCreateBtn.compareDocumentPosition(extractBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+
+      await user.click(desktopCreateBtn);
+      await screen.findByRole("heading", { name: "Nuevo evento" });
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
   });
 });

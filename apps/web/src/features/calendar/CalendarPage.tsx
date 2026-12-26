@@ -12,6 +12,7 @@ import { CalendarBlank, Plus } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { PageLayout } from "../../app/layout/PageLayout.tsx";
+import { useIsDesktop } from "../../app/layout/useIsDesktop.ts";
 import { Button } from "../../component/Button.tsx";
 import { LoadingState } from "../../component/LoadingState.tsx";
 import { PullToRefresh } from "../../component/PullToRefresh.tsx";
@@ -70,6 +71,7 @@ function parseCourseFilterParam(rawValue: string | null): CourseFilterKey[] {
 }
 
 export function CalendarPage() {
+  const isDesktop = useIsDesktop();
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -151,6 +153,15 @@ export function CalendarPage() {
     setSelectedDateKey(null);
   }
 
+  function handleCreateEvent() {
+    void navigate("/calendar/events/new", {
+      state: {
+        backTo,
+        ...(selectedDateKey ? { defaultDate: selectedDateKey } : {}),
+      },
+    });
+  }
+
   const visibleEvents = events.filter((event) => !pendingDeletionUids.has(event.uid));
 
   const filterOptions: CourseFilterOption[] = [
@@ -196,10 +207,7 @@ export function CalendarPage() {
     return event.courseId > 0 && effectiveSelectedFilters.includes(event.courseId);
   });
 
-  const eventColorsByDate = useMemo(
-    () => buildEventDateColors(filteredEvents),
-    [filteredEvents],
-  );
+  const eventColorsByDate = useMemo(() => buildEventDateColors(filteredEvents), [filteredEvents]);
 
   const selectedDayEvents = useMemo(() => {
     if (!selectedDateKey) {
@@ -212,12 +220,7 @@ export function CalendarPage() {
 
   const activeCalendarDateKey = selectedDateKey ?? focusedDateKey;
   const activeWeekRow = useMemo(
-    () =>
-      buildWeekRowForDate(
-        activeCalendarDateKey,
-        displayYearMonth.year,
-        displayYearMonth.month,
-      ),
+    () => buildWeekRowForDate(activeCalendarDateKey, displayYearMonth.year, displayYearMonth.month),
     [activeCalendarDateKey, displayYearMonth.month, displayYearMonth.year],
   );
   const activeWeekLabel = useMemo(
@@ -285,10 +288,7 @@ export function CalendarPage() {
         className="h-full w-full overflow-x-clip overflow-y-auto overscroll-y-contain"
       >
         <div className="mx-auto w-full max-w-md px-4 pt-3 pb-24 md:max-w-3xl lg:mx-0 lg:max-w-none lg:px-10 lg:pt-5 lg:pb-16 xl:px-12">
-          <PullToRefresh
-            onRefresh={refreshCalendarEvents}
-            disabled={isListScrolled}
-          >
+          <PullToRefresh onRefresh={refreshCalendarEvents} disabled={isListScrolled}>
             <section className="min-w-0 space-y-4">
               <div className="space-y-3">
                 <CollapsibleCalendar
@@ -330,7 +330,19 @@ export function CalendarPage() {
                       />
                     ) : null}
                   </div>
-                  <div className="shrink-0">
+                  <div className="flex shrink-0 items-center gap-2">
+                    {isDesktop ? (
+                      <button
+                        type="button"
+                        aria-label="Crear evento"
+                        title="Crear evento"
+                        data-testid="calendar-create-event-desktop"
+                        onClick={handleCreateEvent}
+                        className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--brand-primary)] shadow-xs transition hover:border-[var(--brand-primary)]/40 hover:bg-[var(--surface-elevated)] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)]"
+                      >
+                        <Plus className="h-4 w-4" weight="bold" aria-hidden="true" />
+                      </button>
+                    ) : null}
                     <CalendarAiExtractorControl
                       courses={favoriteCourses}
                       courseColorById={courseColorById}
@@ -473,22 +485,18 @@ export function CalendarPage() {
         </div>
       </div>
 
-      <button
-        type="button"
-        aria-label="Crear evento"
-        title="Crear evento"
-        onClick={() => {
-          void navigate("/calendar/events/new", {
-            state: {
-              backTo,
-              ...(selectedDateKey ? { defaultDate: selectedDateKey } : {}),
-            },
-          });
-        }}
-        className="fixed right-5 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 inline-flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-[var(--surface-border)]/70 bg-[var(--surface-card)] text-[var(--brand-primary)] shadow-[0_8px_24px_-4px_rgba(0,0,0,0.22)] transition hover:scale-105 hover:border-[var(--brand-primary)]/40 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] lg:right-8 lg:bottom-8"
-      >
-        <Plus className="h-5 w-5" weight="bold" aria-hidden="true" />
-      </button>
+      {!isDesktop ? (
+        <button
+          type="button"
+          aria-label="Crear evento"
+          title="Crear evento"
+          data-testid="calendar-create-event-fab"
+          onClick={handleCreateEvent}
+          className="fixed right-5 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 inline-flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-[var(--surface-border)]/70 bg-[var(--surface-card)] text-[var(--brand-primary)] shadow-[0_8px_24px_-4px_rgba(0,0,0,0.22)] transition hover:scale-105 hover:border-[var(--brand-primary)]/40 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)]"
+        >
+          <Plus className="h-5 w-5" weight="bold" aria-hidden="true" />
+        </button>
+      ) : null}
     </PageLayout>
   );
 }
