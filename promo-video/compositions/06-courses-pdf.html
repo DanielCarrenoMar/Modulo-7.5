@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, initial-scale=1.0" />
+    <title>Scene 06 — Courses & Integrated PDF Viewer</title>
+    <link rel="stylesheet" href="../assets/shared.css" />
+    <script src="../assets/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #edf7f5;
+        color: #0c3b45;
+      }
+      /* Phase 1: Staggered kinetic pills cascading across center-left */
+      .course-pills {
+        position: absolute;
+        top: 290px;
+        left: 128px;
+        right: 176px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        align-items: center;
+      }
+      .c-pill {
+        padding: 16px 30px;
+        border-radius: 999px;
+        font-size: 36px;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        background: #ffffff;
+        color: #0c3b45;
+        box-shadow: 0 10px 26px rgba(12, 59, 69, 0.08);
+        border: 2px solid rgba(12, 59, 69, 0.08);
+      }
+      .c-pill-blue {
+        background: #0284c7;
+        color: #ffffff;
+        border-color: #0284c7;
+      }
+
+      /* Live Stylized PDF Viewer (faithful to app-pdf.png!) */
+      .pdf-reader {
+        position: absolute;
+        top: 470px;
+        left: 128px;
+        right: 152px;
+        height: 540px;
+        border-radius: 38px;
+        background: #ffffff;
+        border: 3px solid rgba(12, 59, 69, 0.14);
+        box-shadow: 0 30px 70px rgba(12, 59, 69, 0.16);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      .pdf-topbar {
+        background: #0284c7;
+        color: #ffffff;
+        padding: 24px 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .pdf-top-title {
+        font-size: 27px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .pdf-toolbar {
+        background: #f4faf9;
+        border-bottom: 1.5px solid #d9ece8;
+        padding: 16px 26px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .zoom-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 16px;
+        padding: 8px 22px;
+        border-radius: 999px;
+        background: #ffffff;
+        border: 1.5px solid #cbd5e1;
+        font-size: 24px;
+        font-weight: 700;
+        color: #0c3b45;
+      }
+      .share-pill {
+        padding: 9px 22px;
+        border-radius: 999px;
+        background: #ffffff;
+        border: 1.5px solid #cbd5e1;
+        font-size: 22px;
+        font-weight: 700;
+        color: #0c3b45;
+      }
+      .pdf-canvas {
+        flex: 1;
+        padding: 28px 34px;
+        background: #f8fafc;
+        overflow: hidden;
+        position: relative;
+      }
+      .pdf-sheet {
+        background: #ffffff;
+        border-radius: 16px;
+        border: 1.5px solid #e2e8f0;
+        padding: 28px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+        transform-origin: center top;
+      }
+      .sheet-kicker {
+        font-size: 18px;
+        font-weight: 700;
+        color: #0369a1;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .sheet-title {
+        font-size: 26px;
+        font-weight: 700;
+        color: #0f172a;
+        margin-top: 6px;
+        margin-bottom: 18px;
+      }
+      .sheet-table {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .sheet-row {
+        display: grid;
+        grid-template-columns: 150px 1fr 90px;
+        gap: 12px;
+        padding: 13px 16px;
+        border-radius: 12px;
+        background: #f8fafc;
+        font-size: 21px;
+        color: #334155;
+        font-weight: 700;
+        position: relative;
+        overflow: hidden;
+      }
+      .sheet-row-hl {
+        position: absolute;
+        inset: 0;
+        background: #fef08a;
+        z-index: 0;
+        transform-origin: left center;
+        transform: scaleX(0);
+      }
+      .sheet-cell {
+        position: relative;
+        z-index: 1;
+      }
+
+      /* BOTTOM-RIGHT Kinetic Title (varied placement!) */
+      .pdf-copy {
+        position: absolute;
+        top: 1035px;
+        left: 128px;
+        right: 226px;
+        text-align: right;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 10px;
+      }
+      .pdf-h {
+        font-size: 68px;
+        font-weight: 700;
+        line-height: 1.06;
+        letter-spacing: -0.04em;
+        color: #0c3b45;
+      }
+      .pdf-sub {
+        font-size: 32px;
+        color: #3f5d63;
+        line-height: 1.3;
+        max-width: 760px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="scene-06-courses-pdf"
+      data-width="1080"
+      data-height="1920"
+      data-fps="30"
+      data-duration="6.86"
+    >
+      <!-- Top Staggered Course Content Chips -->
+      <div class="course-pills">
+        <div id="cp-1" class="c-pill">Módulos</div>
+        <div id="cp-2" class="c-pill">Guías</div>
+        <div id="cp-3" class="c-pill">Anuncios</div>
+        <div id="cp-4" class="c-pill c-pill-blue">Archivos recientes</div>
+      </div>
+
+      <!-- Stylized Integrated PDF Viewer -->
+      <div id="pdf-reader" class="pdf-reader" data-layout-ignore>
+        <div class="pdf-topbar">
+          <div class="pdf-top-title">← 202715 InvOperaciones · Plan.pdf</div>
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+        </div>
+
+        <div class="pdf-toolbar">
+          <div id="zoom-pill" class="zoom-pill">
+            <span>−</span>
+            <span id="zoom-val" class="t-mono">100%</span>
+            <span>+</span>
+          </div>
+          <div class="share-pill">Abrir / Compartir</div>
+          <div class="t-caption" style="color: #64748b">1 / 1</div>
+        </div>
+
+        <div class="pdf-canvas">
+          <div id="pdf-sheet" class="pdf-sheet">
+            <div class="sheet-kicker">UCAB · Ingeniería Informática</div>
+            <div class="sheet-title">Plan de Evaluación — Inv. de Operaciones</div>
+            <div class="sheet-table">
+              <div class="sheet-row">
+                <div class="sheet-cell">Jue 08 Oct</div>
+                <div class="sheet-cell">Taller 1 · Formulación</div>
+                <div class="sheet-cell" style="text-align: right; color: #0284c7">10%</div>
+              </div>
+              <div id="sr-hl-row" class="sheet-row">
+                <div id="sr-hl" class="sheet-row-hl"></div>
+                <div class="sheet-cell">Jue 29 Oct</div>
+                <div class="sheet-cell">Examen 1 · Método Simplex</div>
+                <div class="sheet-cell" style="text-align: right; color: #0f172a">20%</div>
+              </div>
+              <div class="sheet-row">
+                <div class="sheet-cell">Jue 19 Nov</div>
+                <div class="sheet-cell">Examen 2 · Transporte</div>
+                <div class="sheet-cell" style="text-align: right; color: #0284c7">20%</div>
+              </div>
+              <div class="sheet-row">
+                <div class="sheet-cell">Jue 10 Dic</div>
+                <div class="sheet-cell">Examen 3 · Colas y Simulación</div>
+                <div class="sheet-cell" style="text-align: right; color: #0284c7">20%</div>
+              </div>
+              <div class="sheet-row">
+                <div class="sheet-cell">Dom 13 Dic</div>
+                <div class="sheet-cell">Proyecto COIL · Entrega Final</div>
+                <div class="sheet-cell" style="text-align: right; color: #0284c7">15%</div>
+              </div>
+            </div>
+          </div>
+          <div id="tap-zoom" class="tap-ripple tap-ripple-teal" style="left: 24%; top: 12%"></div>
+        </div>
+      </div>
+
+      <!-- BOTTOM-RIGHT Kinetic Headline -->
+      <div class="pdf-copy">
+        <div class="pdf-h">
+          <span id="ph-1" class="k-word">Visor PDF</span>
+          <span id="ph-2" class="k-word" style="color: #0284c7">integrado.</span>
+        </div>
+        <div id="ph-sub" class="pdf-sub">Lee guías, busca dentro del curso y vuelve a tus archivos recientes.</div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // Phase 1: Staggered kinetic pills shoot in (0.00 -> 1.40)
+      tl.fromTo(
+        ["#cp-1", "#cp-2", "#cp-3", "#cp-4"],
+        { opacity: 0, y: 34, scale: 0.86 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.36, stagger: 0.14, ease: "back.out(1.6)" },
+        0.08
+      );
+
+      // Phase 2: PDF Viewer rises into stage (1.15 -> 3.00)
+      tl.fromTo("#pdf-reader", { opacity: 0, y: 90, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.58, ease: "expo.out" }, 1.12);
+
+      // Bottom-Right Kinetic Copy slides in from right
+      tl.fromTo("#ph-1", { opacity: 0, x: 56 }, { opacity: 1, x: 0, duration: 0.42, ease: "expo.out" }, 1.82);
+      tl.fromTo("#ph-2", { opacity: 0, x: 56 }, { opacity: 1, x: 0, duration: 0.42, ease: "back.out(1.4)" }, 2.08);
+      tl.fromTo("#ph-sub", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 2.4);
+
+      // Phase 3: Interactive PDF Zoom + Search Highlight Sweep (3.20 -> 6.86)
+      tl.fromTo("#tap-zoom", { opacity: 0.9, scale: 0.2 }, { opacity: 0, scale: 2, duration: 0.36, ease: "power2.out" }, 3.25);
+      tl.to("#pdf-sheet", { scale: 1.12, y: -36, duration: 0.72, ease: "power3.inOut" }, 3.35);
+      tl.set("#zoom-val", { innerText: "139%" }, 3.72);
+      tl.to("#sr-hl", { scaleX: 1, duration: 0.48, ease: "expo.out" }, 4.28);
+      tl.to("#pdf-sheet", { y: -96, duration: 1.1, ease: "power2.inOut" }, 5.1);
+
+      window.__timelines["scene-06-courses-pdf"] = tl;
+    </script>
+  </body>
+</html>

@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, initial-scale=1.0" />
+    <title>Scene 03 — 30-Day Persistent Session</title>
+    <link rel="stylesheet" href="../assets/shared.css" />
+    <script src="../assets/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #f7f6f2;
+        color: #0a0a0a;
+      }
+      .counter-zone {
+        position: absolute;
+        top: 285px;
+        left: 128px;
+        right: 176px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+      }
+      .counter-top-line {
+        width: 100%;
+        height: 4px;
+        background: #0a0a0a;
+        transform-origin: right center;
+        margin-bottom: 18px;
+      }
+      .counter-viewport {
+        position: relative;
+        height: 150px;
+        width: 100%;
+        overflow: hidden;
+      }
+      .counter-val {
+        position: absolute;
+        right: 0;
+        top: 0;
+        font-size: 132px;
+        font-weight: 700;
+        letter-spacing: -0.055em;
+        line-height: 1.05;
+        color: #0a0a0a;
+        opacity: 0;
+      }
+      .counter-val-final {
+        color: #20666b;
+      }
+      .counter-pill {
+        margin-top: 10px;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 24px;
+        border-radius: 999px;
+        background: #dff3ef;
+        color: #0c3b45;
+        font-size: 28px;
+        font-weight: 700;
+        opacity: 0;
+      }
+      .pulse-dot {
+        width: 14px;
+        height: 14px;
+        border-radius: 999px;
+        background: #16a34a;
+      }
+
+      /* Stylized Animated Home Board (NO real PNGs!) */
+      .app-board {
+        position: absolute;
+        top: 525px;
+        left: 128px;
+        right: 144px;
+        background: #e9f6f3;
+        border-radius: 42px;
+        border: 3px solid rgba(12, 59, 69, 0.14);
+        box-shadow: 0 28px 64px rgba(12, 59, 69, 0.14);
+        padding: 28px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        opacity: 0;
+      }
+      .board-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .board-title-row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-size: 32px;
+        font-weight: 700;
+        color: #0c3b45;
+      }
+      .board-tabs {
+        display: flex;
+        gap: 12px;
+      }
+      .board-tab {
+        padding: 10px 24px;
+        border-radius: 999px;
+        font-size: 23px;
+        font-weight: 700;
+        background: #ffffff;
+        color: #64748b;
+      }
+      .board-tab.active {
+        background: #20666b;
+        color: #ffffff;
+      }
+      .cards-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+      }
+      .course-box {
+        height: 178px;
+      }
+
+      /* Bottom-Left Asymmetric Kinetic Copy */
+      .bottom-copy {
+        position: absolute;
+        left: 128px;
+        right: 176px;
+        top: 1155px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .bottom-h {
+        font-size: 68px;
+        font-weight: 700;
+        line-height: 1.05;
+        letter-spacing: -0.04em;
+        color: #0a0a0a;
+      }
+      .bottom-sub {
+        font-size: 33px;
+        color: #57534e;
+        line-height: 1.3;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="scene-03-session"
+      data-width="1080"
+      data-height="1920"
+      data-fps="30"
+      data-duration="6.85"
+    >
+      <!-- Top-Right Rolling Giant Counter (Threshold "3hr -> 30min" energy) -->
+      <div id="counter-zone" class="counter-zone">
+        <div id="counter-line" class="counter-top-line"></div>
+        <div class="counter-viewport">
+          <div id="cv-1" class="counter-val">1 día</div>
+          <div id="cv-2" class="counter-val">7 días</div>
+          <div id="cv-3" class="counter-val">15 días</div>
+          <div id="cv-4" class="counter-val counter-val-final">30 días</div>
+        </div>
+        <div id="counter-pill" class="counter-pill">
+          <span class="pulse-dot"></span>
+          Sesión persistente · Sin revalidar
+        </div>
+      </div>
+
+      <!-- Center Stylized Live Home Screen -->
+      <div id="app-board" class="app-board" data-layout-ignore>
+        <div class="board-header">
+          <div class="board-title-row">
+            <svg width="34" height="34" viewBox="0 0 850 850" fill="none">
+              <path fill="#0c3b45" fill-rule="evenodd" d="m176.04 95.33l102.7 154.33v351.24l-102.7 154.31v94.99h-29.7v-97.03l-101.34-152.27v-351.24l101.34-152.29v-97.37h29.7zm264.09 1.03l102 153.29v351.24l-102 153.28v96.03h-29.7v-96.03l-102-153.28v-351.24l102-153.31v-96.34h29.7zm263.36-0.07l102.02 153.36v351.24l-102.02 153.33v95.97h-29.7v-96.07l-102-153.23v-351.24l102-153.26v-96.4h29.7z" />
+            </svg>
+            Mis materias
+          </div>
+          <div class="board-tabs">
+            <div class="board-tab active">Favoritos</div>
+            <div class="board-tab">Todos</div>
+          </div>
+        </div>
+
+        <div class="cards-grid">
+          <div id="c1" class="m75-course-card course-box" style="background: #0284c7">
+            <svg class="m75-course-wave" viewBox="0 0 400 220" preserveAspectRatio="none">
+              <path d="M0 0 H400 V78 C310 112 220 34 0 86 Z" fill="#ffffff" fill-opacity="0.18" />
+            </svg>
+            <div class="m75-course-code">202715-15600</div>
+            <div class="m75-course-name">Investigación de Operaciones</div>
+            <div id="tap-c1" class="tap-ripple tap-ripple-white" style="left: 58%; top: 55%"></div>
+          </div>
+
+          <div id="c2" class="m75-course-card course-box" style="background: #2c4488">
+            <svg class="m75-course-wave" viewBox="0 0 400 220" preserveAspectRatio="none">
+              <path d="M0 0 H400 V78 C310 112 220 34 0 86 Z" fill="#ffffff" fill-opacity="0.18" />
+            </svg>
+            <div class="m75-course-code">202715-16570</div>
+            <div class="m75-course-name">Inteligencia Artificial</div>
+          </div>
+
+          <div id="c3" class="m75-course-card course-box" style="background: #8b2d8b">
+            <svg class="m75-course-wave" viewBox="0 0 400 220" preserveAspectRatio="none">
+              <path d="M0 0 H400 V78 C310 112 220 34 0 86 Z" fill="#ffffff" fill-opacity="0.18" />
+            </svg>
+            <div class="m75-course-code">202715-17088</div>
+            <div class="m75-course-name">Ciberseguridad Ofensiva</div>
+          </div>
+
+          <div id="c4" class="m75-course-card course-box" style="background: #ec188c">
+            <svg class="m75-course-wave" viewBox="0 0 400 220" preserveAspectRatio="none">
+              <path d="M0 0 H400 V78 C310 112 220 34 0 86 Z" fill="#ffffff" fill-opacity="0.18" />
+            </svg>
+            <div class="m75-course-code">202715-16569</div>
+            <div class="m75-course-name">Desarrollo de Software</div>
+          </div>
+        </div>
+
+        <div id="board-nav" class="m75-bottom-nav">
+          <div class="m75-nav-item active">Materias</div>
+          <div class="m75-nav-item">Calendario</div>
+          <div class="m75-nav-item">Horario</div>
+          <div class="m75-nav-item">Chat</div>
+        </div>
+      </div>
+
+      <!-- Bottom-Left Asymmetric Kinetic Headline -->
+      <div class="bottom-copy">
+        <div class="bottom-h">
+          <span id="bh-1" class="k-word">Entra</span>
+          <span id="bh-2" class="k-word c-teal">directo</span>
+          <span id="bh-3" class="k-word">a tus materias.</span>
+        </div>
+        <div id="bh-sub" class="bottom-sub">Sesión activa 30 días sin revalidar.</div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // Phase 1: Rolling Giant Counter (0.00 -> 2.15)
+      tl.fromTo("#counter-line", { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: "expo.out" }, 0.04);
+
+      // 1 día -> 7 días -> 15 días -> 30 días
+      tl.fromTo("#cv-1", { y: 140, opacity: 0 }, { y: 0, opacity: 1, duration: 0.24, ease: "expo.out" }, 0.14);
+      tl.to("#cv-1", { y: -140, opacity: 0, duration: 0.2, ease: "power2.in" }, 0.56);
+
+      tl.fromTo("#cv-2", { y: 140, opacity: 0 }, { y: 0, opacity: 1, duration: 0.24, ease: "expo.out" }, 0.58);
+      tl.to("#cv-2", { y: -140, opacity: 0, duration: 0.2, ease: "power2.in" }, 1.0);
+
+      tl.fromTo("#cv-3", { y: 140, opacity: 0 }, { y: 0, opacity: 1, duration: 0.24, ease: "expo.out" }, 1.02);
+      tl.to("#cv-3", { y: -140, opacity: 0, duration: 0.2, ease: "power2.in" }, 1.44);
+
+      tl.fromTo("#cv-4", { y: 150, opacity: 0, scale: 0.92 }, { y: 0, opacity: 1, scale: 1, duration: 0.42, ease: "back.out(1.4)" }, 1.46);
+      tl.fromTo("#counter-pill", { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.38, ease: "expo.out" }, 1.82);
+
+      // Phase 2: Stylized Home Screen Materializes + Staggered Course Cards (2.10 -> 4.35)
+      tl.fromTo("#app-board", { opacity: 0, y: 80, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, ease: "expo.out" }, 2.1);
+      tl.fromTo(
+        ["#c1", "#c2", "#c3", "#c4"],
+        { opacity: 0, y: 46, scale: 0.88 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.45, stagger: 0.14, ease: "back.out(1.3)" },
+        2.35
+      );
+      tl.fromTo("#board-nav", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.4, ease: "expo.out" }, 3.05);
+
+      // Phase 3: Bottom-Left Kinetic Headline + Interactive Card Tap Payoff (3.15 -> 6.85)
+      tl.fromTo("#bh-1", { opacity: 0, x: -38 }, { opacity: 1, x: 0, duration: 0.34, ease: "expo.out" }, 3.15);
+      tl.fromTo("#bh-2", { opacity: 0, y: 36 }, { opacity: 1, y: 0, duration: 0.36, ease: "back.out(1.5)" }, 3.38);
+      tl.fromTo("#bh-3", { opacity: 0, x: 34 }, { opacity: 1, x: 0, duration: 0.36, ease: "expo.out" }, 3.6);
+      tl.fromTo("#bh-sub", { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.36, ease: "power3.out" }, 3.85);
+
+      // Live tap interaction at 5.2s so there's zero dead stretch
+      tl.fromTo("#tap-c1", { opacity: 0.95, scale: 0.2 }, { opacity: 0, scale: 2.1, duration: 0.42, ease: "power2.out" }, 5.15);
+      tl.to("#c1", { scale: 1.05, y: -8, duration: 0.28, ease: "back.out(1.8)" }, 5.2);
+      tl.to("#c1", { scale: 1, y: 0, duration: 0.34, ease: "power2.out" }, 5.95);
+
+      window.__timelines["scene-03-session"] = tl;
+    </script>
+  </body>
+</html>

@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, initial-scale=1.0" />
+    <title>Scene 11 — Multi-file Assignment Submissions</title>
+    <link rel="stylesheet" href="../assets/shared.css" />
+    <script src="../assets/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #f7f6f2;
+        color: #0a0a0a;
+      }
+      /* TOP-LEFT Title with Animated Count Pill */
+      .sub-header {
+        position: absolute;
+        top: 295px;
+        left: 128px;
+        right: 176px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .sub-title-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px;
+        font-size: 72px;
+        font-weight: 700;
+        line-height: 1.06;
+        letter-spacing: -0.04em;
+        color: #0a0a0a;
+      }
+      .count-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 6px 24px;
+        border-radius: 999px;
+        background: #20666b;
+        color: #ffffff;
+        font-size: 46px;
+        font-weight: 700;
+      }
+      .sub-desc {
+        font-size: 32px;
+        color: #57534e;
+        line-height: 1.3;
+      }
+
+      /* Stylized Multi-File Upload Card (coherent with AssignmentDetailView.tsx & app-assignment.png!) */
+      .upload-card {
+        position: absolute;
+        top: 565px;
+        left: 128px;
+        right: 152px;
+        background: #ffffff;
+        border-radius: 38px;
+        border: 3px solid rgba(12, 59, 69, 0.12);
+        box-shadow: 0 26px 60px rgba(12, 59, 69, 0.12);
+        padding: 30px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .uc-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .uc-title {
+        font-size: 30px;
+        font-weight: 700;
+        color: #0c3b45;
+      }
+      .uc-attempts {
+        padding: 8px 18px;
+        border-radius: 999px;
+        background: #eef6f5;
+        color: #20666b;
+        font-size: 21px;
+        font-weight: 700;
+      }
+      .file-queue {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .fq-item {
+        background: #f4faf9;
+        border: 2px solid #d5ebe7;
+        border-radius: 22px;
+        padding: 18px 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .fq-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .fq-name {
+        font-size: 24px;
+        font-weight: 700;
+        color: #0f172a;
+      }
+      .fq-status {
+        font-size: 20px;
+        font-weight: 700;
+        color: #16a34a;
+        opacity: 0;
+      }
+      .fq-bar-bg {
+        height: 10px;
+        border-radius: 999px;
+        background: #dbeafe;
+        overflow: hidden;
+      }
+      .fq-bar-fill {
+        height: 100%;
+        width: 100%;
+        background: #20666b;
+        border-radius: 999px;
+        transform-origin: left center;
+        transform: scaleX(0);
+      }
+      .submit-btn {
+        margin-top: 6px;
+        padding: 22px 30px;
+        border-radius: 24px;
+        background: #20666b;
+        color: #ffffff;
+        font-size: 28px;
+        font-weight: 700;
+        text-align: center;
+        position: relative;
+      }
+
+      /* Secondary Jump to Módulo 7 Card (faithful to app-assignment.png!) */
+      .m7-jump-card {
+        position: absolute;
+        top: 1155px;
+        left: 128px;
+        right: 152px;
+        background: #e6f4f1;
+        border: 2px solid #bfded9;
+        border-radius: 30px;
+        padding: 24px 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+      }
+      .m7-jump-t {
+        font-size: 25px;
+        font-weight: 700;
+        color: #0c3b45;
+      }
+      .m7-jump-s {
+        font-size: 21px;
+        color: #3f5d63;
+        margin-top: 4px;
+      }
+      .m7-jump-btn {
+        padding: 14px 24px;
+        border-radius: 999px;
+        background: #0c3b45;
+        color: #ffffff;
+        font-size: 22px;
+        font-weight: 700;
+        flex-shrink: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="scene-11-submissions"
+      data-width="1080"
+      data-height="1920"
+      data-fps="30"
+      data-duration="6.85"
+    >
+      <!-- TOP-LEFT Kinetic Title -->
+      <div class="sub-header">
+        <div class="sub-title-row">
+          <span id="sh-1" class="k-word">Entregas</span>
+          <span id="sh-pill" class="count-pill">3 archivos</span>
+          <span id="sh-2" class="k-word">a la vez.</span>
+        </div>
+        <div id="sh-sub" class="sub-desc">Revisa tus intentos, sube varios archivos o salta directo a Módulo 7.</div>
+      </div>
+
+      <!-- Animated Multi-File Submission Card -->
+      <div id="upload-card" class="upload-card" data-layout-ignore>
+        <div class="uc-top">
+          <div class="uc-title">Proyecto COIL · Entrega Final</div>
+          <div class="uc-attempts">Intentos: 1 de 3</div>
+        </div>
+
+        <div class="file-queue">
+          <div id="fq-1" class="fq-item">
+            <div class="fq-row">
+              <div class="fq-name">Informe_Proyecto_COIL.pdf</div>
+              <div id="fs-1" class="fq-status">Subido ✓</div>
+            </div>
+            <div class="fq-bar-bg"><div id="fb-1" class="fq-bar-fill"></div></div>
+          </div>
+
+          <div id="fq-2" class="fq-item">
+            <div class="fq-row">
+              <div class="fq-name">Presentacion_Defensa.pptx</div>
+              <div id="fs-2" class="fq-status">Subido ✓</div>
+            </div>
+            <div class="fq-bar-bg"><div id="fb-2" class="fq-bar-fill"></div></div>
+          </div>
+
+          <div id="fq-3" class="fq-item">
+            <div class="fq-row">
+              <div class="fq-name">Codigo_Fuente.zip</div>
+              <div id="fs-3" class="fq-status">Subido ✓</div>
+            </div>
+            <div class="fq-bar-bg"><div id="fb-3" class="fq-bar-fill"></div></div>
+          </div>
+        </div>
+
+        <div id="submit-btn" class="submit-btn">
+          <span id="submit-label">Enviar entrega</span>
+          <div id="tap-submit" class="tap-ripple tap-ripple-white" style="left: 50%; top: 50%"></div>
+        </div>
+      </div>
+
+      <!-- Secondary Jump Card for Exams & Forums -->
+      <div id="m7-jump" class="m7-jump-card" data-layout-ignore>
+        <div>
+          <div class="m7-jump-t">¿Exámenes o foros?</div>
+          <div class="m7-jump-s">Salta directo a la entrega oficial</div>
+        </div>
+        <div class="m7-jump-btn">Abrir en Módulo 7 ↗</div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // Phase 1: Kinetic Title + Upload Card (0.00 -> 1.40)
+      tl.fromTo("#sh-1", { opacity: 0, y: 36 }, { opacity: 1, y: 0, duration: 0.36, ease: "expo.out" }, 0.05);
+      tl.fromTo("#sh-pill", { opacity: 0, scale: 0.65 }, { opacity: 1, scale: 1, duration: 0.38, ease: "back.out(1.9)" }, 0.24);
+      tl.fromTo("#sh-2", { opacity: 0, x: 34 }, { opacity: 1, x: 0, duration: 0.36, ease: "expo.out" }, 0.42);
+      tl.fromTo("#sh-sub", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.38, ease: "power3.out" }, 0.62);
+      tl.fromTo("#upload-card", { opacity: 0, y: 60, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "expo.out" }, 0.78);
+
+      // Phase 2: 3 Files Fly Into Queue & Upload in Parallel! (1.25 -> 4.35)
+      tl.fromTo(["#fq-1", "#fq-2", "#fq-3"], { opacity: 0, x: -64 }, { opacity: 1, x: 0, duration: 0.42, stagger: 0.22, ease: "back.out(1.4)" }, 1.25);
+
+      tl.to("#fb-1", { scaleX: 1, duration: 0.85, ease: "power2.inOut" }, 1.75);
+      tl.to("#fs-1", { opacity: 1, duration: 0.25 }, 2.55);
+
+      tl.to("#fb-2", { scaleX: 1, duration: 0.95, ease: "power2.inOut" }, 2.05);
+      tl.to("#fs-2", { opacity: 1, duration: 0.25 }, 2.95);
+
+      tl.to("#fb-3", { scaleX: 1, duration: 0.9, ease: "power2.inOut" }, 2.35);
+      tl.to("#fs-3", { opacity: 1, duration: 0.25 }, 3.2);
+
+      // Tap "Enviar entrega" -> turns vibrant green "Entregado ✓"
+      tl.fromTo("#tap-submit", { opacity: 0.95, scale: 0.2 }, { opacity: 0, scale: 2.2, duration: 0.4, ease: "power2.out" }, 3.72);
+      tl.to("#submit-btn", { scale: 0.96, duration: 0.12 }, 3.74);
+      tl.to("#submit-btn", { scale: 1, backgroundColor: "#16a34a", duration: 0.3, ease: "back.out(1.7)" }, 3.88);
+      tl.set("#submit-label", { innerText: "✓ 3 archivos entregados" }, 3.92);
+
+      // Phase 3: Secondary Módulo 7 Jump Card Slides Up (4.65 -> 6.85)
+      tl.fromTo("#m7-jump", { opacity: 0, y: 54 }, { opacity: 1, y: 0, duration: 0.48, ease: "expo.out" }, 4.65);
+      tl.to("#m7-jump", { scale: 1.025, duration: 0.26, ease: "power2.out" }, 5.65);
+      tl.to("#m7-jump", { scale: 1, duration: 0.3, ease: "power2.out" }, 5.95);
+
+      window.__timelines["scene-11-submissions"] = tl;
+    </script>
+  </body>
+</html>

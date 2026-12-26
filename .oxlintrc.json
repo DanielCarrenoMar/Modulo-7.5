@@ -26,5 +26,5 @@
     "react-hooks-js/incompatible-library": "warn",
     "react-hooks-js/preserve-manual-memoization": "warn"
   },
-  "ignorePatterns": ["dist/**", ".wrangler/**", "coverage/**", "node_modules/**"]
+  "ignorePatterns": ["dist/**", ".wrangler/**", "coverage/**", "node_modules/**", "promo-video/**"]
 }

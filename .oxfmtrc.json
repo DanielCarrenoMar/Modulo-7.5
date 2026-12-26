@@ -5,5 +5,5 @@
   "trailingComma": "all",
   "printWidth": 100,
   "tabWidth": 2,
-  "ignorePatterns": ["dist/**", ".wrangler/**", "coverage/**", "pnpm-lock.yaml"]
+  "ignorePatterns": ["dist/**", ".wrangler/**", "coverage/**", "pnpm-lock.yaml", "promo-video/**"]
 }

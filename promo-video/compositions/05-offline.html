@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, initial-scale=1.0" />
+    <title>Scene 05 — Offline Mode Shutter Reveal</title>
+    <link rel="stylesheet" href="../assets/shared.css" />
+    <script src="../assets/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #090c12;
+        color: #ffffff;
+      }
+      /* Phase 1: Signal Lost -> Luminous Horizontal Line */
+      .wifi-intro {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 28px;
+      }
+      .wifi-label {
+        font-size: 40px;
+        font-weight: 700;
+        color: #f87171;
+        letter-spacing: -0.02em;
+      }
+      .shutter-beam {
+        position: absolute;
+        left: 90px;
+        right: 90px;
+        top: 660px;
+        height: 4px;
+        background: #ffffff;
+        transform: scaleX(0);
+        z-index: 8;
+      }
+
+      /* Phase 2: Shutter Viewport Opening to Live Offline UI */
+      .shutter-window {
+        position: absolute;
+        top: 295px;
+        left: 128px;
+        right: 152px;
+        height: 700px;
+        border-radius: 42px;
+        overflow: hidden;
+        background: #111922;
+        border: 2.5px solid #243342;
+        box-shadow: 0 32px 80px rgba(0, 0, 0, 0.7);
+        transform: scaleY(0);
+        transform-origin: center center;
+        opacity: 0;
+      }
+      .off-inner {
+        padding: 32px;
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+      }
+      .off-top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .off-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 22px;
+        border-radius: 999px;
+        background: rgba(239, 68, 68, 0.16);
+        border: 1.5px solid rgba(248, 113, 113, 0.4);
+        color: #fca5a5;
+        font-size: 24px;
+        font-weight: 700;
+      }
+      .red-dot {
+        width: 14px;
+        height: 14px;
+        border-radius: 999px;
+        background: #ef4444;
+      }
+      .off-cache-pill {
+        padding: 10px 20px;
+        border-radius: 999px;
+        background: rgba(52, 211, 153, 0.16);
+        color: #6ee7b7;
+        font-size: 22px;
+        font-weight: 700;
+      }
+      .off-mini-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+      .off-card {
+        height: 152px;
+      }
+      .off-files {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .off-file-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: #1a2634;
+        border: 1.5px solid #2b3c4f;
+        border-left: 8px solid #38bdf8;
+        border-radius: 22px;
+        padding: 20px 24px;
+      }
+      .off-file-name {
+        font-size: 25px;
+        font-weight: 700;
+        color: #f1f5f9;
+      }
+      .off-file-sub {
+        font-size: 20px;
+        color: #94a3b8;
+        margin-top: 3px;
+      }
+      .saved-tag {
+        padding: 8px 18px;
+        border-radius: 999px;
+        background: #14532d;
+        color: #86efac;
+        font-size: 20px;
+        font-weight: 700;
+        flex-shrink: 0;
+      }
+
+      /* BOTTOM-CENTER Kinetic Statement */
+      .off-copy {
+        position: absolute;
+        top: 1045px;
+        left: 128px;
+        right: 164px;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+      }
+      .off-headline {
+        font-size: 74px;
+        font-weight: 700;
+        line-height: 1.05;
+        letter-spacing: -0.042em;
+        color: #ffffff;
+      }
+      .off-accent {
+        color: #5eead4;
+      }
+      .off-sub {
+        font-size: 33px;
+        color: #94a3b8;
+        line-height: 1.32;
+        max-width: 780px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="scene-05-offline"
+      data-width="1080"
+      data-height="1920"
+      data-fps="30"
+      data-duration="5.14"
+    >
+      <!-- Phase 1: Campus Wi-Fi Drops -->
+      <div id="wifi-intro" class="wifi-intro">
+        <svg width="150" height="150" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round">
+          <path id="wf-3" d="M2 8.82a15 15 0 0 1 20 0" />
+          <path id="wf-2" d="M5 12.86a10 10 0 0 1 14 0" />
+          <path id="wf-1" d="M8.5 16.43a5 5 0 0 1 7 0" />
+          <circle cx="12" cy="20" r="1.2" fill="#ffffff" />
+          <line id="wf-slash" x1="3" y1="3" x2="21" y2="21" stroke="#f87171" stroke-width="2.6" stroke-dasharray="30" stroke-dashoffset="30" />
+        </svg>
+        <div id="wifi-label" class="wifi-label">Sin señal</div>
+      </div>
+
+      <!-- Luminous horizontal shutter line -->
+      <div id="shutter-beam" class="shutter-beam"></div>
+
+      <!-- Phase 2: Shutter Opens onto Live Offline Board -->
+      <div id="shutter-window" class="shutter-window" data-layout-ignore>
+        <div class="off-inner">
+          <div class="off-top-bar">
+            <div class="off-status-pill">
+              <span class="red-dot"></span>
+              Sin conexión
+            </div>
+            <div class="off-cache-pill">Caché offline listo</div>
+          </div>
+
+          <div class="off-mini-grid">
+            <div id="oc-1" class="m75-course-card off-card" style="background: #0284c7">
+              <div class="m75-course-code">Favorita</div>
+              <div class="m75-course-name">Inv. de Operaciones</div>
+            </div>
+            <div id="oc-2" class="m75-course-card off-card" style="background: #2c4488">
+              <div class="m75-course-code">Favorita</div>
+              <div class="m75-course-name">Inteligencia Artificial</div>
+            </div>
+          </div>
+
+          <div class="off-files">
+            <div id="of-1" class="off-file-row">
+              <div>
+                <div class="off-file-name">Plan_de_Evaluación.pdf</div>
+                <div class="off-file-sub">Investigación de Operaciones</div>
+              </div>
+              <div id="sv-1" class="saved-tag">Guardado ✓</div>
+            </div>
+            <div id="of-2" class="off-file-row" style="border-left-color: #a855f7">
+              <div>
+                <div class="off-file-name">Guía_Unidad_3.pdf</div>
+                <div class="off-file-sub">Ciberseguridad Ofensiva</div>
+              </div>
+              <div id="sv-2" class="saved-tag">Guardado ✓</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Phase 3: BOTTOM-CENTER Kinetic Statement -->
+      <div class="off-copy">
+        <div class="off-headline">
+          <span id="oh-1" class="k-word">Funciona</span>
+          <span id="oh-2" class="k-word off-accent">sin conexión.</span>
+        </div>
+        <div id="oh-sub" class="off-sub">Guías y materias siempre disponibles.</div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // Phase 1: Wi-Fi drops + red slash (0.00 -> 1.15)
+      tl.to("#wf-3", { opacity: 0.2, duration: 0.2 }, 0.14);
+      tl.to("#wf-2", { opacity: 0.2, duration: 0.2 }, 0.3);
+      tl.to("#wf-1", { opacity: 0.2, duration: 0.2 }, 0.45);
+      tl.fromTo("#wf-slash", { attr: { "stroke-dashoffset": 30 } }, { attr: { "stroke-dashoffset": 0 }, duration: 0.32, ease: "expo.out" }, 0.5);
+      tl.fromTo("#wifi-label", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.32, ease: "power3.out" }, 0.56);
+
+      // Collapse Wi-Fi into luminous shutter line (1.12 -> 1.50)
+      tl.to("#wifi-intro", { scaleY: 0.05, opacity: 0, duration: 0.24, ease: "expo.in" }, 1.12);
+      tl.to("#shutter-beam", { scaleX: 1, duration: 0.28, ease: "expo.out" }, 1.24);
+      tl.to("#shutter-beam", { opacity: 0, duration: 0.18 }, 1.56);
+
+      // Phase 2: Shutter Opens onto Offline UI (1.50 -> 3.60)
+      tl.fromTo("#shutter-window", { opacity: 1, scaleY: 0 }, { opacity: 1, scaleY: 1, duration: 0.52, ease: "expo.out" }, 1.5);
+      tl.fromTo(["#oc-1", "#oc-2"], { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.38, stagger: 0.14, ease: "back.out(1.4)" }, 1.9);
+      tl.fromTo(["#of-1", "#of-2"], { opacity: 0, x: -36 }, { opacity: 1, x: 0, duration: 0.4, stagger: 0.18, ease: "expo.out" }, 2.35);
+      tl.fromTo(["#sv-1", "#sv-2"], { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.32, stagger: 0.22, ease: "back.out(2)" }, 2.75);
+
+      // Phase 3: Bottom-Center Kinetic Statement + subtle live tap/pulse (2.35 -> 5.14)
+      tl.fromTo("#oh-1", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.36, ease: "expo.out" }, 2.35);
+      tl.fromTo("#oh-2", { opacity: 0, scale: 0.88, y: 40 }, { opacity: 1, scale: 1, y: 0, duration: 0.4, ease: "back.out(1.6)" }, 2.6);
+      tl.fromTo("#oh-sub", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.36, ease: "power3.out" }, 2.85);
+      tl.to("#of-1", { scale: 1.03, duration: 0.25, ease: "power2.out" }, 4.35);
+      tl.to("#of-1", { scale: 1, duration: 0.3, ease: "power2.out" }, 4.6);
+
+      window.__timelines["scene-05-offline"] = tl;
+    </script>
+  </body>
+</html>

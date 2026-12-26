@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, initial-scale=1.0" />
+    <title>Scene 09 — Weekly Schedule Grid</title>
+    <link rel="stylesheet" href="../assets/shared.css" />
+    <script src="../assets/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #000000;
+        color: #ffffff;
+      }
+      /* Phase 1: PDF Import Pill at top */
+      .pdf-import-pill {
+        position: absolute;
+        top: 295px;
+        left: 220px;
+        right: 220px;
+        padding: 20px 30px;
+        border-radius: 26px;
+        background: #141c28;
+        border: 2px solid #2b3c52;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: #f8fafc;
+        font-size: 27px;
+        font-weight: 700;
+      }
+
+      /* Live Animated Schedule Board (faithful to app-schedule.png) */
+      .sched-board {
+        position: absolute;
+        top: 290px;
+        left: 128px;
+        right: 152px;
+        background: #f4faf8;
+        color: #0f172a;
+        border-radius: 40px;
+        padding: 26px;
+        box-shadow: 0 32px 76px rgba(0, 0, 0, 0.55);
+        opacity: 0;
+      }
+      .sched-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 18px;
+      }
+      .sched-title {
+        font-size: 30px;
+        font-weight: 700;
+        color: #0c3b45;
+      }
+      .sched-btns {
+        display: flex;
+        gap: 10px;
+      }
+      .s-btn {
+        padding: 10px 18px;
+        border-radius: 999px;
+        font-size: 20px;
+        font-weight: 700;
+        background: #ffffff;
+        color: #0c3b45;
+        border: 1.5px solid #cbd5e1;
+      }
+      .s-btn-primary {
+        background: #20666b;
+        color: #ffffff;
+        border-color: #20666b;
+        position: relative;
+      }
+      .sched-grid {
+        display: grid;
+        grid-template-columns: 88px 1fr 1fr 1fr;
+        gap: 12px;
+      }
+      .sg-head {
+        font-size: 19px;
+        font-weight: 700;
+        color: #475569;
+        text-align: center;
+        padding-bottom: 8px;
+      }
+      .sg-time {
+        font-size: 18px;
+        font-weight: 700;
+        color: #64748b;
+        display: flex;
+        align-items: center;
+      }
+      .sg-block {
+        border-radius: 18px;
+        padding: 14px 14px;
+        background: #ffffff;
+        border: 2.5px solid #0284c7;
+        border-left-width: 8px;
+        min-height: 118px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 4px;
+      }
+      .sg-block-empty {
+        border-radius: 18px;
+        background: rgba(148, 163, 184, 0.12);
+        min-height: 118px;
+      }
+      .sg-name {
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1.18;
+      }
+      .sg-room {
+        font-size: 17px;
+        color: #334155;
+        font-weight: 700;
+      }
+
+      /* Exported Image Toast */
+      .export-toast {
+        position: absolute;
+        top: 940px;
+        left: 170px;
+        right: 190px;
+        padding: 16px 26px;
+        border-radius: 999px;
+        background: #14532d;
+        border: 2px solid #22c55e;
+        color: #dcfce7;
+        font-size: 28px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        opacity: 0;
+      }
+      .flash-overlay {
+        position: absolute;
+        inset: 0;
+        background: #ffffff;
+        border-radius: 40px;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      /* BOTTOM-RIGHT Kinetic Copy (varied placement!) */
+      .sched-copy {
+        position: absolute;
+        top: 1025px;
+        left: 128px;
+        right: 226px;
+        text-align: right;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 10px;
+      }
+      .sched-h {
+        font-size: 70px;
+        font-weight: 700;
+        line-height: 1.05;
+        letter-spacing: -0.042em;
+        color: #ffffff;
+      }
+      .sched-sub {
+        font-size: 32px;
+        color: #94a3b8;
+        line-height: 1.32;
+        max-width: 780px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="scene-09-schedule"
+      data-width="1080"
+      data-height="1920"
+      data-fps="30"
+      data-duration="6.86"
+    >
+      <!-- Phase 1: PDF Import Pill morphs into Live Schedule Grid -->
+      <div id="pdf-import" class="pdf-import-pill" data-layout-ignore>
+        <span>Horario_UCAB.pdf</span>
+        <span style="color: #5eead4">Importando →</span>
+      </div>
+
+      <!-- Phase 2: Animated Weekly Schedule Grid -->
+      <div id="sched-board" class="sched-board" data-layout-ignore>
+        <div class="sched-actions">
+          <div class="sched-title">Horario semanal</div>
+          <div class="sched-btns">
+            <div id="btn-export" class="s-btn">Exportar PNG</div>
+            <div id="btn-create" class="s-btn s-btn-primary">
+              + Bloque
+              <div id="tap-create" class="tap-ripple tap-ripple-white" style="left: 50%; top: 50%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sched-grid">
+          <div class="sg-head">HORA</div>
+          <div class="sg-head">LUNES</div>
+          <div class="sg-head">MARTES</div>
+          <div class="sg-head">MIÉRC.</div>
+
+          <!-- Row 1: 8:00 -->
+          <div class="sg-time">8:00</div>
+          <div id="sb-1" class="sg-block" style="border-color: #2c4488; color: #2c4488">
+            <div class="sg-name">Inteligencia Artificial</div>
+            <div class="sg-room">LBDAT</div>
+          </div>
+          <div class="sg-block-empty"></div>
+          <div id="sb-2" class="sg-block" style="border-color: #ec188c; color: #be185d">
+            <div class="sg-name">Desarrollo de Software</div>
+            <div class="sg-room">AR-12</div>
+          </div>
+
+          <!-- Row 2: 10:00 -->
+          <div class="sg-time">10:00</div>
+          <div id="sb-3" class="sg-block" style="border-color: #8b2d8b; color: #7e22ce">
+            <div class="sg-name">Ciberseguridad Ofensiva</div>
+            <div class="sg-room">AR-11</div>
+          </div>
+          <div id="sb-custom" class="sg-block" style="border-color: #20666b; background: #e6f6f3; color: #0c3b45; opacity: 0">
+            <div class="sg-name">Estudio Grupal</div>
+            <div class="sg-room">Biblioteca</div>
+          </div>
+          <div class="sg-block-empty"></div>
+
+          <!-- Row 3: 2:00 -->
+          <div class="sg-time">2:00</div>
+          <div id="sb-4" class="sg-block" style="border-color: #0284c7; color: #0369a1">
+            <div class="sg-name">Inv. de Operaciones</div>
+            <div class="sg-room">AR-15</div>
+          </div>
+          <div id="sb-5" class="sg-block" style="border-color: #64748b; color: #334155">
+            <div class="sg-name">Inteligencia de Negocios</div>
+            <div class="sg-room">LBDAT</div>
+          </div>
+          <div id="sb-6" class="sg-block" style="border-color: #dc2626; color: #b91c1c">
+            <div class="sg-name">Inglés Técnico</div>
+            <div class="sg-room">AR-08</div>
+          </div>
+        </div>
+
+        <div id="flash-overlay" class="flash-overlay"></div>
+      </div>
+
+      <!-- Export Toast -->
+      <div id="export-toast" class="export-toast">✓ Horario.png exportado como imagen</div>
+
+      <!-- BOTTOM-RIGHT Kinetic Typography -->
+      <div class="sched-copy">
+        <div class="sched-h">
+          <span id="sh-1" class="k-word">Horario</span>
+          <span id="sh-2" class="k-word" style="color: #5eead4">semanal.</span>
+        </div>
+        <div id="sh-sub" class="sched-sub">Importa desde PDF, edita bloques y expórtalo como imagen.</div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // Phase 1: PDF Import Pill pops -> morphs into Schedule Grid (0.00 -> 1.15)
+      tl.fromTo("#pdf-import", { opacity: 0, y: -36, scale: 0.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.38, ease: "back.out(1.5)" }, 0.06);
+      tl.to("#pdf-import", { opacity: 0, scale: 1.08, duration: 0.25, ease: "power2.in" }, 0.78);
+      tl.fromTo("#sched-board", { opacity: 0, scaleY: 0.72, y: 30 }, { opacity: 1, scaleY: 1, y: 0, duration: 0.48, ease: "expo.out" }, 0.92);
+
+      // Phase 2: Course Blocks Drop & Snap like Tetris! (1.35 -> 3.85)
+      tl.fromTo(
+        ["#sb-1", "#sb-3", "#sb-4", "#sb-2", "#sb-5", "#sb-6"],
+        { opacity: 0, y: -44, scale: 0.86 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.38, stagger: 0.16, ease: "back.out(1.6)" },
+        1.32
+      );
+
+      // Bottom-Right Kinetic Copy slides in
+      tl.fromTo("#sh-1", { opacity: 0, x: 54 }, { opacity: 1, x: 0, duration: 0.4, ease: "expo.out" }, 2.15);
+      tl.fromTo("#sh-2", { opacity: 0, x: 54 }, { opacity: 1, x: 0, duration: 0.4, ease: "back.out(1.5)" }, 2.4);
+      tl.fromTo("#sh-sub", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.38, ease: "power3.out" }, 2.75);
+
+      // Interactive "+ Bloque" tap inserts custom study block at 3.55s
+      tl.fromTo("#tap-create", { opacity: 0.95, scale: 0.2 }, { opacity: 0, scale: 2, duration: 0.36, ease: "power2.out" }, 3.5);
+      tl.fromTo("#sb-custom", { opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1, duration: 0.42, ease: "back.out(1.9)" }, 3.72);
+
+      // Phase 3: Export Image Camera Flash + Green Toast (4.75 -> 6.86)
+      tl.to("#btn-export", { backgroundColor: "#20666b", color: "#ffffff", duration: 0.2 }, 4.75);
+      tl.fromTo("#flash-overlay", { opacity: 0 }, { opacity: 0.85, duration: 0.14, ease: "power2.out" }, 4.95);
+      tl.to("#flash-overlay", { opacity: 0, duration: 0.35, ease: "power2.out" }, 5.09);
+      tl.to("#sched-board", { scale: 0.96, duration: 0.24, ease: "power2.out" }, 5.05);
+      tl.to("#sched-board", { scale: 1, duration: 0.32, ease: "back.out(1.4)" }, 5.29);
+      tl.fromTo("#export-toast", { opacity: 0, y: 24, scale: 0.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.42, ease: "back.out(1.6)" }, 5.25);
+
+      window.__timelines["scene-09-schedule"] = tl;
+    </script>
+  </body>
+</html>

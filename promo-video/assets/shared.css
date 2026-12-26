@@ -1,0 +1,351 @@
+@font-face {
+  font-family: "Inter";
+  src: url("./fonts/Inter-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("./fonts/Inter-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+@font-face {
+  font-family: "EB Garamond";
+  src: url("./fonts/EBGaramond-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "EB Garamond";
+  src: url("./fonts/EBGaramond-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Istok Web";
+  src: url("./fonts/IstokWeb-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Istok Web";
+  src: url("./fonts/IstokWeb-Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+@font-face {
+  font-family: "Istok Web";
+  src: url("./fonts/IstokWeb-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Istok Web";
+  src: url("./fonts/IstokWeb-BoldItalic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./fonts/JetBrainsMono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./fonts/JetBrainsMono-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+  background: transparent;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.stage {
+  position: relative;
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+}
+
+/* Safe zone padding helper for 9:16 social platforms (TikTok/Reels/Shorts)
+   Safe horizontal band: x = 112 .. 932 (width 820)
+   Safe vertical text band: y = 290 .. 1250 */
+.safe-pad {
+  position: absolute;
+  left: 112px;
+  right: 148px;
+  top: 290px;
+  bottom: 430px;
+}
+
+/* Editorial color worlds */
+.bg-black {
+  background: #000000;
+  color: #ffffff;
+}
+.bg-obsidian {
+  background: #090c12;
+  color: #ffffff;
+}
+.bg-blue {
+  background: #1d63ff;
+  color: #ffffff;
+}
+.bg-paper {
+  background: #f7f6f2;
+  color: #0a0a0a;
+}
+.bg-mint-paper {
+  background: #edf7f5;
+  color: #0c3b45;
+}
+.bg-plum {
+  background: #100b1c;
+  color: #ffffff;
+}
+.bg-terminal {
+  background: #05080f;
+  color: #ffffff;
+}
+
+/* Typography scales */
+.t-hero {
+  font-size: 98px;
+  font-weight: 700;
+  line-height: 1.03;
+  letter-spacing: -0.045em;
+}
+.t-head {
+  font-size: 72px;
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.038em;
+}
+.t-mid {
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.032em;
+}
+.t-sub {
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 1.32;
+  letter-spacing: -0.015em;
+}
+.t-caption {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.t-serif {
+  font-family: "EB Garamond", Georgia, serif;
+}
+.t-istok {
+  font-family: "Istok Web", "Inter", sans-serif;
+}
+.t-mono {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+.c-muted-dark {
+  color: #94a3b8;
+}
+.c-muted-light {
+  color: #57534e;
+}
+.c-teal {
+  color: #20666b;
+}
+.c-mint {
+  color: #3e9b94;
+}
+
+/* Kinetic typography primitives */
+.mask-line {
+  overflow: hidden;
+  display: inline-block;
+  vertical-align: bottom;
+}
+.k-word {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+.hairline {
+  height: 3px;
+  transform-origin: center center;
+}
+.hairline-dark {
+  background: #0a0a0a;
+}
+.hairline-light {
+  background: #ffffff;
+}
+
+/* Tactile tap ripple (Threshold signature) */
+.tap-ripple {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  border-radius: 999px;
+  background: rgba(29, 99, 255, 0.35);
+  border: 4px solid rgba(29, 99, 255, 0.9);
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.2);
+  opacity: 0;
+}
+.tap-ripple-teal {
+  background: rgba(32, 102, 107, 0.32);
+  border-color: rgba(62, 155, 148, 0.95);
+}
+.tap-ripple-white {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.92);
+}
+
+/* Stylized Módulo 7.5 Course Card (faithful waved overlay design) */
+.m75-course-card {
+  position: relative;
+  border-radius: 26px;
+  overflow: hidden;
+  padding: 18px 20px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  color: #ffffff;
+  box-shadow: 0 16px 36px rgba(10, 15, 24, 0.16);
+}
+.m75-course-card-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44%;
+  opacity: 0.28;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.55) 0%, rgba(0, 0, 0, 0.2) 100%);
+}
+.m75-course-wave {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.m75-course-code {
+  position: relative;
+  z-index: 2;
+  font-size: 18px;
+  font-weight: 400;
+  opacity: 0.88;
+  letter-spacing: 0.01em;
+}
+.m75-course-name {
+  position: relative;
+  z-index: 2;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.18;
+  margin-top: 4px;
+  letter-spacing: -0.015em;
+}
+
+/* Stylized Floating Bottom Pill Nav (Materias | Calendario | Horario | Chat) */
+.m75-bottom-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 14px 34px rgba(12, 59, 69, 0.14);
+  gap: 8px;
+}
+.m75-nav-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 10px 8px;
+  border-radius: 999px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #64748b;
+}
+.m75-nav-item.active {
+  background: #dff3ef;
+  color: #20666b;
+}
+
+/* Stylized Mobile UI Canvas (NOT a static PNG - crisp live vector mockup) */
+.ui-canvas {
+  border-radius: 46px;
+  background: #f5fbf9;
+  border: 3px solid rgba(15, 23, 42, 0.14);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+  position: relative;
+}
+.ui-canvas-dark {
+  background: #141c25;
+  border: 3px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.55);
+}
+
+/* Tactile iOS Toggle */
+.toggle-track {
+  width: 112px;
+  height: 64px;
+  border-radius: 999px;
+  background: #d1d1d6;
+  padding: 6px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+.toggle-knob {
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+}
+
+/* Green checkmark row (Threshold privacy motif) */
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.check-dot {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: #22c55e;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}

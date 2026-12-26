@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, initial-scale=1.0" />
+    <title>Scene 10 — Live Themes, Palettes & Start Tab</title>
+    <link rel="stylesheet" href="../assets/shared.css" />
+    <script src="../assets/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+      }
+      .pal-bg {
+        position: absolute;
+        inset: 0;
+        background: #ebf3fc;
+      }
+
+      /* 5 Distinctly Placed Kinetic Palette Titles (Threshold Gentle/Blunt/Playful/Witty energy!) */
+      .pal-title {
+        position: absolute;
+        opacity: 0;
+        z-index: 6;
+      }
+      /* 1. Claro — TOP-LEFT crisp Inter */
+      #pt-claro {
+        top: 295px;
+        left: 128px;
+        font-size: 96px;
+        font-weight: 700;
+        letter-spacing: -0.045em;
+        color: #334452;
+      }
+      /* 2. Oscuro — TOP-RIGHT bold Inter */
+      #pt-oscuro {
+        top: 295px;
+        right: 176px;
+        text-align: right;
+        font-size: 96px;
+        font-weight: 700;
+        letter-spacing: -0.045em;
+        color: #f0f4f8;
+      }
+      /* 3. Vibrante — BOTTOM-LEFT expressive Serif Italic */
+      #pt-vibrante {
+        top: 1060px;
+        left: 128px;
+        font-family: "EB Garamond", Georgia, serif;
+        font-style: italic;
+        font-size: 112px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: #002b5b;
+      }
+      /* 4. Mar — TOP-CENTER clean geometric Istok */
+      #pt-mar {
+        top: 295px;
+        left: 128px;
+        right: 164px;
+        text-align: center;
+        font-family: "Istok Web", "Inter", sans-serif;
+        font-size: 100px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        color: #0c3b45;
+      }
+      /* 5. Espacio — BOTTOM-CENTER bold + subtitle */
+      #pt-espacio-wrap {
+        position: absolute;
+        top: 1040px;
+        left: 128px;
+        right: 164px;
+        text-align: center;
+        opacity: 0;
+        z-index: 6;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+      }
+      .espacio-title {
+        font-size: 94px;
+        font-weight: 700;
+        letter-spacing: -0.045em;
+        color: #f3e8ff;
+      }
+      .espacio-sub {
+        font-size: 32px;
+        color: #d8b4fe;
+        font-weight: 700;
+      }
+
+      /* Live Morphing Vector App Stage (NO real screenshots — live CSS color morph!) */
+      .live-app {
+        position: absolute;
+        top: 465px;
+        left: 132px;
+        right: 132px;
+        height: 610px;
+        border-radius: 44px;
+        background: #ffffff;
+        border: 3px solid rgba(51, 68, 82, 0.16);
+        box-shadow: 0 32px 76px rgba(0, 0, 0, 0.22);
+        padding: 30px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        z-index: 4;
+      }
+      .la-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .la-title {
+        font-size: 32px;
+        font-weight: 700;
+        color: #334452;
+      }
+      .la-pill {
+        padding: 10px 24px;
+        border-radius: 999px;
+        background: #3463a7;
+        color: #ffffff;
+        font-size: 22px;
+        font-weight: 700;
+      }
+      .la-swatches {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+      }
+      .la-swatch {
+        width: 44px;
+        height: 44px;
+        border-radius: 999px;
+        border: 3px solid rgba(255, 255, 255, 0.8);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      }
+      .la-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+      }
+      .la-card {
+        height: 158px;
+        border-radius: 24px;
+        padding: 20px;
+        color: #ffffff;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+      }
+      .la-card-t {
+        font-size: 23px;
+        font-weight: 700;
+        line-height: 1.18;
+      }
+      .la-nav {
+        display: flex;
+        gap: 10px;
+        padding: 10px 14px;
+        border-radius: 999px;
+        background: #ebf3fc;
+      }
+      .la-nav-item {
+        flex: 1;
+        text-align: center;
+        padding: 12px 6px;
+        border-radius: 999px;
+        font-size: 20px;
+        font-weight: 700;
+        color: #64748b;
+      }
+
+      /* Palette Pill Indicator */
+      .mode-tag {
+        position: absolute;
+        top: 1320px;
+        left: 112px;
+        right: 112px;
+        display: flex;
+        justify-content: center;
+        gap: 14px;
+        z-index: 6;
+      }
+      .m-dot {
+        width: 22px;
+        height: 22px;
+        border-radius: 999px;
+        border: 3px solid rgba(255, 255, 255, 0.7);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="scene-10-palettes"
+      data-width="1080"
+      data-height="1920"
+      data-fps="30"
+      data-duration="6.86"
+    >
+      <div id="pal-bg" class="pal-bg"></div>
+
+      <!-- 5 Varied Kinetic Titles -->
+      <div id="pt-claro" class="pal-title">Claro.</div>
+      <div id="pt-oscuro" class="pal-title">Oscuro.</div>
+      <div id="pt-vibrante" class="pal-title">Vibrante.</div>
+      <div id="pt-mar" class="pal-title">Mar.</div>
+      <div id="pt-espacio-wrap">
+        <div class="espacio-title">Espacio.</div>
+        <div class="espacio-sub">Paletas y pestaña inicial.</div>
+      </div>
+
+      <!-- Live Morphing App UI -->
+      <div id="live-app" class="live-app" data-layout-ignore>
+        <div class="la-top">
+          <div id="la-title" class="la-title">Mis materias</div>
+          <div class="la-swatches">
+            <div id="sw-1" class="la-swatch" style="background: #3463a7"></div>
+            <div id="sw-2" class="la-swatch" style="background: #1b77ad"></div>
+            <div id="la-pill" class="la-pill">Paleta</div>
+          </div>
+        </div>
+
+        <div class="la-grid">
+          <div class="la-card" style="background: #0284c7">
+            <div class="la-card-t">Inv. de Operaciones</div>
+          </div>
+          <div class="la-card" style="background: #2c4488">
+            <div class="la-card-t">Inteligencia Artificial</div>
+          </div>
+          <div class="la-card" style="background: #8b2d8b">
+            <div class="la-card-t">Ciberseguridad Ofensiva</div>
+          </div>
+          <div class="la-card" style="background: #ec188c">
+            <div class="la-card-t">Desarrollo de Software</div>
+          </div>
+        </div>
+
+        <!-- Start Tab Highlight Cycles Across Beats! -->
+        <div id="la-nav" class="la-nav">
+          <div id="nav-0" class="la-nav-item" style="background: #3463a7; color: #ffffff">Materias</div>
+          <div id="nav-1" class="la-nav-item">Calendario</div>
+          <div id="nav-2" class="la-nav-item">Horario</div>
+          <div id="nav-3" class="la-nav-item">Chat</div>
+        </div>
+      </div>
+
+      <!-- 5 Palette Swatch Dots -->
+      <div class="mode-tag">
+        <div id="md-1" class="m-dot" style="background: #3463a7"></div>
+        <div id="md-2" class="m-dot" style="background: #2b8fe0"></div>
+        <div id="md-3" class="m-dot" style="background: #f07b3f"></div>
+        <div id="md-4" class="m-dot" style="background: #20666b"></div>
+        <div id="md-5" class="m-dot" style="background: #b14aed"></div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // BEAT 1 (0.00 -> 1.37): CLARO (#ebf3fc, #ffffff, #334452, #3463a7) — TOP-LEFT
+      tl.fromTo("#pt-claro", { opacity: 0, x: -60 }, { opacity: 1, x: 0, duration: 0.34, ease: "expo.out" }, 0.02);
+      tl.fromTo("#live-app", { opacity: 0, y: 50, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.42, ease: "expo.out" }, 0.04);
+      tl.to("#md-1", { scale: 1.5, duration: 0.2 }, 0.05);
+
+      // BEAT 2 (1.37 -> 2.74): OSCURO (#17212b, #212b36, #f0f4f8, #2b8fe0) — TOP-RIGHT + Calendario start tab!
+      tl.to("#pt-claro", { opacity: 0, x: -40, duration: 0.16 }, 1.28);
+      tl.to("#pal-bg", { backgroundColor: "#17212b", duration: 0.24 }, 1.37);
+      tl.to("#live-app", { backgroundColor: "#212b36", borderColor: "rgba(240,244,248,0.16)", scale: 1.03, duration: 0.18 }, 1.37);
+      tl.to("#live-app", { scale: 1, duration: 0.24, ease: "back.out(1.6)" }, 1.55);
+      tl.to("#la-title", { color: "#f0f4f8", duration: 0.2 }, 1.37);
+      tl.to("#la-pill", { backgroundColor: "#2b8fe0", duration: 0.2 }, 1.37);
+      tl.to("#sw-1", { backgroundColor: "#2b8fe0", duration: 0.2 }, 1.37);
+      tl.to("#sw-2", { backgroundColor: "#5eb5f7", duration: 0.2 }, 1.37);
+      tl.to("#la-nav", { backgroundColor: "#17212b", duration: 0.2 }, 1.37);
+      tl.to("#nav-0", { backgroundColor: "transparent", color: "#94a3b8", duration: 0.18 }, 1.37);
+      tl.to("#nav-1", { backgroundColor: "#2b8fe0", color: "#ffffff", duration: 0.2 }, 1.37);
+      tl.fromTo("#pt-oscuro", { opacity: 0, x: 70 }, { opacity: 1, x: 0, duration: 0.34, ease: "expo.out" }, 1.4);
+      tl.to("#md-1", { scale: 1, duration: 0.16 }, 1.37);
+      tl.to("#md-2", { scale: 1.5, duration: 0.2 }, 1.37);
+
+      // BEAT 3 (2.74 -> 4.11): VIBRANTE (#f9f5eb, #ffffff, #002b5b, #f07b3f) — BOTTOM-LEFT Serif Italic + Horario tab!
+      tl.to("#pt-oscuro", { opacity: 0, x: 40, duration: 0.16 }, 2.64);
+      tl.to("#pal-bg", { backgroundColor: "#f9f5eb", duration: 0.24 }, 2.74);
+      tl.to("#live-app", { backgroundColor: "#ffffff", borderColor: "rgba(0,43,91,0.16)", y: -70, duration: 0.32, ease: "expo.out" }, 2.74);
+      tl.to("#la-title", { color: "#002b5b", duration: 0.2 }, 2.74);
+      tl.to("#la-pill", { backgroundColor: "#f07b3f", duration: 0.2 }, 2.74);
+      tl.to("#sw-1", { backgroundColor: "#2d4059", duration: 0.2 }, 2.74);
+      tl.to("#sw-2", { backgroundColor: "#f07b3f", duration: 0.2 }, 2.74);
+      tl.to("#la-nav", { backgroundColor: "#f9f5eb", duration: 0.2 }, 2.74);
+      tl.to("#nav-1", { backgroundColor: "transparent", color: "#64748b", duration: 0.18 }, 2.74);
+      tl.to("#nav-2", { backgroundColor: "#f07b3f", color: "#ffffff", duration: 0.2 }, 2.74);
+      tl.fromTo("#pt-vibrante", { opacity: 0, y: 50, rotation: -3 }, { opacity: 1, y: 0, rotation: 0, duration: 0.36, ease: "back.out(1.7)" }, 2.78);
+      tl.to("#md-2", { scale: 1, duration: 0.16 }, 2.74);
+      tl.to("#md-3", { scale: 1.5, duration: 0.2 }, 2.74);
+
+      // BEAT 4 (4.11 -> 5.48): MAR (#cff0ea, #ffffff, #0c3b45, #20666b) — TOP-CENTER + Chat tab!
+      tl.to("#pt-vibrante", { opacity: 0, y: 30, duration: 0.16 }, 4.0);
+      tl.to("#pal-bg", { backgroundColor: "#cff0ea", duration: 0.24 }, 4.11);
+      tl.to("#live-app", { backgroundColor: "#ffffff", borderColor: "rgba(12,59,69,0.18)", y: 0, duration: 0.32, ease: "expo.out" }, 4.11);
+      tl.to("#la-title", { color: "#0c3b45", duration: 0.2 }, 4.11);
+      tl.to("#la-pill", { backgroundColor: "#20666b", duration: 0.2 }, 4.11);
+      tl.to("#sw-1", { backgroundColor: "#20666b", duration: 0.2 }, 4.11);
+      tl.to("#sw-2", { backgroundColor: "#3e9b94", duration: 0.2 }, 4.11);
+      tl.to("#la-nav", { backgroundColor: "#e6f6f3", duration: 0.2 }, 4.11);
+      tl.to("#nav-2", { backgroundColor: "transparent", color: "#64748b", duration: 0.18 }, 4.11);
+      tl.to("#nav-3", { backgroundColor: "#20666b", color: "#ffffff", duration: 0.2 }, 4.11);
+      tl.fromTo("#pt-mar", { opacity: 0, y: -42, scale: 0.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.34, ease: "back.out(1.6)" }, 4.15);
+      tl.to("#md-3", { scale: 1, duration: 0.16 }, 4.11);
+      tl.to("#md-4", { scale: 1.5, duration: 0.2 }, 4.11);
+
+      // BEAT 5 (5.48 -> 6.86): ESPACIO (#05060e, #12163a, #f3e8ff, #b14aed) — BOTTOM-CENTER + Materias tab!
+      tl.to("#pt-mar", { opacity: 0, y: -30, duration: 0.16 }, 5.38);
+      tl.to("#pal-bg", { backgroundColor: "#05060e", duration: 0.24 }, 5.48);
+      tl.to("#live-app", { backgroundColor: "#12163a", borderColor: "rgba(177,74,237,0.45)", y: -64, duration: 0.32, ease: "expo.out" }, 5.48);
+      tl.to("#la-title", { color: "#f3e8ff", duration: 0.2 }, 5.48);
+      tl.to("#la-pill", { backgroundColor: "#b14aed", duration: 0.2 }, 5.48);
+      tl.to("#sw-1", { backgroundColor: "#5b2a86", duration: 0.2 }, 5.48);
+      tl.to("#sw-2", { backgroundColor: "#b14aed", duration: 0.2 }, 5.48);
+      tl.to("#la-nav", { backgroundColor: "#0a0c24", duration: 0.2 }, 5.48);
+      tl.to("#nav-3", { backgroundColor: "transparent", color: "#a78bfa", duration: 0.18 }, 5.48);
+      tl.to("#nav-0", { backgroundColor: "#b14aed", color: "#ffffff", duration: 0.2 }, 5.48);
+      tl.fromTo("#pt-espacio-wrap", { opacity: 0, y: 48, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.38, ease: "back.out(1.5)" }, 5.52);
+      tl.to("#md-4", { scale: 1, duration: 0.16 }, 5.48);
+      tl.to("#md-5", { scale: 1.5, duration: 0.2 }, 5.48);
+
+      window.__timelines["scene-10-palettes"] = tl;
+    </script>
+  </body>
+</html>

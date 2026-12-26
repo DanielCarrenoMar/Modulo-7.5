@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, initial-scale=1.0" />
+    <title>Scene 01 — Hook & Session Expired</title>
+    <link rel="stylesheet" href="../assets/shared.css" />
+    <script src="../assets/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #000000;
+        color: #ffffff;
+      }
+      .hook-wrap {
+        position: absolute;
+        inset: 0;
+        background: #000000;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 0 116px;
+      }
+      .hook-line {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 20px;
+        text-align: center;
+      }
+      .hook-line-1 {
+        font-size: 92px;
+        font-weight: 700;
+        line-height: 1.06;
+        letter-spacing: -0.045em;
+        color: #ffffff;
+      }
+      .hook-line-2 {
+        font-size: 96px;
+        font-weight: 700;
+        line-height: 1.06;
+        letter-spacing: -0.045em;
+        color: #ffffff;
+        margin-top: 16px;
+      }
+      .m7-highlight {
+        position: relative;
+        display: inline-block;
+        color: #ffffff;
+      }
+      .m7-underline {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -8px;
+        height: 8px;
+        border-radius: 999px;
+        background: #3e9b94;
+        transform-origin: left center;
+      }
+      .pdf-chip {
+        margin-top: 76px;
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        background: #141922;
+        border: 2px solid #2a3342;
+        border-radius: 26px;
+        padding: 22px 32px;
+        position: relative;
+      }
+      .pdf-badge {
+        width: 58px;
+        height: 66px;
+        border-radius: 14px;
+        background: #e11d48;
+        color: #ffffff;
+        font-size: 20px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .pdf-chip-name {
+        font-size: 30px;
+        font-weight: 700;
+        color: #f8fafc;
+        letter-spacing: -0.02em;
+      }
+      .pdf-chip-sub {
+        font-size: 22px;
+        color: #94a3b8;
+        margin-top: 3px;
+      }
+
+      /* Electric blue takeover + iOS Alert Flood */
+      .flood-stage {
+        position: absolute;
+        inset: 0;
+        background: #1d63ff;
+        opacity: 0;
+        overflow: hidden;
+      }
+      .flood-burst {
+        position: absolute;
+        left: 540px;
+        top: 1120px;
+        width: 120px;
+        height: 120px;
+        border-radius: 999px;
+        background: #1d63ff;
+        transform: translate(-50%, -50%) scale(0);
+      }
+      .alert-card {
+        position: absolute;
+        width: 660px;
+        border-radius: 34px;
+        background: #f4f5f8;
+        color: #09090b;
+        box-shadow: 0 30px 70px rgba(8, 22, 68, 0.36);
+        overflow: hidden;
+        text-align: center;
+        opacity: 0;
+      }
+      .alert-head {
+        padding: 30px 30px 24px 30px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+      .alert-icon {
+        width: 54px;
+        height: 54px;
+        border-radius: 999px;
+        background: #fee2e2;
+        color: #dc2626;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .alert-title {
+        font-size: 36px;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        color: #09090b;
+      }
+      .alert-sub {
+        font-size: 25px;
+        color: #3f3f46;
+      }
+      .alert-btn-row {
+        display: flex;
+        border-top: 1.5px solid #d4d4d8;
+      }
+      .alert-btn {
+        flex: 1;
+        padding: 20px;
+        font-size: 29px;
+        font-weight: 700;
+        color: #1d63ff;
+        position: relative;
+      }
+      .alert-btn-secondary {
+        color: #52525b;
+        font-weight: 400;
+        border-right: 1.5px solid #d4d4d8;
+      }
+      .curtain-left,
+      .curtain-right {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 542px;
+        background: #000000;
+        z-index: 30;
+      }
+      .curtain-left {
+        left: 0;
+        transform: translateX(-542px);
+      }
+      .curtain-right {
+        right: 0;
+        transform: translateX(542px);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="scene-01-hook"
+      data-width="1080"
+      data-height="1920"
+      data-fps="30"
+      data-duration="4.29"
+    >
+      <!-- Act 1: Kinetic Hook -->
+      <div id="hook-wrap" class="hook-wrap">
+        <div id="line-1" class="hook-line hook-line-1">
+          <span id="w-solo" class="k-word">Solo</span>
+          <span id="w-querias" class="k-word">querías</span>
+          <span id="w-abrir" class="k-word">abrir</span>
+        </div>
+        <div id="line-2" class="hook-line hook-line-2">
+          <span id="w-un" class="k-word">un</span>
+          <span id="w-archivo" class="k-word">archivo</span>
+          <span id="w-en" class="k-word">en</span>
+          <span id="w-m7" class="k-word m7-highlight">
+            Módulo 7.
+            <span id="m7-ul" class="m7-underline"></span>
+          </span>
+        </div>
+
+        <div id="pdf-chip" class="pdf-chip" data-layout-ignore>
+          <div class="pdf-badge" data-layout-ignore>PDF</div>
+          <div data-layout-ignore>
+            <div class="pdf-chip-name" data-layout-ignore>Plan_Evaluación.pdf</div>
+            <div class="pdf-chip-sub" data-layout-ignore>Investigación de Operaciones</div>
+          </div>
+          <div id="tap-pdf" class="tap-ripple" style="left: 78%; top: 52%"></div>
+        </div>
+      </div>
+
+      <!-- Expanding blue burst transition -->
+      <div id="flood-burst" class="flood-burst"></div>
+
+      <!-- Act 2: Electric Blue Session Expired Flood -->
+      <div id="flood-stage" class="flood-stage" data-layout-allow-occlusion data-layout-ignore>
+        <div id="a1" class="alert-card" data-layout-allow-occlusion style="top: 660px; left: 210px; z-index: 2">
+          <div class="alert-head">
+            <div class="alert-icon">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+            </div>
+            <div class="alert-title">Sesión expirada</div>
+            <div class="alert-sub">Vuelve a entrar a Módulo 7</div>
+          </div>
+          <div class="alert-btn-row">
+            <div class="alert-btn alert-btn-secondary">Cancelar</div>
+            <div class="alert-btn">
+              Reintentar
+              <div id="tap-a1" class="tap-ripple" style="left: 50%; top: 50%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="a2" class="alert-card" data-layout-allow-occlusion style="top: 320px; left: 100px; z-index: 3">
+          <div class="alert-head">
+            <div class="alert-title">Sesión expirada</div>
+            <div class="alert-sub">Tu sesión se cerró automáticamente</div>
+          </div>
+          <div class="alert-btn-row"><div class="alert-btn">Iniciar sesión</div></div>
+        </div>
+
+        <div id="a3" class="alert-card" data-layout-allow-occlusion style="top: 960px; left: 310px; z-index: 4">
+          <div class="alert-head">
+            <div class="alert-title">Sesión expirada</div>
+            <div class="alert-sub">Autenticación requerida</div>
+          </div>
+          <div class="alert-btn-row"><div class="alert-btn">OK</div></div>
+        </div>
+
+        <div id="a4" class="alert-card" data-layout-allow-occlusion data-layout-ignore style="top: 490px; left: 290px; z-index: 5">
+          <div class="alert-head">
+            <div class="alert-title" data-layout-ignore>Sesión expirada</div>
+            <div class="alert-sub" data-layout-ignore>Inicia sesión</div>
+          </div>
+          <div class="alert-btn-row"><div class="alert-btn" data-layout-ignore>Continuar</div></div>
+        </div>
+
+        <div id="a5" class="alert-card" data-layout-allow-occlusion data-layout-ignore style="top: 1180px; left: 110px; z-index: 6">
+          <div class="alert-head">
+            <div class="alert-title" data-layout-ignore>Sesión expirada</div>
+            <div class="alert-sub" data-layout-ignore>Acceso UCAB</div>
+          </div>
+          <div class="alert-btn-row"><div class="alert-btn" data-layout-ignore>Entrar</div></div>
+        </div>
+
+        <div id="a6" class="alert-card" data-layout-allow-occlusion style="top: 760px; left: 150px; z-index: 7">
+          <div class="alert-head">
+            <div class="alert-icon">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+              </svg>
+            </div>
+            <div class="alert-title">Sesión expirada</div>
+            <div class="alert-sub">Otra vez.</div>
+          </div>
+          <div class="alert-btn-row"><div class="alert-btn">OK</div></div>
+        </div>
+      </div>
+
+      <!-- Snappy vertical shutter close -->
+      <div id="curtain-l" class="curtain-left"></div>
+      <div id="curtain-r" class="curtain-right"></div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // Frame 0: "Solo" already visible for crisp first frame
+      tl.set("#w-solo", { opacity: 1, y: 0 }, 0);
+      tl.fromTo("#w-querias", { opacity: 0, y: 42 }, { opacity: 1, y: 0, duration: 0.34, ease: "expo.out" }, 0.22);
+      tl.fromTo("#w-abrir", { opacity: 0, y: 42 }, { opacity: 1, y: 0, duration: 0.34, ease: "expo.out" }, 0.46);
+
+      // Line 2 kinetic cascade + subtle dim on line 1 (Threshold signature)
+      tl.to("#line-1", { color: "#71717a", duration: 0.32, ease: "power2.out" }, 0.78);
+      tl.fromTo("#w-un", { opacity: 0, y: 46 }, { opacity: 1, y: 0, duration: 0.3, ease: "expo.out" }, 0.74);
+      tl.fromTo("#w-archivo", { opacity: 0, y: 46 }, { opacity: 1, y: 0, duration: 0.32, ease: "expo.out" }, 0.92);
+      tl.fromTo("#w-en", { opacity: 0, y: 46 }, { opacity: 1, y: 0, duration: 0.28, ease: "expo.out" }, 1.08);
+      tl.fromTo("#w-m7", { opacity: 0, y: 54, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.38, ease: "back.out(1.6)" }, 1.2);
+      tl.fromTo("#m7-ul", { scaleX: 0 }, { scaleX: 1, duration: 0.36, ease: "expo.out" }, 1.32);
+
+      // Floating PDF chip slides up and gets tapped
+      tl.fromTo("#pdf-chip", { opacity: 0, y: 50, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: "expo.out" }, 1.38);
+      tl.to("#pdf-chip", { scale: 0.94, duration: 0.12, ease: "power2.in" }, 1.8);
+      tl.to("#pdf-chip", { scale: 1.02, duration: 0.14, ease: "power2.out" }, 1.92);
+      tl.fromTo("#tap-pdf", { opacity: 0.95, scale: 0.25 }, { opacity: 0, scale: 2.2, duration: 0.38, ease: "power2.out" }, 1.82);
+
+      // Electric blue explosion takeover at 2.02s
+      tl.fromTo("#flood-burst", { scale: 0, opacity: 1 }, { scale: 28, opacity: 1, duration: 0.32, ease: "expo.in" }, 1.98);
+      tl.set("#flood-stage", { opacity: 1 }, 2.18);
+
+      // Card 1 appears, user taps "Reintentar", triggers flood cascade!
+      tl.fromTo("#a1", { opacity: 0, scale: 1.18, y: 24 }, { opacity: 1, scale: 1, y: 0, duration: 0.24, ease: "back.out(1.4)" }, 2.22);
+      tl.fromTo("#tap-a1", { opacity: 0.95, scale: 0.2 }, { opacity: 0, scale: 2.1, duration: 0.32, ease: "power2.out" }, 2.58);
+
+      // Flood cascade (staggered rotations & rapid impact)
+      tl.fromTo("#a2", { opacity: 0, scale: 1.22, rotation: -3 }, { opacity: 1, scale: 1, rotation: -2.2, duration: 0.22, ease: "back.out(1.5)" }, 2.72);
+      tl.fromTo("#a3", { opacity: 0, scale: 1.22, rotation: 3 }, { opacity: 1, scale: 1, rotation: 2.4, duration: 0.22, ease: "back.out(1.5)" }, 2.94);
+      tl.fromTo("#a4", { opacity: 0, scale: 1.22, rotation: -2 }, { opacity: 1, scale: 1, rotation: -1.4, duration: 0.22, ease: "back.out(1.5)" }, 3.16);
+      tl.fromTo("#a5", { opacity: 0, scale: 1.22, rotation: 2.8 }, { opacity: 1, scale: 1, rotation: 1.9, duration: 0.22, ease: "back.out(1.5)" }, 3.38);
+      tl.fromTo("#a6", { opacity: 0, scale: 1.25, rotation: -1.5 }, { opacity: 1, scale: 1.03, rotation: -0.6, duration: 0.24, ease: "back.out(1.6)" }, 3.6);
+
+      // Vertical shutter snap shut right before portal (4.02 -> 4.29)
+      tl.to("#curtain-l", { x: 542, duration: 0.24, ease: "expo.in" }, 4.02);
+      tl.to("#curtain-r", { x: -542, duration: 0.24, ease: "expo.in" }, 4.02);
+
+      window.__timelines["scene-01-hook"] = tl;
+    </script>
+  </body>
+</html>

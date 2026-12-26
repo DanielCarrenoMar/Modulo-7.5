@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, initial-scale=1.0" />
+    <title>Scene 08 — Privacy & Token Security</title>
+    <link rel="stylesheet" href="../assets/shared.css" />
+    <script src="../assets/gsap.min.js"></script>
+    <style>
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: #f7f6f2;
+        color: #0a0a0a;
+      }
+      /* Threshold "It hears your reason. / Not your whole phone." exact two-tone split! */
+      .priv-head {
+        position: absolute;
+        top: 305px;
+        left: 128px;
+        right: 176px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .priv-strong {
+        font-size: 76px;
+        font-weight: 700;
+        line-height: 1.04;
+        letter-spacing: -0.042em;
+        color: #0a0a0a;
+      }
+      .priv-muted {
+        font-size: 72px;
+        font-weight: 700;
+        line-height: 1.04;
+        letter-spacing: -0.04em;
+        color: #a1a1aa;
+      }
+
+      /* Stylized Local Vault Card + Dimmed App Grid + Center Padlock */
+      .vault-stage {
+        position: absolute;
+        top: 565px;
+        left: 128px;
+        right: 152px;
+        height: 440px;
+        border-radius: 42px;
+        background: #ffffff;
+        border: 3px solid rgba(10, 10, 10, 0.1);
+        box-shadow: 0 28px 64px rgba(10, 10, 10, 0.1);
+        padding: 34px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        overflow: hidden;
+      }
+      .vault-bg-grid {
+        position: absolute;
+        inset: 28px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+        opacity: 0.3;
+        pointer-events: none;
+      }
+      .vault-tile {
+        border-radius: 22px;
+        background: #e2e8f0;
+      }
+      .lock-circle {
+        position: relative;
+        z-index: 4;
+        width: 152px;
+        height: 152px;
+        border-radius: 999px;
+        background: #0a0a0a;
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 22px 50px rgba(10, 10, 10, 0.24);
+        margin-top: 10px;
+      }
+      .token-chip {
+        position: relative;
+        z-index: 4;
+        padding: 16px 28px;
+        border-radius: 20px;
+        background: #f4f4f5;
+        border: 2px solid #e4e4e7;
+        font-size: 27px;
+        font-weight: 700;
+        color: #18181b;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .aes-pill {
+        position: relative;
+        z-index: 4;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        padding: 18px 24px;
+        border-radius: 24px;
+        background: #f0fdf4;
+        border: 2px solid #bbf7d0;
+      }
+      .aes-label {
+        font-size: 25px;
+        font-weight: 700;
+        color: #14532d;
+      }
+      .aes-badge {
+        padding: 8px 18px;
+        border-radius: 999px;
+        background: #16a34a;
+        color: #ffffff;
+        font-size: 22px;
+        font-weight: 700;
+      }
+
+      /* Threshold-style Bottom Green Checkmarks */
+      .checks-zone {
+        position: absolute;
+        top: 1045px;
+        left: 128px;
+        right: 176px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .wipe-pill {
+        align-self: flex-start;
+        margin-top: 4px;
+        padding: 12px 24px;
+        border-radius: 999px;
+        background: #fee2e2;
+        color: #b91c1c;
+        font-size: 28px;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="scene-08-privacy"
+      data-width="1080"
+      data-height="1920"
+      data-fps="30"
+      data-duration="6.86"
+    >
+      <!-- TOP-LEFT Two-Tone Split Headline -->
+      <div class="priv-head">
+        <div id="pr-1" class="priv-strong">Control total</div>
+        <div id="pr-2" class="priv-strong">sobre tu token.</div>
+        <div id="pr-3" class="priv-muted">Privacidad por diseño.</div>
+      </div>
+
+      <!-- Center Stylized Vault Device -->
+      <div id="vault-stage" class="vault-stage" data-layout-ignore>
+        <div id="vault-bg" class="vault-bg-grid">
+          <div class="vault-tile"></div>
+          <div class="vault-tile"></div>
+          <div class="vault-tile"></div>
+          <div class="vault-tile"></div>
+          <div class="vault-tile"></div>
+          <div class="vault-tile"></div>
+        </div>
+
+        <div id="lock-circle" class="lock-circle">
+          <svg width="76" height="76" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path id="lock-shackle" d="M7 11V7a5 5 0 0 1 10 0v4" />
+            <rect x="4" y="11" width="16" height="10" rx="2.5" fill="#ffffff" />
+            <circle cx="12" cy="16" r="1.4" fill="#0a0a0a" />
+          </svg>
+        </div>
+
+        <div id="token-chip" class="token-chip t-mono">
+          <span>m75_••••••••9f2a</span>
+          <span id="local-tag" style="color: #16a34a; font-family: Inter, sans-serif; font-size: 22px">LOCAL</span>
+        </div>
+
+        <div id="aes-pill" class="aes-pill">
+          <span class="aes-label">Nube opcional activada</span>
+          <span id="aes-badge" class="aes-badge t-mono">AES-256-GCM</span>
+        </div>
+      </div>
+
+      <!-- Threshold-Style Bottom Green Checkmarks -->
+      <div class="checks-zone">
+        <div id="chk-1" class="check-row" style="color: #0a0a0a">
+          <div class="check-dot">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2">
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          </div>
+          <span>Tu token se guarda local por defecto</span>
+        </div>
+
+        <div id="chk-2" class="check-row" style="color: #0a0a0a">
+          <div class="check-dot">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2">
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          </div>
+          <span>Cifrado AES-256-GCM en la nube</span>
+        </div>
+
+        <div id="wipe-pill" class="wipe-pill">Borra todo en 1 toque</div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // Phase 1: Two-tone headline cadence (0.00 -> 1.45)
+      tl.fromTo("#pr-1", { opacity: 0, x: -48 }, { opacity: 1, x: 0, duration: 0.38, ease: "expo.out" }, 0.06);
+      tl.fromTo("#pr-2", { opacity: 0, x: -48 }, { opacity: 1, x: 0, duration: 0.38, ease: "expo.out" }, 0.28);
+      tl.fromTo("#pr-3", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.42, ease: "expo.out" }, 0.62);
+
+      // Phase 2: Vault appears, background dims, padlock locks shut right on sfx-lock (1.49s local = 39.20s global!)
+      tl.fromTo("#vault-stage", { opacity: 0, y: 60, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "expo.out" }, 0.9);
+      tl.fromTo("#lock-shackle", { y: -4 }, { y: 0, duration: 0.2, ease: "power3.in" }, 1.48);
+      tl.to("#vault-bg", { opacity: 0.08, duration: 0.35 }, 1.48);
+      tl.fromTo("#lock-circle", { scale: 0.88 }, { scale: 1.08, duration: 0.16, ease: "power2.out" }, 1.49);
+      tl.to("#lock-circle", { scale: 1, duration: 0.28, ease: "back.out(1.8)" }, 1.65);
+
+      tl.fromTo("#token-chip", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: "expo.out" }, 1.95);
+      tl.fromTo("#aes-pill", { opacity: 0, y: 28, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: "back.out(1.4)" }, 2.85);
+      tl.to("#aes-badge", { scale: 1.08, duration: 0.18, ease: "power2.out" }, 3.25);
+      tl.to("#aes-badge", { scale: 1, duration: 0.24 }, 3.43);
+
+      // Phase 3: Green checkmarks pop sequentially (3.20 -> 6.86)
+      tl.fromTo("#chk-1", { opacity: 0, x: -34 }, { opacity: 1, x: 0, duration: 0.4, ease: "expo.out" }, 3.2);
+      tl.fromTo("#chk-2", { opacity: 0, x: -34 }, { opacity: 1, x: 0, duration: 0.4, ease: "expo.out" }, 3.75);
+      tl.fromTo("#wipe-pill", { opacity: 0, y: 24, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: "back.out(1.6)" }, 4.35);
+
+      window.__timelines["scene-08-privacy"] = tl;
+    </script>
+  </body>
+</html>
