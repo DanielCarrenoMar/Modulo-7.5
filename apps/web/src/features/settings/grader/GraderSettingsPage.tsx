@@ -737,7 +737,7 @@ export function GraderSettingsPage() {
                 canSync
                   ? readyIntegrations.length > 1
                     ? `Las sincronizaciones se ejecutan a la vez sobre (${readyIntegrations.length}): ${readyLabels}.`
-                    : `Las sincronizaciones se ejecutan automáticamente sobre: ${readyLabels}.`
+                    : undefined
                   : "Completa los 3 archivos obligatorios en al menos una integración para habilitar la sincronización."
               }
             >
