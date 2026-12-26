@@ -4,8 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=1080, initial-scale=1.0" />
     <title>Scene 07 — Auto Evaluation Extraction (NO AI)</title>
+    <link rel="stylesheet" href="../assets/real-ui/real-ui.css" />
     <link rel="stylesheet" href="../assets/shared.css" />
     <script src="../assets/gsap.min.js"></script>
+    <script src="../assets/real-ui/real-ui.min.js"></script>
     <style>
       #root {
         position: relative;
@@ -15,199 +17,76 @@
         background: #090c12;
         color: #ffffff;
       }
-      /* TOP-CENTER Kinetic Title */
       .eval-header {
         position: absolute;
-        top: 290px;
+        top: 295px;
         left: 128px;
         right: 164px;
         text-align: center;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 12px;
+        gap: 8px;
       }
       .eval-h {
-        font-size: 74px;
+        font-size: 66px;
         font-weight: 700;
-        line-height: 1.06;
+        line-height: 1.05;
         letter-spacing: -0.042em;
         color: #ffffff;
       }
       .eval-sub {
-        font-size: 32px;
+        font-size: 29px;
         color: #94a3b8;
-        line-height: 1.3;
-        max-width: 780px;
+        line-height: 1.28;
+        max-width: 760px;
       }
 
-      /* Phase 1: Stylized Mini PDF Being Scanned */
-      .scan-card {
+      .scan-host {
         position: absolute;
-        top: 545px;
-        left: 165px;
-        right: 165px;
-        background: #141b26;
-        border: 2px solid #263447;
-        border-radius: 30px;
-        padding: 26px 30px;
-        overflow: hidden;
-      }
-      .scan-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 18px;
-      }
-      .scan-file {
-        font-size: 24px;
-        font-weight: 700;
-        color: #e2e8f0;
-      }
-      .scan-badge {
-        padding: 6px 16px;
-        border-radius: 999px;
-        background: rgba(62, 155, 148, 0.2);
-        color: #5eead4;
-        font-size: 20px;
-        font-weight: 700;
-      }
-      .scan-line {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 14px 18px;
-        border-radius: 16px;
-        background: #1b2433;
-        margin-top: 10px;
-        font-size: 23px;
-        color: #cbd5e1;
-        font-weight: 700;
-      }
-      .scan-beam {
-        position: absolute;
-        left: 0;
-        right: 0;
-        top: 0;
-        height: 6px;
-        background: #2dd4bf;
-        box-shadow: 0 0 26px #2dd4bf;
-        opacity: 0;
+        top: 535px;
+        left: 172px;
+        width: 700px;
+        height: 460px;
       }
 
-      /* Flying Extracted Pills */
       .fly-pill {
         position: absolute;
-        padding: 12px 24px;
+        padding: 9px 18px;
         border-radius: 999px;
-        font-size: 24px;
+        font-size: 20px;
         font-weight: 700;
         color: #ffffff;
-        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
         opacity: 0;
         z-index: 12;
+        white-space: nowrap;
       }
 
-      /* Phase 2: Stylized Módulo 7.5 Calendar + Extracted Event Cards */
-      .cal-card {
+      .added-badge {
         position: absolute;
-        top: 860px;
-        left: 112px;
-        right: 112px;
-        background: #ffffff;
-        color: #0f172a;
-        border-radius: 38px;
-        padding: 28px 30px;
-        box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45);
-      }
-      .cal-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 18px;
-      }
-      .cal-month {
-        font-size: 30px;
-        font-weight: 700;
-        color: #0c3b45;
-      }
-      .cal-btn {
-        padding: 10px 22px;
+        top: 1145px;
+        left: 522px;
+        transform: translateX(-50%);
+        padding: 12px 26px;
         border-radius: 999px;
-        background: #20666b;
-        color: #ffffff;
-        font-size: 21px;
-        font-weight: 700;
-      }
-      .cal-grid {
-        display: grid;
-        grid-template-columns: repeat(7, 1fr);
-        gap: 10px;
-        text-align: center;
-        margin-bottom: 22px;
-      }
-      .cal-dow {
-        font-size: 18px;
-        font-weight: 700;
-        color: #64748b;
-      }
-      .cal-day {
-        padding: 10px 0 8px 0;
-        border-radius: 14px;
-        font-size: 23px;
-        font-weight: 700;
-        color: #1e293b;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 5px;
-      }
-      .cal-day-active {
-        background: #e6f6f3;
-        color: #0c3b45;
-      }
-      .dots-row {
-        display: flex;
-        gap: 5px;
-        height: 10px;
-      }
-      .cal-dot {
-        width: 10px;
-        height: 10px;
-        border-radius: 999px;
-        transform: scale(0);
-      }
-      .event-list {
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-      }
-      .ev-card {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 18px 22px;
-        border-radius: 22px;
-        background: #f4faf9;
-        border-left: 8px solid #0284c7;
-      }
-      .ev-title {
-        font-size: 25px;
-        font-weight: 700;
-        color: #0f172a;
-      }
-      .ev-meta {
-        font-size: 20px;
-        color: #475569;
-        margin-top: 3px;
-      }
-      .ev-pct {
-        padding: 8px 18px;
-        border-radius: 999px;
-        background: #dff3ef;
-        color: #0c3b45;
+        background: rgba(20, 184, 166, 0.14);
+        border: 1.5px solid rgba(94, 234, 212, 0.5);
+        color: #99f6e4;
         font-size: 24px;
         font-weight: 700;
+        letter-spacing: -0.01em;
+        opacity: 0;
+        z-index: 14;
+        white-space: nowrap;
+      }
+
+      .cal-host {
+        position: absolute;
+        top: 535px;
+        left: 112px;
+        width: 820px;
+        height: 960px;
       }
     </style>
   </head>
@@ -229,111 +108,105 @@
         <div id="eh-sub" class="eval-sub">Detecta fechas y porcentajes directo desde tus planes de evaluación.</div>
       </div>
 
-      <!-- Phase 1: Syllabus Scanner Card -->
-      <div id="scan-card" class="scan-card" data-layout-ignore>
-        <div id="scan-beam" class="scan-beam"></div>
-        <div class="scan-head">
-          <div class="scan-file">Plan_de_Evaluación.pdf</div>
-          <div class="scan-badge">Lectura automática</div>
-        </div>
-        <div id="sl-1" class="scan-line">
-          <span>Jue 10 Dic · Examen 2</span>
-          <span style="color: #38bdf8">20%</span>
-        </div>
-        <div id="sl-2" class="scan-line">
-          <span>Mar 15 Dic · Proyecto COIL</span>
-          <span style="color: #f472b6">15%</span>
-        </div>
+      <!-- Phase 1: Real StorageFileRow Syllabus Scanner (5 rows) -->
+      <div id="scan-card" class="scan-host" data-layout-ignore></div>
+
+      <!-- Live counter pill showing 8 evaluations added to the calendar -->
+      <div id="added-badge" class="added-badge" data-layout-ignore data-layout-allow-occlusion>
+        +<span id="added-num">0</span> evaluaciones agregadas al calendario
       </div>
 
-      <!-- Flying Extracted Pills -->
-      <div id="fly-1" class="fly-pill" data-layout-ignore data-layout-allow-occlusion style="top: 660px; left: 260px; background: #0284c7">10 Dic · 20%</div>
-      <div id="fly-2" class="fly-pill" data-layout-ignore data-layout-allow-occlusion style="top: 720px; left: 530px; background: #ec188c">15 Dic · 15%</div>
+      <!-- 8 Flying Extracted Pills landing on the 8 December dates -->
+      <div id="fly-1" class="fly-pill" data-layout-ignore data-layout-allow-occlusion style="top: 560px; left: 260px; background: #2c4488">3 Dic · 25%</div>
+      <div id="fly-2" class="fly-pill" data-layout-ignore data-layout-allow-occlusion style="top: 615px; left: 560px; background: #8b2d8b">8 Dic · 20%</div>
+      <div id="fly-3" class="fly-pill" data-layout-ignore data-layout-allow-occlusion style="top: 665px; left: 240px; background: #0284c7">10 Dic · 20%</div>
+      <div id="fly-4" class="fly-pill" data-layout-ignore data-layout-allow-occlusion style="top: 715px; left: 560px; background: #20666b">11 Dic · 10%</div>
+      <div id="fly-5" class="fly-pill" data-layout-ignore data-layout-allow-occlusion style="top: 765px; left: 260px; background: #ec188c">12 Dic · 10%</div>
+      <div id="fly-6" class="fly-pill" data-layout-ignore data-layout-allow-occlusion style="top: 640px; left: 410px; background: #ec188c">15 Dic · 15%</div>
+      <div id="fly-7" class="fly-pill" data-layout-ignore data-layout-allow-occlusion style="top: 700px; left: 390px; background: #20666b">17 Dic · 20%</div>
+      <div id="fly-8" class="fly-pill" data-layout-ignore data-layout-allow-occlusion style="top: 760px; left: 450px; background: #0284c7">22 Dic · 15%</div>
 
-      <!-- Phase 2: Calendar Grid + Extracted Cards -->
-      <div id="cal-card" class="cal-card" data-layout-ignore>
-        <div class="cal-top">
-          <div class="cal-month">Diciembre 2026</div>
-          <div class="cal-btn">Eventos extraídos</div>
-        </div>
-        <div class="cal-grid">
-          <div class="cal-dow">LUN</div>
-          <div class="cal-dow">MAR</div>
-          <div class="cal-dow">MIÉ</div>
-          <div class="cal-dow">JUE</div>
-          <div class="cal-dow">VIE</div>
-          <div class="cal-dow">SÁB</div>
-          <div class="cal-dow">DOM</div>
-
-          <div class="cal-day">7<div class="dots-row"></div></div>
-          <div class="cal-day">8<div class="dots-row"><span id="dot-1" class="cal-dot" style="background: #8b2d8b"></span></div></div>
-          <div class="cal-day">9<div class="dots-row"></div></div>
-          <div class="cal-day cal-day-active">10<div class="dots-row"><span id="dot-2" class="cal-dot" style="background: #0284c7"></span><span id="dot-3" class="cal-dot" style="background: #2c4488"></span></div></div>
-          <div class="cal-day">11<div class="dots-row"></div></div>
-          <div class="cal-day">12<div class="dots-row"></div></div>
-          <div class="cal-day">13<div class="dots-row"></div></div>
-
-          <div class="cal-day">14<div class="dots-row"></div></div>
-          <div class="cal-day cal-day-active">15<div class="dots-row"><span id="dot-4" class="cal-dot" style="background: #ec188c"></span></div></div>
-          <div class="cal-day">16<div class="dots-row"><span id="dot-5" class="cal-dot" style="background: #20666b"></span></div></div>
-          <div class="cal-day">17<div class="dots-row"><span id="dot-6" class="cal-dot" style="background: #0284c7"></span></div></div>
-          <div class="cal-day">18<div class="dots-row"></div></div>
-          <div class="cal-day">19<div class="dots-row"></div></div>
-          <div class="cal-day">20<div class="dots-row"></div></div>
-        </div>
-
-        <div class="event-list">
-          <div id="ev-1" class="ev-card">
-            <div>
-              <div class="ev-title">Examen 2 · Método Simplex</div>
-              <div class="ev-meta">Inv. de Operaciones · Jue 10 Dic · AR-15</div>
-            </div>
-            <div class="ev-pct">20%</div>
-          </div>
-          <div id="ev-2" class="ev-card" style="border-left-color: #ec188c">
-            <div>
-              <div class="ev-title">Entrega Final · Proyecto COIL</div>
-              <div class="ev-meta">Desarrollo de Software · Mar 15 Dic</div>
-            </div>
-            <div class="ev-pct">15%</div>
-          </div>
-        </div>
-      </div>
+      <!-- Phase 2: Real CollapsibleCalendar + CourseFilterDropdown + Week Headers + 4 SwipeableCalendarEventCards -->
+      <div id="cal-card" class="cal-host" data-layout-ignore></div>
     </div>
 
     <script>
+      M75PromoUI.mount("scene-07-scanner", document.getElementById("scan-card"));
+      M75PromoUI.mount("scene-07-calendar", document.getElementById("cal-card"));
+
+      const calDots = Array.from(document.querySelectorAll('[data-testid^="calendar-dots-"] > span'));
+
       window.__timelines = window.__timelines || {};
       const tl = gsap.timeline({ paused: true });
 
-      // Phase 1: Drop 1 Impact Title + Scanner Card (0.00 -> 2.15)
+      // Start real calendar dots scaled to 0 before extraction pop
+      gsap.set(calDots, { scale: 0 });
+      gsap.set(["#wk-1", "#wk-2", "#ev-1", "#ev-2", "#ev-3", "#ev-4"], { opacity: 0 });
+
+      // Phase 1: Impact Title + 5-item Scanner Card (0.00 -> 2.25)
       tl.fromTo("#eh-1", { opacity: 0, y: 48 }, { opacity: 1, y: 0, duration: 0.4, ease: "expo.out" }, 0.04);
       tl.fromTo("#eh-2", { opacity: 0, scale: 0.86, y: 48 }, { opacity: 1, scale: 1, y: 0, duration: 0.44, ease: "back.out(1.6)" }, 0.24);
       tl.fromTo("#eh-sub", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.38, ease: "power3.out" }, 0.52);
-      tl.fromTo("#scan-card", { opacity: 0, y: 44 }, { opacity: 1, y: 0, duration: 0.44, ease: "expo.out" }, 0.65);
+      tl.fromTo("#scan-card", { opacity: 0, y: 44 }, { opacity: 1, y: 0, duration: 0.44, ease: "expo.out" }, 0.62);
 
-      // Luminous teal scanner sweeps down PDF
-      tl.fromTo("#scan-beam", { opacity: 1, y: 0 }, { opacity: 1, y: 245, duration: 1.05, ease: "power2.inOut" }, 1.15);
-      tl.to("#scan-beam", { opacity: 0, duration: 0.2 }, 2.2);
-      tl.to("#sl-1", { backgroundColor: "#143849", duration: 0.25 }, 1.55);
-      tl.to("#sl-2", { backgroundColor: "#3b1736", duration: 0.25 }, 1.9);
+      // Luminous teal scanner sweeps across all 5 syllabus rows
+      tl.fromTo("#scan-beam", { opacity: 1, y: 0 }, { opacity: 1, y: 236, duration: 1.12, ease: "power1.inOut" }, 1.08);
+      tl.to("#scan-beam", { opacity: 0, duration: 0.18 }, 2.2);
+      tl.to("#sl-1", { backgroundColor: "#1e2a54", duration: 0.22 }, 1.24);
+      tl.to("#sl-2", { backgroundColor: "#361c42", duration: 0.22 }, 1.44);
+      tl.to("#sl-3", { backgroundColor: "#12344a", duration: 0.22 }, 1.64);
+      tl.to("#sl-4", { backgroundColor: "#421834", duration: 0.22 }, 1.84);
+      tl.to("#sl-5", { backgroundColor: "#123a3c", duration: 0.22 }, 2.04);
 
-      // Phase 2: Calendar rises + Pills physically lift off PDF and drop into calendar! (2.15 -> 4.65)
-      tl.fromTo("#cal-card", { opacity: 0, y: 90, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, ease: "expo.out" }, 2.15);
+      // Phase 2: Real Calendar rises as Scanner fades + 8 pills fly onto 8 December dates! (2.15 -> 3.85)
+      tl.to("#scan-card", { opacity: 0, scale: 0.92, y: -30, duration: 0.38, ease: "power2.in" }, 2.22);
+      tl.fromTo("#cal-card", { opacity: 0, y: 85, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.52, ease: "expo.out" }, 2.15);
 
-      tl.fromTo("#fly-1", { opacity: 0, scale: 0.7, y: 0 }, { opacity: 1, scale: 1.08, y: 245, x: 160, duration: 0.62, ease: "power3.inOut" }, 2.55);
-      tl.to("#fly-1", { opacity: 0, scale: 0.3, duration: 0.22 }, 3.2);
+      // Counter badge shows 1 -> 8 evaluations added to calendar
+      tl.fromTo("#added-badge", { opacity: 0, y: 12, scale: 0.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.28, ease: "back.out(1.6)" }, 2.45);
+      tl.fromTo("#added-num", { innerText: 0 }, { innerText: 8, duration: 1.0, snap: { innerText: 1 }, ease: "none" }, 2.52);
+      tl.to("#added-badge", { opacity: 0, y: -10, scale: 0.94, duration: 0.24, ease: "power2.in" }, 3.55);
 
-      tl.fromTo("#fly-2", { opacity: 0, scale: 0.7, y: 0 }, { opacity: 1, scale: 1.08, y: 270, x: -240, duration: 0.62, ease: "power3.inOut" }, 2.95);
-      tl.to("#fly-2", { opacity: 0, scale: 0.3, duration: 0.22 }, 3.6);
+      // 8 flying pills arc cleanly onto the 8 December dates in CollapsibleCalendar
+      const flyTargets = [
+        { id: "#fly-1", x: 300, y: 98, t: 2.42 },   // Dec 3 (JUE row 1)
+        { id: "#fly-2", x: -200, y: 92, t: 2.54 },  // Dec 8 (MAR row 2)
+        { id: "#fly-3", x: 320, y: 44, t: 2.66 },   // Dec 10 (JUE row 2)
+        { id: "#fly-4", x: 115, y: -6, t: 2.78 },   // Dec 11 (VIE row 2)
+        { id: "#fly-5", x: 510, y: -56, t: 2.90 },  // Dec 12 (SAB row 2)
+        { id: "#fly-6", x: -45, y: 118, t: 3.02 },  // Dec 15 (MAR row 3)
+        { id: "#fly-7", x: 175, y: 58, t: 3.14 },   // Dec 17 (JUE row 3)
+        { id: "#fly-8", x: -85, y: 46, t: 3.26 },   // Dec 22 (MAR row 4)
+      ];
 
-      // Dots pop onto calendar dates!
-      tl.to(["#dot-1", "#dot-2", "#dot-3", "#dot-4", "#dot-5", "#dot-6"], { scale: 1, duration: 0.34, stagger: 0.12, ease: "back.out(2.4)" }, 3.25);
+      flyTargets.forEach((p, idx) => {
+        tl.fromTo(
+          p.id,
+          { opacity: 0, scale: 0.65, x: 0, y: 0 },
+          { opacity: 1, scale: 1.04, x: p.x, y: p.y, duration: 0.44, ease: "power3.inOut" },
+          p.t
+        );
+        tl.to(p.id, { opacity: 0, scale: 0.22, duration: 0.16, ease: "power2.in" }, p.t + 0.4);
+        if (calDots[idx]) {
+          tl.fromTo(
+            calDots[idx],
+            { scale: 0 },
+            { scale: 1, duration: 0.34, ease: "back.out(2.6)" },
+            p.t + 0.36
+          );
+        }
+      });
 
-      // Phase 3: Extracted Event Cards slide up cleanly (4.20 -> 6.85)
-      tl.fromTo("#ev-1", { opacity: 0, x: -48 }, { opacity: 1, x: 0, duration: 0.45, ease: "expo.out" }, 4.25);
-      tl.fromTo("#ev-2", { opacity: 0, x: 48 }, { opacity: 1, x: 0, duration: 0.45, ease: "expo.out" }, 4.65);
-      tl.to("#ev-1", { scale: 1.025, duration: 0.25, ease: "power2.out" }, 5.65);
-      tl.to("#ev-1", { scale: 1, duration: 0.3, ease: "power2.out" }, 5.95);
+      // Phase 3: Week headers + 4 Real SwipeableCalendarEventCards slide in cleanly (3.65 -> 6.85)
+      tl.fromTo("#wk-1", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.32, ease: "power2.out" }, 3.62);
+      tl.fromTo("#ev-1", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.38, ease: "expo.out" }, 3.72);
+      tl.fromTo("#ev-2", { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.38, ease: "expo.out" }, 3.86);
+      tl.fromTo("#wk-2", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.32, ease: "power2.out" }, 3.98);
+      tl.fromTo("#ev-3", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.38, ease: "expo.out" }, 4.08);
+      tl.fromTo("#ev-4", { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.38, ease: "expo.out" }, 4.22);
+
+      tl.to("#ev-2", { scale: 1.02, duration: 0.25, ease: "power2.out" }, 5.65);
+      tl.to("#ev-2", { scale: 1, duration: 0.3, ease: "power2.out" }, 5.95);
 
       window.__timelines["scene-07-evaluations"] = tl;
     </script>

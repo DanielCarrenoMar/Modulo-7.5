@@ -2,6 +2,7 @@ import { useId } from "react";
 
 interface Modulo7LogoProps {
   className?: string;
+  seasonal?: boolean;
 }
 
 export function isChristmasSeason(date = new Date()): boolean {
@@ -23,10 +24,11 @@ const logoMaskStyle = {
 
 export function Modulo7Logo({
   className = "h-8 w-8 text-[var(--text-primary)]",
+  seasonal = true,
 }: Modulo7LogoProps) {
   const idPrefix = useId().replace(/:/g, "");
 
-  if (!isChristmasSeason()) {
+  if (!seasonal || !isChristmasSeason()) {
     return (
       <span
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role

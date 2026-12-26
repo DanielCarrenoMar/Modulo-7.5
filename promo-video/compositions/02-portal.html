@@ -4,8 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=1080, initial-scale=1.0" />
     <title>Scene 02 — Portal Doorway Reveal</title>
+    <link rel="stylesheet" href="../assets/real-ui/real-ui.css" />
     <link rel="stylesheet" href="../assets/shared.css" />
     <script src="../assets/gsap.min.js"></script>
+    <script src="../assets/real-ui/real-ui.min.js"></script>
     <style>
       #root {
         position: relative;
@@ -64,6 +66,7 @@
         position: absolute;
         inset: 0;
         background: #f7f6f2;
+        color: #0a0a0a;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -133,18 +136,12 @@
         </div>
       </div>
 
-      <!-- Crisp Paper Editorial Title Card (Threshold "Introducing / Threshold" style) -->
+      <!-- Crisp Paper Editorial Title Card with Real Modulo7Logo -->
       <div id="paper-reveal" class="paper-reveal">
         <div id="intro-kicker" class="intro-kicker">Presentando</div>
         <div class="reveal-mask">
           <div id="brand-lockup" class="brand-lockup">
-            <svg id="brand-icon" width="84" height="84" viewBox="0 0 850 850" fill="none" aria-hidden="true">
-              <path
-                fill="#0a0a0a"
-                fill-rule="evenodd"
-                d="m176.04 95.33l102.7 154.33v351.24l-102.7 154.31v94.99h-29.7v-97.03l-101.34-152.27v-351.24l101.34-152.29v-97.37h29.7zm264.09 1.03l102 153.29v351.24l-102 153.28v96.03h-29.7v-96.03l-102-153.28v-351.24l102-153.31v-96.34h29.7zm263.36-0.07l102.02 153.36v351.24l-102.02 153.33v95.97h-29.7v-96.07l-102-153.23v-351.24l102-153.26v-96.4h29.7z"
-              />
-            </svg>
+            <div id="brand-icon"></div>
             <div class="brand-title">Módulo 7.5</div>
           </div>
         </div>
@@ -153,6 +150,8 @@
     </div>
 
     <script>
+      M75PromoUI.mount("scene-02-logo", document.getElementById("brand-icon"));
+
       window.__timelines = window.__timelines || {};
       const tl = gsap.timeline({ paused: true });
 

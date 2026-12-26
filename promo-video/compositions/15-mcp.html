@@ -4,8 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=1080, initial-scale=1.0" />
     <title>Scene 15 — Local MCP Power Users</title>
+    <link rel="stylesheet" href="../assets/real-ui/real-ui.css" />
     <link rel="stylesheet" href="../assets/shared.css" />
     <script src="../assets/gsap.min.js"></script>
+    <script src="../assets/real-ui/real-ui.min.js"></script>
     <style>
       #root {
         position: relative;
@@ -15,16 +17,15 @@
         background: #05080f;
         color: #ffffff;
       }
-      /* TOP-CENTER Monospace Typewriter Header */
       .mcp-head {
         position: absolute;
-        top: 295px;
+        top: 285px;
         left: 112px;
         right: 112px;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 14px;
+        gap: 12px;
       }
       .mcp-title-row {
         display: flex;
@@ -50,54 +51,18 @@
         font-weight: 700;
       }
 
-      /* Live Stylized MCP Bridge Card (faithful to app-mcp.png) */
-      .mcp-bridge {
+      /* Real McpSettingsPage SettingsGroup Host */
+      .mcp-bridge-host {
         position: absolute;
-        top: 475px;
-        left: 112px;
-        right: 112px;
-        background: #0d1522;
-        border: 2px solid #1e324a;
-        border-radius: 34px;
-        padding: 28px 30px;
-        display: flex;
-        flex-direction: column;
-        gap: 18px;
-      }
-      .mcp-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-      .mcp-row-label {
-        font-size: 28px;
-        font-weight: 700;
-        color: #f8fafc;
-      }
-      .mcp-url {
-        padding: 16px 22px;
-        border-radius: 18px;
-        background: #070c14;
-        border: 1.5px solid #233b57;
-        font-size: 26px;
-        font-weight: 700;
-        color: #34d399;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-      .mcp-live-dot {
-        width: 14px;
-        height: 14px;
-        border-radius: 999px;
-        background: #34d399;
-        opacity: 0;
+        top: 470px;
+        left: 152px;
+        width: 740px;
+        height: 340px;
       }
 
-      /* Animated Node Circuit + Terminal Telemetry */
       .mcp-nodes {
         position: absolute;
-        top: 725px;
+        top: 840px;
         left: 112px;
         right: 112px;
         display: flex;
@@ -105,7 +70,7 @@
         justify-content: space-between;
       }
       .node-pill {
-        padding: 16px 24px;
+        padding: 15px 24px;
         border-radius: 22px;
         background: #132033;
         border: 2px solid #2b4566;
@@ -134,17 +99,17 @@
 
       .term-box {
         position: absolute;
-        top: 825px;
+        top: 935px;
         left: 112px;
         right: 112px;
         background: #0a1019;
         border: 2px solid #1d2e44;
         border-radius: 30px;
-        padding: 26px 28px;
+        padding: 24px 28px;
         display: flex;
         flex-direction: column;
-        gap: 14px;
-        font-size: 23px;
+        gap: 12px;
+        font-size: 22px;
         line-height: 1.35;
       }
       .tl-cmd {
@@ -156,10 +121,9 @@
         font-weight: 700;
       }
 
-      /* BOTTOM-LEFT Copy */
       .mcp-copy {
         position: absolute;
-        top: 1110px;
+        top: 1210px;
         left: 128px;
         right: 176px;
         display: flex;
@@ -197,17 +161,8 @@
         <div id="mcp-badge" class="mcp-badge">Para power users</div>
       </div>
 
-      <!-- Stylized MCP Local Settings Card -->
-      <div id="mcp-bridge" class="mcp-bridge" data-layout-ignore>
-        <div class="mcp-row">
-          <div class="mcp-row-label">Activar MCP local</div>
-          <div id="mcp-tr" class="toggle-track"><div id="mcp-kn" class="toggle-knob"></div></div>
-        </div>
-        <div class="mcp-url t-mono">
-          <span>http://127.0.0.1:8765</span>
-          <span id="mcp-dot" class="mcp-live-dot"></span>
-        </div>
-      </div>
+      <!-- Real McpSettingsPage SettingsGroup Card -->
+      <div id="mcp-bridge" class="mcp-bridge-host" data-layout-ignore></div>
 
       <!-- Animated Node Link -->
       <div id="mcp-nodes" class="mcp-nodes" data-layout-ignore>
@@ -234,24 +189,25 @@
     </div>
 
     <script>
+      M75PromoUI.mount("scene-15-mcp", document.getElementById("mcp-bridge"));
+
       window.__timelines = window.__timelines || {};
       const tl = gsap.timeline({ paused: true });
 
-      // Phase 1: Typewriter Title "MCP local." (0.00 -> 1.25)
       const word = "MCP local.";
+      tl.set("#mcp-typed", { innerText: "" }, 0);
       for (let i = 0; i < word.length; i++) {
         tl.set("#mcp-typed", { innerText: word.slice(0, i + 1) }, 0.06 + i * 0.08);
       }
       tl.to("#mcp-cursor", { opacity: 0, duration: 0.24, repeat: 18, yoyo: true }, 0.1);
       tl.fromTo("#mcp-badge", { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.34, ease: "back.out(1.8)" }, 0.88);
 
-      // Phase 2: Bridge Card + Toggle Flip + Data Pulses (1.10 -> 4.30)
+      // Phase 2: Real McpSettingsPage Card + Toggle Flip + Data Pulses
       tl.fromTo("#mcp-bridge", { opacity: 0, y: 44 }, { opacity: 1, y: 0, duration: 0.45, ease: "expo.out" }, 1.05);
-      tl.to("#mcp-tr", { backgroundColor: "#20666b", duration: 0.24 }, 1.62);
-      tl.fromTo("#mcp-kn", { x: 0 }, { x: 48, duration: 0.28, ease: "back.out(1.5)" }, 1.62);
+      tl.to("#mcp-tr", { backgroundColor: "#2b8fe0", duration: 0.24 }, 1.62);
+      tl.fromTo("#mcp-kn", { x: 2 }, { x: 20, duration: 0.28, ease: "back.out(1.5)" }, 1.62);
       tl.to("#mcp-dot", { opacity: 1, scale: 1.25, duration: 0.26, ease: "back.out(2)" }, 1.88);
 
-      // Stable baseline for repeating circuit pulses
       tl.set(["#wp-1", "#wp-2"], { opacity: 0, x: -50 }, 0);
 
       tl.fromTo("#mcp-nodes", { opacity: 0, y: 28 }, { opacity: 1, y: 0, duration: 0.4, ease: "expo.out" }, 2.15);
@@ -260,14 +216,13 @@
       tl.set("#wp-2", { opacity: 1, x: -50 }, 2.99);
       tl.to("#wp-2", { x: 180, duration: 0.55, ease: "power2.inOut" }, 3.0);
 
-      // Phase 3: Terminal Telemetry Streams + Bottom-Left Copy (2.85 -> 6.86)
+      // Phase 3: Terminal Telemetry Streams + Bottom-Left Copy
       tl.fromTo("#term-box", { opacity: 0, y: 36 }, { opacity: 1, y: 0, duration: 0.42, ease: "expo.out" }, 2.85);
       tl.fromTo("#t-l1", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.32, ease: "expo.out" }, 3.25);
       tl.fromTo("#t-l2", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.32, ease: "expo.out" }, 3.72);
       tl.fromTo("#t-l3", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.32, ease: "expo.out" }, 4.25);
       tl.fromTo("#t-l4", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.32, ease: "expo.out" }, 4.75);
 
-      // Second pulse across circuit for continuous motion
       tl.set("#wp-1", { x: -50 }, 5.18);
       tl.to("#wp-1", { x: 180, duration: 0.5, ease: "power2.inOut" }, 5.2);
       tl.set("#wp-2", { x: -50 }, 5.63);

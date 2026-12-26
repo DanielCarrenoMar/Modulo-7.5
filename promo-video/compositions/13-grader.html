@@ -4,8 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=1080, initial-scale=1.0" />
     <title>Scene 13 — Grader Integration</title>
+    <link rel="stylesheet" href="../assets/real-ui/real-ui.css" />
     <link rel="stylesheet" href="../assets/shared.css" />
     <script src="../assets/gsap.min.js"></script>
+    <script src="../assets/real-ui/real-ui.min.js"></script>
     <style>
       #root {
         position: relative;
@@ -15,10 +17,9 @@
         background: #100b1c;
         color: #ffffff;
       }
-      /* Top Dual-Emblem Sync Bridge */
       .bridge-row {
         position: absolute;
-        top: 310px;
+        top: 295px;
         left: 112px;
         right: 112px;
         display: flex;
@@ -82,81 +83,17 @@
         z-index: 5;
       }
 
-      /* Live Grader Card */
-      .grader-card {
+      .grader-host {
         position: absolute;
-        top: 525px;
-        left: 112px;
-        right: 112px;
-        background: #1a122e;
-        border: 2.5px solid #4c1d95;
-        border-radius: 38px;
-        padding: 32px;
-        box-shadow: 0 30px 70px rgba(0, 0, 0, 0.5);
-        display: flex;
-        flex-direction: column;
-        gap: 20px;
-      }
-      .gc-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-      .gc-title {
-        font-size: 32px;
-        font-weight: 700;
-        color: #f3e8ff;
-      }
-      .gc-score {
-        padding: 10px 24px;
-        border-radius: 999px;
-        background: #8b23cc;
-        color: #ffffff;
-        font-size: 30px;
-        font-weight: 700;
-      }
-      .gc-row {
-        background: #241940;
-        border-radius: 22px;
-        padding: 20px 24px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-      .gc-name {
-        font-size: 25px;
-        font-weight: 700;
-        color: #ffffff;
-      }
-      .gc-sub {
-        font-size: 20px;
-        color: #c4b5fd;
-        margin-top: 3px;
-      }
-      .gc-pct {
-        font-size: 28px;
-        font-weight: 700;
-        color: #e879f9;
-      }
-      .gc-bar-track {
-        height: 14px;
-        border-radius: 999px;
-        background: #2e1f52;
-        overflow: hidden;
-      }
-      .gc-bar-fill {
-        height: 100%;
-        width: 92%;
-        background: #c084fc;
-        border-radius: 999px;
-        transform-origin: left center;
-        transform: scaleX(0);
+        top: 480px;
+        left: 122px;
+        width: 800px;
+        height: 600px;
       }
 
-      /* BOTTOM-LEFT Kinetic Typography (varied placement!) */
       .grader-copy {
         position: absolute;
-        top: 1075px;
+        top: 1110px;
         left: 128px;
         right: 176px;
         display: flex;
@@ -186,13 +123,9 @@
       data-fps="30"
       data-duration="6.85"
     >
-      <!-- Dual-Emblem Sync Bridge (Módulo 7.5 -> Google Drive -> Grader) -->
+      <!-- Dual-Emblem Sync Bridge with Real Modulo7Logo & Real GraderLogo -->
       <div class="bridge-row">
-        <div id="emb-m75" class="emblem-box" style="background: #1f1735; border: 2px solid #4c1d95">
-          <svg width="80" height="80" viewBox="0 0 850 850" fill="none">
-            <path fill="#ffffff" fill-rule="evenodd" d="m176.04 95.33l102.7 154.33v351.24l-102.7 154.31v94.99h-29.7v-97.03l-101.34-152.27v-351.24l101.34-152.29v-97.37h29.7zm264.09 1.03l102 153.29v351.24l-102 153.28v96.03h-29.7v-96.03l-102-153.28v-351.24l102-153.31v-96.34h29.7zm263.36-0.07l102.02 153.36v351.24l-102.02 153.33v95.97h-29.7v-96.07l-102-153.23v-351.24l102-153.26v-96.4h29.7z" />
-          </svg>
-        </div>
+        <div id="emb-m75" class="emblem-box" style="background: #1f1735; border: 2px solid #4c1d95"></div>
 
         <div class="sync-track">
           <div id="sync-fill" class="sync-fill"></div>
@@ -210,49 +143,11 @@
           </div>
         </div>
 
-        <div id="emb-grader" class="emblem-box" style="background: #8b23cc; color: #ffffff">
-          <svg width="86" height="86" viewBox="32 117 451 270" fill="none">
-            <path d="M66.92 253.98V294.29" stroke="currentColor" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="M48.18 294.3h38.7v64.12L67.54 339.06 48.18 358.42Z" fill="currentColor" stroke="currentColor" stroke-width="12" stroke-linejoin="round" />
-            <path d="M392.67 279.79v52.22c-87.24 59.63-193.13 59.39-278.1 0v-53.83l136.19 67.72Z" fill="currentColor" />
-            <path d="M87.62 160.7 253.26 133.43 466.76 239.72 250.76 345.9 44.57 237.25 140.81 188.71Z" fill="currentColor" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </div>
+        <div id="emb-grader" class="emblem-box" style="background: #8b23cc; color: #ffffff"></div>
       </div>
 
-      <!-- Live Syncing Grader Dashboard -->
-      <div id="grader-card" class="grader-card" data-layout-ignore>
-        <div class="gc-top">
-          <div class="gc-title">Grader · Sincronizado</div>
-          <div id="gc-score" class="gc-score t-mono">18.5 / 20</div>
-        </div>
-
-        <div id="gcr-1" class="gc-row">
-          <div>
-            <div class="gc-name">Investigación de Operaciones</div>
-            <div class="gc-sub">5 evaluaciones importadas</div>
-          </div>
-          <div class="gc-pct t-mono">100%</div>
-        </div>
-
-        <div id="gcr-2" class="gc-row">
-          <div>
-            <div class="gc-name">Inteligencia Artificial</div>
-            <div class="gc-sub">4 evaluaciones importadas</div>
-          </div>
-          <div class="gc-pct t-mono">100%</div>
-        </div>
-
-        <div id="gcr-3" class="gc-row">
-          <div>
-            <div class="gc-name">Ciberseguridad Ofensiva</div>
-            <div class="gc-sub">6 evaluaciones importadas</div>
-          </div>
-          <div class="gc-pct t-mono">100%</div>
-        </div>
-
-        <div class="gc-bar-track"><div id="gc-bar" class="gc-bar-fill"></div></div>
-      </div>
+      <!-- Real GraderSettingsPage Integration & Sync Options -->
+      <div id="grader-card" class="grader-host" data-layout-ignore></div>
 
       <!-- BOTTOM-LEFT Kinetic Typography -->
       <div class="grader-copy">
@@ -265,6 +160,10 @@
     </div>
 
     <script>
+      M75PromoUI.mount("scene-13-logo-m75", document.getElementById("emb-m75"));
+      M75PromoUI.mount("scene-13-logo-grader", document.getElementById("emb-grader"));
+      M75PromoUI.mount("scene-13-grader", document.getElementById("grader-card"));
+
       window.__timelines = window.__timelines || {};
       const tl = gsap.timeline({ paused: true });
 
@@ -280,9 +179,9 @@
       tl.fromTo("#pkt-2", { opacity: 1, x: 0 }, { opacity: 1, x: 470, duration: 0.72, ease: "power2.inOut" }, 2.15);
       tl.to("#pkt-2", { opacity: 0, duration: 0.15 }, 2.87);
 
-      // Phase 2: Grader Card & Synced Courses Pop on Chime (2.91s local = 73.2s global!)
+      // Phase 2: Real Grader Card & Linked JSON Files Pop on Chime (2.91s local)
       tl.fromTo("#grader-card", { opacity: 0, y: 60, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "expo.out" }, 1.25);
-      tl.fromTo(["#gcr-1", "#gcr-2", "#gcr-3"], { opacity: 0, x: -44 }, { opacity: 1, x: 0, duration: 0.4, stagger: 0.24, ease: "expo.out" }, 1.75);
+      tl.fromTo(["#gcr-1", "#gcr-2", "#gcr-3"], { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.4, stagger: 0.24, ease: "expo.out" }, 1.75);
       tl.to("#gc-bar", { scaleX: 1, duration: 0.9, ease: "expo.out" }, 2.85);
       tl.fromTo("#gc-score", { scale: 0.75, opacity: 0 }, { scale: 1.08, opacity: 1, duration: 0.34, ease: "back.out(2)" }, 2.91);
       tl.to("#gc-score", { scale: 1, duration: 0.28 }, 3.25);

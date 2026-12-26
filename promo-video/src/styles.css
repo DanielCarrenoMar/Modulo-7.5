@@ -1,0 +1,70 @@
+@import "../../apps/web/src/styles/app.css";
+@source "../../apps/web/src";
+@source "./";
+
+/* Force all real @modulo7/web components to stay in their authentic mobile
+   layout inside the 1080x1920 vertical promo canvas instead of switching to
+   the desktop lg: sidebar layout. */
+@theme {
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --breakpoint-sm: 9999px;
+  --breakpoint-md: 9999px;
+  --breakpoint-lg: 9999px;
+  --breakpoint-xl: 9999px;
+  --breakpoint-2xl: 9999px;
+}
+
+/* Scope real app shell font & crisp rendering */
+.m75-real-shell {
+  font-family: "Istok Web", ui-sans-serif, system-ui, sans-serif;
+  color: var(--text-primary);
+  background-color: var(--surface-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  position: relative;
+  overflow: hidden;
+  /* Establishing a transform containing block traps position:fixed children
+     like BottomNav and NotebookExportModal neatly inside the mobile canvas. */
+  transform-origin: top left;
+}
+
+.m75-real-shell * {
+  box-sizing: border-box;
+}
+
+/* Inline BottomNav variant when embedded inside a cropped real-component stage */
+.m75-inline-bottom-nav > nav {
+  position: relative !important;
+  inset: auto !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+/* Inline NotebookExportModal variant: keep real Card without full-screen dim backdrop */
+.m75-inline-dialog dialog {
+  position: relative !important;
+  inset: auto !important;
+  height: auto !important;
+  width: 100% !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  padding: 0 !important;
+  display: block !important;
+}
+
+.m75-inline-dialog dialog > div {
+  max-height: none !important;
+  max-width: none !important;
+  border-radius: 1rem !important;
+}
+
+/* Avoid Chromium scroll-layer compositing glitches during GSAP parent scale animations */
+.m75-schedule-clip [data-testid="weekly-schedule-grid"] > div {
+  overflow-x: hidden !important;
+}
+
+/* Stretch custom schedule <button> blocks cleanly to full column width */
+.m75-schedule-clip button[data-block-kind="custom"] {
+  width: calc(100% - 4px);
+}

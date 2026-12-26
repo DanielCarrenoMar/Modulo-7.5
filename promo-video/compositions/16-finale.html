@@ -4,8 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=1080, initial-scale=1.0" />
     <title>Scene 16 — Iconic Threshold Finale</title>
+    <link rel="stylesheet" href="../assets/real-ui/real-ui.css" />
     <link rel="stylesheet" href="../assets/shared.css" />
     <script src="../assets/gsap.min.js"></script>
+    <script src="../assets/real-ui/real-ui.min.js"></script>
     <style>
       #root {
         position: relative;
@@ -114,11 +116,7 @@
       data-duration="6.85"
     >
       <div class="finale-wrap">
-        <div id="f-door" class="f-logo-door">
-          <svg width="68" height="68" viewBox="0 0 850 850" fill="none">
-            <path fill="#ffffff" fill-rule="evenodd" d="m176.04 95.33l102.7 154.33v351.24l-102.7 154.31v94.99h-29.7v-97.03l-101.34-152.27v-351.24l101.34-152.29v-97.37h29.7zm264.09 1.03l102 153.29v351.24l-102 153.28v96.03h-29.7v-96.03l-102-153.28v-351.24l102-153.31v-96.34h29.7zm263.36-0.07l102.02 153.36v351.24l-102.02 153.33v95.97h-29.7v-96.07l-102-153.23v-351.24l102-153.26v-96.4h29.7z" />
-          </svg>
-        </div>
+        <div id="f-door" class="f-logo-door"></div>
 
         <div id="f-line" class="f-line"></div>
 
@@ -143,10 +141,11 @@
     </div>
 
     <script>
+      M75PromoUI.mount("scene-16-logo", document.getElementById("f-door"));
+
       window.__timelines = window.__timelines || {};
       const tl = gsap.timeline({ paused: true });
 
-      // Threshold iconic finale choreography (0.00 -> 6.85, Final Hit at 5.14s local = 96.00s global!)
       tl.fromTo("#f-door", { opacity: 0, scale: 0.72, y: 24 }, { opacity: 1, scale: 1, y: 0, duration: 0.45, ease: "back.out(1.6)" }, 0.08);
       tl.fromTo("#f-line", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "expo.out" }, 0.34);
       tl.fromTo("#f-brand", { y: 150 }, { y: 0, duration: 0.58, ease: "expo.out" }, 0.58);
@@ -157,7 +156,6 @@
       tl.fromTo("#f-pill", { opacity: 0, y: 22, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.42, ease: "back.out(1.5)" }, 2.15);
       tl.fromTo("#f-qr-wrap", { opacity: 0, y: 34, scale: 0.88 }, { opacity: 1, y: 0, scale: 1, duration: 0.52, ease: "back.out(1.5)" }, 2.65);
 
-      // Subtle living pulse at 4.1s + Final Music Hit at 5.14s (96.00s global!)
       tl.to("#f-door", { borderColor: "#5eead4", duration: 0.35 }, 4.0);
       tl.to("#f-door", { borderColor: "#ffffff", duration: 0.35 }, 4.4);
 
