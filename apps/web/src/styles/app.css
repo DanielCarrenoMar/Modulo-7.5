@@ -524,6 +524,19 @@
   color: color-mix(in srgb, var(--course-accent) 72%, #ffffff);
 }
 
+/* Optical vertical centering for digits inside circular calendar day cells */
+.calendar-day-label {
+  display: block;
+  transform: translateY(2px);
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+  .calendar-day-label {
+    transform: none;
+    text-box: trim-both cap alphabetic;
+  }
+}
+
 /* Módulo 7.5 Wrapped story animations */
 @keyframes wrapped-progress-fill {
   from {

@@ -393,7 +393,7 @@ export function CollapsibleCalendar({
         aria-hidden="true"
         data-testid={isPreview ? undefined : `calendar-dots-${cell.dateKey}`}
         className={`flex items-center justify-center gap-0.5 ${isSelected
-          ? "mt-0.5"
+          ? "mt-1"
           : `absolute -bottom-1 ${isDimmedOverflow ? "opacity-45" : ""}`
           }`}
       >
@@ -411,7 +411,7 @@ export function CollapsibleCalendar({
       return (
         <div key={cell.dateKey} className="flex h-12 items-center justify-center">
           <span className={circleClass}>
-            <span>{cell.day}</span>
+            <span className="calendar-day-label">{cell.day}</span>
             {dotsElement}
           </span>
         </div>
@@ -431,7 +431,7 @@ export function CollapsibleCalendar({
           }}
           className={`${circleClass} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)]`}
         >
-          <span>{cell.day}</span>
+          <span className="calendar-day-label">{cell.day}</span>
           {dotsElement}
         </button>
       </div>
