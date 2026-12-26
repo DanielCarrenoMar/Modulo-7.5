@@ -21,11 +21,11 @@ import {
   GooglePickerConfigError,
   openGoogleDriveFilePicker,
   openGoogleDriveMultiFilePicker,
-} from "../../../lib/sync/googlePicker.ts";
+} from "../../../lib/external/drive/googlePicker.ts";
 import {
   groupPickedGraderFiles,
   matchGraderFileKind,
-} from "../../../lib/sync/graderDriveClient.ts";
+} from "../../../lib/external/grader/graderDriveClient.ts";
 import {
   addGraderIntegration,
   countIntegrationFiles,
@@ -42,11 +42,11 @@ import {
   type GraderFileKind,
   type GraderIntegration,
   type LinkedGraderVariantFiles,
-} from "../../../lib/sync/graderService.ts";
+} from "../../../lib/external/grader/graderService.ts";
 import {
   syncCurrentCoursesToGrader,
   syncEvaluationsToGrader,
-} from "../../../lib/sync/graderSyncService.ts";
+} from "../../../lib/external/grader/graderSyncService.ts";
 import { toast } from "../../../lib/ui/toast/toastStore.ts";
 import { SettingsGroup } from "../component/SettingsShared.tsx";
 
@@ -462,7 +462,11 @@ export function GraderSettingsPage() {
       return;
     }
     const nextEnabled = !syncConfig.syncCoursesEnabled;
-    updateGraderSyncConfig({ syncCoursesEnabled: nextEnabled });
+    updateGraderSyncConfig(
+      nextEnabled
+        ? { syncCoursesEnabled: true }
+        : { syncCoursesEnabled: false, syncEvaluationsEnabled: false },
+    );
     if (nextEnabled) {
       void runCoursesSync();
     }
@@ -681,16 +685,16 @@ export function GraderSettingsPage() {
                       })}
                     </ul>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <div
+                      className={`flex flex-wrap items-center gap-2 pt-0.5 ${
+                        isReady ? "justify-end" : "justify-between"
+                      }`}
+                    >
                       {!isReady ? (
                         <p className="text-[11px] text-amber-800 dark:text-amber-200">
                           Selecciona los 3 archivos para habilitar la sincronización de esta integración.
                         </p>
-                      ) : (
-                        <span className="text-[11px] text-[var(--text-secondary)]">
-                          Se sincroniza automáticamente junto con tus demás integraciones listas.
-                        </span>
-                      )}
+                      ) : null}
                       <button
                         type="button"
                         disabled={activePickerTarget !== null}
@@ -759,7 +763,7 @@ export function GraderSettingsPage() {
                     className={`min-w-0 flex-1 ${canSync ? "cursor-pointer" : "cursor-default opacity-60"}`}
                   >
                     <span className="block text-sm font-semibold text-[var(--text-primary)]">
-                      Sincronizar materias con Grader
+                      Sincronizar materias
                     </span>
                     {lastCoursesSyncLabel ? (
                       <span className="block text-xs text-[var(--text-secondary)]">
@@ -772,7 +776,7 @@ export function GraderSettingsPage() {
                     type="button"
                     role="switch"
                     aria-checked={syncConfig.syncCoursesEnabled}
-                    aria-label="Sincronizar materias con Grader"
+                    aria-label="Sincronizar materias"
                     disabled={!canSync}
                     onClick={handleToggleCoursesSync}
                     className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
@@ -788,79 +792,82 @@ export function GraderSettingsPage() {
                     />
                   </button>
                 </div>
-                <div>
-                  <button
-                    type="button"
-                    disabled={!canSync || isSyncingCourses}
-                    onClick={() => {
-                      void runCoursesSync();
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <ArrowsClockwise
-                      aria-hidden="true"
-                      className={`h-3.5 w-3.5 ${isSyncingCourses ? "animate-spin" : ""}`}
-                    />
-                    {isSyncingCourses ? "Sincronizando materias..." : "Sincronizar materias ahora"}
-                  </button>
-                </div>
+                {canSync && syncConfig.syncCoursesEnabled ? (
+                  <div>
+                    <button
+                      type="button"
+                      disabled={isSyncingCourses}
+                      onClick={() => {
+                        void runCoursesSync();
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <ArrowsClockwise
+                        aria-hidden="true"
+                        className={`h-3.5 w-3.5 ${isSyncingCourses ? "animate-spin" : ""}`}
+                      />
+                      {isSyncingCourses ? "Sincronizando materias..." : "Sincronizar materias ahora"}
+                    </button>
+                  </div>
+                ) : null}
               </div>
 
-              <div className="space-y-2 px-4 py-3.5">
-                <div className="flex items-center justify-between gap-3">
-                  <label
-                    htmlFor="grader-sync-evaluations-switch"
-                    className={`min-w-0 flex-1 ${canSync ? "cursor-pointer" : "cursor-default opacity-60"}`}
-                  >
-                    <span className="block text-sm font-semibold text-[var(--text-primary)]">
-                      Sincronizar evaluaciones con Grader
-                    </span>
-                    {lastEvaluationsSyncLabel ? (
-                      <span className="block text-xs text-[var(--text-secondary)]">
-                        Última: {lastEvaluationsSyncLabel}
+              {canSync && syncConfig.syncCoursesEnabled ? (
+                <div className="space-y-2 px-4 py-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <label
+                      htmlFor="grader-sync-evaluations-switch"
+                      className="min-w-0 flex-1 cursor-pointer"
+                    >
+                      <span className="block text-sm font-semibold text-[var(--text-primary)]">
+                        Sincronizar evaluaciones
                       </span>
-                    ) : null}
-                  </label>
-                  <button
-                    id="grader-sync-evaluations-switch"
-                    type="button"
-                    role="switch"
-                    aria-checked={syncConfig.syncEvaluationsEnabled}
-                    aria-label="Sincronizar evaluaciones con Grader"
-                    disabled={!canSync}
-                    onClick={handleToggleEvaluationsSync}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                      syncConfig.syncEvaluationsEnabled
-                        ? "bg-[var(--brand-primary)]"
-                        : "bg-[var(--surface-border)]"
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                        syncConfig.syncEvaluationsEnabled ? "translate-x-5" : "translate-x-0.5"
+                      {lastEvaluationsSyncLabel ? (
+                        <span className="block text-xs text-[var(--text-secondary)]">
+                          Última: {lastEvaluationsSyncLabel}
+                        </span>
+                      ) : null}
+                    </label>
+                    <button
+                      id="grader-sync-evaluations-switch"
+                      type="button"
+                      role="switch"
+                      aria-checked={syncConfig.syncEvaluationsEnabled}
+                      aria-label="Sincronizar evaluaciones"
+                      onClick={handleToggleEvaluationsSync}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                        syncConfig.syncEvaluationsEnabled
+                          ? "bg-[var(--brand-primary)]"
+                          : "bg-[var(--surface-border)]"
                       }`}
-                    />
-                  </button>
+                    >
+                      <span
+                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                          syncConfig.syncEvaluationsEnabled ? "translate-x-5" : "translate-x-0.5"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      disabled={isSyncingEvaluations}
+                      onClick={() => {
+                        void runEvaluationsSync();
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <ArrowsClockwise
+                        aria-hidden="true"
+                        className={`h-3.5 w-3.5 ${isSyncingEvaluations ? "animate-spin" : ""}`}
+                      />
+                      {isSyncingEvaluations
+                        ? "Sincronizando evaluaciones..."
+                        : "Sincronizar evaluaciones ahora"}
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <button
-                    type="button"
-                    disabled={!canSync || isSyncingEvaluations}
-                    onClick={() => {
-                      void runEvaluationsSync();
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <ArrowsClockwise
-                      aria-hidden="true"
-                      className={`h-3.5 w-3.5 ${isSyncingEvaluations ? "animate-spin" : ""}`}
-                    />
-                    {isSyncingEvaluations
-                      ? "Sincronizando evaluaciones..."
-                      : "Sincronizar evaluaciones ahora"}
-                  </button>
-                </div>
-              </div>
+              ) : null}
             </SettingsGroup>
           </>
         ) : null}

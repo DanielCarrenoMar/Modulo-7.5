@@ -12,7 +12,7 @@ import {
   getLinkedGraderFile,
   getReadyGraderIntegrations,
   getReadyGraderVariants,
-} from "../../../lib/sync/graderService.ts";
+} from "../../../lib/external/grader/graderService.ts";
 
 function installActiveGoogleSession(): void {
   localStorage.setItem(
@@ -138,7 +138,7 @@ describe("Grader settings page with multi-integration 3-file grouping", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("Opciones de sincronización")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("switch", { name: "Sincronizar materias con Grader" }),
+      screen.queryByRole("switch", { name: "Sincronizar materias" }),
     ).not.toBeInTheDocument();
   });
 
@@ -163,26 +163,45 @@ describe("Grader settings page with multi-integration 3-file grouping", () => {
       Promise.resolve(new Response("Forbidden", { status: 403 })),
     );
 
-    // Initially 0 integrations -> switches disabled
-    expect(screen.getByRole("switch", { name: "Sincronizar materias con Grader" })).toBeDisabled();
+    // Initially 0 integrations -> courses switch disabled, evaluations option hidden
+    expect(screen.getByRole("switch", { name: "Sincronizar materias" })).toBeDisabled();
     expect(
-      screen.getByRole("switch", { name: "Sincronizar evaluaciones con Grader" }),
-    ).toBeDisabled();
+      screen.queryByRole("switch", { name: "Sincronizar evaluaciones" }),
+    ).not.toBeInTheDocument();
 
     // Select only 2 of 3 files -> creates incomplete integration, sync still disabled
     await user.click(screen.getByRole("button", { name: "Agregar integración con Grader" }));
     expect(await screen.findByText("Incompleta (2/3)")).toBeInTheDocument();
     expect(getReadyGraderIntegrations()).toHaveLength(0);
-    expect(screen.getByRole("switch", { name: "Sincronizar materias con Grader" })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "Sincronizar materias" })).toBeDisabled();
 
-    // Pick the missing 3rd file -> integration becomes 3/3 and sync switches enable
+    // Pick the missing 3rd file -> integration becomes 3/3 and courses sync switch enables
     await user.click(screen.getByRole("button", { name: "Seleccionar grades.json" }));
     expect(await screen.findByText("Lista (3/3)")).toBeInTheDocument();
     expect(getReadyGraderIntegrations()).toHaveLength(1);
-    expect(screen.getByRole("switch", { name: "Sincronizar materias con Grader" })).toBeEnabled();
+    expect(screen.getByRole("switch", { name: "Sincronizar materias" })).toBeEnabled();
     expect(
-      screen.getByRole("switch", { name: "Sincronizar evaluaciones con Grader" }),
+      screen.queryByRole("button", { name: "Sincronizar materias ahora" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("switch", { name: "Sincronizar evaluaciones" }),
+    ).not.toBeInTheDocument();
+
+    // Turning on courses sync reveals the manual sync button and evaluations sync; turning it off hides both
+    await user.click(screen.getByRole("switch", { name: "Sincronizar materias" }));
+    expect(
+      await screen.findByRole("button", { name: "Sincronizar materias ahora" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: "Sincronizar evaluaciones" }),
     ).toBeEnabled();
+    await user.click(screen.getByRole("switch", { name: "Sincronizar materias" }));
+    expect(
+      screen.queryByRole("button", { name: "Sincronizar materias ahora" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("switch", { name: "Sincronizar evaluaciones" }),
+    ).not.toBeInTheDocument();
   });
 
   it("allows adding a second 3-file Grader integration (e.g. Grader Debug) so both sync together", async () => {
