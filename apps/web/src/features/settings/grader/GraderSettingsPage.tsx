@@ -431,12 +431,19 @@ export function GraderSettingsPage() {
           parts.push(`${summary.createdCount} creada${summary.createdCount > 1 ? "s" : ""}`);
         }
         if (summary.updatedCount > 0) {
-          parts.push(`${summary.updatedCount} actualizada${summary.updatedCount > 1 ? "s" : ""}`);
+          parts.push(
+            `${summary.updatedCount} actualizada${summary.updatedCount > 1 ? "s" : ""} en Grader`,
+          );
+        }
+        if (summary.pulledCount > 0) {
+          parts.push(
+            `${summary.pulledCount} actualizada${summary.pulledCount > 1 ? "s" : ""} desde Grader`,
+          );
         }
         if (parts.length > 0) {
           toast.info(`Evaluaciones sincronizadas con Grader: ${parts.join(", ")}.`);
         } else {
-          toast.info("No hay cambios nuevos de evaluaciones para enviar a Grader.");
+          toast.info("No hay cambios nuevos de evaluaciones con Grader.");
         }
       }
       if (summary.skippedOverWeightLimit.length > 0) {

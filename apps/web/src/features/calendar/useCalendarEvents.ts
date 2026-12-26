@@ -35,6 +35,8 @@ import {
   type CalendarIntegrationStrategy,
   type CalendarPlatform,
 } from "../../lib/domain/calendarIntegrationStrategy.ts";
+import { getGraderSyncConfig } from "../../lib/external/grader/graderService.ts";
+import { syncEvaluationsToGrader } from "../../lib/external/grader/graderSyncService.ts";
 import { detectDevicePlatform } from "../../lib/platform/deviceService.ts";
 
 export interface EditedCalendarEventFields {
@@ -88,6 +90,11 @@ export function useCalendarEvents() {
         if (!cancelled) {
           setDeletedCalendarEventUidsCache(deletedEventUids);
           setCustomCalendarEventsCache(customEvents);
+          if (getGraderSyncConfig().syncEvaluationsEnabled) {
+            void syncEvaluationsToGrader().catch(() => {
+              // Best-effort background sync with Grader.
+            });
+          }
         }
       });
     };
@@ -172,6 +179,14 @@ export function useCalendarEvents() {
       events: [updatedEvent],
       token,
     });
+    if (getGraderSyncConfig().syncEvaluationsEnabled) {
+      void syncEvaluationsToGrader({
+        events: [updatedEvent],
+        currentCourses: favoriteCourses,
+      }).catch(() => {
+        // Best-effort background sync to Grader.
+      });
+    }
   }
 
   async function createCustomEvent(newEvent: Omit<CustomCalendarEvent, "id">): Promise<void> {
@@ -191,6 +206,14 @@ export function useCalendarEvents() {
       events: [record],
       token,
     });
+    if (getGraderSyncConfig().syncEvaluationsEnabled) {
+      void syncEvaluationsToGrader({
+        events: [record],
+        currentCourses: favoriteCourses,
+      }).catch(() => {
+        // Best-effort background sync to Grader.
+      });
+    }
   }
 
   const isLoading =
@@ -211,6 +234,10 @@ export function useCalendarEvents() {
       ({ deletedEventUids, customEvents: syncedCustomEvents }) => {
         setDeletedCalendarEventUidsCache(deletedEventUids);
         setCustomCalendarEventsCache(syncedCustomEvents);
+        if (getGraderSyncConfig().syncEvaluationsEnabled) {
+          return syncEvaluationsToGrader().catch(() => undefined);
+        }
+        return undefined;
       },
     );
     await Promise.allSettled([workerSyncPromise, revalidateCalendarCanvasData(token)]);

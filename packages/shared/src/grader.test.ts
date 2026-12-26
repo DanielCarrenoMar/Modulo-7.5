@@ -3,7 +3,9 @@ import {
   buildGraderCourseExternalId,
   buildGraderEvaluationExternalId,
   isSyncableGraderEvaluation,
+  parseGraderEvaluationEventId,
   planGraderCoursesSync,
+  planGraderEvaluationsPull,
   planGraderEvaluationsSync,
 } from "./grader.ts";
 import type { CanvasCourse } from "./types/canvas.ts";
@@ -220,5 +222,158 @@ describe("grader shared sync planners", () => {
       description: "Nueva desc",
       weightingPercentage: 25,
     });
+  });
+
+  it("parses only valid m7_eval_ syncIds", () => {
+    expect(parseGraderEvaluationEventId("m7_eval_ev-1")).toBe("ev-1");
+    expect(parseGraderEvaluationEventId("m7_eval_")).toBeNull();
+    expect(parseGraderEvaluationEventId("manual-grader-1")).toBeNull();
+    expect(parseGraderEvaluationEventId("m7_course_101")).toBeNull();
+    expect(parseGraderEvaluationEventId(null)).toBeNull();
+    expect(parseGraderEvaluationEventId(undefined)).toBeNull();
+  });
+
+  it("pulls newer edits from Grader only for active m7_eval_ events without bouncing updates", () => {
+    const courseSyncId = buildGraderCourseExternalId(101);
+    const localUpdatedMs = Date.parse("2026-05-01T10:00:00.000Z");
+    const graderUpdatedMs = Date.parse("2026-05-02T12:00:00.000Z");
+
+    const plan = planGraderEvaluationsSync({
+      events: [
+        makeEvent({
+          id: "ev-1",
+          title: "Parcial 1",
+          description: "Vieja desc",
+          weightPercent: 25,
+          fileOrigin: "programa.pdf",
+          updatedAt: new Date(localUpdatedMs).toISOString(),
+        }),
+        makeEvent({
+          id: "ev-deleted",
+          title: "Eliminada",
+          weightPercent: 10,
+          updatedAt: new Date(localUpdatedMs).toISOString(),
+          deletedAt: "2026-05-01T11:00:00.000Z",
+        }),
+      ],
+      currentCourses: [makeCourse(101, "Cálculo II")],
+      existingGraderCourses: [{ syncId: courseSyncId, title: "Cálculo II", uc: 4 }],
+      existingGraderGrades: [
+        {
+          syncId: buildGraderEvaluationExternalId("ev-1"),
+          courseSyncId,
+          title: "Parcial 1 (editado en Grader)",
+          description: "",
+          weightingPercentage: 30,
+          gradePercentage: 90,
+          updatedAtEpochMillis: graderUpdatedMs,
+        },
+        {
+          syncId: buildGraderEvaluationExternalId("ev-deleted"),
+          courseSyncId,
+          title: "No debe resucitar",
+          weightingPercentage: 10,
+          updatedAtEpochMillis: graderUpdatedMs,
+        },
+        {
+          syncId: "manual-grader-grade",
+          courseSyncId,
+          title: "Quiz manual en Grader",
+          weightingPercentage: 15,
+          updatedAtEpochMillis: graderUpdatedMs,
+        },
+      ],
+      pendingExternalChanges: null,
+      nowMillis: 6000,
+    });
+
+    expect(plan.evaluationsToPull).toHaveLength(1);
+    expect(plan.evaluationsToPull[0]).toMatchObject({
+      id: "ev-1",
+      courseId: 101,
+      courseName: "Cálculo II",
+      date: "2026-05-10T08:00:00-04:00",
+      fileOrigin: "programa.pdf",
+      title: "Parcial 1 (editado en Grader)",
+      weightPercent: 30,
+      updatedAt: new Date(graderUpdatedMs).toISOString(),
+      deletedAt: null,
+    });
+    expect("description" in (plan.evaluationsToPull[0] ?? {})).toBe(false);
+    expect(plan.evaluationsToUpdate).toHaveLength(0);
+    expect(plan.evaluationsToCreate).toHaveLength(0);
+    expect(plan.skippedUnchangedCount).toBe(1);
+  });
+
+  it("skips pull when M7.5 is newer, when pending external_changes exist, or when only gradePercentage changed", () => {
+    const t1 = Date.parse("2026-05-01T10:00:00.000Z");
+    const t2 = Date.parse("2026-05-02T10:00:00.000Z");
+
+    const pullResult = planGraderEvaluationsPull({
+      events: [
+        makeEvent({
+          id: "ev-m7-newer",
+          title: "Título M7.5",
+          weightPercent: 25,
+          updatedAt: new Date(t2).toISOString(),
+        }),
+        makeEvent({
+          id: "ev-pending",
+          title: "Pendiente",
+          weightPercent: 20,
+          updatedAt: new Date(t1).toISOString(),
+        }),
+        makeEvent({
+          id: "ev-only-score",
+          title: "Solo nota",
+          description: "Desc",
+          weightPercent: 30,
+          updatedAt: new Date(t1).toISOString(),
+        }),
+      ],
+      existingGraderGrades: [
+        {
+          syncId: buildGraderEvaluationExternalId("ev-m7-newer"),
+          courseSyncId: buildGraderCourseExternalId(101),
+          title: "Título viejo Grader",
+          weightingPercentage: 25,
+          updatedAtEpochMillis: t1,
+        },
+        {
+          syncId: buildGraderEvaluationExternalId("ev-pending"),
+          courseSyncId: buildGraderCourseExternalId(101),
+          title: "Título desactualizado en grades.json",
+          weightingPercentage: 20,
+          updatedAtEpochMillis: t2,
+        },
+        {
+          syncId: buildGraderEvaluationExternalId("ev-only-score"),
+          courseSyncId: buildGraderCourseExternalId(101),
+          title: "Solo nota",
+          description: "Desc",
+          weightingPercentage: 30,
+          gradePercentage: 95,
+          updatedAtEpochMillis: t2,
+        },
+      ],
+      pendingExternalChanges: {
+        schemaVersion: 1,
+        description: "desc",
+        operations: [
+          {
+            opId: "pending-upd",
+            timestampEpochMillis: t2,
+            sourceApp: "modulo7",
+            action: "UPDATE_GRADE",
+            syncId: buildGraderEvaluationExternalId("ev-pending"),
+            title: "Pendiente",
+            weightingPercentage: 20,
+          },
+        ],
+        processedOperations: [],
+      },
+    });
+
+    expect(pullResult.evaluationsToPull).toEqual([]);
   });
 });
