@@ -509,11 +509,6 @@ export function GraderSettingsPage() {
                     ? `Sesión de Google activa${session?.email ? ` (${session.email})` : ""}.`
                     : "Sesión de Google inactiva."}
                 </p>
-                <p className="text-[11px] text-[var(--text-secondary)]">
-                  {isSessionActive
-                    ? "Solo requiere tu cuenta de Google iniciada (no hace falta activar la duplicación en Google Drive)."
-                    : "Inicia sesión con tu cuenta de Google para agregar tus integraciones de Grader. No hace falta activar la duplicación en Google Drive."}
-                </p>
               </div>
             </div>
 
@@ -553,13 +548,6 @@ export function GraderSettingsPage() {
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                   Integraciones de Grader
                 </h3>
-                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                  Cada integración agrupa los 3 archivos obligatorios (
-                  <code>external_changes.json</code>, <code>courses.json</code> y{" "}
-                  <code>grades.json</code>). Puedes agregar otra integración (por ejemplo,{" "}
-                  <code>Grader</code> y <code>Grader Debug</code>) y todas las completas se
-                  sincronizan a la vez.
-                </p>
               </div>
 
               {integrations.map((integration) => {
