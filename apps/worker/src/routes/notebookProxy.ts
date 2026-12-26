@@ -40,10 +40,11 @@ function mapNotebookUpstreamError(status: number, rawBody: string): MappedNotebo
     const code = isWorkspaceError ? "WORKSPACE_ACCOUNT_NOT_SUPPORTED" : undefined;
 
     if (/scope|insufficient|permission/i.test(upstreamMessage)) {
+      const scopeCode = code ?? "INSUFFICIENT_NOTEBOOK_SCOPE";
       return {
         message:
           "Tu cuenta de Google no tiene permisos para Gemini Notebook o usa Google Workspace (solo cuentas personales en Public Preview). Vuelve a iniciar sesión en Ajustes → Servicios de Google.",
-        ...(code ? { code } : {}),
+        code: scopeCode,
       };
     }
     return {

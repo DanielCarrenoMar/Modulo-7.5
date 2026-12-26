@@ -5,11 +5,17 @@ import type { WorkerEnv } from "../env.ts";
 const GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const GOOGLE_USERINFO_ENDPOINT = "https://www.googleapis.com/oauth2/v2/userinfo";
-const GOOGLE_DRIVE_SCOPES = [
+const GOOGLE_BASE_SCOPES = [
   "https://www.googleapis.com/auth/drive.file",
   "https://www.googleapis.com/auth/userinfo.email",
-  "https://www.googleapis.com/auth/notebook",
-].join(" ");
+];
+const GOOGLE_NOTEBOOK_SCOPE = "https://www.googleapis.com/auth/notebook";
+
+function resolveRequestedScopes(includeNotebook: boolean): string {
+  return includeNotebook
+    ? [...GOOGLE_BASE_SCOPES, GOOGLE_NOTEBOOK_SCOPE].join(" ")
+    : GOOGLE_BASE_SCOPES.join(" ");
+}
 
 function isAllowedRedirectUri(candidate: string, env: WorkerEnv): boolean {
   const configured = env.GOOGLE_REDIRECT_URI?.trim();
@@ -43,6 +49,7 @@ interface GoogleTokenResponse {
   access_token?: string;
   expires_in?: number;
   refresh_token?: string;
+  scope?: string;
   error?: string;
   error_description?: string;
 }
@@ -64,12 +71,13 @@ googleDriveAuthRoutes.get("/url", (c) => {
     return c.json({ error: "Invalid or missing redirect_uri" }, 400);
   }
 
+  const includeNotebook = c.req.query("include_notebook") === "true";
   const state = crypto.randomUUID();
   const authUrl = new URL(GOOGLE_AUTH_ENDPOINT);
   authUrl.searchParams.set("client_id", clientId);
   authUrl.searchParams.set("redirect_uri", redirectUri);
   authUrl.searchParams.set("response_type", "code");
-  authUrl.searchParams.set("scope", GOOGLE_DRIVE_SCOPES);
+  authUrl.searchParams.set("scope", resolveRequestedScopes(includeNotebook));
   authUrl.searchParams.set("include_granted_scopes", "true");
   authUrl.searchParams.set("access_type", "offline");
   authUrl.searchParams.set("prompt", "consent");
@@ -162,6 +170,9 @@ googleDriveAuthRoutes.post("/exchange", async (c) => {
     ...(typeof tokenData.refresh_token === "string" && tokenData.refresh_token.length > 0
       ? { refreshToken: tokenData.refresh_token }
       : {}),
+    ...(typeof tokenData.scope === "string" && tokenData.scope.trim().length > 0
+      ? { scope: tokenData.scope.trim() }
+      : {}),
     ...(email ? { email } : {}),
   });
 });
@@ -223,6 +234,9 @@ googleDriveAuthRoutes.post("/refresh", async (c) => {
     expiresAt,
     ...(typeof tokenData.refresh_token === "string" && tokenData.refresh_token.length > 0
       ? { refreshToken: tokenData.refresh_token }
+      : {}),
+    ...(typeof tokenData.scope === "string" && tokenData.scope.trim().length > 0
+      ? { scope: tokenData.scope.trim() }
       : {}),
   });
 });

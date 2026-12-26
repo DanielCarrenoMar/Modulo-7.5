@@ -30,10 +30,31 @@ describe("Google Drive OAuth worker routes", () => {
     expect(authUrl.searchParams.get("scope")).toContain(
       "https://www.googleapis.com/auth/drive.file",
     );
-    expect(authUrl.searchParams.get("scope")).toContain("https://www.googleapis.com/auth/notebook");
+    expect(authUrl.searchParams.get("scope")).toContain(
+      "https://www.googleapis.com/auth/userinfo.email",
+    );
+    expect(authUrl.searchParams.get("scope")).not.toContain(
+      "https://www.googleapis.com/auth/notebook",
+    );
     expect(authUrl.searchParams.get("access_type")).toBe("offline");
     expect(authUrl.searchParams.get("prompt")).toBe("consent");
     expect(authUrl.searchParams.get("state")).toBe(okData.state);
+
+    const notebookRes = await handler.fetch(
+      new Request(
+        "https://worker.example.com/google-drive/auth/url?redirect_uri=https%3A%2F%2Fdev-modulo-7-5-web.danielcm.workers.dev%2Fsettings%2Fgoogle-drive&include_notebook=true",
+      ),
+      TEST_ENV,
+    );
+    expect(notebookRes.status).toBe(200);
+    const notebookData = (await notebookRes.json()) as { url: string };
+    const notebookAuthUrl = new URL(notebookData.url);
+    expect(notebookAuthUrl.searchParams.get("scope")).toContain(
+      "https://www.googleapis.com/auth/drive.file",
+    );
+    expect(notebookAuthUrl.searchParams.get("scope")).toContain(
+      "https://www.googleapis.com/auth/notebook",
+    );
 
     const badRes = await handler.fetch(
       new Request(
@@ -52,6 +73,7 @@ describe("Google Drive OAuth worker routes", () => {
           access_token: "ya29.test-access-token",
           refresh_token: "1//test-refresh-token",
           expires_in: 3600,
+          scope: "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email",
           token_type: "Bearer",
         }),
       )
@@ -84,6 +106,7 @@ describe("Google Drive OAuth worker routes", () => {
       accessToken: "ya29.test-access-token",
       refreshToken: "1//test-refresh-token",
       expiresAt: 1_700_003_600_000,
+      scope: "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email",
       email: "dacarreno.24@est.ucab.edu.ve",
     });
   });

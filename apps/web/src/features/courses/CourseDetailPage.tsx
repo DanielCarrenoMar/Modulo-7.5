@@ -36,7 +36,12 @@ import { Link, useNavigate, useParams } from "react-router";
 import { type HeaderMenuAction } from "../../app/layout/AppShell.tsx";
 import { PageLayout } from "../../app/layout/PageLayout.tsx";
 import { isCanvasApiError } from "../../lib/canvas/errors.ts";
-import { googleSession, useGoogleSession } from "../../lib/auth/googleSession.ts";
+import {
+  GOOGLE_NOTEBOOK_SCOPE,
+  googleSession,
+  hasGoogleScope,
+  useGoogleSession,
+} from "../../lib/auth/googleSession.ts";
 import { driveRepository } from "../../lib/sync/driveRepository.ts";
 import { notebookRepository, type CreateGeminiNotebookResult } from "./notebookRepository.ts";
 import { getNavigatorOnline } from "../../lib/platform/connectivity.ts";
@@ -450,6 +455,16 @@ export function CourseDetailPage() {
     }
   }, [courseId, driveSession, navigate, token]);
 
+  async function startNotebookPermissionFlow(): Promise<void> {
+    try {
+      const url = await googleSession.fetchAuthUrl(undefined, { includeNotebook: true });
+      toast.info("Se requiere permiso adicional de Gemini Notebook. Redirigiendo a Google...");
+      window.location.assign(url);
+    } catch {
+      toast.error("No se pudo iniciar la autorización de Gemini Notebook con Google.");
+    }
+  }
+
   async function handleConfirmExportToNotebook(
     selectedFiles: CanvasFile[],
     notebookName: string,
@@ -460,6 +475,16 @@ export function CourseDetailPage() {
         "Tu sesión de Google expiró. Vuelve a iniciar sesión en Ajustes → Servicios de Google.",
       );
       setIsNotebookModalOpen(false);
+      return;
+    }
+
+    if (
+      !notebookRepository.isWorkspaceGoogleAccount(validSession.email) &&
+      validSession.scope &&
+      !hasGoogleScope(validSession, GOOGLE_NOTEBOOK_SCOPE)
+    ) {
+      setIsNotebookModalOpen(false);
+      await startNotebookPermissionFlow();
       return;
     }
 
@@ -530,6 +555,16 @@ export function CourseDetailPage() {
         );
       }
     } catch (error) {
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "INSUFFICIENT_NOTEBOOK_SCOPE" &&
+        !notebookRepository.isWorkspaceGoogleAccount(validSession.email)
+      ) {
+        setIsNotebookModalOpen(false);
+        await startNotebookPermissionFlow();
+        return;
+      }
       const message = getErrorMessage(error, "No se pudo crear el cuaderno en Gemini Notebook.");
       toast.error(message);
     } finally {

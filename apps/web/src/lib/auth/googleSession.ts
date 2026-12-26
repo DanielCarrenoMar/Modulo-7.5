@@ -16,11 +16,28 @@ export class GoogleSessionExpiredError extends Error {
   }
 }
 
+export const GOOGLE_NOTEBOOK_SCOPE = "https://www.googleapis.com/auth/notebook";
+
 export interface GoogleSession {
   accessToken: string;
   expiresAt: number;
   refreshToken?: string;
   email?: string;
+  scope?: string;
+}
+
+export interface FetchGoogleAuthUrlOptions {
+  includeNotebook?: boolean;
+}
+
+export function hasGoogleScope(
+  session: GoogleSession | null | undefined,
+  requiredScope: string,
+): boolean {
+  if (!session?.scope) {
+    return false;
+  }
+  return session.scope.split(/\s+/).includes(requiredScope);
 }
 
 export interface GoogleSessionManager {
@@ -31,12 +48,13 @@ export interface GoogleSessionManager {
   getOAuthState: () => string | null;
   setOAuthState: (state: string) => void;
   clearOAuthState: () => void;
-  fetchAuthUrl: (redirectUri?: string) => Promise<string>;
+  fetchAuthUrl: (redirectUri?: string, options?: FetchGoogleAuthUrlOptions) => Promise<string>;
   exchangeAuthCode: (code: string, redirectUri?: string) => Promise<GoogleSession>;
   refreshToken: (refreshToken: string) => Promise<{
     accessToken: string;
     expiresAt: number;
     refreshToken?: string;
+    scope?: string;
   }>;
   ensureValid: () => Promise<GoogleSession | null>;
   requireAccessToken: () => Promise<string>;
@@ -100,6 +118,9 @@ function getStored(): GoogleSession | null {
           ? { refreshToken: parsed.refreshToken }
           : {}),
         ...(typeof parsed.email === "string" ? { email: parsed.email } : {}),
+        ...(typeof parsed.scope === "string" && parsed.scope.trim().length > 0
+          ? { scope: parsed.scope.trim() }
+          : {}),
       };
       return cachedSessionParsed;
     }
@@ -148,10 +169,16 @@ function clearOAuthState(): void {
   }
 }
 
-async function fetchAuthUrl(redirectUri?: string): Promise<string> {
+async function fetchAuthUrl(
+  redirectUri?: string,
+  options?: FetchGoogleAuthUrlOptions,
+): Promise<string> {
   const endpoint = new URL(`${getWorkerBaseUrl()}/google-drive/auth/url`, window.location.origin);
   const resolvedRedirectUri = redirectUri ?? getRedirectUri();
   endpoint.searchParams.set("redirect_uri", resolvedRedirectUri);
+  if (options?.includeNotebook) {
+    endpoint.searchParams.set("include_notebook", "true");
+  }
 
   const response = await fetch(endpoint.toString(), {
     method: "GET",
@@ -196,6 +223,9 @@ async function exchangeAuthCode(code: string, redirectUri?: string): Promise<Goo
       ? { refreshToken: data.refreshToken }
       : {}),
     ...(typeof data.email === "string" ? { email: data.email } : {}),
+    ...(typeof data.scope === "string" && data.scope.trim().length > 0
+      ? { scope: data.scope.trim() }
+      : {}),
   };
 }
 
@@ -203,6 +233,7 @@ async function refreshToken(refreshTokenValue: string): Promise<{
   accessToken: string;
   expiresAt: number;
   refreshToken?: string;
+  scope?: string;
 }> {
   const response = await fetch(`${getWorkerBaseUrl()}/google-drive/auth/refresh`, {
     method: "POST",
@@ -224,6 +255,9 @@ async function refreshToken(refreshTokenValue: string): Promise<{
     expiresAt: data.expiresAt,
     ...(typeof data.refreshToken === "string" && data.refreshToken.length > 0
       ? { refreshToken: data.refreshToken }
+      : {}),
+    ...(typeof data.scope === "string" && data.scope.trim().length > 0
+      ? { scope: data.scope.trim() }
       : {}),
   };
 }
@@ -254,6 +288,7 @@ async function ensureValid(): Promise<GoogleSession | null> {
         expiresAt: refreshed.expiresAt,
         refreshToken: refreshed.refreshToken ?? currentRefreshToken,
         ...(current.email ? { email: current.email } : {}),
+        ...(refreshed.scope || current.scope ? { scope: refreshed.scope ?? current.scope } : {}),
       };
       setStored(updatedSession);
       return updatedSession;
