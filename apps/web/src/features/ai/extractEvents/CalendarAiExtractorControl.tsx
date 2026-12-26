@@ -1,8 +1,8 @@
 import type { CanvasCourse, EvaluationCandidate } from "@modulo7/shared";
-import { ArrowsClockwise, Sparkle } from "@phosphor-icons/react";
+import { ArrowsClockwise, Sparkle, X } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BottomSheetDialog } from "../../../component/BottomSheetDialog.tsx";
 import { Button } from "../../../component/Button.tsx";
-import { Card } from "../../../component/Card.tsx";
 import { useAiProviderConfig } from "../../../lib/domain/aiConfig.ts";
 import { useOfflineSyncEnabled } from "../../../lib/ui/preferences/preferencesStore.ts";
 import { toast } from "../../../lib/ui/toast/toastStore.ts";
@@ -11,6 +11,7 @@ import { useScheduleData } from "../../schedule/scheduleService.ts";
 import {
   buildCandidateFingerprint,
   countActiveEventsForCourseOrigin,
+  hasOnlyPastDetectedDates,
   loadCourseEvaluationCandidates,
   removeExtractedEventsForCourseOrigin,
   scanAndSaveCourseDocument,
@@ -18,6 +19,7 @@ import {
 import {
   getCourseEvalAssociations,
   removeCourseEvalAssociation,
+  saveCourseEvalAssociation,
   type CourseEvalDocumentAssociation,
 } from "./autoExtractStore.ts";
 
@@ -33,6 +35,19 @@ interface PendingDocumentSwitch {
   previousDocumentTitle: string;
   nextCandidate: EvaluationCandidate | null; // null = unlink document
   previousEventCount: number;
+}
+
+function getPrioritizedCandidates(
+  candidates: readonly EvaluationCandidate[],
+): EvaluationCandidate[] {
+  return [...candidates]
+    .filter((candidate) => candidate.detectedDates.length > 0)
+    .sort((left, right) => {
+      if (left.detectedDates.length !== right.detectedDates.length) {
+        return right.detectedDates.length - left.detectedDates.length;
+      }
+      return right.priorityScore - left.priorityScore;
+    });
 }
 
 export function CalendarAiExtractorControl({
@@ -52,8 +67,10 @@ export function CalendarAiExtractorControl({
   const [candidatesByCourseId, setCandidatesByCourseId] = useState<
     Record<number, EvaluationCandidate[]>
   >({});
-  const [isLoadingCandidates, setIsLoadingCandidates] = useState(false);
+  const [loadingCourseIds, setLoadingCourseIds] = useState<Record<number, boolean>>({});
+  const [noFutureEvalCourseIds, setNoFutureEvalCourseIds] = useState<Record<number, boolean>>({});
   const [busyCourseId, setBusyCourseId] = useState<number | null>(null);
+  const [isRescanningAll, setIsRescanningAll] = useState(false);
   const [courseErrors, setCourseErrors] = useState<Record<number, string>>({});
   const [pendingSwitch, setPendingSwitch] = useState<PendingDocumentSwitch | null>(null);
   const autoScanRanKeyRef = useRef<string>("");
@@ -71,12 +88,9 @@ export function CalendarAiExtractorControl({
     latestCoursesRef.current = courses;
   });
 
-  const coursesKey = useMemo(
-    () => courses.map((course) => course.id).join(","),
-    [courses],
-  );
+  const coursesKey = useMemo(() => courses.map((course) => course.id).join(","), [courses]);
 
-  // Option 3: automatic background extraction on mount / course list change.
+  // Automatic background extraction on mount / course list change.
   useEffect(() => {
     if (!coursesKey || !offlineSyncEnabled) {
       return;
@@ -93,6 +107,7 @@ export function CalendarAiExtractorControl({
       const currentAssociations = getCourseEvalAssociations();
       let updatedAnyCourse = false;
       const nextCandidatesMap: Record<number, EvaluationCandidate[]> = {};
+      const nextNoFutureMap: Record<number, boolean> = {};
 
       for (const course of latestCoursesRef.current) {
         if (cancelled) {
@@ -108,14 +123,7 @@ export function CalendarAiExtractorControl({
           const existingAssociation = currentAssociations[course.id];
           const candidatesToTry = existingAssociation
             ? candidates.filter((candidate) => candidate.id === existingAssociation.fileOrigin)
-            : [...candidates]
-                .filter((candidate) => candidate.detectedDates.length > 0)
-                .sort((left, right) => {
-                  if (left.detectedDates.length !== right.detectedDates.length) {
-                    return right.detectedDates.length - left.detectedDates.length;
-                  }
-                  return right.priorityScore - left.priorityScore;
-                });
+            : getPrioritizedCandidates(candidates);
 
           if (candidatesToTry.length === 0) {
             continue;
@@ -129,6 +137,8 @@ export function CalendarAiExtractorControl({
             }
           }
 
+          let sawNoFutureForCourse = false;
+          let succeededForCourse = false;
           for (const targetCandidate of candidatesToTry) {
             const scanResult = await scanAndSaveCourseDocument({
               course,
@@ -138,10 +148,22 @@ export function CalendarAiExtractorControl({
               courseColorById: latestCourseColorByIdRef.current,
             });
             if (scanResult.ok) {
-              updatedAnyCourse = true;
+              succeededForCourse = true;
+              if (!scanResult.keptExistingPastEvents) {
+                updatedAnyCourse = true;
+              }
               currentAssociations[course.id] = scanResult.association;
+              nextNoFutureMap[course.id] = false;
               break;
             }
+            if (scanResult.reason === "no_future_evaluations") {
+              sawNoFutureForCourse = true;
+            }
+          }
+
+          if (!succeededForCourse && sawNoFutureForCourse) {
+            Reflect.deleteProperty(currentAssociations, course.id);
+            nextNoFutureMap[course.id] = true;
           }
         } catch {
           // Silent background scan: keep calendar responsive
@@ -153,6 +175,7 @@ export function CalendarAiExtractorControl({
       }
       setCandidatesByCourseId((previous) => ({ ...previous, ...nextCandidatesMap }));
       setAssociations({ ...currentAssociations });
+      setNoFutureEvalCourseIds((previous) => ({ ...previous, ...nextNoFutureMap }));
       if (updatedAnyCourse) {
         latestOnEvaluationsSavedRef.current();
         toast.info("Se actualizaron evaluaciones automáticamente desde tus documentos.");
@@ -164,35 +187,83 @@ export function CalendarAiExtractorControl({
     };
   }, [coursesKey, offlineSyncEnabled]);
 
-  // Refresh candidates when opening the modal so every course shows its latest files.
+  // Sequential refresh when opening the modal so each course's documents appear as they load.
   useEffect(() => {
     if (!isOpen || courses.length === 0) {
       return;
     }
 
     let cancelled = false;
+
     void (async () => {
-      setIsLoadingCandidates(true);
+      const initialLoading: Record<number, boolean> = {};
+      for (const course of courses) {
+        initialLoading[course.id] = true;
+      }
+      setLoadingCourseIds(initialLoading);
       setAssociations(getCourseEvalAssociations());
-      try {
-        const entries = await Promise.all(
-          courses.map(async (course) => {
-            const candidates = await loadCourseEvaluationCandidates(course);
-            return [course.id, candidates] as const;
-          }),
-        );
-        if (!cancelled) {
-          setCandidatesByCourseId((previous) => {
-            const next = { ...previous };
-            for (const [courseId, candidates] of entries) {
-              next[courseId] = candidates;
-            }
-            return next;
-          });
+
+      for (const course of courses) {
+        if (cancelled) {
+          return;
         }
-      } finally {
-        if (!cancelled) {
-          setIsLoadingCandidates(false);
+        try {
+          const candidates = await loadCourseEvaluationCandidates(course);
+          if (cancelled) {
+            return;
+          }
+          setCandidatesByCourseId((previous) => ({
+            ...previous,
+            [course.id]: candidates,
+          }));
+
+          const currentAssociations = getCourseEvalAssociations();
+          const association = currentAssociations[course.id] ?? null;
+          if (association) {
+            const activeCount = await countActiveEventsForCourseOrigin(
+              course.id,
+              association.fileOrigin,
+            );
+            if (cancelled) {
+              return;
+            }
+            if (activeCount > 0) {
+              if (association.extractedCount !== activeCount) {
+                const syncedAssociation: CourseEvalDocumentAssociation = {
+                  ...association,
+                  extractedCount: activeCount,
+                };
+                saveCourseEvalAssociation(syncedAssociation);
+                setAssociations(getCourseEvalAssociations());
+              }
+              setNoFutureEvalCourseIds((previous) => ({ ...previous, [course.id]: false }));
+            } else {
+              const assocCandidate = candidates.find(
+                (candidate) => candidate.id === association.fileOrigin,
+              );
+              if (assocCandidate && hasOnlyPastDetectedDates(assocCandidate)) {
+                removeCourseEvalAssociation(course.id);
+                setAssociations(getCourseEvalAssociations());
+                setNoFutureEvalCourseIds((previous) => ({ ...previous, [course.id]: true }));
+              }
+            }
+          } else {
+            const withDates = candidates.filter((candidate) => candidate.detectedDates.length > 0);
+            if (
+              withDates.length > 0 &&
+              withDates.every((candidate) => hasOnlyPastDetectedDates(candidate))
+            ) {
+              setNoFutureEvalCourseIds((previous) => ({ ...previous, [course.id]: true }));
+            }
+          }
+        } finally {
+          if (!cancelled) {
+            setLoadingCourseIds((previous) => {
+              const next = { ...previous };
+              Reflect.deleteProperty(next, course.id);
+              return next;
+            });
+          }
         }
       }
     })();
@@ -213,12 +284,18 @@ export function CalendarAiExtractorControl({
     setIsOpen(true);
   }
 
+  function handleCloseModal(): void {
+    setPendingSwitch(null);
+    setIsOpen(false);
+  }
+
   async function applyDocumentSelection(
     course: CanvasCourse,
     nextCandidate: EvaluationCandidate | null,
     previousFileOrigin: string | null,
     deletePrevious: boolean,
-  ): Promise<void> {
+    options?: { enrichTitleAndDescription?: boolean; suppressToast?: boolean },
+  ): Promise<{ updated: boolean }> {
     setBusyCourseId(course.id);
     setCourseErrors((previous) => {
       const next = { ...previous };
@@ -239,7 +316,8 @@ export function CalendarAiExtractorControl({
         }
         removeCourseEvalAssociation(course.id);
         setAssociations(getCourseEvalAssociations());
-        return;
+        setNoFutureEvalCourseIds((previous) => ({ ...previous, [course.id]: false }));
+        return { updated: Boolean(deletePrevious && previousFileOrigin) };
       }
 
       const scanResult = await scanAndSaveCourseDocument({
@@ -249,22 +327,48 @@ export function CalendarAiExtractorControl({
         scheduleBlocks,
         courseColorById,
         removePreviousOrigin: deletePrevious ? previousFileOrigin : null,
+        enrichTitleAndDescription: options?.enrichTitleAndDescription,
       });
 
       if (!scanResult.ok) {
+        if (scanResult.reason === "no_future_evaluations") {
+          setAssociations(getCourseEvalAssociations());
+          setNoFutureEvalCourseIds((previous) => ({ ...previous, [course.id]: true }));
+          if (deletePrevious && previousFileOrigin) {
+            onEvaluationsSaved();
+          }
+          return { updated: Boolean(deletePrevious && previousFileOrigin) };
+        }
         setCourseErrors((previous) => ({ ...previous, [course.id]: scanResult.error }));
-        return;
+        return { updated: false };
       }
 
       setAssociations(getCourseEvalAssociations());
-      onEvaluationsSaved();
-      toast.info(
-        `${course.name}: ${scanResult.savedCount} evaluación(es) cargada(s) desde ${nextCandidate.title}.`,
-      );
+      setNoFutureEvalCourseIds((previous) => ({ ...previous, [course.id]: false }));
+      if (!scanResult.keptExistingPastEvents || (deletePrevious && previousFileOrigin)) {
+        onEvaluationsSaved();
+      }
+      if (!options?.suppressToast) {
+        if (scanResult.keptExistingPastEvents) {
+          toast.info(
+            `${course.name}: se conservaron ${scanResult.savedCount} evaluación(es) asociada(s) (sin fechas posteriores a hoy).`,
+          );
+        } else if (options?.enrichTitleAndDescription && providerConfig) {
+          toast.info(
+            `${course.name}: ${scanResult.savedCount} evaluación(es) reescaneada(s) y enriquecida(s) con IA.`,
+          );
+        } else {
+          toast.info(
+            `${course.name}: ${scanResult.savedCount} evaluación(es) cargada(s) desde ${nextCandidate.title}.`,
+          );
+        }
+      }
+      return { updated: !scanResult.keptExistingPastEvents };
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "No se pudo procesar el documento seleccionado.";
       setCourseErrors((previous) => ({ ...previous, [course.id]: message }));
+      return { updated: false };
     } finally {
       setBusyCourseId(null);
     }
@@ -277,10 +381,7 @@ export function CalendarAiExtractorControl({
       ? (candidates.find((candidate) => candidate.id === selectedCandidateId) ?? null)
       : null;
 
-    if (
-      existingAssociation &&
-      existingAssociation.fileOrigin !== (nextCandidate?.id ?? "")
-    ) {
+    if (existingAssociation && existingAssociation.fileOrigin !== (nextCandidate?.id ?? "")) {
       const activeCount = await countActiveEventsForCourseOrigin(
         course.id,
         existingAssociation.fileOrigin,
@@ -323,7 +424,106 @@ export function CalendarAiExtractorControl({
       }));
       return;
     }
-    await applyDocumentSelection(course, targetCandidate, null, false);
+    await applyDocumentSelection(course, targetCandidate, null, false, {
+      enrichTitleAndDescription: Boolean(providerConfig),
+    });
+  }
+
+  async function handleRescanAll(): Promise<void> {
+    if (isRescanningAll || busyCourseId !== null || courses.length === 0) {
+      return;
+    }
+    setIsRescanningAll(true);
+    setPendingSwitch(null);
+    setCourseErrors({});
+
+    let updatedCourses = 0;
+
+    try {
+      for (const course of courses) {
+        setBusyCourseId(course.id);
+        try {
+          const candidates = await loadCourseEvaluationCandidates(course);
+          setCandidatesByCourseId((previous) => ({ ...previous, [course.id]: candidates }));
+
+          const currentAssociations = getCourseEvalAssociations();
+          const existingAssociation = currentAssociations[course.id] ?? null;
+          const candidatesToTry = existingAssociation
+            ? candidates.filter((candidate) => candidate.id === existingAssociation.fileOrigin)
+            : getPrioritizedCandidates(candidates);
+
+          if (existingAssociation && candidatesToTry.length === 0) {
+            setCourseErrors((previous) => ({
+              ...previous,
+              [course.id]: "El documento asociado ya no está disponible localmente.",
+            }));
+            continue;
+          }
+
+          if (candidatesToTry.length === 0) {
+            continue;
+          }
+
+          let sawNoFutureForCourse = false;
+          let succeededForCourse = false;
+          let lastError: string | null = null;
+
+          for (const targetCandidate of candidatesToTry) {
+            const scanResult = await scanAndSaveCourseDocument({
+              course,
+              candidate: targetCandidate,
+              providerConfig,
+              scheduleBlocks,
+              courseColorById,
+              enrichTitleAndDescription: Boolean(providerConfig),
+            });
+
+            if (scanResult.ok) {
+              succeededForCourse = true;
+              if (!scanResult.keptExistingPastEvents) {
+                updatedCourses += 1;
+              }
+              setAssociations(getCourseEvalAssociations());
+              setNoFutureEvalCourseIds((previous) => ({ ...previous, [course.id]: false }));
+              break;
+            }
+
+            if (scanResult.reason === "no_future_evaluations") {
+              sawNoFutureForCourse = true;
+            } else {
+              lastError = scanResult.error;
+            }
+          }
+
+          if (!succeededForCourse) {
+            if (sawNoFutureForCourse) {
+              setAssociations(getCourseEvalAssociations());
+              setNoFutureEvalCourseIds((previous) => ({ ...previous, [course.id]: true }));
+            } else if (lastError && existingAssociation) {
+              setCourseErrors((previous) => ({ ...previous, [course.id]: lastError }));
+            }
+          }
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : "No se pudo reescanear esta materia.";
+          setCourseErrors((previous) => ({ ...previous, [course.id]: message }));
+        }
+      }
+
+      if (updatedCourses > 0) {
+        onEvaluationsSaved();
+        toast.info(
+          providerConfig
+            ? `Se reescanearon y enriquecieron con IA las evaluaciones de ${updatedCourses} materia(s).`
+            : `Se reescanearon las evaluaciones de ${updatedCourses} materia(s).`,
+        );
+      } else {
+        toast.info("Reescaneo completado sin nuevos eventos posteriores a hoy.");
+      }
+    } finally {
+      setBusyCourseId(null);
+      setIsRescanningAll(false);
+    }
   }
 
   return (
@@ -338,209 +538,232 @@ export function CalendarAiExtractorControl({
         </Button>
       </div>
 
-      {isOpen ? (
-        // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
-        <dialog
-          open
-          aria-modal="true"
-          aria-labelledby="extracted-events-modal-title"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) {
-              setPendingSwitch(null);
-              setIsOpen(false);
-            }
-          }}
-          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/50 px-4 py-6 backdrop-blur-xs"
-        >
-          <Card className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2
-                  id="extracted-events-modal-title"
-                  className="text-lg font-bold text-[var(--text-primary)]"
-                >
-                  Eventos extraídos
-                </h2>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Cada materia actualiza sus fechas automáticamente desde su documento asociado.
-                  Puedes cambiarlo cuando quieras.
-                </p>
-              </div>
+      <BottomSheetDialog
+        isOpen={isOpen}
+        ariaLabel="Eventos extraídos"
+        closeAriaLabel="Cerrar eventos extraídos"
+        onClose={handleCloseModal}
+        className="max-h-[90vh] max-w-none overflow-y-auto px-5 pt-2 pb-6 sm:max-w-2xl"
+      >
+        <div className="space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-2">
+              <h2
+                id="extracted-events-modal-title"
+                className="text-lg font-bold text-[var(--text-primary)]"
+              >
+                Eventos extraídos
+              </h2>
               <button
                 type="button"
+                disabled={isRescanningAll || busyCourseId !== null || courses.length === 0}
                 onClick={() => {
-                  setPendingSwitch(null);
-                  setIsOpen(false);
+                  void handleRescanAll();
                 }}
-                className="rounded-lg border border-[var(--surface-border)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--brand-primary)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Cerrar
+                {isRescanningAll ? (
+                  <Spinner />
+                ) : (
+                  <ArrowsClockwise className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
+                )}
+                <span>{isRescanningAll ? "Reescaneando..." : "Volver a reescanear todo"}</span>
               </button>
             </div>
+            <button
+              type="button"
+              onClick={handleCloseModal}
+              aria-label="Cerrar"
+              className="rounded-xl p-1.5 text-[var(--text-secondary)] transition hover:bg-[var(--surface-elevated)] hover:text-[var(--text-primary)]"
+            >
+              <X weight="bold" className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
 
-            {courses.length === 0 ? (
-              <p className="text-xs text-[var(--text-secondary)]">
-                No tienes materias favoritas sincronizadas todavía.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {isLoadingCandidates ? (
-                  <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-                    <Spinner />
-                    <span>Actualizando documentos locales...</span>
-                  </div>
-                ) : null}
+          {courses.length === 0 ? (
+            <p className="text-xs text-[var(--text-secondary)]">
+              No tienes materias favoritas sincronizadas todavía.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {courses.map((course) => {
+                const color = courseColorById[course.id];
+                const association = associations[course.id] ?? null;
+                const candidates = candidatesByCourseId[course.id] ?? [];
+                const isCourseLoading = Boolean(loadingCourseIds[course.id]);
+                const isBusy = busyCourseId === course.id;
+                const isNoFutureEvals = Boolean(noFutureEvalCourseIds[course.id]);
+                const errorMessage = courseErrors[course.id];
+                const coursePendingSwitch =
+                  pendingSwitch?.courseId === course.id ? pendingSwitch : null;
 
-                <ul className="space-y-3">
-                  {courses.map((course) => {
-                    const color = courseColorById[course.id];
-                    const association = associations[course.id] ?? null;
-                    const candidates = candidatesByCourseId[course.id] ?? [];
-                    const isBusy = busyCourseId === course.id;
-                    const errorMessage = courseErrors[course.id];
-                    const coursePendingSwitch =
-                      pendingSwitch?.courseId === course.id ? pendingSwitch : null;
-                    const selectValue =
-                      association &&
-                      candidates.some((candidate) => candidate.id === association.fileOrigin)
-                        ? association.fileOrigin
-                        : "";
+                const hasAssocInCandidates =
+                  association !== null &&
+                  candidates.some((candidate) => candidate.id === association.fileOrigin);
+                const selectValue =
+                  association !== null && (hasAssocInCandidates || isCourseLoading)
+                    ? association.fileOrigin
+                    : "";
+                const showLoadingIndicator = isCourseLoading || isBusy;
 
-                    return (
-                      <li
-                        key={course.id}
-                        className="space-y-2.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-3"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <p className="flex items-center gap-2 truncate text-sm font-semibold text-[var(--text-primary)]">
-                              {color ? (
-                                <span
-                                  aria-hidden="true"
-                                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                  style={{ backgroundColor: color }}
-                                />
-                              ) : null}
-                              <span className="truncate">{course.name}</span>
-                            </p>
-                            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                              {association
-                                ? `${association.documentTitle} · ${association.extractedCount} evaluación(es)`
-                                : "Sin documento asociado"}
-                            </p>
-                          </div>
-
-                          {association ? (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              aria-label={`Reescanear ${course.name}`}
-                              title="Reescanear documento"
-                              onClick={() => {
-                                void handleRescanCourse(course);
-                              }}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] disabled:opacity-60"
-                            >
-                              {isBusy ? (
-                                <Spinner />
-                              ) : (
-                                <ArrowsClockwise className="h-3.5 w-3.5" weight="bold" />
-                              )}
-                              <span>Reescanear</span>
-                            </button>
+                return (
+                  <li
+                    key={course.id}
+                    className="space-y-2.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-2 truncate text-sm font-semibold text-[var(--text-primary)]">
+                          {color ? (
+                            <span
+                              aria-hidden="true"
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: color }}
+                            />
                           ) : null}
-                        </div>
+                          <span className="truncate">{course.name}</span>
+                        </p>
+                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                          {association
+                            ? `${association.documentTitle} · ${association.extractedCount} evaluación(es)`
+                            : isNoFutureEvals
+                              ? "Sin evaluaciones posteriores a hoy"
+                              : "Sin documento asociado"}
+                        </p>
+                      </div>
 
-                        <label className="block space-y-1 text-xs text-[var(--text-secondary)]">
-                          <span>Documento de evaluaciones</span>
-                          <select
-                            aria-label={`Documento de evaluaciones para ${course.name}`}
+                      {association ? (
+                        <button
+                          type="button"
+                          disabled={isBusy || isRescanningAll || isCourseLoading}
+                          aria-label={`Reescanear ${course.name}`}
+                          title={
+                            providerConfig
+                              ? "Reescanear y enriquecer con IA"
+                              : "Reescanear documento"
+                          }
+                          onClick={() => {
+                            void handleRescanCourse(course);
+                          }}
+                          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {isBusy ? (
+                            <Spinner />
+                          ) : (
+                            <ArrowsClockwise className="h-3.5 w-3.5" weight="bold" />
+                          )}
+                          <span>Reescanear</span>
+                        </button>
+                      ) : null}
+                    </div>
+
+                    <div className="relative">
+                      <select
+                        aria-label={`Documento de evaluaciones para ${course.name}`}
+                        disabled={isBusy || isRescanningAll || isCourseLoading}
+                        value={selectValue}
+                        onChange={(event) => {
+                          void handleSelectChange(course, event.target.value);
+                        }}
+                        className={`w-full rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] py-1.5 pl-2.5 text-xs text-[var(--text-primary)] disabled:opacity-60 ${
+                          showLoadingIndicator ? "appearance-none pr-8" : "pr-2.5"
+                        }`}
+                      >
+                        <option value="">
+                          {!association && isNoFutureEvals
+                            ? "Sin evaluaciones posteriores a hoy"
+                            : "Sin documento asociado"}
+                        </option>
+                        {association && !hasAssocInCandidates && isCourseLoading ? (
+                          <option value={association.fileOrigin}>
+                            {association.documentTitle}
+                          </option>
+                        ) : null}
+                        {candidates.map((candidate) => (
+                          <option key={candidate.id} value={candidate.id}>
+                            {candidate.title}
+                            {candidate.detectedDates.length > 0
+                              ? ` (${candidate.detectedDates.length} fecha(s))`
+                              : ""}
+                          </option>
+                        ))}
+                      </select>
+                      {showLoadingIndicator ? (
+                        <span
+                          aria-hidden="true"
+                          data-testid={`course-selector-loading-${course.id}`}
+                          className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[var(--text-secondary)]"
+                        >
+                          <Spinner />
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {coursePendingSwitch ? (
+                      <div className="space-y-2 rounded-lg border border-[var(--brand-secondary-border)] bg-[var(--surface-elevated)] p-2.5 text-xs">
+                        <p className="text-[var(--text-primary)]">
+                          Hay <strong>{coursePendingSwitch.previousEventCount}</strong>{" "}
+                          evaluación(es) creadas desde{" "}
+                          <strong>{coursePendingSwitch.previousDocumentTitle}</strong>. ¿Qué deseas
+                          hacer con ellas?
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
                             disabled={isBusy}
-                            value={selectValue}
-                            onChange={(event) => {
-                              void handleSelectChange(course, event.target.value);
+                            onClick={() => {
+                              void applyDocumentSelection(
+                                course,
+                                coursePendingSwitch.nextCandidate,
+                                coursePendingSwitch.previousFileOrigin,
+                                true,
+                              );
                             }}
-                            className="w-full rounded-lg border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] disabled:opacity-60"
+                            className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
                           >
-                            <option value="">Sin documento asociado</option>
-                            {candidates.map((candidate) => (
-                              <option key={candidate.id} value={candidate.id}>
-                                {candidate.title}
-                                {candidate.detectedDates.length > 0
-                                  ? ` (${candidate.detectedDates.length} fecha(s))`
-                                  : ""}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                            Eliminar anteriores
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => {
+                              void applyDocumentSelection(
+                                course,
+                                coursePendingSwitch.nextCandidate,
+                                coursePendingSwitch.previousFileOrigin,
+                                false,
+                              );
+                            }}
+                            className="rounded-lg bg-[var(--brand-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
+                          >
+                            Conservar anteriores
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setPendingSwitch(null);
+                            }}
+                            className="rounded-lg border border-[var(--surface-border)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
 
-                        {coursePendingSwitch ? (
-                          <div className="space-y-2 rounded-lg border border-[var(--brand-secondary-border)] bg-[var(--surface-elevated)] p-2.5 text-xs">
-                            <p className="text-[var(--text-primary)]">
-                              Hay <strong>{coursePendingSwitch.previousEventCount}</strong>{" "}
-                              evaluación(es) creadas desde{" "}
-                              <strong>{coursePendingSwitch.previousDocumentTitle}</strong>. ¿Qué
-                              deseas hacer con ellas?
-                            </p>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => {
-                                  void applyDocumentSelection(
-                                    course,
-                                    coursePendingSwitch.nextCandidate,
-                                    coursePendingSwitch.previousFileOrigin,
-                                    true,
-                                  );
-                                }}
-                                className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
-                              >
-                                Eliminar anteriores
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => {
-                                  void applyDocumentSelection(
-                                    course,
-                                    coursePendingSwitch.nextCandidate,
-                                    coursePendingSwitch.previousFileOrigin,
-                                    false,
-                                  );
-                                }}
-                                className="rounded-lg bg-[var(--brand-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
-                              >
-                                Conservar anteriores
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => {
-                                  setPendingSwitch(null);
-                                }}
-                                className="rounded-lg border border-[var(--surface-border)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                              >
-                                Cancelar
-                              </button>
-                            </div>
-                          </div>
-                        ) : null}
-
-                        {errorMessage ? (
-                          <p role="alert" className="text-xs text-red-600">
-                            {errorMessage}
-                          </p>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-          </Card>
-        </dialog>
-      ) : null}
+                    {errorMessage ? (
+                      <p role="alert" className="text-xs text-red-600">
+                        {errorMessage}
+                      </p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </BottomSheetDialog>
     </>
   );
 }

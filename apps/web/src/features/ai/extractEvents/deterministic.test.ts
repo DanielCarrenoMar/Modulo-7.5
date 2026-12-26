@@ -2,10 +2,7 @@ import type { AiProviderConfig } from "@modulo7/shared";
 import { describe, expect, it, vi } from "vitest";
 import { detectDateSignals, parseDateSignalToKey, rankEvaluationCandidates } from "./candidates.ts";
 import { extractEvaluationsDeterministically } from "./deterministic.ts";
-import {
-  enrichWeekOnlyDescriptionsWithAi,
-  extractEvaluationsWithOptionalAi,
-} from "./providers.ts";
+import { enrichWeekOnlyDescriptionsWithAi, extractEvaluationsWithOptionalAi } from "./providers.ts";
 
 const FORMAT_A_SAMPLE = `PLAN DE EVALUACION
 EVALUACIONES SUMATIVAS
@@ -522,5 +519,72 @@ describe("optional AI description enrichment", () => {
 
     expect(result.ok).toBe(false);
     expect(result.ok ? "" : result.error).toMatch(/No se encontraron evaluaciones/i);
+  });
+
+  it("enriches both title and description on explicit rescan when enrichTitleAndDescription is true", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify([
+                  {
+                    index: 0,
+                    title: "Laboratorio 1: Ética y CTI - Ciberseguridad Ofensiva",
+                    description: "Semana 2: Ética hacker, código de conducta y CTI.",
+                  },
+                ]),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const result = await extractEvaluationsWithOptionalAi(
+      aiConfig,
+      [{ id: "a", title: "Plan_Clase_Bolsillo_17088.pdf", content: FORMAT_A_SAMPLE }],
+      {
+        fetchImpl,
+        courseName: "Ciberseguridad Ofensiva",
+        referenceDate: new Date("2026-09-01T12:00:00Z"),
+        enrichTitleAndDescription: true,
+      },
+    );
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(result.ok).toBe(true);
+    expect(result.ok ? result.evaluations[0] : undefined).toMatchObject({
+      date: "2026-09-24",
+      weightPercent: 9,
+      title: "Laboratorio 1: Ética y CTI",
+      notes: "Semana 2: Ética hacker, código de conducta y CTI.",
+    });
+    // Untouched index falls back to deterministic values
+    expect(result.ok ? result.evaluations[1] : undefined).toMatchObject({
+      date: "2026-10-08",
+      weightPercent: 9,
+      title: "Resolución de problemas",
+      notes: "Semana 4",
+    });
+  });
+
+  it("short-circuits with no-future-evaluations error even when AI is configured if all deterministic evaluations are in the past", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    const result = await extractEvaluationsWithOptionalAi(
+      aiConfig,
+      [{ id: "a", title: "Plan_Clase_Bolsillo_17088.pdf", content: FORMAT_A_SAMPLE }],
+      {
+        fetchImpl,
+        referenceDate: new Date("2027-02-01T12:00:00Z"),
+        filterPastDates: true,
+      },
+    );
+
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(result.ok).toBe(false);
+    expect(result.ok ? "" : result.error).toMatch(/ya pasaron/i);
   });
 });

@@ -1,4 +1,5 @@
 import {
+  getUtcMinus4DateParts,
   isActiveCustomEvent,
   normalizeDateOnlyToUtcMinus4,
   resolveScheduleTimeForCourseDate,
@@ -22,9 +23,13 @@ import {
 } from "../../../lib/sync/db.ts";
 import { getStoredPushPreferences } from "../../../lib/ui/preferences/preferencesStore.ts";
 import { extractPdfTextFromBlob } from "../readFiles/pdfText.ts";
-import { rankEvaluationCandidates } from "./candidates.ts";
-import { extractEvaluationsWithOptionalAi } from "./providers.ts";
-import { saveCourseEvalAssociation, type CourseEvalDocumentAssociation } from "./autoExtractStore.ts";
+import { parseDateSignalToKey, rankEvaluationCandidates } from "./candidates.ts";
+import { extractEvaluationsWithOptionalAi, NO_FUTURE_EVALUATIONS_ERROR } from "./providers.ts";
+import {
+  removeCourseEvalAssociation,
+  saveCourseEvalAssociation,
+  type CourseEvalDocumentAssociation,
+} from "./autoExtractStore.ts";
 
 const TEXT_FILE_EXTENSIONS = [".txt", ".md", ".csv", ".json", ".html", ".htm"];
 
@@ -66,6 +71,31 @@ function buildExtractedEventId(
 export function buildCandidateFingerprint(candidate: EvaluationCandidate): string {
   const textLen = candidate.textContent?.length ?? 0;
   return `${candidate.id}|${candidate.title}|${textLen}|${candidate.downloaded ? 1 : 0}`;
+}
+
+export function hasOnlyPastDetectedDates(
+  candidate: EvaluationCandidate,
+  referenceDate: Date = new Date(),
+): boolean {
+  if (candidate.detectedDates.length === 0) {
+    return false;
+  }
+  const todayParts = getUtcMinus4DateParts(referenceDate);
+  const todayKey = todayParts.year * 10000 + todayParts.month * 100 + todayParts.day;
+  let parsedCount = 0;
+
+  for (const rawDate of candidate.detectedDates) {
+    const key = parseDateSignalToKey(rawDate, todayParts.year);
+    if (key === null) {
+      continue;
+    }
+    parsedCount += 1;
+    if (key >= todayKey) {
+      return false;
+    }
+  }
+
+  return parsedCount > 0;
 }
 
 export async function loadCourseEvaluationCandidates(
@@ -150,20 +180,6 @@ export async function persistCourseExtractedEvents({
     originsToSoftDelete.add(removePreviousOrigin.trim());
   }
 
-  const tombstones: CustomCalendarEvent[] = snapshot.customEvents
-    .filter(
-      (event) =>
-        isActiveCustomEvent(event) &&
-        event.courseId === course.id &&
-        typeof event.fileOrigin === "string" &&
-        originsToSoftDelete.has(event.fileOrigin),
-    )
-    .map((event) => ({
-      ...event,
-      updatedAt: nowIso,
-      deletedAt: nowIso,
-    }));
-
   const nextEvents: CustomCalendarEvent[] = evaluations
     .filter((item) => item.title.trim().length > 0 && item.date.trim().length > 0)
     .map((item, index) => {
@@ -192,6 +208,22 @@ export async function persistCourseExtractedEvents({
         deletedAt: null,
       };
     });
+
+  const nextEventIds = new Set(nextEvents.map((event) => event.id));
+  const tombstones: CustomCalendarEvent[] = snapshot.customEvents
+    .filter(
+      (event) =>
+        isActiveCustomEvent(event) &&
+        event.courseId === course.id &&
+        typeof event.fileOrigin === "string" &&
+        originsToSoftDelete.has(event.fileOrigin) &&
+        !nextEventIds.has(event.id),
+    )
+    .map((event) => ({
+      ...event,
+      updatedAt: nowIso,
+      deletedAt: nowIso,
+    }));
 
   const combinedPayload = [...tombstones, ...nextEvents];
   if (combinedPayload.length > 0) {
@@ -258,9 +290,7 @@ export async function countActiveEventsForCourseOrigin(
   const snapshot = await localCalendarRepository.getSnapshot();
   return snapshot.customEvents.filter(
     (event) =>
-      isActiveCustomEvent(event) &&
-      event.courseId === courseId &&
-      event.fileOrigin === fileOrigin,
+      isActiveCustomEvent(event) && event.courseId === courseId && event.fileOrigin === fileOrigin,
   ).length;
 }
 
@@ -271,11 +301,22 @@ export interface ScanAndSaveCourseDocumentInput {
   scheduleBlocks: readonly ScheduleBlock[];
   courseColorById: Readonly<Record<number, string>>;
   removePreviousOrigin?: string | null;
+  enrichTitleAndDescription?: boolean;
+  referenceDate?: Date;
 }
 
 export type ScanAndSaveCourseDocumentResult =
-  | { ok: true; association: CourseEvalDocumentAssociation; savedCount: number }
-  | { ok: false; error: string };
+  | {
+      ok: true;
+      association: CourseEvalDocumentAssociation;
+      savedCount: number;
+      keptExistingPastEvents?: boolean;
+    }
+  | {
+      ok: false;
+      error: string;
+      reason?: "no_future_evaluations";
+    };
 
 export async function scanAndSaveCourseDocument({
   course,
@@ -284,6 +325,8 @@ export async function scanAndSaveCourseDocument({
   scheduleBlocks,
   courseColorById,
   removePreviousOrigin,
+  enrichTitleAndDescription,
+  referenceDate,
 }: ScanAndSaveCourseDocumentInput): Promise<ScanAndSaveCourseDocumentResult> {
   const result = await extractEvaluationsWithOptionalAi(
     providerConfig,
@@ -294,8 +337,55 @@ export async function scanAndSaveCourseDocument({
         content: candidate.textContent ?? "",
       },
     ],
-    { courseName: course.name },
+    {
+      courseName: course.name,
+      ...(enrichTitleAndDescription ? { enrichTitleAndDescription: true } : {}),
+      ...(referenceDate ? { referenceDate } : {}),
+    },
   );
+
+  const isNoFutureEvaluations =
+    (!result.ok && result.error === NO_FUTURE_EVALUATIONS_ERROR) ||
+    (result.ok && result.evaluations.length === 0 && candidate.detectedDates.length > 0) ||
+    (!result.ok && hasOnlyPastDetectedDates(candidate, referenceDate));
+
+  if (isNoFutureEvaluations) {
+    const existingActiveCount = await countActiveEventsForCourseOrigin(course.id, candidate.id);
+    if (existingActiveCount > 0) {
+      if (removePreviousOrigin && removePreviousOrigin !== candidate.id) {
+        await removeExtractedEventsForCourseOrigin(
+          course.id,
+          removePreviousOrigin,
+          courseColorById,
+        );
+      }
+      const association: CourseEvalDocumentAssociation = {
+        courseId: course.id,
+        fileOrigin: candidate.id,
+        documentTitle: candidate.title,
+        sourceFingerprint: buildCandidateFingerprint(candidate),
+        lastScannedAt: Reflect.construct(Date, []).toISOString(),
+        extractedCount: existingActiveCount,
+      };
+      saveCourseEvalAssociation(association);
+      return {
+        ok: true,
+        association,
+        savedCount: existingActiveCount,
+        keptExistingPastEvents: true,
+      };
+    }
+
+    if (removePreviousOrigin) {
+      await removeExtractedEventsForCourseOrigin(course.id, removePreviousOrigin, courseColorById);
+    }
+    removeCourseEvalAssociation(course.id);
+    return {
+      ok: false,
+      reason: "no_future_evaluations",
+      error: "Sin evaluaciones posteriores a hoy",
+    };
+  }
 
   if (!result.ok) {
     return { ok: false, error: result.error };

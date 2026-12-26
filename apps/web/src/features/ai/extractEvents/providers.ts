@@ -47,6 +47,8 @@ export interface AiExtractionRequestOptions {
   referenceDate?: Date;
   courseName?: string;
   filterPastDates?: boolean;
+  /** When true and AI is configured, enriches both title and description of all deterministically extracted evaluations. */
+  enrichTitleAndDescription?: boolean;
 }
 
 interface ProviderRequestSpec {
@@ -100,8 +102,18 @@ function resolveWorkerBaseUrl(explicitBaseUrl?: string): string {
 const ENRICH_WEEK_DESCRIPTIONS_SYSTEM_PROMPT = [
   "Eres un asistente académico.",
   "Recibes evaluaciones cuya descripción actual es únicamente el número de semana, junto con los temas de esa semana (o semanas acumuladas).",
-  "Responde ÚNICAMENTE con un arreglo JSON válido con el formato: [{\"index\": number, \"description\": string}].",
+  'Responde ÚNICAMENTE con un arreglo JSON válido con el formato: [{"index": number, "description": string}].',
   "En 'description' resume brevemente qué se evalúa basándote solo en los temas dados (ej. 'Semana 2: Ética hacker, CTI, MITRE ATT&CK y operaciones de Red Team').",
+  "No inventes temas que no estén en el texto, ni cambies fechas ni porcentajes.",
+].join(" ");
+
+const ENRICH_TITLES_AND_DESCRIPTIONS_SYSTEM_PROMPT = [
+  "Eres un asistente académico.",
+  "Recibes evaluaciones extraídas automáticamente de un documento académico junto con el contexto del documento.",
+  "Tu objetivo es enriquecer el título ('title') y la descripción ('description') de cada evaluación para que sean claros, concisos y útiles en el calendario.",
+  'Responde ÚNICAMENTE con un arreglo JSON válido con el formato: [{"index": number, "title": string, "description": string}].',
+  "Reglas para 'title': corto, claro e identificable (ej. 'Parcial 1', 'Quiz 2: Derivadas', 'Entrega 1: Modelo ER', 'Taller 3'). NUNCA incluyas el nombre de la materia, código ni sección en el título.",
+  "Reglas para 'description': redacta una descripción concisa que incluya la semana si aplica (ej. 'Semana 2: ...') y los temas, unidades o actividad a realizar según el contexto proporcionado.",
   "No inventes temas que no estén en el texto, ni cambies fechas ni porcentajes.",
 ].join(" ");
 
@@ -348,7 +360,10 @@ export async function enrichWeekOnlyDescriptionsWithAi(
 ): Promise<ExtractedEvaluation[]> {
   const pending = evaluations
     .map((evaluation, index) => ({ evaluation, index }))
-    .filter((entry) => entry.evaluation.hasWeekOnlyDescription && Boolean(entry.evaluation.weekTopics?.trim()));
+    .filter(
+      (entry) =>
+        entry.evaluation.hasWeekOnlyDescription && Boolean(entry.evaluation.weekTopics?.trim()),
+    );
 
   if (pending.length === 0) {
     return evaluations.map(({ title, date, weightPercent, notes, fileOrigin }) => ({
@@ -417,16 +432,121 @@ export async function enrichWeekOnlyDescriptionsWithAi(
 }
 
 /**
+ * Enriches BOTH title and description for deterministically extracted evaluations
+ * using the configured AI provider, preserving exact dates and weight percentages.
+ * Degrades gracefully to deterministic titles/descriptions on any AI failure.
+ */
+export async function enrichTitlesAndDescriptionsWithAi(
+  config: AiProviderConfig,
+  evaluations: readonly DeterministicEvaluation[],
+  documents: readonly AiExtractionDocument[],
+  options?: Pick<
+    AiExtractionRequestOptions,
+    "fetchImpl" | "workerBaseUrl" | "courseName" | "referenceDate" | "filterPastDates"
+  >,
+): Promise<ExtractedEvaluation[]> {
+  if (evaluations.length === 0) {
+    return [];
+  }
+
+  const referenceDate = options?.referenceDate ?? new Date();
+  const filterPastDates = options?.filterPastDates ?? FILTER_PAST_EVALUATIONS;
+  const courseLine = options?.courseName?.trim()
+    ? `Materia (NO incluir en el título): ${options.courseName.trim()}.\n`
+    : "";
+
+  const itemsPayload = evaluations.map((evaluation, index) => ({
+    index,
+    currentTitle: evaluation.title,
+    date: evaluation.date,
+    week: evaluation.week ?? null,
+    currentDescription: evaluation.notes ?? "",
+    ...(evaluation.weekTopics ? { weekTopics: evaluation.weekTopics } : {}),
+  }));
+
+  const contextSections = documents
+    .map((doc) => {
+      const focused = extractDateContextWindows(doc.content, {
+        ...(filterPastDates ? { minDate: referenceDate } : {}),
+        radiusChars: 240,
+      }).trim();
+      return focused ? `--- ${doc.title} ---\n${focused}` : "";
+    })
+    .filter((section) => section.length > 0);
+
+  const contextBlock =
+    contextSections.length > 0
+      ? `\n\nContexto relevante del documento:\n${contextSections.join("\n\n")}`
+      : "";
+
+  const userPrompt = `${courseLine}Mejora el título y la descripción de estas evaluaciones:\n${JSON.stringify(itemsPayload, null, 2)}${contextBlock}`;
+
+  const aiResult = await executeAiPrompt(
+    config,
+    ENRICH_TITLES_AND_DESCRIPTIONS_SYSTEM_PROMPT,
+    userPrompt,
+    options,
+  );
+
+  const enrichedByIndex = new Map<number, { title?: string; description?: string }>();
+  if (aiResult.ok) {
+    try {
+      const parsed = JSON.parse(stripJsonFence(aiResult.text)) as unknown;
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (
+            item &&
+            typeof item === "object" &&
+            typeof (item as { index?: unknown }).index === "number"
+          ) {
+            const rawTitle = (item as { title?: unknown }).title;
+            const rawDescription = (item as { description?: unknown }).description;
+            const cleanedTitle = typeof rawTitle === "string" ? rawTitle.trim() : "";
+            const cleanedDescription =
+              typeof rawDescription === "string" ? rawDescription.trim() : "";
+            enrichedByIndex.set((item as { index: number }).index, {
+              ...(cleanedTitle.length > 0 ? { title: cleanedTitle } : {}),
+              ...(cleanedDescription.length > 0 ? { description: cleanedDescription } : {}),
+            });
+          }
+        }
+      }
+    } catch {
+      // Gracefully keep deterministic titles and descriptions
+    }
+  }
+
+  return evaluations.map((evaluation, index) => {
+    const replacement = enrichedByIndex.get(index);
+    const sanitizedTitle = replacement?.title
+      ? sanitizeEvaluationTitle(replacement.title, options?.courseName)
+      : evaluation.title;
+    const title = sanitizedTitle.trim().length > 0 ? sanitizedTitle : evaluation.title;
+    const notes = replacement?.description ?? evaluation.notes;
+    return {
+      title,
+      date: evaluation.date,
+      weightPercent: evaluation.weightPercent,
+      ...(notes ? { notes } : {}),
+      ...(evaluation.fileOrigin !== undefined ? { fileOrigin: evaluation.fileOrigin } : {}),
+    };
+  });
+}
+
+/**
  * Single toggle controlling whether evaluations earlier than today are filtered out
  * in both deterministic (no-AI) and AI extraction flows.
  */
 export const FILTER_PAST_EVALUATIONS = true;
 
+export const NO_FUTURE_EVALUATIONS_ERROR =
+  "Las evaluaciones encontradas en los documentos seleccionados ya pasaron (son anteriores a la fecha de hoy).";
+
 /**
  * Two-phase extraction entry point:
  * 1) Deterministic extraction without AI.
- * 2) If AI is configured: enrich only week-only descriptions (if >=1 found),
- *    or fall back to full AI extraction (if 0 found).
+ * 2) If AI is configured: enrich week-only descriptions (default) or all titles & descriptions
+ *    when `enrichTitleAndDescription` is true; or fall back to full AI extraction if 0 found.
  */
 export async function extractEvaluationsWithOptionalAi(
   config: AiProviderConfig | null,
@@ -450,7 +570,9 @@ export async function extractEvaluationsWithOptionalAi(
 
   if (deterministic.length > 0) {
     if (config) {
-      const enriched = await enrichWeekOnlyDescriptionsWithAi(config, deterministic, options);
+      const enriched = options?.enrichTitleAndDescription
+        ? await enrichTitlesAndDescriptionsWithAi(config, deterministic, documents, options)
+        : await enrichWeekOnlyDescriptionsWithAi(config, deterministic, options);
       return { ok: true, evaluations: enriched };
     }
     return {
@@ -465,22 +587,21 @@ export async function extractEvaluationsWithOptionalAi(
     };
   }
 
-  if (config) {
-    return requestAiEvaluationExtraction(config, documents, {
-      ...options,
-      filterPastDates,
-    });
-  }
-
   if (filterPastDates) {
     const unfiltered = extractEvaluationsDeterministically(documents, baseDeterministicOptions);
     if (unfiltered.length > 0) {
       return {
         ok: false,
-        error:
-          "Las evaluaciones encontradas en los documentos seleccionados ya pasaron (son anteriores a la fecha de hoy).",
+        error: NO_FUTURE_EVALUATIONS_ERROR,
       };
     }
+  }
+
+  if (config) {
+    return requestAiEvaluationExtraction(config, documents, {
+      ...options,
+      filterPastDates,
+    });
   }
 
   return {
@@ -518,9 +639,7 @@ export async function requestAiEvaluationExtraction(
   }
 
   const fallbackFileOrigin =
-    documents
-      .map((doc) => doc.id.trim() || doc.title.trim())
-      .find((id) => id.length > 0) ?? null;
+    documents.map((doc) => doc.id.trim() || doc.title.trim()).find((id) => id.length > 0) ?? null;
 
   const enrichedEvaluations = parsed.evaluations.map((evaluation) => {
     const sanitizedTitle = sanitizeEvaluationTitle(evaluation.title, options?.courseName);

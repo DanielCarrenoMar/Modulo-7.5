@@ -19,7 +19,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import * as candidatesLib from "./candidates.ts";
 import { clearAiProviderConfig, saveAiProviderConfig } from "../../../lib/domain/aiConfig.ts";
-import { getStoredCustomEvents } from "../../../lib/sync/db.ts";
+import { getStoredCustomEvents, saveCustomEvents } from "../../../lib/sync/db.ts";
 import { setStoredPat } from "../../../lib/auth/canvasSession.ts";
 import {
   setStoredOfflineSyncEnabled,
@@ -300,40 +300,38 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
     clearAiProviderConfig();
     clearCourseEvalAssociations();
     const onEvaluationsSaved = vi.fn<() => void>();
-    const rankSpy = vi
-      .spyOn(candidatesLib, "rankEvaluationCandidates")
-      .mockResolvedValue([
-        {
-          id: "file-10",
-          courseId: 101,
-          title: "Plan_Clase_Bolsillo_17088.pdf",
-          source: "pdf",
-          filename: "Plan_Clase_Bolsillo_17088.pdf",
-          textContent: `PLAN DE EVALUACION
+    const rankSpy = vi.spyOn(candidatesLib, "rankEvaluationCandidates").mockResolvedValue([
+      {
+        id: "file-10",
+        courseId: 101,
+        title: "Plan_Clase_Bolsillo_17088.pdf",
+        source: "pdf",
+        filename: "Plan_Clase_Bolsillo_17088.pdf",
+        textContent: `PLAN DE EVALUACION
 EVALUACIONES SUMATIVAS
 Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
     02         9.00    1.80   15/01/2027   Resolución de problemas.`,
-          downloaded: true,
-          priorityScore: 95,
-          detectedDates: ["15/01/2027"],
-          hasDateSignals: true,
-        },
-        {
-          id: "file-20",
-          courseId: 101,
-          title: "Plan_Actualizado_17088.pdf",
-          source: "pdf",
-          filename: "Plan_Actualizado_17088.pdf",
-          textContent: `PLAN DE EVALUACION
+        downloaded: true,
+        priorityScore: 95,
+        detectedDates: ["15/01/2027"],
+        hasDateSignals: true,
+      },
+      {
+        id: "file-20",
+        courseId: 101,
+        title: "Plan_Actualizado_17088.pdf",
+        source: "pdf",
+        filename: "Plan_Actualizado_17088.pdf",
+        textContent: `PLAN DE EVALUACION
 EVALUACIONES SUMATIVAS
 Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
     05        20.00    4.00   02/02/2027   Parcial actualizado.`,
-          downloaded: true,
-          priorityScore: 90,
-          detectedDates: ["02/02/2027"],
-          hasDateSignals: true,
-        },
-      ]);
+        downloaded: true,
+        priorityScore: 90,
+        detectedDates: ["02/02/2027"],
+        hasDateSignals: true,
+      },
+    ]);
 
     try {
       renderWithQueryClient(
@@ -362,11 +360,15 @@ Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
       // Clicking "Eventos extraídos" opens the single management modal directly
       await user.click(screen.getByRole("button", { name: /eventos extraídos/i }));
       expect(await screen.findByText("Ciberseguridad Ofensiva")).toBeInTheDocument();
-      expect(screen.getByText(/Plan_Clase_Bolsillo_17088\.pdf · 1 evaluación/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Plan_Clase_Bolsillo_17088\.pdf · 1 evaluación/i),
+      ).toBeInTheDocument();
       expect(screen.queryByText(/Seleccionar materias/i)).toBeNull();
 
       // Changing the document prompts to delete or keep previous extracted events
-      const select = screen.getByLabelText(/Documento de evaluaciones para Ciberseguridad Ofensiva/i);
+      const select = screen.getByLabelText(
+        /Documento de evaluaciones para Ciberseguridad Ofensiva/i,
+      );
       await user.selectOptions(select, "file-20");
 
       expect(await screen.findByText(/¿Qué deseas hacer con ellas\?/i)).toBeInTheDocument();
@@ -470,40 +472,38 @@ Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
     const user = userEvent.setup();
     clearAiProviderConfig();
     clearCourseEvalAssociations();
-    const rankSpy = vi
-      .spyOn(candidatesLib, "rankEvaluationCandidates")
-      .mockResolvedValue([
-        {
-          id: "file-a",
-          courseId: 202,
-          title: "Plan_A.pdf",
-          source: "pdf",
-          filename: "Plan_A.pdf",
-          textContent: `PLAN DE EVALUACION
+    const rankSpy = vi.spyOn(candidatesLib, "rankEvaluationCandidates").mockResolvedValue([
+      {
+        id: "file-a",
+        courseId: 202,
+        title: "Plan_A.pdf",
+        source: "pdf",
+        filename: "Plan_A.pdf",
+        textContent: `PLAN DE EVALUACION
 EVALUACIONES SUMATIVAS
 Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
     02        10.00    2.00   15/01/2027   Quiz inicial.`,
-          downloaded: true,
-          priorityScore: 95,
-          detectedDates: ["15/01/2027"],
-          hasDateSignals: true,
-        },
-        {
-          id: "file-b",
-          courseId: 202,
-          title: "Plan_B.pdf",
-          source: "pdf",
-          filename: "Plan_B.pdf",
-          textContent: `PLAN DE EVALUACION
+        downloaded: true,
+        priorityScore: 95,
+        detectedDates: ["15/01/2027"],
+        hasDateSignals: true,
+      },
+      {
+        id: "file-b",
+        courseId: 202,
+        title: "Plan_B.pdf",
+        source: "pdf",
+        filename: "Plan_B.pdf",
+        textContent: `PLAN DE EVALUACION
 EVALUACIONES SUMATIVAS
 Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
     06        15.00    3.00   10/02/2027   Taller complementario.`,
-          downloaded: true,
-          priorityScore: 90,
-          detectedDates: ["10/02/2027"],
-          hasDateSignals: true,
-        },
-      ]);
+        downloaded: true,
+        priorityScore: 90,
+        detectedDates: ["10/02/2027"],
+        hasDateSignals: true,
+      },
+    ]);
 
     try {
       renderWithQueryClient(
@@ -609,6 +609,376 @@ Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
     } finally {
       clearToasts();
       setStoredOfflineSyncEnabled(true);
+      clearAiProviderConfig();
+    }
+  });
+
+  it("renders extracted events inside BottomSheetDialog with sequential per-course loading, no selector heading, and a rescan-all button", async () => {
+    const user = userEvent.setup();
+    clearAiProviderConfig();
+    clearCourseEvalAssociations();
+    setStoredOfflineSyncEnabled(false);
+
+    let resolveCourse1!: (value: EvaluationCandidate[]) => void;
+    let resolveCourse2!: (value: EvaluationCandidate[]) => void;
+    const callOrder: number[] = [];
+
+    const rankSpy = vi
+      .spyOn(candidatesLib, "rankEvaluationCandidates")
+      .mockImplementation(async (input) => {
+        callOrder.push(input.courseId);
+        if (input.courseId === 101) {
+          return await new Promise<EvaluationCandidate[]>((resolve) => {
+            resolveCourse1 = resolve;
+          });
+        }
+        return await new Promise<EvaluationCandidate[]>((resolve) => {
+          resolveCourse2 = resolve;
+        });
+      });
+
+    try {
+      renderWithQueryClient(
+        <CalendarAiExtractorControl
+          courses={[
+            { id: 101, name: "Materia Uno", course_code: "M1", is_favorite: true },
+            { id: 202, name: "Materia Dos", course_code: "M2", is_favorite: true },
+          ]}
+          courseColorById={{ 101: "#2A7F62", 202: "#1B77AD" }}
+          onEvaluationsSaved={vi.fn<() => void>()}
+        />,
+      );
+
+      await user.click(screen.getByRole("button", { name: /eventos extraídos/i }));
+
+      // Uses BottomSheetDialog, shows "Volver a reescanear todo", and omits old general loader & selector heading
+      expect(await screen.findByTestId("bottom-sheet-panel")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /volver a reescanear todo/i })).toBeInTheDocument();
+      expect(screen.queryByText(/Actualizando documentos locales/i)).toBeNull();
+      expect(screen.queryByText(/^Documento de evaluaciones$/i)).toBeNull();
+
+      // Sequential load: course 101 starts first, course 202 has NOT started yet
+      await waitFor(() => {
+        expect(callOrder).toEqual([101]);
+      });
+      expect(screen.getByTestId("course-selector-loading-101")).toBeInTheDocument();
+      expect(screen.getByTestId("course-selector-loading-202")).toBeInTheDocument();
+
+      // Resolving course 101 shows its document immediately and starts course 202
+      resolveCourse1([
+        {
+          id: "file-c1",
+          courseId: 101,
+          title: "Plan_Materia_Uno.pdf",
+          source: "pdf",
+          filename: "Plan_Materia_Uno.pdf",
+          textContent: "15/01/2027",
+          downloaded: true,
+          priorityScore: 90,
+          detectedDates: ["15/01/2027"],
+          hasDateSignals: true,
+        },
+      ]);
+
+      await waitFor(() => {
+        expect(screen.queryByTestId("course-selector-loading-101")).toBeNull();
+        expect(callOrder).toEqual([101, 202]);
+      });
+      expect(screen.getByRole("option", { name: /Plan_Materia_Uno\.pdf/i })).toBeInTheDocument();
+      expect(screen.getByTestId("course-selector-loading-202")).toBeInTheDocument();
+
+      resolveCourse2([
+        {
+          id: "file-c2",
+          courseId: 202,
+          title: "Plan_Materia_Dos.pdf",
+          source: "pdf",
+          filename: "Plan_Materia_Dos.pdf",
+          textContent: "20/01/2027",
+          downloaded: true,
+          priorityScore: 90,
+          detectedDates: ["20/01/2027"],
+          hasDateSignals: true,
+        },
+      ]);
+
+      await waitFor(() => {
+        expect(screen.queryByTestId("course-selector-loading-202")).toBeNull();
+      });
+      expect(screen.getByRole("option", { name: /Plan_Materia_Dos\.pdf/i })).toBeInTheDocument();
+    } finally {
+      rankSpy.mockRestore();
+      setStoredOfflineSyncEnabled(true);
+      clearCourseEvalAssociations();
+      clearAiProviderConfig();
+    }
+  });
+
+  it("enriches titles and descriptions with AI when user rescans after configuring AI a posteriori", async () => {
+    const user = userEvent.setup();
+    clearAiProviderConfig();
+    clearCourseEvalAssociations();
+
+    const rankSpy = vi.spyOn(candidatesLib, "rankEvaluationCandidates").mockResolvedValue([
+      {
+        id: "file-enrich",
+        courseId: 303,
+        title: "Plan_Bolsillo_303.pdf",
+        source: "pdf",
+        filename: "Plan_Bolsillo_303.pdf",
+        textContent: `PLAN DE EVALUACION
+EVALUACIONES SUMATIVAS
+Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
+    02         9.00    1.80   15/01/2027   Resolución de problemas.
+SEMANA/COMPETENCIAS
+Semana 2
+T5 ÉTICA HACKER Y CTI.`,
+        downloaded: true,
+        priorityScore: 95,
+        detectedDates: ["15/01/2027"],
+        hasDateSignals: true,
+      },
+    ]);
+
+    mswServer.use(
+      http.post("https://api.openai.com/v1/chat/completions", () =>
+        HttpResponse.json({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify([
+                  {
+                    index: 0,
+                    title: "Práctica 1: Ética Hacker y CTI",
+                    description: "Semana 2: Resolución de problemas de ética hacker y CTI.",
+                  },
+                ]),
+              },
+            },
+          ],
+        }),
+      ),
+    );
+
+    try {
+      const onEvaluationsSaved = vi.fn<() => void>();
+      renderWithQueryClient(
+        <CalendarAiExtractorControl
+          courses={[
+            {
+              id: 303,
+              name: "Ciberseguridad",
+              course_code: "CS-303",
+              is_favorite: true,
+            },
+          ]}
+          courseColorById={{ 303: "#2A7F62" }}
+          onEvaluationsSaved={onEvaluationsSaved}
+        />,
+      );
+
+      // Initial background extraction runs without AI
+      await waitFor(async () => {
+        const stored = await getStoredCustomEvents();
+        const ev = stored.find(
+          (item) => item.courseId === 303 && item.fileOrigin === "file-enrich",
+        );
+        expect(ev?.title).toBe("Resolución de problemas");
+        expect(ev?.description).toBe("Semana 2");
+      });
+
+      // User configures AI a posteriori and clicks "Reescanear"
+      saveAiProviderConfig(sampleProviderConfig);
+      await user.click(screen.getByRole("button", { name: /eventos extraídos/i }));
+      await waitFor(() => {
+        expect(screen.queryByTestId("course-selector-loading-303")).toBeNull();
+      });
+
+      await user.click(screen.getByRole("button", { name: /reescanear ciberseguridad/i }));
+
+      await waitFor(async () => {
+        const stored = await getStoredCustomEvents();
+        const ev = stored.find(
+          (item) => item.courseId === 303 && item.fileOrigin === "file-enrich",
+        );
+        expect(ev?.title).toBe("Práctica 1: Ética Hacker y CTI");
+        expect(ev?.description).toBe("Semana 2: Resolución de problemas de ética hacker y CTI.");
+        expect(ev?.weightPercent).toBe(9);
+      });
+    } finally {
+      rankSpy.mockRestore();
+      clearCourseEvalAssociations();
+      clearAiProviderConfig();
+    }
+  });
+
+  it("shows 'Sin evaluaciones posteriores a hoy' when only past dates exist without associated events, and keeps selection when associated events exist", async () => {
+    const user = userEvent.setup();
+    clearAiProviderConfig();
+    clearCourseEvalAssociations();
+
+    const pastDocContent = `PLAN DE EVALUACION
+EVALUACIONES SUMATIVAS
+Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
+    02        15.00    3.00   10/01/2025   Parcial pasado.`;
+
+    const rankSpy = vi
+      .spyOn(candidatesLib, "rankEvaluationCandidates")
+      .mockImplementation(async (input) => [
+        {
+          id: `file-past-${input.courseId}`,
+          courseId: input.courseId,
+          title: `Plan_Pasado_${input.courseId}.pdf`,
+          source: "pdf",
+          filename: `Plan_Pasado_${input.courseId}.pdf`,
+          textContent: pastDocContent,
+          downloaded: true,
+          priorityScore: 95,
+          detectedDates: ["10/01/2025"],
+          hasDateSignals: true,
+        },
+      ]);
+
+    // Pre-seed an existing associated event ONLY for course 502 (not for 501)
+    await saveCustomEvents([
+      {
+        id: "502-file-past-502-1-parcial-pasado",
+        courseId: 502,
+        courseName: "Materia Con Eventos",
+        title: "Parcial pasado",
+        date: "2025-01-10T00:00:00-04:00",
+        weightPercent: 15,
+        fileOrigin: "file-past-502",
+        updatedAt: "2025-01-01T00:00:00.000Z",
+        deletedAt: null,
+      },
+    ]);
+
+    try {
+      renderWithQueryClient(
+        <CalendarAiExtractorControl
+          courses={[
+            { id: 501, name: "Materia Sin Eventos", course_code: "M501", is_favorite: true },
+            { id: 502, name: "Materia Con Eventos", course_code: "M502", is_favorite: true },
+          ]}
+          courseColorById={{ 501: "#2A7F62", 502: "#1B77AD" }}
+          onEvaluationsSaved={vi.fn<() => void>()}
+        />,
+      );
+
+      // Wait for auto-scan to process both courses
+      await waitFor(() => {
+        expect(rankSpy).toHaveBeenCalledTimes(2);
+      });
+
+      await user.click(screen.getByRole("button", { name: /eventos extraídos/i }));
+      await waitFor(() => {
+        expect(screen.queryByTestId("course-selector-loading-501")).toBeNull();
+        expect(screen.queryByTestId("course-selector-loading-502")).toBeNull();
+      });
+
+      // Course 501 has NO associated events -> shows "Sin evaluaciones posteriores a hoy" and empty select value
+      const select501 = screen.getByLabelText(
+        /Documento de evaluaciones para Materia Sin Eventos/i,
+      ) as HTMLSelectElement;
+      expect(select501.value).toBe("");
+      expect(screen.getAllByText("Sin evaluaciones posteriores a hoy").length).toBeGreaterThan(0);
+
+      // Course 502 HAS existing associated events -> keeps the document selected and preserves its events
+      const select502 = screen.getByLabelText(
+        /Documento de evaluaciones para Materia Con Eventos/i,
+      ) as HTMLSelectElement;
+      expect(select502.value).toBe("file-past-502");
+      expect(screen.getByText(/Plan_Pasado_502\.pdf · 1 evaluación/i)).toBeInTheDocument();
+    } finally {
+      rankSpy.mockRestore();
+      clearCourseEvalAssociations();
+      clearAiProviderConfig();
+    }
+  });
+
+  it("rescans all courses when clicking 'Volver a reescanear todo' and enriches them with AI", async () => {
+    const user = userEvent.setup();
+    clearAiProviderConfig();
+    clearCourseEvalAssociations();
+    setStoredOfflineSyncEnabled(false);
+
+    const rankSpy = vi
+      .spyOn(candidatesLib, "rankEvaluationCandidates")
+      .mockImplementation(async (input) => [
+        {
+          id: `file-all-${input.courseId}`,
+          courseId: input.courseId,
+          title: `Plan_${input.courseId}.pdf`,
+          source: "pdf",
+          filename: `Plan_${input.courseId}.pdf`,
+          textContent: `PLAN DE EVALUACION
+EVALUACIONES SUMATIVAS
+Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
+    03        15.00    3.00   20/01/2027   Prueba escrita.`,
+          downloaded: true,
+          priorityScore: 95,
+          detectedDates: ["20/01/2027"],
+          hasDateSignals: true,
+        },
+      ]);
+
+    mswServer.use(
+      http.post("https://api.openai.com/v1/chat/completions", () =>
+        HttpResponse.json({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify([
+                  {
+                    index: 0,
+                    title: "Parcial Enriquecido",
+                    description: "Semana 3: Temas enriquecidos con IA.",
+                  },
+                ]),
+              },
+            },
+          ],
+        }),
+      ),
+    );
+
+    try {
+      saveAiProviderConfig(sampleProviderConfig);
+      const onEvaluationsSaved = vi.fn<() => void>();
+      renderWithQueryClient(
+        <CalendarAiExtractorControl
+          courses={[
+            { id: 601, name: "Curso A", course_code: "CA", is_favorite: true },
+            { id: 602, name: "Curso B", course_code: "CB", is_favorite: true },
+          ]}
+          courseColorById={{ 601: "#2A7F62", 602: "#1B77AD" }}
+          onEvaluationsSaved={onEvaluationsSaved}
+        />,
+      );
+
+      await user.click(screen.getByRole("button", { name: /eventos extraídos/i }));
+      await waitFor(() => {
+        expect(screen.queryByTestId("course-selector-loading-601")).toBeNull();
+        expect(screen.queryByTestId("course-selector-loading-602")).toBeNull();
+      });
+
+      await user.click(screen.getByRole("button", { name: /volver a reescanear todo/i }));
+
+      await waitFor(async () => {
+        const stored = await getStoredCustomEvents();
+        const evA = stored.find((item) => item.courseId === 601);
+        const evB = stored.find((item) => item.courseId === 602);
+        expect(evA?.title).toBe("Parcial Enriquecido");
+        expect(evA?.description).toBe("Semana 3: Temas enriquecidos con IA.");
+        expect(evB?.title).toBe("Parcial Enriquecido");
+        expect(evB?.description).toBe("Semana 3: Temas enriquecidos con IA.");
+      });
+      expect(onEvaluationsSaved).toHaveBeenCalled();
+    } finally {
+      rankSpy.mockRestore();
+      setStoredOfflineSyncEnabled(true);
+      clearCourseEvalAssociations();
       clearAiProviderConfig();
     }
   });
