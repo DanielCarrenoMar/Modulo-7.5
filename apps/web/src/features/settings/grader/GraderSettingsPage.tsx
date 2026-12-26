@@ -230,7 +230,13 @@ export function GraderSettingsPage() {
   const lastEvaluationsSyncLabel = formatSyncTime(syncConfig.lastEvaluationsSyncAt);
 
   return (
-    <PageLayout title="Grader" isSubmodule backTo="/settings" contentWidth="narrow">
+    <PageLayout
+      title="Grader"
+      isSubmodule
+      backTo="/settings"
+      forceBackTo
+      contentWidth="narrow"
+    >
       <div className="space-y-4">
         <Card className="space-y-3">
           <div className="flex items-start justify-between gap-3">
