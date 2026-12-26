@@ -174,6 +174,11 @@ export async function openGoogleDriveMultiFilePicker(
   if (!developerKey) {
     throw new GooglePickerConfigError();
   }
+  if (!appId) {
+    throw new GooglePickerConfigError(
+      "Falta configurar VITE_GOOGLE_APP_ID para otorgar permisos drive.file en Google Picker.",
+    );
+  }
 
   const pickerApi = await loadGooglePickerApi();
 
@@ -195,6 +200,7 @@ export async function openGoogleDriveMultiFilePicker(
       .addView(view)
       .setOAuthToken(options.accessToken)
       .setDeveloperKey(developerKey)
+      .setAppId(appId)
       .setTitle(options.title)
       .enableFeature(pickerApi.Feature.MULTISELECT_ENABLED)
       .setCallback((data) => {
@@ -216,10 +222,6 @@ export async function openGoogleDriveMultiFilePicker(
         }
       });
 
-    if (appId) {
-      builder.setAppId(appId);
-    }
-
     builder.build().setVisible(true);
   });
 }
@@ -232,6 +234,11 @@ export async function openGoogleDriveFilePicker(
 
   if (!developerKey) {
     throw new GooglePickerConfigError();
+  }
+  if (!appId) {
+    throw new GooglePickerConfigError(
+      "Falta configurar VITE_GOOGLE_APP_ID para otorgar permisos drive.file en Google Picker.",
+    );
   }
 
   const pickerApi = await loadGooglePickerApi();
@@ -251,6 +258,7 @@ export async function openGoogleDriveFilePicker(
       .addView(view)
       .setOAuthToken(options.accessToken)
       .setDeveloperKey(developerKey)
+      .setAppId(appId)
       .setTitle(options.title)
       .setCallback((data) => {
         if (data.action === pickerApi.Action.PICKED) {
@@ -270,10 +278,6 @@ export async function openGoogleDriveFilePicker(
           resolve(null);
         }
       });
-
-    if (appId) {
-      builder.setAppId(appId);
-    }
 
     builder.build().setVisible(true);
   });

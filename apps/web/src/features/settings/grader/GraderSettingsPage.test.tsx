@@ -30,6 +30,7 @@ function installActiveGoogleSession(): void {
 function installMockPickerQueue(
   responses: Array<Array<{ id: string; name: string; mimeType?: string }>>,
   featuresEnabled: string[] = [],
+  appIdsUsed: string[] = [],
 ) {
   let callIndex = 0;
 
@@ -64,7 +65,8 @@ function installMockPickerQueue(
     setDeveloperKey() {
       return this;
     }
-    setAppId() {
+    setAppId(appId: string) {
+      appIdsUsed.push(appId);
       return this;
     }
     setTitle() {
@@ -142,6 +144,7 @@ describe("Grader settings page with multi-integration 3-file grouping", () => {
 
   it("blocks syncing until all 3 required files of an integration are selected, even with Google session active", async () => {
     vi.stubEnv("VITE_GOOGLE_API_KEY", "AIzaMockPickerKey");
+    vi.stubEnv("VITE_GOOGLE_APP_ID", "681385455763");
     installActiveGoogleSession();
     installMockPickerQueue([
       [
@@ -184,8 +187,10 @@ describe("Grader settings page with multi-integration 3-file grouping", () => {
 
   it("allows adding a second 3-file Grader integration (e.g. Grader Debug) so both sync together", async () => {
     vi.stubEnv("VITE_GOOGLE_API_KEY", "AIzaMockPickerKey");
+    vi.stubEnv("VITE_GOOGLE_APP_ID", "681385455763");
     installActiveGoogleSession();
     const featuresEnabled: string[] = [];
+    const appIdsUsed: string[] = [];
     installMockPickerQueue(
       [
         [
@@ -200,6 +205,7 @@ describe("Grader settings page with multi-integration 3-file grouping", () => {
         ],
       ],
       featuresEnabled,
+      appIdsUsed,
     );
 
     const user = userEvent.setup();
@@ -222,6 +228,7 @@ describe("Grader settings page with multi-integration 3-file grouping", () => {
     });
 
     expect(featuresEnabled).toContain("multiselect_enabled");
+    expect(appIdsUsed).toEqual(["681385455763", "681385455763"]);
     expect(screen.getByText("2 listas")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Renombrar Grader" })).toBeInTheDocument();
     expect(screen.getByText("Grader 2")).toBeInTheDocument();
