@@ -104,7 +104,8 @@ function getCanvasPalette(theme: ScheduleCanvasTheme): CanvasPalette {
     case "default":
     default:
       return {
-        wrapperClass: "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)]",
+        wrapperClass:
+          "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)]",
         headerBgClass: "bg-[var(--surface-elevated)]",
         headerTextClass: "text-[var(--text-primary)]",
         stickyBgClass: "bg-[var(--surface-elevated)]",
@@ -165,8 +166,48 @@ function getBlockPresentation(
         color: isDarkCanvas ? `color-mix(in srgb, ${blockColor} 80%, #ffffff)` : blockColor,
       },
       titleClass: "",
-      metaTextClass: isDarkCanvas ? "text-zinc-200" : canvasTheme === "light" ? "text-slate-700" : "text-[var(--text-primary)]/90",
-      subTextClass: isDarkCanvas ? "text-zinc-400" : canvasTheme === "light" ? "text-slate-500" : "text-[var(--text-secondary)]",
+      metaTextClass: isDarkCanvas
+        ? "text-zinc-200"
+        : canvasTheme === "light"
+          ? "text-slate-700"
+          : "text-[var(--text-primary)]/90",
+      subTextClass: isDarkCanvas
+        ? "text-zinc-400"
+        : canvasTheme === "light"
+          ? "text-slate-500"
+          : "text-[var(--text-secondary)]",
+    };
+  }
+
+  if (blockStyle === "dotted") {
+    const dottedBg =
+      canvasTheme === "light"
+        ? `color-mix(in srgb, ${blockColor} 10%, #ffffff)`
+        : isDarkCanvas
+          ? `color-mix(in srgb, ${blockColor} 16%, #0F172A)`
+          : `color-mix(in srgb, ${blockColor} 10%, var(--surface-card))`;
+
+    return {
+      style: {
+        backgroundColor: dottedBg,
+        borderColor: blockColor,
+        borderStyle: "dotted",
+        borderWidth: isCurrentClass ? 3 : 2,
+      },
+      titleStyle: {
+        color: isDarkCanvas ? `color-mix(in srgb, ${blockColor} 80%, #ffffff)` : blockColor,
+      },
+      titleClass: "",
+      metaTextClass: isDarkCanvas
+        ? "text-zinc-200"
+        : canvasTheme === "light"
+          ? "text-slate-700"
+          : "text-[var(--text-primary)]/90",
+      subTextClass: isDarkCanvas
+        ? "text-zinc-400"
+        : canvasTheme === "light"
+          ? "text-slate-500"
+          : "text-[var(--text-secondary)]",
     };
   }
 
@@ -186,13 +227,31 @@ function getBlockPresentation(
         : `color-mix(in srgb, ${blockColor} ${isDarkCanvas ? "55%" : "45%"}, transparent)`,
       borderWidth: isCurrentClass ? 2 : 1,
     },
-    titleClass: isDarkCanvas ? "text-zinc-50" : canvasTheme === "light" ? "text-slate-900" : "text-[var(--text-primary)]",
-    metaTextClass: isDarkCanvas ? "text-zinc-200" : canvasTheme === "light" ? "text-slate-800/90" : "text-[var(--text-primary)]/90",
-    subTextClass: isDarkCanvas ? "text-zinc-300/85" : canvasTheme === "light" ? "text-slate-600" : "text-[var(--text-secondary)]",
+    titleClass: isDarkCanvas
+      ? "text-zinc-50"
+      : canvasTheme === "light"
+        ? "text-slate-900"
+        : "text-[var(--text-primary)]",
+    metaTextClass: isDarkCanvas
+      ? "text-zinc-200"
+      : canvasTheme === "light"
+        ? "text-slate-800/90"
+        : "text-[var(--text-primary)]/90",
+    subTextClass: isDarkCanvas
+      ? "text-zinc-300/85"
+      : canvasTheme === "light"
+        ? "text-slate-600"
+        : "text-[var(--text-secondary)]",
   };
 }
 
-function VectorDecorations({ preset, isDark }: { preset: ScheduleDecorationPreset; isDark: boolean }) {
+function VectorDecorations({
+  preset,
+  isDark,
+}: {
+  preset: ScheduleDecorationPreset;
+  isDark: boolean;
+}) {
   if (preset === "none") {
     return null;
   }
@@ -229,7 +288,10 @@ function VectorDecorations({ preset, isDark }: { preset: ScheduleDecorationPrese
           <pattern id="schedule-sparkles" width="180" height="160" patternUnits="userSpaceOnUse">
             <path d="M28 18l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill={color} />
             <path d="M138 56l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" fill={softColor} />
-            <path d="M74 122l2.5 6.5 6.5 2.5-6.5 2.5-2.5 6.5-2.5-6.5-6.5-2.5 6.5-2.5z" fill={color} />
+            <path
+              d="M74 122l2.5 6.5 6.5 2.5-6.5 2.5-2.5 6.5-2.5-6.5-6.5-2.5 6.5-2.5z"
+              fill={color}
+            />
           </pattern>
         </defs>
         <rect width="100%" height="100%" fill="url(#schedule-sparkles)" />
@@ -248,7 +310,10 @@ function VectorDecorations({ preset, isDark }: { preset: ScheduleDecorationPrese
       <defs>
         <pattern id="schedule-stars" width="220" height="180" patternUnits="userSpaceOnUse">
           <path d="M36 22l3 8.5L47.5 34l-8.5 3.5L36 46l-3-8.5L24.5 34l8.5-3.5z" fill={color} />
-          <path d="M168 118l3.5 9.5 9.5 3.5-9.5 3.5-3.5 9.5-3.5-9.5-9.5-3.5 9.5-3.5z" fill={color} />
+          <path
+            d="M168 118l3.5 9.5 9.5 3.5-9.5 3.5-3.5 9.5-3.5-9.5-9.5-3.5 9.5-3.5z"
+            fill={color}
+          />
           <circle cx="118" cy="34" r="2.2" fill={color} />
           <circle cx="192" cy="52" r="1.6" fill={softColor} />
           <circle cx="72" cy="112" r="2" fill={softColor} />
@@ -603,7 +668,9 @@ export function WeeklyScheduleGrid({
                           ) : null}
 
                           {!isCompactBlock && block.secondaryText ? (
-                            <p className={`truncate text-[9px] leading-tight ${presentation.subTextClass}`}>
+                            <p
+                              className={`truncate text-[9px] leading-tight ${presentation.subTextClass}`}
+                            >
                               {block.secondaryText}
                             </p>
                           ) : null}

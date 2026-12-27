@@ -314,7 +314,15 @@ function getBlockColors(
   blockStyle: ScheduleBlockStyle,
   canvasTheme: ScheduleCanvasTheme,
   palette: ExportCanvasPalette,
-): { bg: string; border: string; borderWidth: number; title: string; meta: string; sub: string } {
+): {
+  bg: string;
+  border: string;
+  borderWidth: number;
+  borderDash?: number[];
+  title: string;
+  meta: string;
+  sub: string;
+} {
   const isDarkCanvas = canvasTheme === "dark_solid" || canvasTheme === "dark_themed";
   const isLightColor = isLightCourseColor(blockColor);
 
@@ -340,6 +348,21 @@ function getBlockColors(
     };
   }
 
+  if (blockStyle === "dotted") {
+    const baseMixTarget =
+      canvasTheme === "light" ? "#FFFFFF" : isDarkCanvas ? "#0F172A" : palette.bg;
+    const ratio = isDarkCanvas ? 0.16 : 0.1;
+    return {
+      bg: mixHex(blockColor, baseMixTarget, ratio),
+      border: blockColor,
+      borderWidth: 2,
+      borderDash: [2, 3],
+      title: isDarkCanvas ? mixHex(blockColor, "#FFFFFF", 0.8) : blockColor,
+      meta: isDarkCanvas ? "#E4E4E7" : canvasTheme === "light" ? "#334155" : palette.headerText,
+      sub: isDarkCanvas ? "#A1A1AA" : canvasTheme === "light" ? "#64748B" : palette.timeText,
+    };
+  }
+
   // pastel
   const baseMixTarget = canvasTheme === "light" ? "#FFFFFF" : isDarkCanvas ? "#111827" : palette.bg;
   const ratio = isDarkCanvas ? 0.24 : canvasTheme === "light" ? 0.18 : 0.16;
@@ -349,7 +372,11 @@ function getBlockColors(
     borderWidth: 1,
     title: isDarkCanvas ? "#FAFAFA" : canvasTheme === "light" ? "#0F172A" : palette.headerText,
     meta: isDarkCanvas ? "#E4E4E7" : canvasTheme === "light" ? "#1E293B" : palette.headerText,
-    sub: isDarkCanvas ? "rgba(212,212,216,0.85)" : canvasTheme === "light" ? "#475569" : palette.timeText,
+    sub: isDarkCanvas
+      ? "rgba(212,212,216,0.85)"
+      : canvasTheme === "light"
+        ? "#475569"
+        : palette.timeText,
   };
 }
 
@@ -592,13 +619,27 @@ export async function exportScheduleWithCanvas2D(
   ctx.fillRect(0, 0, width, height);
 
   if (customization.canvasTheme === "dark_themed") {
-    const g1 = ctx.createRadialGradient(width * 0.15, height * 0.1, 0, width * 0.15, height * 0.1, width * 0.5);
+    const g1 = ctx.createRadialGradient(
+      width * 0.15,
+      height * 0.1,
+      0,
+      width * 0.15,
+      height * 0.1,
+      width * 0.5,
+    );
     g1.addColorStop(0, "rgba(99,102,241,0.28)");
     g1.addColorStop(1, "rgba(99,102,241,0)");
     ctx.fillStyle = g1;
     ctx.fillRect(0, 0, width, height);
 
-    const g2 = ctx.createRadialGradient(width * 0.88, height * 0.85, 0, width * 0.88, height * 0.85, width * 0.45);
+    const g2 = ctx.createRadialGradient(
+      width * 0.88,
+      height * 0.85,
+      0,
+      width * 0.88,
+      height * 0.85,
+      width * 0.45,
+    );
     g2.addColorStop(0, "rgba(236,72,153,0.22)");
     g2.addColorStop(1, "rgba(236,72,153,0)");
     ctx.fillStyle = g2;
@@ -717,9 +758,14 @@ export async function exportScheduleWithCanvas2D(
 
     const rawColor =
       entry.kind === "custom"
-        ? entry.block.color ?? DEFAULT_FREE_BLOCK_COLOR
+        ? (entry.block.color ?? DEFAULT_FREE_BLOCK_COLOR)
         : getCourseColor(entry.block.courseId) || DEFAULT_COURSE_COLOR;
-    const colors = getBlockColors(rawColor, customization.blockStyle, customization.canvasTheme, palette);
+    const colors = getBlockColors(
+      rawColor,
+      customization.blockStyle,
+      customization.canvasTheme,
+      palette,
+    );
 
     ctx.save();
     drawRoundedRect(ctx, x, y, w, h, blockRadius);
@@ -727,7 +773,9 @@ export async function exportScheduleWithCanvas2D(
     ctx.fill();
     ctx.lineWidth = colors.borderWidth;
     ctx.strokeStyle = colors.border;
+    ctx.setLineDash(colors.borderDash ?? []);
     ctx.stroke();
+    ctx.setLineDash([]);
     ctx.clip();
 
     const textX = x + 7;
@@ -749,13 +797,21 @@ export async function exportScheduleWithCanvas2D(
       if (visibility.showRoom && entry.block.room) {
         ctx.fillStyle = colors.meta;
         ctx.font = "500 10px system-ui, -apple-system, sans-serif";
-        ctx.fillText(truncateLine(ctx, `( ${entry.block.room} )`, maxTextWidth), textX, cursorY + 1);
+        ctx.fillText(
+          truncateLine(ctx, `( ${entry.block.room} )`, maxTextWidth),
+          textX,
+          cursorY + 1,
+        );
         cursorY += 12;
       }
       if (!isCompactBlock && entry.block.secondaryText) {
         ctx.fillStyle = colors.sub;
         ctx.font = "400 9.5px system-ui, -apple-system, sans-serif";
-        ctx.fillText(truncateLine(ctx, entry.block.secondaryText, maxTextWidth), textX, cursorY + 1);
+        ctx.fillText(
+          truncateLine(ctx, entry.block.secondaryText, maxTextWidth),
+          textX,
+          cursorY + 1,
+        );
       }
     } else {
       if (visibility.showRoom) {

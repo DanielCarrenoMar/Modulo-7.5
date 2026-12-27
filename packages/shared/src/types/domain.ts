@@ -224,7 +224,7 @@ export interface CustomScheduleBlock {
 }
 
 export type ScheduleCanvasTheme = "default" | "light" | "dark_solid" | "dark_themed";
-export type ScheduleBlockStyle = "pastel" | "outline" | "solid";
+export type ScheduleBlockStyle = "pastel" | "outline" | "dotted" | "solid";
 export type ScheduleCornerStyle = "rounded" | "sharp";
 export type ScheduleGridLineStyle = "solid" | "dashed" | "subtle";
 export type ScheduleFontPreset = "sans" | "geometric" | "display_outline";

@@ -120,19 +120,34 @@ describe("SchedulePage", () => {
     expect(screen.getByText("( A2-301 )")).toBeInTheDocument();
     expect(screen.getByText("Prof. Pérez")).toBeInTheDocument();
 
-    // Open customization modal, select style options, and hide professor + NRC
+    // Open customization panel (non-blocking dock/sidebar), switch categories, select visual options, and hide professor + NRC
     await user.click(screen.getByRole("button", { name: /personalizar/i }));
-    await user.click(screen.getByRole("button", { name: /^sólido$/i }));
-    await user.click(screen.getByRole("button", { name: /^temático$/i }));
-    await user.click(screen.getByRole("button", { name: /^estrellas$/i }));
-    await user.click(screen.getByRole("checkbox", { name: /profesor/i }));
-    await user.click(screen.getByRole("checkbox", { name: /nrc/i }));
-    await user.click(screen.getByRole("button", { name: /^listo$/i }));
+    expect(screen.getByTestId("schedule-customization-panel")).toBeInTheDocument();
 
+    // Default active category is Bloques
+    await user.click(screen.getByRole("button", { name: /^sólido$/i }));
+
+    // Switch to Fondo category
+    await user.click(screen.getByRole("tab", { name: /^fondo$/i }));
+    await user.click(screen.getByRole("button", { name: /^temático$/i }));
+
+    // Switch to Decoración category
+    await user.click(screen.getByRole("tab", { name: /^decoración$/i }));
+    await user.click(screen.getByRole("button", { name: /^estrellas$/i }));
+
+    // Switch to Datos category and hide professor + NRC
+    await user.click(screen.getByRole("tab", { name: /^datos$/i }));
+    await user.click(screen.getByRole("checkbox", { name: /^profesor$/i }));
+    await user.click(screen.getByRole("checkbox", { name: /^nrc$/i }));
+
+    // Grid updates live while panel is still open
     const grid = screen.getByTestId("weekly-schedule-grid");
     expect(grid).toHaveAttribute("data-canvas-theme", "dark_themed");
     expect(grid).toHaveAttribute("data-block-style", "solid");
     expect(grid).toHaveAttribute("data-decoration-preset", "stars");
+
+    await user.click(screen.getByRole("button", { name: /cerrar personalización/i }));
+    expect(screen.queryByTestId("schedule-customization-panel")).not.toBeInTheDocument();
 
     const firstBlock = screen.getByTestId("schedule-block-101-1-480-590");
     // Title always remains visible

@@ -27,16 +27,10 @@ import {
   CustomScheduleBlockModal,
   type CustomScheduleBlockInitialSlot,
 } from "./component/CustomScheduleBlockModal.tsx";
-import { ScheduleCustomizationModal } from "./component/ScheduleCustomizationModal.tsx";
+import { ScheduleCustomizationPanel } from "./component/ScheduleCustomizationPanel.tsx";
 import { SchedulePdfImportPanel } from "./component/SchedulePdfImportPanel.tsx";
-import {
-  WeeklyScheduleGrid,
-  type ScheduleSlotSelection,
-} from "./component/WeeklyScheduleGrid.tsx";
-import {
-  exportScheduleToPngBlob,
-  shareOrDownloadSchedulePng,
-} from "./scheduleImageExporter.ts";
+import { WeeklyScheduleGrid, type ScheduleSlotSelection } from "./component/WeeklyScheduleGrid.tsx";
+import { exportScheduleToPngBlob, shareOrDownloadSchedulePng } from "./scheduleImageExporter.ts";
 import {
   useCurrentScheduleTime,
   useDeleteCustomScheduleBlockMutation,
@@ -90,7 +84,7 @@ export function SchedulePage() {
   const saveCustomizationMutation = useSaveScheduleCustomizationMutation(token);
 
   const [showReplacePanel, setShowReplacePanel] = useState(false);
-  const [showCustomizationModal, setShowCustomizationModal] = useState(false);
+  const [showCustomizationPanel, setShowCustomizationPanel] = useState(false);
   const [customBlockModalOpen, setCustomBlockModalOpen] = useState(false);
   const [editingCustomBlock, setEditingCustomBlock] = useState<CustomScheduleBlock | null>(null);
   const [initialSlot, setInitialSlot] = useState<CustomScheduleBlockInitialSlot | null>(null);
@@ -129,8 +123,21 @@ export function SchedulePage() {
 
   const formatHour = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 
+  const toggleCustomizationPanel = () => {
+    setShowCustomizationPanel((prev) => {
+      const next = !prev;
+      if (next) {
+        setShowReplacePanel(false);
+        setIsCreatingBlockMode(false);
+        setSelectionStart(null);
+      }
+      return next;
+    });
+  };
+
   const startCreatingBlockSelection = () => {
     setShowReplacePanel(false);
+    setShowCustomizationPanel(false);
     setEditingCustomBlock(null);
     setInitialSlot(null);
     setSelectionStart(null);
@@ -161,12 +168,14 @@ export function SchedulePage() {
   };
 
   const openNewCustomBlockModal = () => {
+    setShowCustomizationPanel(false);
     setEditingCustomBlock(null);
     setInitialSlot(null);
     setCustomBlockModalOpen(true);
   };
 
   const openEditCustomBlockModal = (block: CustomScheduleBlock) => {
+    setShowCustomizationPanel(false);
     setEditingCustomBlock(block);
     setInitialSlot(null);
     setCustomBlockModalOpen(true);
@@ -223,136 +232,160 @@ export function SchedulePage() {
   };
 
   return (
-    <PageLayout title="Horario" contentWidth="wide">
+    <PageLayout title="Horario" contentWidth="wide" hideBottomNav={showCustomizationPanel}>
       {isLoading ? (
         <LoadingState label="Cargando horario..." />
-      ) : !hasPdfSchedule && customBlocks.length === 0 ? (
-        <div className="mx-auto max-w-xl space-y-4 py-4">
-          <SchedulePdfImportPanel />
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <Button
-              variant="primary"
-              icon={<Plus weight="bold" className="h-4 w-4" />}
-              onClick={openNewCustomBlockModal}
-            >
-              Crear Bloque
-            </Button>
-            <Button
-              variant="secondary"
-              icon={<PaintBrush weight="bold" className="h-4 w-4" />}
-              onClick={() => setShowCustomizationModal(true)}
-            >
-              Personalizar
-            </Button>
-          </div>
-        </div>
       ) : (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              disabled={isExportingPng || !hasAnyGridBlocks}
-              aria-label="Compartir horario como PNG"
-              title="Compartir horario"
-              onClick={() => {
-                void handleSharePng();
-              }}
-              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)] transition hover:border-[var(--text-primary)] hover:bg-[var(--text-primary)] hover:text-[var(--surface-card)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-[var(--surface-border)] disabled:hover:bg-[var(--surface-card)] disabled:hover:text-[var(--text-primary)]"
-            >
-              <ShareNetwork weight="bold" aria-hidden="true" className="h-4 w-4" />
-            </button>
+        <div className={showCustomizationPanel ? "lg:flex lg:items-start lg:gap-5" : undefined}>
+          <div className={`min-w-0 flex-1 ${showCustomizationPanel ? "pb-40 lg:pb-0" : ""}`}>
+            {!hasPdfSchedule && customBlocks.length === 0 ? (
+              <div className="mx-auto max-w-xl space-y-4 py-4">
+                <SchedulePdfImportPanel />
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Button
+                    variant="primary"
+                    icon={<Plus weight="bold" className="h-4 w-4" />}
+                    onClick={openNewCustomBlockModal}
+                  >
+                    Crear Bloque
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    icon={<PaintBrush weight="bold" className="h-4 w-4" />}
+                    onClick={toggleCustomizationPanel}
+                  >
+                    Personalizar
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={isExportingPng || !hasAnyGridBlocks}
+                    aria-label="Compartir horario como PNG"
+                    title="Compartir horario"
+                    onClick={() => {
+                      void handleSharePng();
+                    }}
+                    className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)] transition hover:border-[var(--text-primary)] hover:bg-[var(--text-primary)] hover:text-[var(--surface-card)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-[var(--surface-border)] disabled:hover:bg-[var(--surface-card)] disabled:hover:text-[var(--text-primary)]"
+                  >
+                    <ShareNetwork weight="bold" aria-hidden="true" className="h-4 w-4" />
+                  </button>
 
-            <button
-              type="button"
-              aria-label="Personalizar horario"
-              title="Personalizar horario"
-              onClick={() => setShowCustomizationModal(true)}
-              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)] transition hover:border-[var(--text-primary)] hover:bg-[var(--text-primary)] hover:text-[var(--surface-card)]"
-            >
-              <PaintBrush weight="bold" aria-hidden="true" className="h-4 w-4" />
-            </button>
+                  <button
+                    type="button"
+                    aria-label="Personalizar horario"
+                    aria-pressed={showCustomizationPanel}
+                    title="Personalizar horario"
+                    onClick={toggleCustomizationPanel}
+                    className={`inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border transition ${
+                      showCustomizationPanel
+                        ? "border-[var(--brand-primary)] bg-[var(--brand-primary)] text-[var(--brand-primary-fg)]"
+                        : "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)] hover:border-[var(--text-primary)] hover:bg-[var(--text-primary)] hover:text-[var(--surface-card)]"
+                    }`}
+                  >
+                    <PaintBrush weight="bold" aria-hidden="true" className="h-4 w-4" />
+                  </button>
 
-            <Button
-              variant="secondary"
-              icon={<UploadSimple weight="bold" className="h-4 w-4" />}
-              onClick={() => {
-                setShowReplacePanel((prev) => !prev);
-              }}
-            >
-              {showReplacePanel ? "Cerrar" : meta ? "Reemplazar" : "Importar PDF"}
-            </Button>
+                  <Button
+                    variant="secondary"
+                    icon={<UploadSimple weight="bold" className="h-4 w-4" />}
+                    onClick={() => {
+                      setShowCustomizationPanel(false);
+                      setShowReplacePanel((prev) => !prev);
+                    }}
+                  >
+                    {showReplacePanel ? "Cerrar" : meta ? "Reemplazar" : "Importar PDF"}
+                  </Button>
 
-            <Button
-              variant="primary"
-              icon={
-                isCreatingBlockMode ? (
-                  <X weight="bold" className="h-4 w-4" />
+                  <Button
+                    variant="primary"
+                    icon={
+                      isCreatingBlockMode ? (
+                        <X weight="bold" className="h-4 w-4" />
+                      ) : (
+                        <Plus weight="bold" className="h-4 w-4" />
+                      )
+                    }
+                    onClick={
+                      isCreatingBlockMode
+                        ? cancelCreatingBlockSelection
+                        : startCreatingBlockSelection
+                    }
+                  >
+                    {isCreatingBlockMode ? "Cancelar" : "Crear Bloque"}
+                  </Button>
+                </div>
+
+                {isCreatingBlockMode ? (
+                  <output
+                    data-testid="schedule-create-block-banner"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--brand-primary)]/40 bg-[var(--brand-secondary-soft)]/40 px-3.5 py-2 text-xs text-[var(--text-primary)]"
+                  >
+                    <span>
+                      {selectionStart
+                        ? `Inicio seleccionado: ${SCHEDULE_DAY_LABELS[selectionStart.dayOfWeek]} ${formatHour(selectionStart.hour)}. Pulsa la hora de fin.`
+                        : "Pulsa una hora en el calendario para elegir el inicio del nuevo bloque."}
+                    </span>
+                  </output>
+                ) : null}
+
+                {showReplacePanel ? (
+                  <SchedulePdfImportPanel
+                    hasExistingSchedule={hasPdfSchedule}
+                    onImported={() => {
+                      setShowReplacePanel(false);
+                    }}
+                  />
+                ) : null}
+
+                {!hasAnyGridBlocks && meta ? (
+                  <Card className="flex items-start gap-3">
+                    <Warning
+                      weight="fill"
+                      aria-hidden="true"
+                      className="mt-0.5 h-5 w-5 shrink-0 text-[var(--brand-secondary)]"
+                    />
+                    <div className="space-y-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                      <p className="font-semibold text-[var(--text-primary)]">
+                        No se encontraron coincidencias con tus materias actuales
+                      </p>
+                      <p>
+                        Se cargaron {meta.totalBlocks} bloques ({meta.uniqueNrcs} NRCs) desde{" "}
+                        <span className="font-medium text-[var(--text-primary)]">
+                          {meta.fileName}
+                        </span>
+                        , pero ninguno coincidió con los NRCs o nombres de tus cursos de Módulo 7.
+                      </p>
+                    </div>
+                  </Card>
                 ) : (
-                  <Plus weight="bold" className="h-4 w-4" />
-                )
-              }
-              onClick={
-                isCreatingBlockMode ? cancelCreatingBlockSelection : startCreatingBlockSelection
-              }
-            >
-              {isCreatingBlockMode ? "Cancelar" : "Crear Bloque"}
-            </Button>
+                  <WeeklyScheduleGrid
+                    gridRef={gridRef}
+                    blocks={matchResult.matchedBlocks}
+                    customBlocks={customBlocks}
+                    currentTime={currentTime}
+                    customization={customization}
+                    getCourseColor={getCourseColor}
+                    onSelectCustomBlock={openEditCustomBlockModal}
+                    selectionMode={isCreatingBlockMode}
+                    selectionStart={selectionStart}
+                    onSelectSlot={handleSelectSlot}
+                  />
+                )}
+              </div>
+            )}
           </div>
 
-          {isCreatingBlockMode ? (
-            <output
-              data-testid="schedule-create-block-banner"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--brand-primary)]/40 bg-[var(--brand-secondary-soft)]/40 px-3.5 py-2 text-xs text-[var(--text-primary)]"
-            >
-              <span>
-                {selectionStart
-                  ? `Inicio seleccionado: ${SCHEDULE_DAY_LABELS[selectionStart.dayOfWeek]} ${formatHour(selectionStart.hour)}. Pulsa la hora de fin.`
-                  : "Pulsa una hora en el calendario para elegir el inicio del nuevo bloque."}
-              </span>
-            </output>
-          ) : null}
-
-          {showReplacePanel ? (
-            <SchedulePdfImportPanel
-              hasExistingSchedule={hasPdfSchedule}
-              onImported={() => {
-                setShowReplacePanel(false);
-              }}
-            />
-          ) : null}
-
-          {!hasAnyGridBlocks && meta ? (
-            <Card className="flex items-start gap-3">
-              <Warning
-                weight="fill"
-                aria-hidden="true"
-                className="mt-0.5 h-5 w-5 shrink-0 text-[var(--brand-secondary)]"
-              />
-              <div className="space-y-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                <p className="font-semibold text-[var(--text-primary)]">
-                  No se encontraron coincidencias con tus materias actuales
-                </p>
-                <p>
-                  Se cargaron {meta.totalBlocks} bloques ({meta.uniqueNrcs} NRCs) desde{" "}
-                  <span className="font-medium text-[var(--text-primary)]">{meta.fileName}</span>,
-                  pero ninguno coincidió con los NRCs o nombres de tus cursos de Módulo 7.
-                </p>
-              </div>
-            </Card>
-          ) : (
-            <WeeklyScheduleGrid
-              gridRef={gridRef}
-              blocks={matchResult.matchedBlocks}
-              customBlocks={customBlocks}
-              currentTime={currentTime}
+          {showCustomizationPanel ? (
+            <ScheduleCustomizationPanel
               customization={customization}
-              getCourseColor={getCourseColor}
-              onSelectCustomBlock={openEditCustomBlockModal}
-              selectionMode={isCreatingBlockMode}
-              selectionStart={selectionStart}
-              onSelectSlot={handleSelectSlot}
+              onChange={handleCustomizationChange}
+              onClose={() => setShowCustomizationPanel(false)}
             />
-          )}
+          ) : null}
         </div>
       )}
 
@@ -368,13 +401,6 @@ export function SchedulePage() {
         }}
         onSave={handleSaveCustomBlock}
         onDelete={handleDeleteCustomBlock}
-      />
-
-      <ScheduleCustomizationModal
-        isOpen={showCustomizationModal}
-        customization={customization}
-        onChange={handleCustomizationChange}
-        onClose={() => setShowCustomizationModal(false)}
       />
     </PageLayout>
   );

@@ -26,6 +26,11 @@ describe("scheduleCustomization", () => {
     expect(result.fieldVisibility.showCompactRoom).toBe(true);
   });
 
+  it("accepts dotted as a valid block style", () => {
+    const result = sanitizeScheduleCustomization({ blockStyle: "dotted" });
+    expect(result.blockStyle).toBe("dotted");
+  });
+
   it("detects disallowed image or external URL payloads", () => {
     expect(hasDisallowedImagePayload({ bg: "data:image/svg+xml;base64,PHN2Zz4=" })).toBe(true);
     expect(hasDisallowedImagePayload({ note: "https://example.com/pic.png" })).toBe(true);
@@ -63,7 +68,13 @@ describe("scheduleCustomization", () => {
     const list = sanitizeCustomScheduleBlocks([
       valid,
       valid,
-      { id: "bad-img", title: "https://evil.test/x.png", dayOfWeek: 1, startTime: "08:00", endTime: "09:00" },
+      {
+        id: "bad-img",
+        title: "https://evil.test/x.png",
+        dayOfWeek: 1,
+        startTime: "08:00",
+        endTime: "09:00",
+      },
     ]);
     expect(list).toHaveLength(1);
   });

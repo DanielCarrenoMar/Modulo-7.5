@@ -21,6 +21,7 @@ export const SCHEDULE_CANVAS_THEMES: readonly ScheduleCanvasTheme[] = [
 export const SCHEDULE_BLOCK_STYLES: readonly ScheduleBlockStyle[] = [
   "pastel",
   "outline",
+  "dotted",
   "solid",
 ];
 
@@ -185,11 +186,11 @@ export function sanitizeCustomScheduleBlock(raw: unknown): CustomScheduleBlock |
   const startMinutes =
     typeof obj.startMinutes === "number" && Number.isFinite(obj.startMinutes)
       ? obj.startMinutes
-      : parsedStart ?? Number.NaN;
+      : (parsedStart ?? Number.NaN);
   const endMinutes =
     typeof obj.endMinutes === "number" && Number.isFinite(obj.endMinutes)
       ? obj.endMinutes
-      : parsedEnd ?? Number.NaN;
+      : (parsedEnd ?? Number.NaN);
 
   if (
     !id ||

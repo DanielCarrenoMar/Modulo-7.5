@@ -388,6 +388,38 @@
   display: none;
 }
 
+.schedule-categories-scroll,
+.schedule-options-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.schedule-categories-scroll::-webkit-scrollbar,
+.schedule-options-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  .schedule-options-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text-secondary) 30%, transparent) transparent;
+  }
+
+  .schedule-options-scroll::-webkit-scrollbar {
+    display: block;
+    width: 5px;
+  }
+
+  .schedule-options-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .schedule-options-scroll::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--text-secondary) 30%, transparent);
+    border-radius: 9999px;
+  }
+}
+
 .course-folder-tab {
   --tab-bg: color-mix(in srgb, #ffffff 66%, var(--course-color));
   position: relative;
