@@ -1,4 +1,5 @@
 import {
+  formatUtcMinus4DateInput,
   getUtcMinus4DateParts,
   isActiveCustomEvent,
   normalizeDateOnlyToUtcMinus4,
@@ -11,10 +12,12 @@ import {
   type ScheduleBlock,
 } from "@modulo7/shared";
 import { getStoredPat } from "../../../lib/auth/canvasSession.ts";
+import {
+  applyCustomCalendarEventEdits,
+  softDeleteCustomCalendarEvents,
+  type CustomCalendarEventDraft,
+} from "../../../lib/sync/calendarEventEditor.ts";
 import { localCalendarRepository } from "../../../lib/sync/localCalendarRepository.ts";
-import { saveCustomCalendarEvents } from "../../../lib/sync/calendarSyncService.ts";
-import { getGraderSyncConfig } from "../../../lib/external/grader/graderService.ts";
-import { syncEvaluationsToGrader } from "../../../lib/external/grader/graderSyncService.ts";
 import {
   getStoredCourseFrontPage,
   getStoredFileBlob,
@@ -66,6 +69,118 @@ function buildExtractedEventId(
   const originSlug = slugifyTitle(fileOrigin).slice(0, 24) || "doc";
   const titleSlug = slugifyTitle(title).slice(0, 32) || "eval";
   return `${courseId}-${originSlug}-${index + 1}-${titleSlug}`;
+}
+
+export interface ExtractedEventIdCandidate {
+  title: string;
+  date: string;
+  weightPercent: number | null;
+  fallbackId: string;
+}
+
+const WEIGHT_MATCH_EPSILON = 1e-6;
+
+function weightsMatch(
+  left: number | null | undefined,
+  right: number | null | undefined,
+): boolean {
+  const leftIsNumber = typeof left === "number" && Number.isFinite(left);
+  const rightIsNumber = typeof right === "number" && Number.isFinite(right);
+  if (leftIsNumber && rightIsNumber) {
+    return Math.abs(left - right) <= WEIGHT_MATCH_EPSILON;
+  }
+  return !leftIsNumber && !rightIsNumber;
+}
+
+function getNormalizedDateKey(rawDate: string): string {
+  const formatted = formatUtcMinus4DateInput(rawDate);
+  if (formatted) {
+    return formatted;
+  }
+  const trimmed = rawDate.trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(trimmed) ? trimmed.slice(0, 10) : trimmed;
+}
+
+/**
+ * Matches newly extracted evaluations against existing active events from the same
+ * `(courseId, fileOrigin)` so rescanning or enriching titles/descriptions with AI
+ * preserves existing event IDs (keeping Grader `m7_eval_<id>` links intact).
+ */
+export function resolveReusedExtractedEventIds(
+  courseId: number,
+  fileOrigin: string | null,
+  incoming: readonly ExtractedEventIdCandidate[],
+  existingEvents: readonly CustomCalendarEvent[],
+): string[] {
+  const eligible = existingEvents.filter(
+    (event) =>
+      isActiveCustomEvent(event) &&
+      event.courseId === courseId &&
+      (fileOrigin !== null ? event.fileOrigin === fileOrigin : event.fileOrigin == null),
+  );
+
+  const assigned: Array<string | null> = incoming.map(() => null);
+  const claimedExistingIds = new Set<string>();
+
+  const tryMatchPass = (
+    predicate: (candidate: ExtractedEventIdCandidate, existing: CustomCalendarEvent) => boolean,
+  ): void => {
+    for (let index = 0; index < incoming.length; index += 1) {
+      if (assigned[index] !== null) {
+        continue;
+      }
+      const candidate = incoming[index]!;
+      const match = eligible.find(
+        (existing) => !claimedExistingIds.has(existing.id) && predicate(candidate, existing),
+      );
+      if (match) {
+        assigned[index] = match.id;
+        claimedExistingIds.add(match.id);
+      }
+    }
+  };
+
+  // Pass 1: Exact ID match (unchanged title and slot).
+  tryMatchPass((candidate, existing) => existing.id === candidate.fallbackId);
+
+  // Pass 2: Same calendar date (UTC-4) and same weight (primary AI enrichment match).
+  tryMatchPass(
+    (candidate, existing) =>
+      getNormalizedDateKey(candidate.date) === getNormalizedDateKey(existing.date) &&
+      weightsMatch(candidate.weightPercent, existing.weightPercent),
+  );
+
+  // Pass 3: Same calendar date (UTC-4) (handles weight changes on the same date).
+  tryMatchPass(
+    (candidate, existing) =>
+      getNormalizedDateKey(candidate.date) === getNormalizedDateKey(existing.date),
+  );
+
+  // Pass 4: Same normalized title and same weight (handles date rescheduling).
+  tryMatchPass((candidate, existing) => {
+    const candidateSlug = slugifyTitle(candidate.title);
+    return (
+      candidateSlug.length > 0 &&
+      candidateSlug === slugifyTitle(existing.title) &&
+      weightsMatch(candidate.weightPercent, existing.weightPercent)
+    );
+  });
+
+  const usedResultIds = new Set<string>(assigned.filter((id): id is string => id !== null));
+  return incoming.map((candidate, index) => {
+    const matchedId = assigned[index];
+    if (typeof matchedId === "string") {
+      return matchedId;
+    }
+    let nextId = candidate.fallbackId;
+    let suffix = 2;
+    while (usedResultIds.has(nextId)) {
+      nextId = `${candidate.fallbackId}-${suffix}`;
+      suffix += 1;
+    }
+    usedResultIds.add(nextId);
+    return nextId;
+  });
 }
 
 export function buildCandidateFingerprint(candidate: EvaluationCandidate): string {
@@ -172,7 +287,6 @@ export async function persistCourseExtractedEvents({
   courseColorById,
   removePreviousOrigin,
 }: PersistCourseExtractedEventsInput): Promise<CustomCalendarEvent[]> {
-  const nowIso = Reflect.construct(Date, []).toISOString();
   const snapshot = await localCalendarRepository.getSnapshot();
 
   const originsToSoftDelete = new Set<string>([fileOrigin]);
@@ -180,7 +294,7 @@ export async function persistCourseExtractedEvents({
     originsToSoftDelete.add(removePreviousOrigin.trim());
   }
 
-  const nextEvents: CustomCalendarEvent[] = evaluations
+  const preparedEvents = evaluations
     .filter((item) => item.title.trim().length > 0 && item.date.trim().length > 0)
     .map((item, index) => {
       const trimmedDate = item.date.trim();
@@ -195,58 +309,61 @@ export async function persistCourseExtractedEvents({
           resolvedDate = `${trimmedDate}T${exactDayStartTime}:00-04:00`;
         }
       }
+      const trimmedTitle = item.title.trim();
       return {
-        id: buildExtractedEventId(course.id, fileOrigin, index, item.title),
-        courseId: course.id,
-        courseName: course.name,
-        title: item.title.trim(),
+        fallbackId: buildExtractedEventId(course.id, fileOrigin, index, trimmedTitle),
+        title: trimmedTitle,
         date: resolvedDate,
         weightPercent: item.weightPercent,
         ...(item.notes && item.notes.trim().length > 0 ? { description: item.notes.trim() } : {}),
-        fileOrigin,
-        updatedAt: nowIso,
-        deletedAt: null,
       };
     });
 
+  const resolvedIds = resolveReusedExtractedEventIds(
+    course.id,
+    fileOrigin,
+    preparedEvents,
+    snapshot.customEvents,
+  );
+
+  const nextEvents: CustomCalendarEventDraft[] = preparedEvents.map((item, index) => ({
+    id: resolvedIds[index]!,
+    courseId: course.id,
+    courseName: course.name,
+    title: item.title,
+    date: item.date,
+    weightPercent: item.weightPercent,
+    ...(item.description ? { description: item.description } : {}),
+    fileOrigin,
+  }));
+
   const nextEventIds = new Set(nextEvents.map((event) => event.id));
-  const tombstones: CustomCalendarEvent[] = snapshot.customEvents
-    .filter(
-      (event) =>
-        isActiveCustomEvent(event) &&
-        event.courseId === course.id &&
-        typeof event.fileOrigin === "string" &&
-        originsToSoftDelete.has(event.fileOrigin) &&
-        !nextEventIds.has(event.id),
-    )
-    .map((event) => ({
-      ...event,
-      updatedAt: nowIso,
-      deletedAt: nowIso,
-    }));
+  const tombstones: CustomCalendarEvent[] = snapshot.customEvents.filter(
+    (event) =>
+      isActiveCustomEvent(event) &&
+      event.courseId === course.id &&
+      typeof event.fileOrigin === "string" &&
+      originsToSoftDelete.has(event.fileOrigin) &&
+      !nextEventIds.has(event.id),
+  );
 
-  const combinedPayload = [...tombstones, ...nextEvents];
-  if (combinedPayload.length > 0) {
-    const preferences = getStoredPushPreferences();
-    const pat = getStoredPat();
-    await saveCustomCalendarEvents({
-      events: combinedPayload,
-      token: pat ?? "",
-      courseColors: courseColorById,
-      shouldSyncWithServer: preferences.calendarFeedEnabled,
-    });
+  if (nextEvents.length === 0 && tombstones.length === 0) {
+    return [];
   }
 
-  if (nextEvents.length > 0 && getGraderSyncConfig().syncEvaluationsEnabled) {
-    void syncEvaluationsToGrader({
-      events: nextEvents,
-      currentCourses: [course],
-    }).catch(() => {
-      // Best-effort background sync to Grader.
-    });
-  }
+  const preferences = getStoredPushPreferences();
+  const pat = getStoredPat();
+  const { savedEvents } = await applyCustomCalendarEventEdits({
+    events: nextEvents,
+    tombstones,
+    existingEvents: snapshot.customEvents,
+    token: pat ?? "",
+    courseColors: courseColorById,
+    shouldSyncWithServer: preferences.calendarFeedEnabled,
+    currentCourses: [course],
+  });
 
-  return nextEvents;
+  return savedEvents;
 }
 
 export async function removeExtractedEventsForCourseOrigin(
@@ -254,26 +371,19 @@ export async function removeExtractedEventsForCourseOrigin(
   fileOrigin: string,
   courseColorById: Readonly<Record<number, string>>,
 ): Promise<number> {
-  const nowIso = Reflect.construct(Date, []).toISOString();
   const snapshot = await localCalendarRepository.getSnapshot();
-  const tombstones: CustomCalendarEvent[] = snapshot.customEvents
-    .filter(
-      (event) =>
-        isActiveCustomEvent(event) &&
-        event.courseId === courseId &&
-        event.fileOrigin === fileOrigin,
-    )
-    .map((event) => ({
-      ...event,
-      updatedAt: nowIso,
-      deletedAt: nowIso,
-    }));
+  const tombstones: CustomCalendarEvent[] = snapshot.customEvents.filter(
+    (event) =>
+      isActiveCustomEvent(event) &&
+      event.courseId === courseId &&
+      event.fileOrigin === fileOrigin,
+  );
 
   if (tombstones.length > 0) {
     const preferences = getStoredPushPreferences();
     const pat = getStoredPat();
-    await saveCustomCalendarEvents({
-      events: tombstones,
+    await softDeleteCustomCalendarEvents(tombstones, {
+      existingEvents: snapshot.customEvents,
       token: pat ?? "",
       courseColors: courseColorById,
       shouldSyncWithServer: preferences.calendarFeedEnabled,

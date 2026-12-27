@@ -14,9 +14,12 @@ import type { AiExtractionDocument, AiExtractionRequestOptions } from "./provide
 import { useScheduleData } from "../../schedule/scheduleService.ts";
 import { getStoredPat } from "../../../lib/auth/canvasSession.ts";
 import { getStoredPushPreferences } from "../../../lib/ui/preferences/preferencesStore.ts";
-import { saveCustomCalendarEvents } from "../../../lib/sync/calendarSyncService.ts";
-import { getGraderSyncConfig } from "../../../lib/external/grader/graderService.ts";
-import { syncEvaluationsToGrader } from "../../../lib/external/grader/graderSyncService.ts";
+import {
+  applyCustomCalendarEventEdits,
+  type CustomCalendarEventDraft,
+} from "../../../lib/sync/calendarEventEditor.ts";
+import { localCalendarRepository } from "../../../lib/sync/localCalendarRepository.ts";
+import { resolveReusedExtractedEventIds } from "./autoExtractService.ts";
 import { Card } from "../../../component/Card.tsx";
 import { FileItemRow } from "../../../component/FileItemRow.tsx";
 
@@ -344,21 +347,64 @@ export function AiEvaluationExtractorModal({
     setErrorMessage(null);
     setIsSaving(true);
     try {
-      await saveCustomCalendarEvents({
-        events: evaluations,
+      const snapshot = await localCalendarRepository.getSnapshot();
+      const groupedByCourseAndOrigin = new Map<
+        string,
+        { courseId: number; fileOrigin: string | null; indices: number[] }
+      >();
+
+      evaluations.forEach((evaluation, index) => {
+        if (typeof evaluation.courseId !== "number") {
+          return;
+        }
+        const fileOrigin = evaluation.fileOrigin ?? null;
+        const key = `${evaluation.courseId}|${fileOrigin ?? ""}`;
+        const group = groupedByCourseAndOrigin.get(key) ?? {
+          courseId: evaluation.courseId,
+          fileOrigin,
+          indices: [],
+        };
+        group.indices.push(index);
+        groupedByCourseAndOrigin.set(key, group);
+      });
+
+      const resolvedDrafts: CustomCalendarEventDraft[] = evaluations.map((evaluation) => ({
+        ...evaluation,
+      }));
+
+      for (const group of groupedByCourseAndOrigin.values()) {
+        const resolvedIds = resolveReusedExtractedEventIds(
+          group.courseId,
+          group.fileOrigin,
+          group.indices.map((index) => {
+            const evaluation = evaluations[index]!;
+            return {
+              title: evaluation.title,
+              date: evaluation.date,
+              weightPercent: evaluation.weightPercent,
+              fallbackId: evaluation.id,
+            };
+          }),
+          snapshot.customEvents,
+        );
+        group.indices.forEach((eventIndex, position) => {
+          const current = resolvedDrafts[eventIndex]!;
+          resolvedDrafts[eventIndex] = {
+            ...current,
+            id: resolvedIds[position]!,
+          };
+        });
+      }
+
+      const { savedEvents } = await applyCustomCalendarEventEdits({
+        events: resolvedDrafts,
+        existingEvents: snapshot.customEvents,
         token: pat ?? "",
         courseColors: resolvedColorById,
         shouldSyncWithServer: preferences.calendarFeedEnabled,
+        ...(courses ? { currentCourses: courses } : {}),
       });
-      if (getGraderSyncConfig().syncEvaluationsEnabled) {
-        void syncEvaluationsToGrader({
-          events: evaluations,
-          currentCourses: courses,
-        }).catch(() => {
-          // Best-effort background sync to Grader.
-        });
-      }
-      onSaved?.(evaluations);
+      onSaved?.(savedEvents);
       onClose?.();
     } catch (error) {
       const message =

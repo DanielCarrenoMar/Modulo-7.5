@@ -3,7 +3,6 @@ import {
   isActiveCustomEvent,
   serializeReplyMessage,
   serializeSharedCalendarMessage,
-  type CustomCalendarEvent,
   type SharedCalendarMessagePayload,
 } from "@modulo7/shared";
 import { ChatTeardropDots } from "@phosphor-icons/react";
@@ -16,7 +15,10 @@ import {
 } from "../../lib/canvas/canvasRepository.ts";
 import { localCalendarRepository } from "../../lib/sync/localCalendarRepository.ts";
 import { usePat } from "../../lib/auth/canvasSession.ts";
-import { saveCustomCalendarEvents } from "../../lib/sync/calendarSyncService.ts";
+import {
+  applyCustomCalendarEventEdits,
+  type CustomCalendarEventDraft,
+} from "../../lib/sync/calendarEventEditor.ts";
 import {
   invalidateChatConversations,
   useChatConversations,
@@ -497,7 +499,7 @@ export function ChatPage() {
     const snapshot = await localCalendarRepository.getSnapshot();
     const existing = snapshot.customEvents.filter(isActiveCustomEvent);
     const existingIds = new Set(existing.map((e) => e.id));
-    const toImport: CustomCalendarEvent[] = payload.events.map((evt) => ({
+    const toImport: CustomCalendarEventDraft[] = payload.events.map((evt) => ({
       id: buildDeterministicSharedEventId(evt.title, evt.dueAt, evt.courseId),
       ...(typeof evt.courseId === "number" ? { courseId: evt.courseId } : {}),
       ...(evt.courseName ? { courseName: evt.courseName } : {}),
@@ -509,9 +511,11 @@ export function ChatPage() {
 
     const allAlreadyPresent = toImport.every((evt) => existingIds.has(evt.id));
     if (!allAlreadyPresent) {
-      await saveCustomCalendarEvents({
+      await applyCustomCalendarEventEdits({
         events: toImport,
+        existingEvents: snapshot.customEvents,
         token: token ?? "",
+        currentCourses: favoriteCourses,
       });
       toast.info(
         toImport.length === 1

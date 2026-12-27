@@ -778,6 +778,7 @@ T5 ÉTICA HACKER Y CTI.`,
       );
 
       // Initial background extraction runs without AI
+      let initialEventId: string | undefined;
       await waitFor(async () => {
         const stored = await getStoredCustomEvents();
         const ev = stored.find(
@@ -785,7 +786,9 @@ T5 ÉTICA HACKER Y CTI.`,
         );
         expect(ev?.title).toBe("Resolución de problemas");
         expect(ev?.description).toBe("Semana 2");
+        initialEventId = ev?.id;
       });
+      expect(initialEventId).toBeTruthy();
 
       // User configures AI a posteriori and clicks "Reescanear"
       saveAiProviderConfig(sampleProviderConfig);
@@ -798,9 +801,12 @@ T5 ÉTICA HACKER Y CTI.`,
 
       await waitFor(async () => {
         const stored = await getStoredCustomEvents();
-        const ev = stored.find(
+        const matching = stored.filter(
           (item) => item.courseId === 303 && item.fileOrigin === "file-enrich",
         );
+        expect(matching).toHaveLength(1);
+        const ev = matching[0];
+        expect(ev?.id).toBe(initialEventId);
         expect(ev?.title).toBe("Práctica 1: Ética Hacker y CTI");
         expect(ev?.description).toBe("Semana 2: Resolución de problemas de ética hacker y CTI.");
         expect(ev?.weightPercent).toBe(9);

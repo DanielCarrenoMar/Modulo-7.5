@@ -18,10 +18,14 @@ import {
 } from "../../lib/canvas/canvasService.ts";
 import { useScheduleData } from "../schedule/scheduleService.ts";
 import {
-  saveCustomCalendarEvents,
   setCustomCalendarEventsCache,
   setDeletedCalendarEventUidsCache,
 } from "../../lib/sync/calendarSyncService.ts";
+import {
+  createCustomCalendarEvent,
+  editCustomCalendarEvent,
+  type CustomCalendarEventDraft,
+} from "../../lib/sync/calendarEventEditor.ts";
 import {
   invalidateCustomCalendarEvents,
   revalidateCalendarCanvasData,
@@ -158,12 +162,11 @@ export function useCalendarEvents() {
     if (customEventId === null) {
       return;
     }
-    const nowIso = Reflect.construct(Date, []).toISOString();
     const resolvedCourseId =
       fields.courseId === undefined ? targetEvent.courseId : (fields.courseId ?? 0);
     const resolvedCourseName =
       fields.courseName === undefined ? targetEvent.courseName : (fields.courseName ?? "");
-    const updatedEvent: CustomCalendarEvent = {
+    const updatedEvent: CustomCalendarEventDraft = {
       id: customEventId,
       ...(resolvedCourseId > 0 ? { courseId: resolvedCourseId } : {}),
       ...(resolvedCourseId > 0 && resolvedCourseName ? { courseName: resolvedCourseName } : {}),
@@ -172,48 +175,19 @@ export function useCalendarEvents() {
       weightPercent: fields.weightPercent,
       ...(fields.description ? { description: fields.description } : {}),
       fileOrigin: targetEvent.fileOrigin ?? null,
-      updatedAt: nowIso,
-      deletedAt: null,
     };
-    await saveCustomCalendarEvents({
-      events: [updatedEvent],
+    await editCustomCalendarEvent(updatedEvent, {
       token,
+      currentCourses: favoriteCourses,
     });
-    if (getGraderSyncConfig().syncEvaluationsEnabled) {
-      void syncEvaluationsToGrader({
-        events: [updatedEvent],
-        currentCourses: favoriteCourses,
-      }).catch(() => {
-        // Best-effort background sync to Grader.
-      });
-    }
   }
 
   async function createCustomEvent(newEvent: Omit<CustomCalendarEvent, "id">): Promise<void> {
-    const id =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? `manual-${crypto.randomUUID()}`
-        : `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const nowIso = Reflect.construct(Date, []).toISOString();
-    const record: CustomCalendarEvent = {
-      id,
-      ...newEvent,
-      fileOrigin: newEvent.fileOrigin ?? null,
-      updatedAt: newEvent.updatedAt ?? nowIso,
-      deletedAt: newEvent.deletedAt ?? null,
-    };
-    await saveCustomCalendarEvents({
-      events: [record],
+    const { updatedAt: _ignoredUpdatedAt, deletedAt: _ignoredDeletedAt, ...draft } = newEvent;
+    await createCustomCalendarEvent(draft, {
       token,
+      currentCourses: favoriteCourses,
     });
-    if (getGraderSyncConfig().syncEvaluationsEnabled) {
-      void syncEvaluationsToGrader({
-        events: [record],
-        currentCourses: favoriteCourses,
-      }).catch(() => {
-        // Best-effort background sync to Grader.
-      });
-    }
   }
 
   const isLoading =
