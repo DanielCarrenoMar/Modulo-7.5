@@ -172,10 +172,14 @@ export function FeedbackFormCard({ appVersion = "v1.0.0" }: { appVersion?: strin
                 href={createdIssue.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-medium underline"
+                className="inline-flex items-center gap-1 leading-none font-medium underline"
               >
                 <span>Ver en GitHub</span>
-                <ArrowSquareOut weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
+                <ArrowSquareOut
+                  weight="bold"
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 shrink-0 -translate-y-px"
+                />
               </a>
             </div>
           </output>

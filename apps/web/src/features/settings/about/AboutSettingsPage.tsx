@@ -68,10 +68,14 @@ export function AboutSettingsPage() {
                   href={link.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary-border)] hover:text-[var(--brand-primary)]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs leading-none font-medium text-[var(--text-primary)] transition hover:border-[var(--brand-secondary-border)] hover:text-[var(--brand-primary)]"
                 >
                   <span>{link.label}</span>
-                  <ArrowSquareOut weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
+                  <ArrowSquareOut
+                    weight="bold"
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 shrink-0 -translate-y-px"
+                  />
                 </a>
               ))}
             </div>
