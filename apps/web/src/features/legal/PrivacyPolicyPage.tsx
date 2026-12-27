@@ -7,7 +7,7 @@ interface PrivacyPolicyPageProps {
   standalone?: boolean;
 }
 
-const LAST_UPDATED = "5 de diciembre de 2026";
+const LAST_UPDATED = "27 de diciembre de 2026";
 
 export function PrivacyPolicyPage({ standalone = false }: PrivacyPolicyPageProps) {
   const termsPath = standalone ? "/terms" : "/settings/terms";
@@ -102,7 +102,23 @@ export function PrivacyPolicyPage({ standalone = false }: PrivacyPolicyPageProps
 
         <section className="space-y-1.5">
           <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-            4. Funciones opcionales de Inteligencia Artificial
+            4. Métricas anónimas de concurrencia
+          </h3>
+          <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+            Para conocer cuántos estudiantes usan la aplicación simultáneamente y por día sin
+            identificar a nadie, nuestro proxy calcula en tránsito un identificador efímero e
+            irreversible (<strong>HMAC-SHA256</strong> con un secreto del servidor y una ventana de
+            tiempo) a partir de solicitudes autenticadas exitosas. Este identificador no contiene tu
+            token ni se vincula a tu <code>user_id</code> de Módulo 7, cambia automáticamente al
+            finalizar cada ventana (<strong>15 minutos</strong> y <strong>1 día</strong> en hora de
+            Venezuela) y se elimina al cierre de la ventana para conservar únicamente el número
+            total agregado.
+          </p>
+        </section>
+
+        <section className="space-y-1.5">
+          <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+            5. Funciones opcionales de Inteligencia Artificial
           </h3>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
             Si configuras un proveedor de IA en Ajustes con tu propia clave de API, las solicitudes
@@ -113,7 +129,7 @@ export function PrivacyPolicyPage({ standalone = false }: PrivacyPolicyPageProps
 
         <section className="space-y-1.5">
           <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-            5. Eliminación y control de tus datos
+            6. Eliminación y control de tus datos
           </h3>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
             Puedes borrar tus datos locales cerrando sesión o limpiando el almacenamiento del

@@ -6,7 +6,7 @@ interface TermsOfServicePageProps {
   standalone?: boolean;
 }
 
-const LAST_UPDATED = "5 de diciembre de 2026";
+const LAST_UPDATED = "27 de diciembre de 2026";
 
 export function TermsOfServicePage({ standalone = false }: TermsOfServicePageProps) {
   const privacyPath = standalone ? "/privacy" : "/settings/privacy-policy";
@@ -48,7 +48,20 @@ export function TermsOfServicePage({ standalone = false }: TermsOfServicePagePro
 
         <section className="space-y-1.5">
           <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-            3. Disponibilidad y limitación de responsabilidad
+            3. Métricas anónimas de uso y disponibilidad
+          </h3>
+          <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+            Con el único fin de estimar la concurrencia y el uso agregado del servicio, el proxy
+            puede contabilizar sesiones activas de forma anónima mediante hashes efímeros
+            irreversibles (HMAC-SHA256 con clave secreta por ventana temporal), sin almacenar tu
+            token ni vincularlo a tu identidad de Módulo 7. Los detalles completos se encuentran en
+            la Política de Privacidad.
+          </p>
+        </section>
+
+        <section className="space-y-1.5">
+          <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+            4. Disponibilidad y limitación de responsabilidad
           </h3>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
             La aplicación se ofrece &ldquo;tal cual&rdquo; (&ldquo;as is&rdquo;), sin garantías de
@@ -60,7 +73,7 @@ export function TermsOfServicePage({ standalone = false }: TermsOfServicePagePro
 
         <section className="space-y-1.5">
           <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-            4. Modificaciones y contacto
+            5. Modificaciones y contacto
           </h3>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
             Podemos actualizar estas Condiciones de Servicio cuando incorporemos nuevas funciones o
