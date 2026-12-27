@@ -29,6 +29,7 @@ import {
 import {
   addGraderIntegration,
   countIntegrationFiles,
+  getGraderSyncConfig,
   getReadyGraderIntegrations,
   GRADER_FILE_KINDS,
   GRADER_FILE_SPECS,
@@ -460,7 +461,7 @@ export function GraderSettingsPage() {
       return;
     }
     const shouldContinue = await runCoursesSync();
-    if (!shouldContinue) {
+    if (!shouldContinue || !getGraderSyncConfig().syncEvaluationsEnabled) {
       return;
     }
     await runEvaluationsSync();

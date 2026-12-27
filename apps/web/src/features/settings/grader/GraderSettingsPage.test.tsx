@@ -210,7 +210,7 @@ describe("Grader settings page with multi-integration 3-file grouping", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("runs courses sync first and then evaluations sync when clicking the single sync button", async () => {
+  it("respects the evaluations toggle when clicking the single sync button", async () => {
     vi.stubEnv("VITE_GOOGLE_API_KEY", "AIzaMockPickerKey");
     vi.stubEnv("VITE_GOOGLE_APP_ID", "681385455763");
     installActiveGoogleSession();
@@ -266,9 +266,24 @@ describe("Grader settings page with multi-integration 3-file grouping", () => {
     });
     callOrder.length = 0;
 
+    // With evaluations sync disabled, clicking "Sincronizar ahora" should only sync courses
     await user.click(await screen.findByRole("button", { name: "Sincronizar ahora" }));
     await waitFor(() => {
+      expect(coursesSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(evaluationsSpy).not.toHaveBeenCalled();
+    expect(callOrder).toEqual(["courses"]);
+
+    // Enabling evaluations sync runs evaluations sync; then clicking "Sincronizar ahora" syncs courses then evaluations
+    await user.click(screen.getByRole("switch", { name: "Sincronizar evaluaciones" }));
+    await waitFor(() => {
       expect(evaluationsSpy).toHaveBeenCalledTimes(1);
+    });
+    callOrder.length = 0;
+
+    await user.click(await screen.findByRole("button", { name: "Sincronizar ahora" }));
+    await waitFor(() => {
+      expect(evaluationsSpy).toHaveBeenCalledTimes(2);
     });
     expect(callOrder).toEqual(["courses", "evaluations"]);
   });
