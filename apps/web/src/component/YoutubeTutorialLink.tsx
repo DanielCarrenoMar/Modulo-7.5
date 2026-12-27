@@ -38,7 +38,7 @@ export function YoutubeTutorialLink({
       <span className="flex items-center gap-2">
         <YoutubeLogo
           size={18}
-          weight="fill"
+          weight="regular"
           className="shrink-0 text-[#FF0000]"
           aria-hidden="true"
         />

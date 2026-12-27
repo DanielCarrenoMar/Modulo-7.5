@@ -154,7 +154,7 @@ export function CourseAbsencesModal({
           </div>
         ) : (
           <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
-            <WarningCircle weight="bold" aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+            <WarningCircle weight="fill" aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="space-y-1">
               <p className="leading-relaxed">
                 Esta materia no tiene bloques en tu horario local. Importa tu horario para calcular

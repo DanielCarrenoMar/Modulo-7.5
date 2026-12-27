@@ -193,7 +193,7 @@ export function SearchPage() {
               Búsqueda general
             </label>
             <MagnifyingGlass
-              weight="bold"
+              weight="fill"
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]"
             />
@@ -310,7 +310,7 @@ export function SearchPage() {
             className="flex items-center gap-2.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] px-3.5 py-3 text-sm text-[var(--text-secondary)]"
           >
             <CircleNotch
-              weight="bold"
+              weight="fill"
               aria-hidden="true"
               className="h-4 w-4 shrink-0 animate-spin text-[var(--brand-secondary)]"
             />

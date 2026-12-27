@@ -186,7 +186,7 @@ export function PullToRefresh({ onRefresh, disabled = false, children }: PullToR
             <>
               <ArrowsClockwise
                 className="h-4 w-4 animate-spin text-[var(--brand-primary)]"
-                weight="bold"
+                weight="fill"
                 aria-hidden="true"
               />
               <output aria-live="polite">{statusLabel}</output>
@@ -197,7 +197,7 @@ export function PullToRefresh({ onRefresh, disabled = false, children }: PullToR
                 className={`h-4 w-4 transition-transform duration-150 ${
                   readyToRefresh ? "rotate-180 text-[var(--brand-primary)]" : ""
                 }`}
-                weight="bold"
+                weight="fill"
                 aria-hidden="true"
               />
               <span>{statusLabel}</span>

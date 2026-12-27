@@ -1236,7 +1236,7 @@ export function DocumentFileViewer({
             >
               <FrameCorners
                 size={18}
-                weight={exerciseCaptureEnabled ? "fill" : "regular"}
+                weight={exerciseCaptureEnabled ? "bold" : "regular"}
                 aria-hidden="true"
               />
             </button>,

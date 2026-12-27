@@ -101,7 +101,7 @@ export function AllCoursesList({ token, customColors }: AllCoursesListProps) {
                       : "border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] hover:border-[var(--brand-secondary)] hover:text-[var(--brand-secondary)]"
                   }`}
                 >
-                  <Star size={18} weight={favorite ? "fill" : "regular"} aria-hidden="true" />
+                  <Star size={18} weight={favorite ? "bold" : "regular"} aria-hidden="true" />
                 </button>
               </div>
             </article>

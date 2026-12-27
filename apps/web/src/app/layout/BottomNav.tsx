@@ -91,7 +91,7 @@ export function BottomNav({
               <>
                 <span className="relative inline-flex shrink-0 items-center justify-center">
                   <IconComponent
-                    weight={isActive ? "fill" : "regular"}
+                    weight={isActive ? "bold" : "regular"}
                     aria-hidden="true"
                     className="h-6 w-6 shrink-0 transition-transform duration-200 lg:h-5 lg:w-5"
                   />
@@ -137,7 +137,7 @@ export function BottomNav({
             {({ isActive }) => (
               <>
                 <GearSix
-                  weight={isActive ? "fill" : "regular"}
+                  weight={isActive ? "bold" : "regular"}
                   aria-hidden="true"
                   className="h-5 w-5 shrink-0 transition-transform duration-200"
                 />

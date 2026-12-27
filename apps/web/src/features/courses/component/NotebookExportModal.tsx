@@ -227,7 +227,7 @@ export function NotebookExportModal({
             id="notebook-export-modal-title"
             className="flex items-center gap-2 text-base font-bold text-[var(--text-primary)]"
           >
-            <Notebook className="h-5 w-5 text-[var(--brand-primary)]" />
+            <Notebook weight="fill" className="h-5 w-5 text-[var(--brand-primary)]" />
             Crear cuaderno en Notebook
           </h2>
           <button
@@ -265,7 +265,7 @@ export function NotebookExportModal({
 
         {allFiles.length > 0 ? (
           <div className="relative">
-            <MagnifyingGlass className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
+            <MagnifyingGlass weight="fill" className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
             <input
               type="search"
               aria-label="Buscar archivos"

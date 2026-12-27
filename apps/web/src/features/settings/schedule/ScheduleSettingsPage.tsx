@@ -57,18 +57,18 @@ export function ScheduleSettingsPage() {
                 {serverSyncEnabled ? (
                   pendingSync ? (
                     <>
-                      <CloudArrowUp weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
+                      <CloudArrowUp weight="fill" aria-hidden="true" className="h-3.5 w-3.5" />
                       <span>Pendiente</span>
                     </>
                   ) : (
                     <>
-                      <CloudCheck weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
+                      <CloudCheck weight="fill" aria-hidden="true" className="h-3.5 w-3.5" />
                       <span>Sincronizado</span>
                     </>
                   )
                 ) : (
                   <>
-                    <HardDrives weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
+                    <HardDrives weight="fill" aria-hidden="true" className="h-3.5 w-3.5" />
                     <span>Solo local</span>
                   </>
                 )}

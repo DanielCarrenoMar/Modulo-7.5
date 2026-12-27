@@ -177,6 +177,7 @@ export function ChatInfoPanel({
                   >
                     <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
                       <Calendar
+                        weight="fill"
                         aria-hidden="true"
                         className="h-4 w-4 text-[var(--brand-primary)]"
                       />

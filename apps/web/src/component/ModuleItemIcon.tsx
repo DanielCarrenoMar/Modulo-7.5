@@ -151,7 +151,7 @@ export function ModuleItemIcon({
     case "Page":
       return (
         <Article
-          weight="regular"
+          weight="fill"
           aria-hidden="true"
           data-testid="module-item-icon-Page"
           className={className}
@@ -161,7 +161,7 @@ export function ModuleItemIcon({
     case "Assignment":
       return (
         <NotePencil
-          weight="regular"
+          weight="fill"
           aria-hidden="true"
           data-testid="module-item-icon-Assignment"
           className={className}
@@ -173,7 +173,7 @@ export function ModuleItemIcon({
       const FileIconComponent = FILE_KIND_ICONS[kind];
       return (
         <FileIconComponent
-          weight="regular"
+          weight="fill"
           aria-hidden="true"
           data-testid="module-item-icon-File"
           data-file-kind={kind}
@@ -185,7 +185,7 @@ export function ModuleItemIcon({
     case "Quiz":
       return (
         <Exam
-          weight="regular"
+          weight="fill"
           aria-hidden="true"
           data-testid="module-item-icon-Quiz"
           className={className}
@@ -195,7 +195,7 @@ export function ModuleItemIcon({
     case "Discussion":
       return (
         <ChatCircleText
-          weight="regular"
+          weight="fill"
           aria-hidden="true"
           data-testid="module-item-icon-Discussion"
           className={className}
@@ -205,7 +205,7 @@ export function ModuleItemIcon({
     case "ExternalUrl":
       return (
         <LinkIcon
-          weight="regular"
+          weight="fill"
           aria-hidden="true"
           data-testid="module-item-icon-ExternalUrl"
           className={className}
@@ -215,7 +215,7 @@ export function ModuleItemIcon({
     case "ExternalTool":
       return (
         <ArrowSquareOut
-          weight="regular"
+          weight="fill"
           aria-hidden="true"
           data-testid="module-item-icon-ExternalTool"
           className={className}

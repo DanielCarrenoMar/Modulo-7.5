@@ -427,6 +427,7 @@ export function EmojiPicker({ onSelectEmoji }: EmojiPickerProps) {
         <div className="sticky top-0 z-10 bg-[var(--surface-card)] pt-2 pb-1.5">
           <div className="relative flex items-center">
             <MagnifyingGlass
+              weight="fill"
               aria-hidden="true"
               className="pointer-events-none absolute left-3 h-4 w-4 text-[var(--text-secondary)]"
             />

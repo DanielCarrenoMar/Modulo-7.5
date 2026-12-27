@@ -89,7 +89,7 @@ export function SchedulePdfImportPanel({
         }`}
       >
         <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]">
-          <FilePdf weight="duotone" aria-hidden="true" className="h-7 w-7" />
+          <FilePdf weight="fill" aria-hidden="true" className="h-7 w-7" />
         </div>
 
         <div className="space-y-1">

@@ -402,7 +402,7 @@ export function SettingsPage() {
         />
         <SettingsNavRow
           to="/settings/grader"
-          customIcon={<GraderLogo className="h-6 w-6" />}
+          customIcon={<GraderLogo className="h-6 w-6" variant="outline" />}
           iconColorClassName="bg-[#8B23CC]"
           title="Grader"
           subtitle={graderSubtitle}

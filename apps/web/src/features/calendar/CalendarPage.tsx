@@ -358,7 +358,7 @@ export function CalendarPage() {
                   {selectedDayEvents.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-10 text-center">
                       <CalendarBlank
-                        weight="regular"
+                        weight="fill"
                         aria-hidden="true"
                         className="h-14 w-14 text-[var(--text-secondary)]/40"
                       />
@@ -375,7 +375,7 @@ export function CalendarPage() {
                   <p className="text-sm font-semibold text-[var(--text-secondary)]">Hoy</p>
                   <div className="flex flex-col items-center justify-center py-10 text-center">
                     <CalendarBlank
-                      weight="regular"
+                      weight="fill"
                       aria-hidden="true"
                       className="h-14 w-14 text-[var(--text-secondary)]/40"
                     />
@@ -413,7 +413,7 @@ export function CalendarPage() {
                 activeWeekEvents.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-10 text-center">
                     <CalendarBlank
-                      weight="regular"
+                      weight="fill"
                       aria-hidden="true"
                       className="h-14 w-14 text-[var(--text-secondary)]/40"
                     />

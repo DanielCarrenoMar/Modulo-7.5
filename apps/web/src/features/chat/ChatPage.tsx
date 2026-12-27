@@ -897,7 +897,7 @@ export function ChatPage() {
         <ChatTeardropDots
           aria-hidden="true"
           className="mx-auto h-10 w-10 text-[var(--brand-primary)]"
-          weight="duotone"
+          weight="fill"
         />
         <p className="text-sm font-bold text-[var(--text-primary)]">Selecciona un chat</p>
         <p className="text-xs text-[var(--text-secondary)]">

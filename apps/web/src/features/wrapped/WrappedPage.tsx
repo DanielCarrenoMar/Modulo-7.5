@@ -627,9 +627,9 @@ export function WrappedPage() {
                 className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
               >
                 {isPaused ? (
-                  <Play weight="fill" aria-hidden="true" className="h-3.5 w-3.5" />
+                  <Play weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
                 ) : (
-                  <Pause weight="fill" aria-hidden="true" className="h-3.5 w-3.5" />
+                  <Pause weight="bold" aria-hidden="true" className="h-3.5 w-3.5" />
                 )}
               </button>
             ) : null}

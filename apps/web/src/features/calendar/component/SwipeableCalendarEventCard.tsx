@@ -232,7 +232,7 @@ export function SwipeableCalendarEventCard({
                     <span
                       className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs leading-none font-semibold ${countdownToneClass}`}
                     >
-                      <Timer weight="bold" aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      <Timer weight="fill" aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                       <span>{daysRemainingLabel}</span>
                     </span>
                   ) : null}
@@ -247,7 +247,7 @@ export function SwipeableCalendarEventCard({
                 <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-[11px] text-[var(--text-secondary)] sm:gap-2 sm:text-xs">
                   <span className="inline-flex shrink-0 items-center gap-1 font-medium whitespace-nowrap sm:gap-1.5">
                     <CalendarBlank
-                      weight="regular"
+                      weight="fill"
                       aria-hidden="true"
                       className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4"
                     />
@@ -261,7 +261,7 @@ export function SwipeableCalendarEventCard({
                       </span>
                       <span className="inline-flex min-w-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text-primary)_11%,var(--surface-card))] px-2.5 py-1.5 leading-none font-medium text-[var(--text-primary)] sm:gap-1.5 sm:px-3">
                         <Paperclip
-                          weight="bold"
+                          weight="fill"
                           aria-hidden="true"
                           className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]"
                         />
@@ -277,7 +277,7 @@ export function SwipeableCalendarEventCard({
                       </span>
                       <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--text-primary)_11%,var(--surface-card))] px-2.5 py-1.5 leading-none font-medium text-[var(--text-primary)] sm:px-3">
                         <Percent
-                          weight="bold"
+                          weight="fill"
                           aria-hidden="true"
                           className="h-3 w-3 shrink-0 text-[var(--text-secondary)]"
                         />

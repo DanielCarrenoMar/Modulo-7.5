@@ -297,7 +297,7 @@ export function PersonDetailPage() {
                         className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
                         style={{ backgroundColor: accentColor }}
                       >
-                        <BookOpen weight="fill" className="h-4.5 w-4.5" />
+                        <BookOpen weight="regular" className="h-4.5 w-4.5" />
                       </span>
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-[var(--text-primary)]">

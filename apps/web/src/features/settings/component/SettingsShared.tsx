@@ -53,7 +53,7 @@ export function SettingsIconBadge({
       aria-hidden="true"
       className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-xs ${colorClassName}`}
     >
-      {customIcon ?? (IconComponent ? <IconComponent weight="fill" className="h-5 w-5" /> : null)}
+      {customIcon ?? (IconComponent ? <IconComponent weight="regular" className="h-5 w-5" /> : null)}
     </span>
   );
 }
