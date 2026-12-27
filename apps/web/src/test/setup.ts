@@ -164,6 +164,10 @@ vi.mock("@phosphor-icons/react", () => {
   }
   return exportsMap;
 });
+import {
+  initCalendarSyncSubscribers,
+  resetCalendarSyncSubscribersForTests,
+} from "../app/calendarSyncSubscribers.ts";
 import { resetInitialStartTabRedirect } from "../app/router.tsx";
 import { resetCanvasRequestScheduler } from "../lib/canvas/requestScheduler.ts";
 import { clearActiveDatabaseForTests } from "../lib/sync/db.ts";
@@ -178,6 +182,7 @@ import {
 import { mswServer } from "./msw.ts";
 
 installMatchMediaMock();
+initCalendarSyncSubscribers();
 
 if (typeof Element !== "undefined") {
   if (!Element.prototype.setPointerCapture) {
@@ -200,6 +205,7 @@ afterEach(async () => {
   clearToasts();
   resetCanvasRequestScheduler();
   resetInitialStartTabRedirect();
+  resetCalendarSyncSubscribersForTests();
   mswServer.resetHandlers();
   localStorage.clear();
   await clearActiveDatabaseForTests();

@@ -1,7 +1,10 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { initCalendarSyncSubscribers } from "./app/calendarSyncSubscribers.ts";
 import { tryRecoverFromChunkError } from "./lib/platform/chunkRecovery.ts";
 import "./styles/app.css";
+
+initCalendarSyncSubscribers();
 
 window.addEventListener("vite:preloadError", (event) => {
   event.preventDefault();

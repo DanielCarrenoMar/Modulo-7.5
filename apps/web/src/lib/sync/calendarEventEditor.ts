@@ -4,8 +4,7 @@ import {
   type CustomCalendarEvent,
 } from "@modulo7/shared";
 import { getStoredPat } from "../auth/canvasSession.ts";
-import { getGraderSyncConfig } from "../external/grader/graderService.ts";
-import { syncEvaluationsToGrader } from "../external/grader/graderSyncService.ts";
+import type { CalendarEventsBus } from "./calendarEventsBus.ts";
 import { saveCustomCalendarEvents } from "./calendarSyncService.ts";
 import { localCalendarRepository } from "./localCalendarRepository.ts";
 
@@ -24,7 +23,7 @@ export interface ApplyCustomCalendarEventEditsOptions {
   courseColors?: Readonly<Record<number, string>>;
   shouldSyncWithServer?: boolean;
   currentCourses?: readonly CanvasCourse[];
-  syncToGrader?: boolean;
+  bus?: CalendarEventsBus;
   nowMillis?: number;
 }
 
@@ -59,8 +58,8 @@ function buildNextUpdatedAtIso(
  *
  * Guarantees:
  * - Always generates a fresh monotonic `updatedAt` timestamp centrally.
- * - Persists optimistically to IndexedDB, React Query, and Worker sync.
- * - Propagates stamped active edits to Grader when evaluation sync is enabled.
+ * - Persists optimistically to IndexedDB and React Query.
+ * - Publishes the update through `calendarEventsBus` so remote storage and Grader sync independently.
  */
 export async function applyCustomCalendarEventEdits({
   events = [],
@@ -70,7 +69,7 @@ export async function applyCustomCalendarEventEdits({
   courseColors,
   shouldSyncWithServer = true,
   currentCourses,
-  syncToGrader = true,
+  bus,
   nowMillis = Date.now(),
 }: ApplyCustomCalendarEventEditsOptions): Promise<ApplyCustomCalendarEventEditsResult> {
   if (events.length === 0 && tombstones.length === 0) {
@@ -111,17 +110,10 @@ export async function applyCustomCalendarEventEdits({
     events: combinedPayload,
     token: resolvedToken,
     ...(courseColors ? { courseColors } : {}),
+    ...(currentCourses ? { currentCourses } : {}),
+    ...(bus ? { bus } : {}),
     shouldSyncWithServer,
   });
-
-  if (syncToGrader && savedEvents.length > 0 && getGraderSyncConfig().syncEvaluationsEnabled) {
-    void syncEvaluationsToGrader({
-      events: savedEvents,
-      ...(currentCourses ? { currentCourses } : {}),
-    }).catch(() => {
-      // Best-effort background sync to Grader.
-    });
-  }
 
   return {
     savedEvents,
@@ -164,7 +156,6 @@ export async function softDeleteCustomCalendarEvents(
   const result = await applyCustomCalendarEventEdits({
     ...options,
     tombstones,
-    syncToGrader: false,
   });
   return result.savedTombstones;
 }

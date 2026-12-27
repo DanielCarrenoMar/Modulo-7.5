@@ -46,8 +46,6 @@ import {
 } from "../../lib/sync/calendarSyncService.ts";
 import { driveRepository } from "../../lib/external/drive/driveRepository.ts";
 import { useGoogleDriveDuplicationEnabled } from "../../lib/external/drive/driveService.ts";
-import { getGraderSyncConfig } from "../../lib/external/grader/graderService.ts";
-import { syncEvaluationsToGrader } from "../../lib/external/grader/graderSyncService.ts";
 import { syncFavoriteCoursesOffline } from "../../lib/sync/offlineSync.ts";
 import {
   cancelInFlightAutoOfflineSync,
@@ -155,11 +153,6 @@ export function AppShell() {
       if (!cancelled) {
         setDeletedCalendarEventUidsCache(deletedEventUids);
         setCustomCalendarEventsCache(customEvents);
-        if (getGraderSyncConfig().syncEvaluationsEnabled) {
-          void syncEvaluationsToGrader().catch(() => {
-            // Best-effort background sync with Grader.
-          });
-        }
       }
     });
     void syncScheduleWithWorker(token).then((snapshot) => {

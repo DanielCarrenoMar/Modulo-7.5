@@ -11,10 +11,17 @@ import {
   type SkippedOverWeightEvaluation,
 } from "@modulo7/shared";
 import { googleSession } from "../../auth/googleSession.ts";
+import { getNavigatorOnline } from "../../platform/connectivity.ts";
+import {
+  calendarEventsBus,
+  type CalendarEventsBus,
+  type CalendarEventsSubscriber,
+} from "../../sync/calendarEventsBus.ts";
 import { getStoredFavoriteCourses } from "../../sync/db.ts";
 import { localCalendarRepository } from "../../sync/localCalendarRepository.ts";
 import { readGraderJsonFile, writeGraderJsonFile } from "./graderDriveClient.ts";
 import {
+  getGraderSyncConfig,
   getReadyGraderIntegrations,
   updateGraderSyncConfig,
   type GraderVariant,
@@ -235,4 +242,61 @@ async function executeSyncEvaluationsToGrader(
   }
 
   return summary;
+}
+
+export interface GraderCalendarSyncSubscriberOptions {
+  bus?: CalendarEventsBus;
+  syncEvaluations?: (
+    options?: SyncEvaluationsToGraderOptions,
+  ) => Promise<GraderEvaluationsSyncSummary>;
+  isEnabled?: () => boolean;
+  isOnline?: () => boolean;
+}
+
+/**
+ * Creates a calendar events bus subscriber that propagates active local upserts
+ * and remote sync reconciliations to Grader in the background.
+ * Deletions and wipes are intentionally ignored (Grader never deletes evaluations).
+ */
+export function createGraderCalendarSyncSubscriber(
+  options: GraderCalendarSyncSubscriberOptions = {},
+): CalendarEventsSubscriber {
+  const syncEvaluations = options.syncEvaluations ?? syncEvaluationsToGrader;
+  const isEnabled = options.isEnabled ?? (() => getGraderSyncConfig().syncEvaluationsEnabled);
+  const isOnline = options.isOnline ?? getNavigatorOnline;
+
+  return (event) => {
+    if (!isEnabled()) {
+      return;
+    }
+
+    if (event.type === "upserted" && event.source === "local") {
+      if (event.activeEvents.length === 0 || !isOnline()) {
+        return;
+      }
+      void syncEvaluations({
+        events: event.activeEvents,
+        ...(event.currentCourses ? { currentCourses: event.currentCourses } : {}),
+      }).catch(() => {
+        // Best-effort background sync to Grader.
+      });
+      return;
+    }
+
+    if (event.type === "synced") {
+      if (!isOnline()) {
+        return;
+      }
+      void syncEvaluations().catch(() => {
+        // Best-effort background sync to Grader.
+      });
+    }
+  };
+}
+
+export function registerGraderCalendarSyncSubscriber(
+  options: GraderCalendarSyncSubscriberOptions = {},
+): () => void {
+  const bus = options.bus ?? calendarEventsBus;
+  return bus.subscribe(createGraderCalendarSyncSubscriber(options));
 }
