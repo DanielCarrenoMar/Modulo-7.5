@@ -1,4 +1,5 @@
 import {
+  findDuplicateExtractedEventTombstones,
   formatCustomEventUid,
   isActiveCustomEvent,
   mergeCustomCalendarEvents,
@@ -166,9 +167,17 @@ async function runSyncCalendarEventsWithWorker(
     getPendingUpdatedCustomEventIds(),
   ]);
   const localDeleted = localSnapshot.deletedEventUids;
-  const localAllCustomEvents = localSnapshot.customEvents;
-  const localActiveCustomEvents = localAllCustomEvents.filter(isActiveCustomEvent);
+  let localAllCustomEvents = localSnapshot.customEvents;
+  let localActiveCustomEvents = localAllCustomEvents.filter(isActiveCustomEvent);
   if (!token || !getNavigatorOnline()) {
+    const localDuplicateTombstones = findDuplicateExtractedEventTombstones(localAllCustomEvents);
+    if (localDuplicateTombstones.length > 0) {
+      const dedupedSnapshot = await localRepository.saveChanges({
+        customEvents: localDuplicateTombstones,
+      });
+      localAllCustomEvents = dedupedSnapshot.customEvents;
+      localActiveCustomEvents = localAllCustomEvents.filter(isActiveCustomEvent);
+    }
     return {
       deletedEventUids: localDeleted,
       customEvents: localActiveCustomEvents,
@@ -213,6 +222,14 @@ async function runSyncCalendarEventsWithWorker(
 
     const remote = await remoteRepository.getSnapshot();
     if (!remote.synced) {
+      const localDuplicateTombstones = findDuplicateExtractedEventTombstones(localAllCustomEvents);
+      if (localDuplicateTombstones.length > 0) {
+        const dedupedSnapshot = await localRepository.saveChanges({
+          customEvents: localDuplicateTombstones,
+        });
+        localAllCustomEvents = dedupedSnapshot.customEvents;
+        localActiveCustomEvents = localAllCustomEvents.filter(isActiveCustomEvent);
+      }
       result = {
         deletedEventUids: localDeleted,
         customEvents: localActiveCustomEvents,
@@ -237,26 +254,43 @@ async function runSyncCalendarEventsWithWorker(
 
       setStoredServerSyncEnabled(true);
       const remoteDeleted = remote.deletedEventUids;
+      const allRemoteCustomIds = new Set(remote.customEvents.map((event) => event.id));
       const remoteCustomEvents = remote.customEvents.filter(
         (event) =>
           !remainingPendingDeletedCustomIds.has(event.id) &&
           !remainingPendingUpdatedCustomIds.has(event.id),
       );
 
-      const mergedLocalSnapshot = await localRepository.saveChanges({
+      let mergedLocalSnapshot = await localRepository.saveChanges({
         deletedEventUids: remoteDeleted,
         customEvents: remoteCustomEvents,
       });
+      const duplicateTombstones = findDuplicateExtractedEventTombstones(
+        mergedLocalSnapshot.customEvents,
+      );
+      const duplicateTombstoneIds = new Set(duplicateTombstones.map((event) => event.id));
+      if (duplicateTombstones.length > 0) {
+        mergedLocalSnapshot = await localRepository.saveChanges({
+          customEvents: duplicateTombstones,
+        });
+      }
       const mergedDeleted = mergedLocalSnapshot.deletedEventUids;
       const mergedActiveCustomEvents = mergedLocalSnapshot.customEvents.filter(isActiveCustomEvent);
 
       const remoteDeletedSet = new Set(remoteDeleted);
       const hasPendingLocalDeletions = localDeleted.some((uid) => !remoteDeletedSet.has(uid));
 
+      const effectiveLocalAllCustomEvents =
+        duplicateTombstones.length > 0
+          ? mergeCustomCalendarEvents(latestLocalAllCustomEvents, duplicateTombstones)
+          : latestLocalAllCustomEvents;
       const remoteCustomById = new Map(remoteCustomEvents.map((event) => [event.id, event]));
-      const customEventsToPush = latestLocalAllCustomEvents.filter((localEvent) => {
+      const customEventsToPush = effectiveLocalAllCustomEvents.filter((localEvent) => {
         if (remainingPendingDeletedCustomIds.has(localEvent.id)) {
           return false;
+        }
+        if (duplicateTombstoneIds.has(localEvent.id) && allRemoteCustomIds.has(localEvent.id)) {
+          return true;
         }
         const remoteEvent = remoteCustomById.get(localEvent.id);
         if (!remoteEvent) {
@@ -270,12 +304,12 @@ async function runSyncCalendarEventsWithWorker(
 
       if (hasPendingLocalDeletions || customEventsToPush.length > 0) {
         const mergedAllForPush = mergeCustomCalendarEvents(
-          latestLocalAllCustomEvents,
+          effectiveLocalAllCustomEvents,
           remoteCustomEvents,
         ).filter(
           (event) =>
             !remainingPendingDeletedCustomIds.has(event.id) &&
-            (isActiveCustomEvent(event) || remoteCustomById.has(event.id)),
+            (isActiveCustomEvent(event) || allRemoteCustomIds.has(event.id)),
         );
         const updated = await remoteRepository.saveChanges({
           ...(hasPendingLocalDeletions ? { deletedEventUids: mergedDeleted } : {}),

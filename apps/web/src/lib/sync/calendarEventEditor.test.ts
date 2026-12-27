@@ -1,6 +1,7 @@
 import type { CanvasCourse, CustomCalendarEvent, GraderExternalChangesFile } from "@modulo7/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  buildExtractedEventId,
   persistCourseExtractedEvents,
   resolveReusedExtractedEventIds,
 } from "../../features/ai/extractEvents/autoExtractService.ts";
@@ -504,5 +505,28 @@ describe("resolveReusedExtractedEventIds", () => {
     );
 
     expect(ids).toEqual(["303-file-1-1-quiz-1", "303-file-1-2-evaluacion-nueva"]);
+  });
+
+  it("generates stable title-independent extracted IDs across deterministic and AI-enriched titles", () => {
+    const deterministicId = buildExtractedEventId(
+      3496,
+      "file-363275",
+      "2027-01-07T14:00:00-04:00",
+      10,
+      "Tall2",
+    );
+    const aiEnrichedId = buildExtractedEventId(
+      3496,
+      "file-363275",
+      "2027-01-07",
+      10,
+      "Taller 2: Pronóstico y Regresión",
+    );
+
+    expect(deterministicId).toBe("3496-file-363275-2027-01-07-w10");
+    expect(aiEnrichedId).toBe(deterministicId);
+    expect(
+      buildExtractedEventId(3496, "file-363275", "2027-01-07", 2.5, "Pry0"),
+    ).toBe("3496-file-363275-2027-01-07-w2_5");
   });
 });

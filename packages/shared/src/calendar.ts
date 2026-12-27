@@ -633,6 +633,95 @@ export function mergeCustomCalendarEvents(
   return Array.from(merged.values());
 }
 
+function compareDuplicateExtractedEvents(
+  left: CustomCalendarEvent,
+  right: CustomCalendarEvent,
+): number {
+  const leftMs = getCustomEventTimestampMs(left);
+  const rightMs = getCustomEventTimestampMs(right);
+  if (leftMs !== null && rightMs === null) {
+    return 1;
+  }
+  if (leftMs === null && rightMs !== null) {
+    return -1;
+  }
+  if (leftMs !== null && rightMs !== null && leftMs !== rightMs) {
+    return leftMs - rightMs;
+  }
+  const leftDescLen = (left.description ?? "").trim().length;
+  const rightDescLen = (right.description ?? "").trim().length;
+  if (leftDescLen !== rightDescLen) {
+    return leftDescLen - rightDescLen;
+  }
+  const leftTitleLen = left.title.trim().length;
+  const rightTitleLen = right.title.trim().length;
+  if (leftTitleLen !== rightTitleLen) {
+    return leftTitleLen - rightTitleLen;
+  }
+  return right.id.localeCompare(left.id);
+}
+
+/**
+ * Finds active extracted custom events that represent the same evaluation from the same
+ * `(courseId, fileOrigin, dateKey, weightPercent)` under different IDs (e.g. legacy title-slug
+ * ID vs AI-enriched ID) and returns monotonic soft-delete tombstones for the losing duplicates.
+ */
+export function findDuplicateExtractedEventTombstones(
+  events: readonly CustomCalendarEvent[],
+  nowMillis: number = Date.now(),
+): CustomCalendarEvent[] {
+  const groups = new Map<string, CustomCalendarEvent[]>();
+
+  for (const event of events) {
+    if (!isActiveCustomEvent(event)) {
+      continue;
+    }
+    if (typeof event.courseId !== "number" || !Number.isInteger(event.courseId) || event.courseId <= 0) {
+      continue;
+    }
+    const fileOrigin = typeof event.fileOrigin === "string" ? event.fileOrigin.trim() : "";
+    if (!fileOrigin) {
+      continue;
+    }
+    if (typeof event.weightPercent !== "number" || !Number.isFinite(event.weightPercent)) {
+      continue;
+    }
+    const dateKey = formatUtcMinus4DateInput(event.date);
+    if (!dateKey) {
+      continue;
+    }
+    const normalizedWeight = Number(event.weightPercent.toFixed(4));
+    const key = `${event.courseId}|${fileOrigin}|${dateKey}|${normalizedWeight}`;
+    const bucket = groups.get(key);
+    if (bucket) {
+      bucket.push(event);
+    } else {
+      groups.set(key, [event]);
+    }
+  }
+
+  const tombstones: CustomCalendarEvent[] = [];
+  for (const bucket of groups.values()) {
+    if (bucket.length <= 1) {
+      continue;
+    }
+    const sorted = [...bucket].sort((left, right) => compareDuplicateExtractedEvents(right, left));
+    for (let index = 1; index < sorted.length; index += 1) {
+      const duplicate = sorted[index]!;
+      const existingMs = getCustomEventTimestampMs(duplicate);
+      const nextMs = existingMs !== null && existingMs >= nowMillis ? existingMs + 1 : nowMillis;
+      const deletedAt = (Reflect.construct(Date, [nextMs]) as Date).toISOString();
+      tombstones.push({
+        ...duplicate,
+        updatedAt: deletedAt,
+        deletedAt,
+      });
+    }
+  }
+
+  return tombstones;
+}
+
 export function customEventsToCalendarEvents(
   customEvents: readonly CustomCalendarEvent[],
   options?: CustomEventsToCalendarEventsOptions,

@@ -3,7 +3,10 @@ import { ArrowsClockwise, CalendarCheck, X } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BottomSheetDialog } from "../../../component/BottomSheetDialog.tsx";
 import { Button } from "../../../component/Button.tsx";
+import { getStoredPat } from "../../../lib/auth/canvasSession.ts";
 import { useAiProviderConfig } from "../../../lib/domain/aiConfig.ts";
+import { getNavigatorOnline } from "../../../lib/platform/connectivity.ts";
+import { syncCalendarEventsWithWorker } from "../../../lib/sync/calendarSync.ts";
 import { useHeaderActivity } from "../../../lib/ui/headerActivity/headerActivityStore.ts";
 import { useOfflineSyncEnabled } from "../../../lib/ui/preferences/preferencesStore.ts";
 import { toast } from "../../../lib/ui/toast/toastStore.ts";
@@ -115,6 +118,19 @@ export function CalendarAiExtractorControl({
 
     void (async () => {
       setIsRescanningAll(true);
+
+      const pat = getStoredPat();
+      if (pat && getNavigatorOnline()) {
+        try {
+          await syncCalendarEventsWithWorker(pat);
+        } catch {
+          // Keep automatic extraction resilient if remote sync fails
+        }
+        if (cancelled) {
+          return;
+        }
+      }
+
       const currentAssociations = getCourseEvalAssociations();
       let updatedAnyCourse = false;
       const nextCandidatesMap: Record<number, EvaluationCandidate[]> = {};

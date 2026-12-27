@@ -24,7 +24,10 @@ import {
   getStoredFilesForCourses,
   getStoredPagesForCourses,
 } from "../../../lib/sync/db.ts";
-import { getStoredPushPreferences } from "../../../lib/ui/preferences/preferencesStore.ts";
+import {
+  getStoredPushPreferences,
+  getStoredServerSyncEnabled,
+} from "../../../lib/ui/preferences/preferencesStore.ts";
 import { extractPdfTextFromBlob } from "../readFiles/pdfText.ts";
 import { parseDateSignalToKey, rankEvaluationCandidates } from "./candidates.ts";
 import { extractEvaluationsWithOptionalAi, NO_FUTURE_EVALUATIONS_ERROR } from "./providers.ts";
@@ -60,15 +63,28 @@ function slugifyTitle(title: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-function buildExtractedEventId(
+function formatWeightForId(weightPercent: number | null | undefined): string {
+  if (typeof weightPercent !== "number" || !Number.isFinite(weightPercent)) {
+    return "";
+  }
+  const normalized = Number(weightPercent.toFixed(4)).toString().replace(".", "_");
+  return `-w${normalized}`;
+}
+
+export function buildExtractedEventId(
   courseId: number,
   fileOrigin: string,
-  index: number,
+  date: string,
+  weightPercent: number | null,
   title: string,
 ): string {
   const originSlug = slugifyTitle(fileOrigin).slice(0, 24) || "doc";
+  const dateKey = getNormalizedDateKey(date);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+    return `${courseId}-${originSlug}-${dateKey}${formatWeightForId(weightPercent)}`;
+  }
   const titleSlug = slugifyTitle(title).slice(0, 32) || "eval";
-  return `${courseId}-${originSlug}-${index + 1}-${titleSlug}`;
+  return `${courseId}-${originSlug}-${titleSlug}`;
 }
 
 export interface ExtractedEventIdCandidate {
@@ -296,7 +312,7 @@ export async function persistCourseExtractedEvents({
 
   const preparedEvents = evaluations
     .filter((item) => item.title.trim().length > 0 && item.date.trim().length > 0)
-    .map((item, index) => {
+    .map((item) => {
       const trimmedDate = item.date.trim();
       let resolvedDate = normalizeDateOnlyToUtcMinus4(trimmedDate);
       if (/^\d{4}-\d{2}-\d{2}$/.test(trimmedDate) && scheduleBlocks.length > 0) {
@@ -311,7 +327,13 @@ export async function persistCourseExtractedEvents({
       }
       const trimmedTitle = item.title.trim();
       return {
-        fallbackId: buildExtractedEventId(course.id, fileOrigin, index, trimmedTitle),
+        fallbackId: buildExtractedEventId(
+          course.id,
+          fileOrigin,
+          resolvedDate,
+          item.weightPercent,
+          trimmedTitle,
+        ),
         title: trimmedTitle,
         date: resolvedDate,
         weightPercent: item.weightPercent,
@@ -352,6 +374,7 @@ export async function persistCourseExtractedEvents({
   }
 
   const preferences = getStoredPushPreferences();
+  const shouldSyncWithServer = preferences.calendarFeedEnabled || getStoredServerSyncEnabled();
   const pat = getStoredPat();
   const { savedEvents } = await applyCustomCalendarEventEdits({
     events: nextEvents,
@@ -359,7 +382,7 @@ export async function persistCourseExtractedEvents({
     existingEvents: snapshot.customEvents,
     token: pat ?? "",
     courseColors: courseColorById,
-    shouldSyncWithServer: preferences.calendarFeedEnabled,
+    shouldSyncWithServer,
     currentCourses: [course],
   });
 
@@ -381,12 +404,13 @@ export async function removeExtractedEventsForCourseOrigin(
 
   if (tombstones.length > 0) {
     const preferences = getStoredPushPreferences();
+    const shouldSyncWithServer = preferences.calendarFeedEnabled || getStoredServerSyncEnabled();
     const pat = getStoredPat();
     await softDeleteCustomCalendarEvents(tombstones, {
       existingEvents: snapshot.customEvents,
       token: pat ?? "",
       courseColors: courseColorById,
-      shouldSyncWithServer: preferences.calendarFeedEnabled,
+      shouldSyncWithServer,
     });
   }
 

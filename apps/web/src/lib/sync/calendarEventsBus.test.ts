@@ -432,4 +432,67 @@ describe("calendarEventsBus", () => {
     });
     expect(remoteRepo.saveChanges).toHaveBeenCalledTimes(saveCallsBeforeSync);
   });
+
+  it("deduplicates legacy and AI-enriched extracted event duplicates during worker sync and pushes tombstones", async () => {
+    const bus = createCalendarEventsBus();
+    const localRepo = createFakeRepository();
+    const remoteRepo = createFakeRepository();
+
+    await localRepo.saveChanges({
+      customEvents: [
+        {
+          id: "4088-file-387034-1-proyecto-3-aprendizaje-por-refue",
+          courseId: 4088,
+          courseName: "Inteligencia Artificial",
+          title: "Proyecto 3: Aprendizaje por Refuerzo",
+          date: "2027-01-07T10:00:00-04:00",
+          weightPercent: 20,
+          description: "Semana 15: Desarrollo de un juego basado en Aprendizaje por Refuerzo.",
+          fileOrigin: "file-387034",
+          updatedAt: "2026-12-27T19:00:00.000Z",
+          deletedAt: null,
+        },
+      ],
+    });
+
+    await remoteRepo.saveChanges({
+      customEvents: [
+        {
+          id: "4088-file-387034-1-proyecto-3",
+          courseId: 4088,
+          courseName: "Inteligencia Artificial",
+          title: "Proyecto 3",
+          date: "2027-01-07T10:00:00-04:00",
+          weightPercent: 20,
+          description: "Semana 15",
+          fileOrigin: "file-387034",
+          updatedAt: "2026-12-27T18:00:00.000Z",
+          deletedAt: null,
+        },
+      ],
+    });
+
+    const result = await syncCalendarEventsWithWorker("pat-token", {
+      localRepository: localRepo,
+      remoteRepository: remoteRepo,
+      bus,
+    });
+
+    expect(result.customEvents).toHaveLength(1);
+    expect(result.customEvents[0]?.id).toBe(
+      "4088-file-387034-1-proyecto-3-aprendizaje-por-refue",
+    );
+
+    const remoteAfter = await remoteRepo.getSnapshot();
+    const tombstonedRemote = remoteAfter.customEvents.find(
+      (event) => event.id === "4088-file-387034-1-proyecto-3",
+    );
+    expect(tombstonedRemote?.deletedAt).toBeTruthy();
+
+    const localAfter = await localRepo.getSnapshot();
+    const tombstonedLocal = localAfter.customEvents.find(
+      (event) => event.id === "4088-file-387034-1-proyecto-3",
+    );
+    expect(tombstonedLocal?.deletedAt).toBeTruthy();
+  });
 });

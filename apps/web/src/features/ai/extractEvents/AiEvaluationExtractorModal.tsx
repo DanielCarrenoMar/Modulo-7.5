@@ -13,13 +13,19 @@ import { useState } from "react";
 import type { AiExtractionDocument, AiExtractionRequestOptions } from "./providers.ts";
 import { useScheduleData } from "../../schedule/scheduleService.ts";
 import { getStoredPat } from "../../../lib/auth/canvasSession.ts";
-import { getStoredPushPreferences } from "../../../lib/ui/preferences/preferencesStore.ts";
+import {
+  getStoredPushPreferences,
+  getStoredServerSyncEnabled,
+} from "../../../lib/ui/preferences/preferencesStore.ts";
 import {
   applyCustomCalendarEventEdits,
   type CustomCalendarEventDraft,
 } from "../../../lib/sync/calendarEventEditor.ts";
 import { localCalendarRepository } from "../../../lib/sync/localCalendarRepository.ts";
-import { resolveReusedExtractedEventIds } from "./autoExtractService.ts";
+import {
+  buildExtractedEventId,
+  resolveReusedExtractedEventIds,
+} from "./autoExtractService.ts";
 import { Card } from "../../../component/Card.tsx";
 import { FileItemRow } from "../../../component/FileItemRow.tsx";
 
@@ -248,15 +254,24 @@ export function AiEvaluationExtractorModal({
             .find((id) => id.length > 0) ?? null;
 
         result.evaluations.forEach((evaluation, index) => {
+          const resolvedOrigin = evaluation.fileOrigin ?? fallbackDocOrigin;
           nextDrafts.push({
-            id: buildEvaluationId(targetCourseId, index, evaluation.title),
+            id: resolvedOrigin
+              ? buildExtractedEventId(
+                  targetCourseId,
+                  resolvedOrigin,
+                  evaluation.date,
+                  evaluation.weightPercent,
+                  evaluation.title,
+                )
+              : buildEvaluationId(targetCourseId, index, evaluation.title),
             courseId: targetCourseId,
             courseName: targetCourseName,
             title: evaluation.title,
             date: evaluation.date,
             weightPercent: evaluation.weightPercent,
             notes: evaluation.notes ?? "",
-            fileOrigin: evaluation.fileOrigin ?? fallbackDocOrigin,
+            fileOrigin: resolvedOrigin,
           });
         });
       }
@@ -401,7 +416,7 @@ export function AiEvaluationExtractorModal({
         existingEvents: snapshot.customEvents,
         token: pat ?? "",
         courseColors: resolvedColorById,
-        shouldSyncWithServer: preferences.calendarFeedEnabled,
+        shouldSyncWithServer: preferences.calendarFeedEnabled || getStoredServerSyncEnabled(),
         ...(courses ? { currentCourses: courses } : {}),
       });
       onSaved?.(savedEvents);

@@ -24,6 +24,7 @@ import { setStoredPat } from "../../../lib/auth/canvasSession.ts";
 import {
   setStoredOfflineSyncEnabled,
   setStoredPushPreferences,
+  setStoredServerSyncEnabled,
 } from "../../../lib/ui/preferences/preferencesStore.ts";
 import { clearToasts } from "../../../lib/ui/toast/toastStore.ts";
 import { ToastViewport } from "../../../component/toast/ToastViewport.tsx";
@@ -165,7 +166,8 @@ describe("Step 2 & Step 4 — AI extraction modal flow, local calendar save, dir
       evaluations: [{ title: "Examen Final", date: "2026-06-20", weightPercent: 40 }],
     }));
 
-    // 1. Calendar feed sync DISABLED -> should NOT call PUT /calendar/events
+    // 1. Calendar feed sync AND server sync DISABLED -> should NOT call PUT /calendar/events
+    setStoredServerSyncEnabled(false);
     setStoredPushPreferences({
       gradeNotificationsEnabled: false,
       remindersEnabled: false,
@@ -1062,6 +1064,127 @@ T5 ÉTICA HACKER Y CTI.`,
       });
     } finally {
       rankSpy.mockRestore();
+      clearCourseEvalAssociations();
+      clearAiProviderConfig();
+    }
+  });
+
+  it("waits for remote calendar sync before automatic background extraction so existing remote event IDs are reused without duplicates", async () => {
+    clearAiProviderConfig();
+    clearCourseEvalAssociations();
+    saveAiProviderConfig(sampleProviderConfig);
+    setStoredPat("pat-auto-sync-dedupe");
+    setStoredServerSyncEnabled(true);
+
+    const remoteLegacyEvent: CustomCalendarEvent = {
+      id: "808-file-remote-legacy-1-tall2",
+      courseId: 808,
+      courseName: "Investigación de Operaciones",
+      title: "Tall2",
+      date: "2027-01-22T00:00:00-04:00",
+      weightPercent: 10,
+      description: "Semana 2",
+      fileOrigin: "file-remote-legacy",
+      updatedAt: "2026-12-26T10:00:00.000Z",
+      deletedAt: null,
+    };
+
+    const syncedBodies: unknown[] = [];
+    mswServer.use(
+      http.get("*/calendar/events", async () => {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        return HttpResponse.json({
+          ok: true,
+          synced: true,
+          deletedEventUids: [],
+          customEvents: [remoteLegacyEvent],
+          lastSeenActivityAt: null,
+        });
+      }),
+      http.put("*/calendar/events", async ({ request }) => {
+        const body = (await request.json()) as { customEvents?: CustomCalendarEvent[] };
+        syncedBodies.push(body);
+        return HttpResponse.json({
+          ok: true,
+          synced: true,
+          deletedEventUids: [],
+          customEvents: body.customEvents ?? [remoteLegacyEvent],
+        });
+      }),
+      http.post("https://api.openai.com/v1/chat/completions", () =>
+        HttpResponse.json({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify([
+                  {
+                    index: 0,
+                    title: "Taller 2: Pronóstico y Regresión",
+                    description: "Semana 2: Taller de pronóstico y regresión lineal.",
+                  },
+                ]),
+              },
+            },
+          ],
+        }),
+      ),
+    );
+
+    const rankSpy = vi.spyOn(candidatesLib, "rankEvaluationCandidates").mockResolvedValue([
+      {
+        id: "file-remote-legacy",
+        courseId: 808,
+        title: "Plan_808.pdf",
+        source: "pdf",
+        filename: "Plan_808.pdf",
+        textContent: `PLAN DE EVALUACION
+EVALUACIONES SUMATIVAS
+Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
+    02        10.00    2.00   22/01/2027   Tall2.
+SEMANA/COMPETENCIAS
+Semana 2
+T1 PRONÓSTICO Y REGRESIÓN.`,
+        downloaded: true,
+        priorityScore: 95,
+        detectedDates: ["22/01/2027"],
+        hasDateSignals: true,
+      },
+    ]);
+
+    try {
+      renderWithQueryClient(
+        <CalendarAiExtractorControl
+          courses={[
+            {
+              id: 808,
+              name: "Investigación de Operaciones",
+              course_code: "IO-808",
+              is_favorite: true,
+            },
+          ]}
+          courseColorById={{ 808: "#2A7F62" }}
+          onEvaluationsSaved={vi.fn<() => void>()}
+        />,
+      );
+
+      await waitFor(async () => {
+        const stored = await getStoredCustomEvents();
+        const matching = stored.filter(
+          (item) => item.courseId === 808 && item.fileOrigin === "file-remote-legacy",
+        );
+        expect(matching).toHaveLength(1);
+        expect(matching[0]?.id).toBe("808-file-remote-legacy-1-tall2");
+        expect(matching[0]?.title).toBe("Taller 2: Pronóstico y Regresión");
+      });
+
+      // Because serverSyncEnabled is true (even with calendarFeedEnabled false), the updated event syncs immediately
+      await waitFor(() => {
+        expect(syncedBodies.length).toBeGreaterThanOrEqual(1);
+      });
+    } finally {
+      rankSpy.mockRestore();
+      setStoredPat(null);
+      setStoredServerSyncEnabled(false);
       clearCourseEvalAssociations();
       clearAiProviderConfig();
     }

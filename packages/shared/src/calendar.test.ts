@@ -6,6 +6,7 @@ import {
   buildIcsDataUrl,
   customEventsToCalendarEvents,
   extractHtmlAttachments,
+  findDuplicateExtractedEventTombstones,
   formatCalendarAttachmentsLabel,
   formatCalendarCardDueDate,
   formatCalendarDaysRemaining,
@@ -489,5 +490,96 @@ describe("calendar deadlines, ICS generation, and Google Calendar links", () => 
 
     expect(events[0]?.attachments).toEqual({ total: 1, pdfCount: 1 });
     expect(events[0]?.description).not.toContain("&nbsp;");
+  });
+
+  it("finds monotonic soft-delete tombstones for duplicate active extracted events without touching manual or distinct events", () => {
+    const events: CustomCalendarEvent[] = [
+      {
+        id: "3496-file-363275-1-tall2",
+        courseId: 3496,
+        courseName: "Investigación de Operaciones.",
+        title: "Tall2 ultra waza",
+        date: "2027-01-07T14:00:00-04:00",
+        weightPercent: 10,
+        description: "Tall2",
+        fileOrigin: "file-363275",
+        updatedAt: "2026-12-27T18:00:00.000Z",
+        deletedAt: null,
+      },
+      {
+        id: "3496-file-363275-1-taller-2-pronostico-y-regresion",
+        courseId: 3496,
+        courseName: "Investigación de Operaciones.",
+        title: "Taller 2: Pronóstico y Regresión",
+        date: "2027-01-07T14:00:00-04:00",
+        weightPercent: 10,
+        description: "Taller 2 sobre Pronóstico y Regresión.",
+        fileOrigin: "file-363275",
+        updatedAt: "2026-12-27T17:00:00.000Z",
+        deletedAt: null,
+      },
+      // Tie in updatedAt -> richer description wins
+      {
+        id: "3625-file-386183-1-entrega-de-proyecto-de-pfi-revis",
+        courseId: 3625,
+        courseName: "Desarrollo de Software.",
+        title: "Entrega de Proyecto de PFI",
+        date: "2027-01-08T14:00:00-04:00",
+        weightPercent: 30,
+        description: "Semana 15",
+        fileOrigin: "file-386183",
+        updatedAt: "2026-12-27T16:00:00.000Z",
+        deletedAt: null,
+      },
+      {
+        id: "3625-file-386183-1-entrega-de-proyecto-pfi",
+        courseId: 3625,
+        courseName: "Desarrollo de Software.",
+        title: "Entrega de Proyecto PFI",
+        date: "2027-01-08T14:00:00-04:00",
+        weightPercent: 30,
+        description: "Semana 15: Entrega de Proyecto de PFI, revisión y entrega de notas.",
+        fileOrigin: "file-386183",
+        updatedAt: "2026-12-27T16:00:00.000Z",
+        deletedAt: null,
+      },
+      // Manual events on the same day should never be deduplicated
+      {
+        id: "manual-1",
+        courseId: 3625,
+        title: "Estudiar",
+        date: "2027-01-08T10:00:00-04:00",
+        weightPercent: 30,
+        fileOrigin: null,
+        updatedAt: "2026-12-27T16:00:00.000Z",
+        deletedAt: null,
+      },
+      {
+        id: "manual-2",
+        courseId: 3625,
+        title: "Repasar",
+        date: "2027-01-08T12:00:00-04:00",
+        weightPercent: 30,
+        fileOrigin: null,
+        updatedAt: "2026-12-27T16:05:00.000Z",
+        deletedAt: null,
+      },
+    ];
+
+    const nowMillis = Date.parse("2026-12-27T19:00:00.000Z");
+    const tombstones = findDuplicateExtractedEventTombstones(events, nowMillis);
+
+    expect(tombstones.map((t) => t.id)).toEqual([
+      "3496-file-363275-1-taller-2-pronostico-y-regresion",
+      "3625-file-386183-1-entrega-de-proyecto-de-pfi-revis",
+    ]);
+    for (const tombstone of tombstones) {
+      expect(tombstone.deletedAt).toBe("2026-12-27T19:00:00.000Z");
+      expect(tombstone.updatedAt).toBe("2026-12-27T19:00:00.000Z");
+    }
+
+    // Running again after merging tombstones is idempotent
+    const merged = mergeCustomCalendarEvents(events, tombstones);
+    expect(findDuplicateExtractedEventTombstones(merged, nowMillis + 1000)).toEqual([]);
   });
 });
