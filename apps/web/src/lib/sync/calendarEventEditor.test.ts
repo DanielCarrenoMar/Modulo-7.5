@@ -109,19 +109,17 @@ describe("calendarEventEditor central mutation system", () => {
     expect(deleted[0]?.deletedAt).toBe("2026-12-26T12:00:00.002Z");
   });
 
-  it("pushes UPDATE_GRADE to Grader with centrally generated updatedAt instead of letting Grader overwrite local edits", async () => {
+  it("keeps local edits without letting Grader overwrite them and without emitting UPDATE_GRADE", async () => {
     linkProdGrader();
 
-    const graderUpdatedMs = Date.parse("2026-12-26T11:00:00.000Z");
+    const graderUpdatedMs = Date.parse("2026-12-26T15:00:00.000Z");
     const editNowMs = Date.parse("2026-12-26T12:00:00.000Z");
 
-    const writtenPayloads: GraderExternalChangesFile[] = [];
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url =
         typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (init?.method === "PATCH") {
-        writtenPayloads.push(JSON.parse(String(init.body)) as GraderExternalChangesFile);
-        return new Response("{}", { status: 200 });
+        throw new Error("Should not PATCH existing Grader evaluation");
       }
       if (url.includes("prod-courses")) {
         return new Response(
@@ -140,8 +138,8 @@ describe("calendarEventEditor central mutation system", () => {
               {
                 syncId: "m7_eval_ev-1",
                 courseSyncId: "m7_course_101",
-                title: "Parcial Viejo",
-                description: "Desc vieja",
+                title: "Parcial Viejo en Grader",
+                description: "Desc en Grader",
                 weightingPercentage: 25,
                 updatedAtEpochMillis: graderUpdatedMs,
               },
@@ -161,7 +159,7 @@ describe("calendarEventEditor central mutation system", () => {
       );
     });
 
-    await applyCustomCalendarEventEdits({
+    const result = await applyCustomCalendarEventEdits({
       events: [
         {
           id: "ev-1",
@@ -179,21 +177,94 @@ describe("calendarEventEditor central mutation system", () => {
       nowMillis: editNowMs,
     });
 
+    expect(result.savedEvents[0]).toMatchObject({
+      id: "ev-1",
+      title: "Parcial Editado",
+      description: "Desc nueva",
+      updatedAt: "2026-12-26T12:00:00.000Z",
+    });
+
+    await vi.waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalled();
+    });
+    expect(fetchSpy.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
+
+    const snapshot = await localCalendarRepository.getSnapshot();
+    expect(snapshot.customEvents.find((event) => event.id === "ev-1")).toMatchObject({
+      title: "Parcial Editado",
+      description: "Desc nueva",
+    });
+  });
+
+  it("emits ADD_GRADE when editing a local event to add a valid weight not yet in Grader", async () => {
+    linkProdGrader();
+
+    const writtenPayloads: GraderExternalChangesFile[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (init?.method === "PATCH") {
+        writtenPayloads.push(JSON.parse(String(init.body)) as GraderExternalChangesFile);
+        return new Response("{}", { status: 200 });
+      }
+      if (url.includes("prod-courses")) {
+        return new Response(
+          JSON.stringify({
+            schemaVersion: 1,
+            items: [{ syncId: "m7_course_101", title: "Cálculo II", uc: 4 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("prod-grades")) {
+        return new Response(JSON.stringify({ schemaVersion: 1, items: [] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          schemaVersion: 1,
+          description: "desc",
+          operations: [],
+          processedOperations: [],
+        }),
+        { status: 200 },
+      );
+    });
+
+    await applyCustomCalendarEventEdits({
+      events: [
+        {
+          id: "ev-new-weight",
+          courseId: 101,
+          courseName: "Cálculo II",
+          title: "Quiz con Peso",
+          date: "2027-02-01T08:00:00-04:00",
+          weightPercent: 15,
+          description: "Desc nueva",
+          fileOrigin: "file-1",
+        },
+      ],
+      currentCourses: [{ id: 101, name: "Cálculo II", course_code: "CAL2" }],
+      shouldSyncWithServer: false,
+      nowMillis: Date.parse("2026-12-26T12:00:00.000Z"),
+    });
+
     await vi.waitFor(() => {
       expect(writtenPayloads).toHaveLength(1);
     });
 
     expect(writtenPayloads[0]?.operations).toHaveLength(1);
     expect(writtenPayloads[0]?.operations[0]).toMatchObject({
-      action: "UPDATE_GRADE",
-      syncId: "m7_eval_ev-1",
-      title: "Parcial Editado",
+      action: "ADD_GRADE",
+      syncId: "m7_eval_ev-new-weight",
+      courseSyncId: "m7_course_101",
+      title: "Quiz con Peso",
       description: "Desc nueva",
-      weightingPercentage: 25,
+      weightingPercentage: 15,
+      gradePercentage: null,
     });
   });
 
-  it("reuses existing event IDs when AI enriches titles/descriptions and updates a 100%-capped Grader course via UPDATE_GRADE", async () => {
+  it("reuses existing event IDs when AI enriches titles/descriptions and deduplicates against Grader without ADD_GRADE or UPDATE_GRADE", async () => {
     linkProdGrader();
 
     const course: CanvasCourse = {
@@ -219,7 +290,7 @@ describe("calendarEventEditor central mutation system", () => {
       updatedAtEpochMillis: number;
     }> = [];
 
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url =
         typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (init?.method === "PATCH") {
@@ -295,6 +366,7 @@ describe("calendarEventEditor central mutation system", () => {
       operations: [],
       processedOperations: [],
     };
+    const fetchCallsBeforeRescan = fetchSpy.mock.calls.length;
 
     // Step 2: Rescan with AI enrichment that changes both titles and descriptions.
     const enrichedEvents = await persistCourseExtractedEvents({
@@ -324,27 +396,11 @@ describe("calendarEventEditor central mutation system", () => {
     expect(snapshot.customEvents).toHaveLength(2);
     expect(snapshot.customEvents.every((event) => event.deletedAt === null)).toBe(true);
 
-    // Must push UPDATE_GRADE (not ADD_GRADE) to Grader even though course is already at 100%.
+    // Must deduplicate against grades.json: no duplicate ADD_GRADE and no UPDATE_GRADE.
     await vi.waitFor(() => {
-      expect(writtenPayloads).toHaveLength(2);
+      expect(fetchSpy.mock.calls.length).toBeGreaterThan(fetchCallsBeforeRescan);
     });
-    expect(writtenPayloads[1]?.operations).toHaveLength(2);
-    expect(writtenPayloads[1]?.operations).toEqual([
-      expect.objectContaining({
-        action: "UPDATE_GRADE",
-        syncId: `m7_eval_${initialEvents[0]!.id}`,
-        title: "Práctica 1: Ética Hacker y CTI",
-        description: "Semana 2: Análisis de amenazas e inteligencia cibernética.",
-        weightingPercentage: 40,
-      }),
-      expect.objectContaining({
-        action: "UPDATE_GRADE",
-        syncId: `m7_eval_${initialEvents[1]!.id}`,
-        title: "Proyecto Final: Auditoría de Red",
-        description: "Semana 10: Informe técnico y defensa.",
-        weightingPercentage: 60,
-      }),
-    ]);
+    expect(writtenPayloads).toHaveLength(1);
   });
 });
 

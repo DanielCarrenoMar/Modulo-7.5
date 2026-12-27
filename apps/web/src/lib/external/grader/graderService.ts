@@ -30,7 +30,7 @@ export const GRADER_FILE_SPECS: Readonly<Record<GraderFileKind, GraderFileSpec>>
     kind: "grades",
     label: "Evaluaciones",
     fileName: "grades.json",
-    description: "Lectura para deduplicar, actualizar y validar el tope de 100%.",
+    description: "Lectura para deduplicar evaluaciones existentes y validar el tope de 100%.",
   },
 };
 

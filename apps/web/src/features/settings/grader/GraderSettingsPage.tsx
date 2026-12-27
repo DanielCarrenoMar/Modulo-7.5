@@ -426,24 +426,12 @@ export function GraderSettingsPage() {
         toast.error(summary.errors[0]?.message ?? "Error al sincronizar evaluaciones con Grader.");
       }
       if (summary.integrationsSynced.length > 0) {
-        const parts: string[] = [];
         if (summary.createdCount > 0) {
-          parts.push(`${summary.createdCount} creada${summary.createdCount > 1 ? "s" : ""}`);
-        }
-        if (summary.updatedCount > 0) {
-          parts.push(
-            `${summary.updatedCount} actualizada${summary.updatedCount > 1 ? "s" : ""} en Grader`,
+          toast.info(
+            `Evaluaciones enviadas a Grader: ${summary.createdCount} nueva${summary.createdCount > 1 ? "s" : ""}.`,
           );
-        }
-        if (summary.pulledCount > 0) {
-          parts.push(
-            `${summary.pulledCount} actualizada${summary.pulledCount > 1 ? "s" : ""} desde Grader`,
-          );
-        }
-        if (parts.length > 0) {
-          toast.info(`Evaluaciones sincronizadas con Grader: ${parts.join(", ")}.`);
         } else {
-          toast.info("No hay cambios nuevos de evaluaciones con Grader.");
+          toast.info("Todas tus evaluaciones con porcentaje ya están sincronizadas en Grader.");
         }
       }
       if (summary.skippedOverWeightLimit.length > 0) {

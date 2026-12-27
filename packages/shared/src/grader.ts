@@ -1,4 +1,4 @@
-import { getCustomEventTimestampMs, isActiveCustomEvent } from "./calendar.ts";
+import { isActiveCustomEvent } from "./calendar.ts";
 import type { CanvasCourse } from "./types/canvas.ts";
 import type { CustomCalendarEvent } from "./types/domain.ts";
 
@@ -136,14 +136,6 @@ export function buildGraderEvaluationExternalId(eventId: string): string {
   return `${GRADER_EVALUATION_SYNC_ID_PREFIX}${eventId}`;
 }
 
-export function parseGraderEvaluationEventId(syncId: string | null | undefined): string | null {
-  if (typeof syncId !== "string" || !syncId.startsWith(GRADER_EVALUATION_SYNC_ID_PREFIX)) {
-    return null;
-  }
-  const eventId = syncId.slice(GRADER_EVALUATION_SYNC_ID_PREFIX.length);
-  return eventId.length > 0 ? eventId : null;
-}
-
 export function buildGraderOperationId(prefix: string, entitySyncId: string, nowMillis: number): string {
   return `${GRADER_SOURCE_APP}_${prefix}_${entitySyncId}_${nowMillis}`;
 }
@@ -177,33 +169,6 @@ function normalizeText(value: string | null | undefined): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function weightsEqual(a: number, b: number): boolean {
-  return Math.abs(a - b) <= GRADER_WEIGHT_EPSILON;
-}
-
-function normalizeEpochMillis(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
-}
-
-function collectPendingGradeOperationSyncIds(
-  pendingOperations: readonly GraderExternalChangeOperation[],
-): Set<string> {
-  const pendingIds = new Set<string>();
-  for (const op of pendingOperations) {
-    if (
-      op.action === "ADD_GRADE" ||
-      op.action === "UPDATE_GRADE" ||
-      op.action === "DELETE_GRADE"
-    ) {
-      const id = op.syncId ?? op.gradeSyncId;
-      if (id) {
-        pendingIds.add(id);
-      }
-    }
-  }
-  return pendingIds;
-}
-
 function collectKnownCourseSyncIds(
   existingCourses: readonly GraderBackupCourse[],
   pendingOperations: readonly GraderExternalChangeOperation[],
@@ -215,11 +180,14 @@ function collectKnownCourseSyncIds(
     }
   }
   for (const op of pendingOperations) {
+    const id = op.syncId ?? op.courseSyncId;
+    if (!id) {
+      continue;
+    }
     if (op.action === "ADD_COURSE") {
-      const id = op.syncId ?? op.courseSyncId;
-      if (id) {
-        known.add(id);
-      }
+      known.add(id);
+    } else if (op.action === "DELETE_COURSE") {
+      known.delete(id);
     }
   }
   return known;
@@ -286,8 +254,6 @@ export function planGraderCoursesSync({
 interface EffectiveGradeState {
   syncId: string;
   courseSyncId: string;
-  title: string;
-  description: string;
   weightingPercentage: number;
 }
 
@@ -303,8 +269,6 @@ function buildEffectiveGradesMap(
     bySyncId.set(grade.syncId, {
       syncId: grade.syncId,
       courseSyncId: grade.courseSyncId,
-      title: normalizeText(grade.title),
-      description: normalizeText(grade.description),
       weightingPercentage: grade.weightingPercentage,
     });
   }
@@ -318,8 +282,6 @@ function buildEffectiveGradesMap(
       bySyncId.set(syncId, {
         syncId,
         courseSyncId: op.courseSyncId,
-        title: normalizeText(op.title ?? op.gradeTitle),
-        description: normalizeText(op.description),
         weightingPercentage: op.weightingPercentage,
       });
     } else if (op.action === "UPDATE_GRADE") {
@@ -329,8 +291,6 @@ function buildEffectiveGradesMap(
       }
       bySyncId.set(syncId, {
         ...current,
-        title: op.title ? normalizeText(op.title) : current.title,
-        description: op.description !== undefined ? normalizeText(op.description) : current.description,
         weightingPercentage: isValidGraderWeight(op.weightingPercentage)
           ? op.weightingPercentage
           : current.weightingPercentage,
@@ -371,109 +331,10 @@ export interface PlanGraderEvaluationsSyncInput {
   nowMillis?: number;
 }
 
-export interface PlanGraderEvaluationsPullInput {
-  events: readonly CustomCalendarEvent[];
-  existingGraderGrades: readonly GraderBackupGrade[];
-  pendingExternalChanges: GraderExternalChangesFile | null | undefined;
-}
-
-export interface PlanGraderEvaluationsPullResult {
-  evaluationsToPull: CustomCalendarEvent[];
-}
-
-export function planGraderEvaluationsPull({
-  events,
-  existingGraderGrades,
-  pendingExternalChanges,
-}: PlanGraderEvaluationsPullInput): PlanGraderEvaluationsPullResult {
-  const baseFile = normalizeExternalChangesFile(pendingExternalChanges);
-  const pendingGradeSyncIds = collectPendingGradeOperationSyncIds(baseFile.operations);
-
-  const activeEventsById = new Map<string, CustomCalendarEvent>();
-  for (const event of events) {
-    if (isActiveCustomEvent(event)) {
-      activeEventsById.set(event.id, event);
-    }
-  }
-
-  const pulledByEventId = new Map<string, { event: CustomCalendarEvent; timestampMs: number }>();
-
-  for (const grade of existingGraderGrades) {
-    const eventId = parseGraderEvaluationEventId(grade.syncId);
-    if (!eventId) {
-      continue;
-    }
-    if (pendingGradeSyncIds.has(grade.syncId)) {
-      continue;
-    }
-
-    const localEvent = activeEventsById.get(eventId);
-    if (!localEvent) {
-      continue;
-    }
-
-    const graderUpdatedAtMs = normalizeEpochMillis(
-      grade.updatedAtEpochMillis ?? grade.createdAtEpochMillis,
-    );
-    if (graderUpdatedAtMs === null) {
-      continue;
-    }
-
-    const localUpdatedAtMs = getCustomEventTimestampMs(localEvent);
-    if (localUpdatedAtMs !== null && graderUpdatedAtMs <= localUpdatedAtMs) {
-      continue;
-    }
-
-    const alreadyPulled = pulledByEventId.get(eventId);
-    if (alreadyPulled && alreadyPulled.timestampMs >= graderUpdatedAtMs) {
-      continue;
-    }
-
-    const localTitle = normalizeText(localEvent.title);
-    const graderTitle = normalizeText(grade.title);
-    const nextTitle = graderTitle.length > 0 ? graderTitle : localTitle;
-
-    const localDescription = normalizeText(localEvent.description);
-    const nextDescription = normalizeText(grade.description);
-
-    const nextWeight = isValidGraderWeight(grade.weightingPercentage)
-      ? grade.weightingPercentage
-      : localEvent.weightPercent;
-
-    const titleChanged = nextTitle !== localTitle;
-    const descriptionChanged = nextDescription !== localDescription;
-    const weightChanged =
-      typeof nextWeight === "number" && typeof localEvent.weightPercent === "number"
-        ? !weightsEqual(nextWeight, localEvent.weightPercent)
-        : nextWeight !== localEvent.weightPercent;
-
-    if (!titleChanged && !descriptionChanged && !weightChanged) {
-      continue;
-    }
-
-    const { description: _removedDescription, ...restLocalEvent } = localEvent;
-    const pulledEvent: CustomCalendarEvent = {
-      ...restLocalEvent,
-      title: nextTitle,
-      weightPercent: nextWeight,
-      ...(nextDescription.length > 0 ? { description: nextDescription } : {}),
-      updatedAt: (Reflect.construct(Date, [graderUpdatedAtMs]) as Date).toISOString(),
-    };
-
-    pulledByEventId.set(eventId, { event: pulledEvent, timestampMs: graderUpdatedAtMs });
-  }
-
-  return {
-    evaluationsToPull: Array.from(pulledByEventId.values(), (entry) => entry.event),
-  };
-}
-
 export interface PlanGraderEvaluationsSyncResult {
   coursesToCreate: GraderExternalChangeOperation[];
   evaluationsToCreate: GraderExternalChangeOperation[];
-  evaluationsToUpdate: GraderExternalChangeOperation[];
-  evaluationsToPull: CustomCalendarEvent[];
-  skippedUnchangedCount: number;
+  skippedExistingCount: number;
   ignoredWithoutWeightCount: number;
   skippedOverWeightLimit: SkippedOverWeightEvaluation[];
   nextExternalChanges: GraderExternalChangesFile;
@@ -488,20 +349,6 @@ export function planGraderEvaluationsSync({
   nowMillis = Date.now(),
 }: PlanGraderEvaluationsSyncInput): PlanGraderEvaluationsSyncResult {
   const baseFile = normalizeExternalChangesFile(pendingExternalChanges);
-  const { evaluationsToPull } = planGraderEvaluationsPull({
-    events,
-    existingGraderGrades,
-    pendingExternalChanges: baseFile,
-  });
-
-  const resolvedEvents =
-    evaluationsToPull.length > 0
-      ? (() => {
-          const pulledById = new Map(evaluationsToPull.map((event) => [event.id, event]));
-          return events.map((event) => pulledById.get(event.id) ?? event);
-        })()
-      : events;
-
   const knownCourseSyncIds = collectKnownCourseSyncIds(existingGraderCourses, baseFile.operations);
   const effectiveGrades = buildEffectiveGradesMap(existingGraderGrades, baseFile.operations);
   const courseWeightTotals = computeCourseWeightTotals(effectiveGrades);
@@ -515,7 +362,7 @@ export function planGraderEvaluationsSync({
 
   let ignoredWithoutWeightCount = 0;
   const syncableEvents: Array<CustomCalendarEvent & { courseId: number; weightPercent: number }> = [];
-  for (const event of resolvedEvents) {
+  for (const event of events) {
     if (!isActiveCustomEvent(event)) {
       continue;
     }
@@ -537,9 +384,8 @@ export function planGraderEvaluationsSync({
 
   const coursesToCreate: GraderExternalChangeOperation[] = [];
   const evaluationsToCreate: GraderExternalChangeOperation[] = [];
-  const evaluationsToUpdate: GraderExternalChangeOperation[] = [];
   const skippedOverWeightLimit: SkippedOverWeightEvaluation[] = [];
-  let skippedUnchangedCount = 0;
+  let skippedExistingCount = 0;
   let opSeq = 0;
 
   const ensureCourseOperation = (courseId: number, fallbackCourseName?: string): string => {
@@ -566,72 +412,17 @@ export function planGraderEvaluationsSync({
 
   for (const event of syncableEvents) {
     const evalSyncId = buildGraderEvaluationExternalId(event.id);
+    if (effectiveGrades.has(evalSyncId)) {
+      skippedExistingCount += 1;
+      continue;
+    }
+
     const courseSyncId = buildGraderCourseExternalId(event.courseId);
     const nextTitle = normalizeText(event.title);
     const nextDescription = normalizeText(event.description);
     const nextWeight = event.weightPercent;
     const resolvedCourseName =
       courseNameById.get(event.courseId) || normalizeText(event.courseName) || `Materia ${event.courseId}`;
-
-    const existing = effectiveGrades.get(evalSyncId);
-    if (existing) {
-      const titleChanged = existing.title !== nextTitle;
-      const descriptionChanged = existing.description !== nextDescription;
-      const weightChanged = !weightsEqual(existing.weightingPercentage, nextWeight);
-
-      if (!titleChanged && !descriptionChanged && !weightChanged) {
-        skippedUnchangedCount += 1;
-        continue;
-      }
-
-      const currentCourseTotal = courseWeightTotals.get(existing.courseSyncId) ?? 0;
-      const projectedTotal = currentCourseTotal - existing.weightingPercentage + nextWeight;
-      const canApplyWeight =
-        !weightChanged || projectedTotal <= GRADER_MAX_COURSE_WEIGHT_PERCENT + GRADER_WEIGHT_EPSILON;
-
-      if (weightChanged && !canApplyWeight) {
-        skippedOverWeightLimit.push({
-          eventId: event.id,
-          title: nextTitle,
-          courseId: event.courseId,
-          courseName: resolvedCourseName,
-          weightPercent: nextWeight,
-          currentCourseTotal,
-        });
-      }
-
-      if (!titleChanged && !descriptionChanged && !canApplyWeight) {
-        continue;
-      }
-
-      ensureCourseOperation(event.courseId, event.courseName);
-      const appliedWeight = canApplyWeight ? nextWeight : existing.weightingPercentage;
-      const ts = nowMillis + 1000 + opSeq;
-      opSeq += 1;
-
-      evaluationsToUpdate.push({
-        opId: buildGraderOperationId("grade_update", evalSyncId, ts),
-        timestampEpochMillis: ts,
-        sourceApp: GRADER_SOURCE_APP,
-        action: "UPDATE_GRADE",
-        syncId: evalSyncId,
-        courseSyncId: existing.courseSyncId,
-        title: nextTitle,
-        description: nextDescription,
-        weightingPercentage: appliedWeight,
-      });
-
-      effectiveGrades.set(evalSyncId, {
-        ...existing,
-        title: nextTitle,
-        description: nextDescription,
-        weightingPercentage: appliedWeight,
-      });
-      if (canApplyWeight && weightChanged) {
-        courseWeightTotals.set(existing.courseSyncId, projectedTotal);
-      }
-      continue;
-    }
 
     const currentCourseTotal = courseWeightTotals.get(courseSyncId) ?? 0;
     const projectedTotal = currentCourseTotal + nextWeight;
@@ -667,21 +458,17 @@ export function planGraderEvaluationsSync({
     effectiveGrades.set(evalSyncId, {
       syncId: evalSyncId,
       courseSyncId,
-      title: nextTitle,
-      description: nextDescription,
       weightingPercentage: nextWeight,
     });
     courseWeightTotals.set(courseSyncId, projectedTotal);
   }
 
-  const newOperations = [...coursesToCreate, ...evaluationsToCreate, ...evaluationsToUpdate];
+  const newOperations = [...coursesToCreate, ...evaluationsToCreate];
 
   return {
     coursesToCreate,
     evaluationsToCreate,
-    evaluationsToUpdate,
-    evaluationsToPull,
-    skippedUnchangedCount,
+    skippedExistingCount,
     ignoredWithoutWeightCount,
     skippedOverWeightLimit,
     nextExternalChanges: {

@@ -304,12 +304,12 @@ describe("graderSyncService", () => {
     ]);
   });
 
-  it("pulls newer Grader changes into IndexedDB only for m7_eval_ events and ignores manual Grader grades", async () => {
+  it("never pulls Grader changes into M7.5 and never emits UPDATE_GRADE for existing evaluations", async () => {
     linkVariant("prod");
     await localCalendarRepository.saveChanges({
       customEvents: [
         {
-          id: "ev-pull-1",
+          id: "ev-one-way",
           courseId: 50,
           courseName: "Bases de Datos",
           title: "Parcial 1",
@@ -346,9 +346,9 @@ describe("graderSyncService", () => {
             schemaVersion: 1,
             items: [
               {
-                syncId: "m7_eval_ev-pull-1",
+                syncId: "m7_eval_ev-one-way",
                 courseSyncId: "m7_course_50",
-                title: "Parcial 1 (desde Grader)",
+                title: "Parcial 1 (editado en Grader)",
                 description: "Temas 1 y 2",
                 weightingPercentage: 30,
                 gradePercentage: 88,
@@ -381,47 +381,100 @@ describe("graderSyncService", () => {
       currentCourses: [{ id: 50, name: "Bases de Datos", course_code: "BD1" }],
     });
 
-    expect(summary.pulledCount).toBe(1);
-    expect(summary.updatedCount).toBe(0);
     expect(summary.createdCount).toBe(0);
+    expect(summary.skippedExistingCount).toBe(1);
     expect(writtenPayloads).toHaveLength(0);
 
     const snapshot = await localCalendarRepository.getSnapshot();
     expect(snapshot.customEvents).toHaveLength(1);
     expect(snapshot.customEvents[0]).toMatchObject({
-      id: "ev-pull-1",
-      title: "Parcial 1 (desde Grader)",
-      description: "Temas 1 y 2",
-      weightPercent: 30,
+      id: "ev-one-way",
+      title: "Parcial 1",
+      description: "Tema 1",
+      weightPercent: 25,
       date: "2026-06-01T10:00:00-04:00",
       fileOrigin: "plan.pdf",
-      updatedAt: new Date(graderUpdatedMs).toISOString(),
+      updatedAt: "2026-06-01T10:00:00.000Z",
     });
   });
 
-  it("propagates the newer Grader winner across multiple integrations (prod -> M7.5 -> debug)", async () => {
+  it("recreates a deleted course and evaluation from M7.5 when missing in Grader", async () => {
     linkVariant("prod");
-    linkVariant("debug");
 
-    await localCalendarRepository.saveChanges({
-      customEvents: [
+    const writtenBodies = new Map<string, GraderExternalChangesFile>();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (init?.method === "PATCH") {
+        const match = /\/files\/([^?]+)/.exec(url);
+        const fileId = match?.[1] ?? "";
+        writtenBodies.set(fileId, JSON.parse(String(init.body)) as GraderExternalChangesFile);
+        return new Response("{}", { status: 200 });
+      }
+      if (url.includes("prod-courses")) {
+        return new Response(JSON.stringify({ schemaVersion: 1, items: [] }), { status: 200 });
+      }
+      if (url.includes("prod-grades")) {
+        return new Response(JSON.stringify({ schemaVersion: 1, items: [] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          schemaVersion: 1,
+          description: "desc",
+          operations: [],
+          processedOperations: [],
+        }),
+        { status: 200 },
+      );
+    });
+
+    const courses: CanvasCourse[] = [{ id: 50, name: "Bases de Datos", course_code: "BD1" }];
+    const coursesSummary = await syncCurrentCoursesToGrader(courses);
+    expect(coursesSummary.createdCount).toBe(1);
+    expect(writtenBodies.get("prod-ext")?.operations).toEqual([
+      expect.objectContaining({
+        action: "ADD_COURSE",
+        syncId: "m7_course_50",
+        title: "Bases de Datos",
+      }),
+    ]);
+
+    writtenBodies.clear();
+    const evaluationsSummary = await syncEvaluationsToGrader({
+      events: [
         {
-          id: "ev-multi",
+          id: "ev-recreate-1",
           courseId: 50,
           courseName: "Bases de Datos",
-          title: "Proyecto",
-          date: "2026-06-10T10:00:00-04:00",
-          weightPercent: 40,
-          updatedAt: "2026-06-01T10:00:00.000Z",
+          title: "Parcial Recrear",
+          date: "2026-06-05T10:00:00-04:00",
+          weightPercent: 25,
           deletedAt: null,
         },
       ],
+      currentCourses: courses,
     });
 
-    const prodUpdatedMs = Date.parse("2026-06-03T12:00:00.000Z");
-    const debugOldMs = Date.parse("2026-06-01T08:00:00.000Z");
-    const writtenBodies = new Map<string, GraderExternalChangesFile>();
+    expect(evaluationsSummary.coursesCreatedCount).toBe(1);
+    expect(evaluationsSummary.createdCount).toBe(1);
+    expect(writtenBodies.get("prod-ext")?.operations.map((op) => op.action)).toEqual([
+      "ADD_COURSE",
+      "ADD_GRADE",
+    ]);
+    expect(writtenBodies.get("prod-ext")?.operations[1]).toMatchObject({
+      action: "ADD_GRADE",
+      syncId: "m7_eval_ev-recreate-1",
+      courseSyncId: "m7_course_50",
+      title: "Parcial Recrear",
+      weightingPercentage: 25,
+      gradePercentage: null,
+    });
+  });
 
+  it("syncs multiple integrations independently by only creating missing evaluations in each", async () => {
+    linkVariant("prod");
+    linkVariant("debug");
+
+    const writtenBodies = new Map<string, GraderExternalChangesFile>();
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (init?.method === "PATCH") {
@@ -447,9 +500,9 @@ describe("graderSyncService", () => {
               {
                 syncId: "m7_eval_ev-multi",
                 courseSyncId: "m7_course_50",
-                title: "Proyecto Final",
+                title: "Proyecto Editado en Prod",
                 weightingPercentage: 45,
-                updatedAtEpochMillis: prodUpdatedMs,
+                updatedAtEpochMillis: Date.parse("2026-06-03T12:00:00.000Z"),
               },
             ],
           }),
@@ -457,89 +510,7 @@ describe("graderSyncService", () => {
         );
       }
       if (url.includes("debug-grades")) {
-        return new Response(
-          JSON.stringify({
-            schemaVersion: 1,
-            items: [
-              {
-                syncId: "m7_eval_ev-multi",
-                courseSyncId: "m7_course_50",
-                title: "Proyecto",
-                weightingPercentage: 40,
-                updatedAtEpochMillis: debugOldMs,
-              },
-            ],
-          }),
-          { status: 200 },
-        );
-      }
-      return new Response(
-        JSON.stringify({
-          schemaVersion: 1,
-          description: "desc",
-          operations: [],
-          processedOperations: [],
-        }),
-        { status: 200 },
-      );
-    });
-
-    const summary = await syncEvaluationsToGrader({
-      currentCourses: [{ id: 50, name: "Bases de Datos", course_code: "BD1" }],
-    });
-
-    expect(summary.pulledCount).toBe(1);
-    expect(summary.updatedCount).toBe(1);
-    expect(writtenBodies.has("prod-ext")).toBe(false);
-    expect(writtenBodies.get("debug-ext")?.operations).toHaveLength(1);
-    expect(writtenBodies.get("debug-ext")?.operations[0]).toMatchObject({
-      action: "UPDATE_GRADE",
-      syncId: "m7_eval_ev-multi",
-      title: "Proyecto Final",
-      weightingPercentage: 45,
-    });
-  });
-
-  it("pushes UPDATE_GRADE when M7.5 has a newer updatedAt than Grader", async () => {
-    linkVariant("prod");
-
-    const graderOldMs = Date.parse("2026-06-01T10:00:00.000Z");
-    const m7NewerIso = "2026-06-04T15:00:00.000Z";
-    const writtenBodies = new Map<string, GraderExternalChangesFile>();
-
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      if (init?.method === "PATCH") {
-        const match = /\/files\/([^?]+)/.exec(url);
-        const fileId = match?.[1] ?? "";
-        writtenBodies.set(fileId, JSON.parse(String(init.body)) as GraderExternalChangesFile);
-        return new Response("{}", { status: 200 });
-      }
-      if (url.includes("prod-courses")) {
-        return new Response(
-          JSON.stringify({
-            schemaVersion: 1,
-            items: [{ syncId: "m7_course_50", title: "Bases de Datos", uc: 4 }],
-          }),
-          { status: 200 },
-        );
-      }
-      if (url.includes("prod-grades")) {
-        return new Response(
-          JSON.stringify({
-            schemaVersion: 1,
-            items: [
-              {
-                syncId: "m7_eval_ev-push-1",
-                courseSyncId: "m7_course_50",
-                title: "Parcial Viejo",
-                weightingPercentage: 20,
-                updatedAtEpochMillis: graderOldMs,
-              },
-            ],
-          }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ schemaVersion: 1, items: [] }), { status: 200 });
       }
       return new Response(
         JSON.stringify({
@@ -555,27 +526,30 @@ describe("graderSyncService", () => {
     const summary = await syncEvaluationsToGrader({
       events: [
         {
-          id: "ev-push-1",
+          id: "ev-multi",
           courseId: 50,
           courseName: "Bases de Datos",
-          title: "Parcial Nuevo M7.5",
-          date: "2026-06-05T10:00:00-04:00",
-          weightPercent: 25,
-          updatedAt: m7NewerIso,
+          title: "Proyecto M7.5",
+          date: "2026-06-10T10:00:00-04:00",
+          weightPercent: 40,
+          updatedAt: "2026-06-01T10:00:00.000Z",
           deletedAt: null,
         },
       ],
       currentCourses: [{ id: 50, name: "Bases de Datos", course_code: "BD1" }],
     });
 
-    expect(summary.pulledCount).toBe(0);
-    expect(summary.updatedCount).toBe(1);
-    expect(writtenBodies.get("prod-ext")?.operations).toHaveLength(1);
-    expect(writtenBodies.get("prod-ext")?.operations[0]).toMatchObject({
-      action: "UPDATE_GRADE",
-      syncId: "m7_eval_ev-push-1",
-      title: "Parcial Nuevo M7.5",
-      weightingPercentage: 25,
+    expect(summary.integrationsSynced).toEqual(["prod", "debug"]);
+    expect(summary.skippedExistingCount).toBe(1);
+    expect(summary.createdCount).toBe(1);
+    expect(writtenBodies.has("prod-ext")).toBe(false);
+    expect(writtenBodies.get("debug-ext")?.operations).toHaveLength(1);
+    expect(writtenBodies.get("debug-ext")?.operations[0]).toMatchObject({
+      action: "ADD_GRADE",
+      syncId: "m7_eval_ev-multi",
+      title: "Proyecto M7.5",
+      weightingPercentage: 40,
+      gradePercentage: null,
     });
   });
 });
