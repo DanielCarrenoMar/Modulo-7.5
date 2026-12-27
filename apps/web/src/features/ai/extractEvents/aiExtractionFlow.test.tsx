@@ -988,4 +988,82 @@ Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
       clearAiProviderConfig();
     }
   });
+
+  it("enriches titles and descriptions with AI during automatic background extraction when AI is configured", async () => {
+    clearAiProviderConfig();
+    clearCourseEvalAssociations();
+    saveAiProviderConfig(sampleProviderConfig);
+
+    const rankSpy = vi.spyOn(candidatesLib, "rankEvaluationCandidates").mockResolvedValue([
+      {
+        id: "file-auto-ai",
+        courseId: 707,
+        title: "Plan_Auto_707.pdf",
+        source: "pdf",
+        filename: "Plan_Auto_707.pdf",
+        textContent: `PLAN DE EVALUACION
+EVALUACIONES SUMATIVAS
+Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
+    02        10.00    2.00   22/01/2027   Resolución de problemas.
+SEMANA/COMPETENCIAS
+Semana 2
+T5 ÉTICA HACKER Y CTI.`,
+        downloaded: true,
+        priorityScore: 95,
+        detectedDates: ["22/01/2027"],
+        hasDateSignals: true,
+      },
+    ]);
+
+    mswServer.use(
+      http.post("https://api.openai.com/v1/chat/completions", () =>
+        HttpResponse.json({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify([
+                  {
+                    index: 0,
+                    title: "Práctica 1: Ética Hacker y CTI",
+                    description: "Semana 2: Resolución de problemas de ética hacker y CTI.",
+                  },
+                ]),
+              },
+            },
+          ],
+        }),
+      ),
+    );
+
+    try {
+      renderWithQueryClient(
+        <CalendarAiExtractorControl
+          courses={[
+            {
+              id: 707,
+              name: "Ciberseguridad Aplicada",
+              course_code: "CS-707",
+              is_favorite: true,
+            },
+          ]}
+          courseColorById={{ 707: "#2A7F62" }}
+          onEvaluationsSaved={vi.fn<() => void>()}
+        />,
+      );
+
+      await waitFor(async () => {
+        const stored = await getStoredCustomEvents();
+        const ev = stored.find(
+          (item) => item.courseId === 707 && item.fileOrigin === "file-auto-ai",
+        );
+        expect(ev?.title).toBe("Práctica 1: Ética Hacker y CTI");
+        expect(ev?.description).toBe("Semana 2: Resolución de problemas de ética hacker y CTI.");
+        expect(ev?.weightPercent).toBe(10);
+      });
+    } finally {
+      rankSpy.mockRestore();
+      clearCourseEvalAssociations();
+      clearAiProviderConfig();
+    }
+  });
 });
