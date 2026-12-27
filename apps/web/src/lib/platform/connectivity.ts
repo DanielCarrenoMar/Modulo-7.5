@@ -8,17 +8,6 @@ const STANDALONE_DISPLAY_MEDIA_QUERIES = [
 
 type ConnectivityListener = () => void;
 
-export type ActiveTransferKind = "download" | "drive_upload";
-
-export interface ActiveDownloadProgress {
-  id: string;
-  name: string;
-  kind: ActiveTransferKind;
-  loadedBytes: number;
-  totalBytes: number | null;
-  percent: number | null;
-}
-
 interface NetworkInformationLike {
   type?: string;
   effectiveType?: string;
@@ -30,135 +19,11 @@ interface NetworkInformationLike {
 }
 
 let syncListeners: ConnectivityListener[] = [];
-let syncInProgress = false;
-let syncStatusListeners: ConnectivityListener[] = [];
-let activeDownloads: ActiveDownloadProgress[] = [];
-let activeDownloadSnapshot: ActiveDownloadProgress | null = null;
-let downloadListeners: ConnectivityListener[] = [];
-let nextDownloadId = 1;
 
 function notifySyncListeners(): void {
   for (const listener of syncListeners) {
     listener();
   }
-}
-
-function notifySyncStatusListeners(): void {
-  for (const listener of syncStatusListeners) {
-    listener();
-  }
-}
-
-function notifyDownloadListeners(): void {
-  for (const listener of downloadListeners) {
-    listener();
-  }
-}
-
-function refreshActiveDownloadSnapshot(): void {
-  const latest = activeDownloads.at(-1) ?? null;
-  activeDownloadSnapshot = latest ? { ...latest } : null;
-  notifyDownloadListeners();
-}
-
-export function getActiveDownload(): ActiveDownloadProgress | null {
-  return activeDownloadSnapshot;
-}
-
-export function startDownloadProgress(
-  name: string,
-  totalBytes: number | null = null,
-  kind: ActiveTransferKind = "download",
-): string {
-  const id = `download-${nextDownloadId}`;
-  nextDownloadId += 1;
-  const normalizedTotal = totalBytes && totalBytes > 0 ? totalBytes : null;
-  activeDownloads = [
-    ...activeDownloads,
-    {
-      id,
-      name,
-      kind,
-      loadedBytes: 0,
-      totalBytes: normalizedTotal,
-      percent: normalizedTotal ? 0 : null,
-    },
-  ];
-  refreshActiveDownloadSnapshot();
-  return id;
-}
-
-export function updateDownloadProgress(
-  id: string,
-  progress: { loadedBytes: number; totalBytes: number | null; percent: number | null },
-): void {
-  let updated = false;
-  activeDownloads = activeDownloads.map((item) => {
-    if (item.id !== id) {
-      return item;
-    }
-    updated = true;
-    return {
-      ...item,
-      loadedBytes: progress.loadedBytes,
-      totalBytes: progress.totalBytes,
-      percent: progress.percent,
-    };
-  });
-  if (updated) {
-    refreshActiveDownloadSnapshot();
-  }
-}
-
-export function finishDownloadProgress(id: string): void {
-  const next = activeDownloads.filter((item) => item.id !== id);
-  if (next.length === activeDownloads.length) {
-    return;
-  }
-  activeDownloads = next;
-  refreshActiveDownloadSnapshot();
-}
-
-export function clearDownloadProgress(): void {
-  if (activeDownloads.length === 0 && activeDownloadSnapshot === null) {
-    return;
-  }
-  activeDownloads = [];
-  refreshActiveDownloadSnapshot();
-}
-
-function subscribeDownloadProgress(listener: ConnectivityListener): () => void {
-  downloadListeners = [...downloadListeners, listener];
-  return () => {
-    downloadListeners = downloadListeners.filter((item) => item !== listener);
-  };
-}
-
-export function useActiveDownload(): ActiveDownloadProgress | null {
-  return useSyncExternalStore(subscribeDownloadProgress, getActiveDownload, () => null);
-}
-
-export function getSyncInProgress(): boolean {
-  return syncInProgress;
-}
-
-export function setSyncInProgress(active: boolean): void {
-  if (syncInProgress === active) {
-    return;
-  }
-  syncInProgress = active;
-  notifySyncStatusListeners();
-}
-
-function subscribeSyncStatus(listener: ConnectivityListener): () => void {
-  syncStatusListeners = [...syncStatusListeners, listener];
-  return () => {
-    syncStatusListeners = syncStatusListeners.filter((item) => item !== listener);
-  };
-}
-
-export function useIsSyncing(): boolean {
-  return useSyncExternalStore(subscribeSyncStatus, getSyncInProgress, () => false);
 }
 
 export function getNavigatorOnline(): boolean {

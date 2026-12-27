@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BottomSheetDialog } from "../../../component/BottomSheetDialog.tsx";
 import { Button } from "../../../component/Button.tsx";
 import { useAiProviderConfig } from "../../../lib/domain/aiConfig.ts";
+import { useHeaderActivity } from "../../../lib/ui/headerActivity/headerActivityStore.ts";
 import { useOfflineSyncEnabled } from "../../../lib/ui/preferences/preferencesStore.ts";
 import { toast } from "../../../lib/ui/toast/toastStore.ts";
 import { Spinner } from "../../auth/component/Spinner.tsx";
@@ -71,6 +72,15 @@ export function CalendarAiExtractorControl({
   const [noFutureEvalCourseIds, setNoFutureEvalCourseIds] = useState<Record<number, boolean>>({});
   const [busyCourseId, setBusyCourseId] = useState<number | null>(null);
   const [isRescanningAll, setIsRescanningAll] = useState(false);
+
+  useHeaderActivity(
+    isRescanningAll
+      ? {
+          title: "Sincronizando eventos",
+          group: "event-extraction",
+        }
+      : null,
+  );
   const [courseErrors, setCourseErrors] = useState<Record<number, string>>({});
   const [pendingSwitch, setPendingSwitch] = useState<PendingDocumentSwitch | null>(null);
   const autoScanRanKeyRef = useRef<string>("");
@@ -104,6 +114,7 @@ export function CalendarAiExtractorControl({
     let cancelled = false;
 
     void (async () => {
+      setIsRescanningAll(true);
       const currentAssociations = getCourseEvalAssociations();
       let updatedAnyCourse = false;
       const nextCandidatesMap: Record<number, EvaluationCandidate[]> = {};
@@ -146,6 +157,7 @@ export function CalendarAiExtractorControl({
               providerConfig: latestProviderConfigRef.current,
               scheduleBlocks: latestScheduleBlocksRef.current,
               courseColorById: latestCourseColorByIdRef.current,
+              enrichTitleAndDescription: Boolean(latestProviderConfigRef.current),
             });
             if (scanResult.ok) {
               succeededForCourse = true;
@@ -180,10 +192,15 @@ export function CalendarAiExtractorControl({
         latestOnEvaluationsSavedRef.current();
         toast.info("Se actualizaron evaluaciones automáticamente desde tus documentos.");
       }
-    })();
+    })().finally(() => {
+      if (!cancelled) {
+        setIsRescanningAll(false);
+      }
+    });
 
     return () => {
       cancelled = true;
+      setIsRescanningAll(false);
     };
   }, [coursesKey, offlineSyncEnabled]);
 
@@ -652,7 +669,7 @@ export function CalendarAiExtractorControl({
                           ) : (
                             <ArrowsClockwise className="h-3.5 w-3.5" weight="bold" />
                           )}
-                          <span>Reescanear</span>
+                          <span>{isBusy ? "Reescaneando..." : "Reescanear"}</span>
                         </button>
                       ) : null}
                     </div>

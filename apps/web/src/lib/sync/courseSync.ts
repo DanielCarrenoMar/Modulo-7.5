@@ -20,7 +20,7 @@ import {
   saveDashboardPositions,
   sortCoursesByDashboardPositions,
 } from "./db.ts";
-import { syncCourseFiles } from "./fileSync.ts";
+import { syncCourseFiles, type TransferProgressReporter } from "./fileSync.ts";
 import { isAutoDownloadableImageUrl } from "./imageCache.ts";
 import { cacheCourseContentImages, downloadAndCacheImage } from "./imageSync.ts";
 import { canRunOfflineSync, isCurrentSyncEpoch, type OfflineSyncTrigger } from "./syncState.ts";
@@ -75,6 +75,7 @@ export async function syncSingleFavoriteCourse(
   expectedEpoch: number,
   fallbackCourse?: CanvasCourse,
   trigger: OfflineSyncTrigger = "auto",
+  onTransferProgress?: TransferProgressReporter,
 ): Promise<void> {
   if (!isCurrentSyncEpoch(expectedEpoch) || !canRunOfflineSync(trigger)) {
     return;
@@ -205,6 +206,7 @@ export async function syncSingleFavoriteCourse(
     shouldFetchFiles,
     expectedEpoch,
     trigger,
+    onTransferProgress,
   });
 
   await cacheCourseContentImages({

@@ -11,10 +11,15 @@ import {
   setNavigatorOnline,
 } from "../../test/helpers.ts";
 import { mswServer } from "../../test/msw.ts";
+import {
+  clearHeaderActivities,
+  startHeaderActivity,
+} from "../ui/headerActivity/headerActivityStore.ts";
 import { downloadAndCacheFile } from "../sync/fileSync.ts";
 
 describe("PWA connectivity indicator, download progress, and last-sync status", () => {
   afterEach(() => {
+    clearHeaderActivities();
     setNavigatorOnline(true);
   });
   it("hides the header status bar when online and idle, and shows last-sync timestamp in Settings", async () => {
@@ -131,7 +136,7 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
     });
 
     const header = screen.getByRole("banner");
-    const downloadLabel = await within(header).findByText(/^Descargando$/);
+    const downloadLabel = await within(header).findByText(/^Descargando\.\.\.$/);
     expect(downloadLabel).toBeInTheDocument();
     const fileLabel = within(header).getByText("Guia_Arquitectura.pdf");
     expect(fileLabel).toBeInTheDocument();
@@ -154,9 +159,76 @@ describe("PWA connectivity indicator, download progress, and last-sync status", 
     expect(result.ok).toBe(true);
 
     await waitFor(() => {
-      expect(within(header).queryByText(/^Descargando$/)).not.toBeInTheDocument();
+      expect(within(header).queryByText(/^Descargando\.\.\.$/)).not.toBeInTheDocument();
     });
     expect(within(header).queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("renders generic header activities with ellipsis, priority ordering, and keeps sync running across navigation", async () => {
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+
+    const header = screen.getByRole("banner");
+    const low = startHeaderActivity({
+      title: "Sincronizando eventos",
+      priority: 5,
+    });
+    expect(await within(header).findByText("Sincronizando eventos...")).toBeInTheDocument();
+    expect(within(header).getByRole("progressbar")).toBeInTheDocument();
+
+    const high = startHeaderActivity({
+      title: "Subiendo a Drive",
+      detail: "Plan.pdf",
+      percent: 40,
+      priority: 25,
+    });
+    expect(await within(header).findByText("Subiendo a Drive...")).toBeInTheDocument();
+    expect(within(header).getByText("Plan.pdf")).toBeInTheDocument();
+    expect(within(header).getByRole("progressbar")).toHaveValue(40);
+
+    high.finish();
+    expect(await within(header).findByText("Sincronizando eventos...")).toBeInTheDocument();
+
+    low.finish();
+    await waitFor(() => {
+      expect(within(header).queryByText(/sincronizando/i)).not.toBeInTheDocument();
+    });
+
+    const coursesGate = createDeferred<void>();
+    mswServer.use(
+      http.get("*/canvas/api/v1/courses", async () => {
+        await coursesGate.promise;
+        return HttpResponse.json([]);
+      }),
+    );
+
+    await user.click(getLinkOrButton(/ajustes/i));
+    await user.click(await screen.findByRole("link", { name: /almacenamiento local/i }));
+    await user.click(await screen.findByRole("button", { name: /sincronizar ahora/i }));
+
+    const storageHeader = screen.getByRole("banner");
+    expect(
+      await within(storageHeader).findByText("Sincronizando archivos..."),
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(screen.getByRole("navigation", { name: /navegación principal/i })).getByRole("link", {
+        name: /inicio|materias/i,
+      }),
+    );
+
+    const homeHeader = screen.getByRole("banner");
+    expect(
+      await within(homeHeader).findByText("Sincronizando archivos..."),
+    ).toBeInTheDocument();
+    expect(within(homeHeader).getByRole("progressbar")).toBeInTheDocument();
+
+    coursesGate.resolve();
+    await waitFor(() => {
+      expect(
+        within(homeHeader).queryByText("Sincronizando archivos..."),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it("loads IndexedDB-cached course modules after disconnecting WiFi without reopening the app", async () => {

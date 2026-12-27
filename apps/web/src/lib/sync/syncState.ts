@@ -1,11 +1,10 @@
 import type { CanvasCourse } from "@modulo7/shared";
 import {
-  clearDownloadProgress,
   getNavigatorOnline,
   isCellularConnection,
   setLastSyncedAt,
-  setSyncInProgress,
 } from "../platform/connectivity.ts";
+import { clearHeaderActivities } from "../ui/headerActivity/headerActivityStore.ts";
 import { onDatabaseReset } from "./db.ts";
 import {
   getStoredOfflineSyncEnabled,
@@ -13,6 +12,8 @@ import {
 } from "../ui/preferences/preferencesStore.ts";
 
 export const BYTES_PER_MEGABYTE = 1024 * 1024;
+export const OFFLINE_SYNC_ACTIVITY_GROUP = "offline-sync";
+export const FILE_DOWNLOAD_ACTIVITY_GROUP = "file-download";
 
 export type OfflineSyncTrigger = "auto" | "manual";
 
@@ -72,8 +73,8 @@ export function cancelInFlightOfflineSync(): void {
   for (const listener of syncCancelledListeners) {
     listener();
   }
-  clearDownloadProgress();
-  setSyncInProgress(false);
+  clearHeaderActivities(OFFLINE_SYNC_ACTIVITY_GROUP);
+  clearHeaderActivities(FILE_DOWNLOAD_ACTIVITY_GROUP);
 }
 
 export function cancelInFlightAutoOfflineSync(): void {

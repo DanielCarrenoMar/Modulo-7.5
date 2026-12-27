@@ -28,11 +28,9 @@ import { useChatConversations } from "../../lib/domain/chatSharedService.ts";
 import { getConversationPreviewText } from "../../lib/domain/chatUtils.ts";
 import { useAppUpdates } from "../../lib/platform/appUpdatesService.ts";
 import {
-  useActiveDownload,
   useIsCellularConnection,
   useIsOnline,
   useLastSyncedAt,
-  type ActiveDownloadProgress,
 } from "../../lib/platform/connectivity.ts";
 import {
   getNotificationPermissionState,
@@ -68,7 +66,6 @@ export interface HeaderMenuAction {
 
 export interface AppShellContextValue {
   isOnline: boolean;
-  activeDownload: ActiveDownloadProgress | null;
   lastSyncedAt: string | null;
   patExpired: boolean;
   onOpenRenewToken: () => void;
@@ -126,7 +123,6 @@ export function AppShell() {
   const driveDuplicationEnabled = useGoogleDriveDuplicationEnabled();
   const driveSession = useGoogleSession();
   const canAutoSync = isOnline && offlineSyncEnabled && (!isCellular || offlineSyncOnCellular);
-  const activeDownload = useActiveDownload();
   const lastSyncedAt = useLastSyncedAt();
   const wasOnlineRef = useRef(isOnline);
 
@@ -311,7 +307,6 @@ export function AppShell() {
   const contextValue = useMemo<AppShellContextValue>(
     () => ({
       isOnline,
-      activeDownload,
       lastSyncedAt,
       patExpired,
       onOpenRenewToken,
@@ -322,7 +317,6 @@ export function AppShell() {
     }),
     [
       isOnline,
-      activeDownload,
       lastSyncedAt,
       patExpired,
       onOpenRenewToken,

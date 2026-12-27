@@ -2,11 +2,10 @@ import type { CanvasCourse, CanvasFile } from "@modulo7/shared";
 import { createCanvasRepository } from "../../canvas/canvasRepository.ts";
 import { googleSession } from "../../auth/googleSession.ts";
 import {
-  finishDownloadProgress,
   getNavigatorOnline,
   isCellularConnection,
-  startDownloadProgress,
 } from "../../platform/connectivity.ts";
+import { withHeaderActivity } from "../../ui/headerActivity/headerActivityStore.ts";
 import {
   getStoredCourseFiles,
   getStoredFavoriteCourses,
@@ -166,53 +165,59 @@ async function uploadFile(
   file: { name: string; mimeType: string; content: Blob | string },
 ): Promise<string> {
   const accessToken = await googleSession.requireAccessToken();
-  const transferId = startDownloadProgress(file.name, null, "drive_upload");
-  try {
-    const boundary = "modulo7-drive-boundary";
-    const metadata = JSON.stringify({
-      name: file.name,
-      parents: [folderId],
-    });
-    const preamble = [
-      `--${boundary}`,
-      "Content-Type: application/json; charset=UTF-8",
-      "",
-      metadata,
-      `--${boundary}`,
-      `Content-Type: ${file.mimeType || "application/octet-stream"}`,
-      "",
-      "",
-    ].join("\r\n");
-    const epilogue = `\r\n--${boundary}--`;
-    const bodyPart: BlobPart =
-      typeof file.content === "string"
-        ? file.content
-        : typeof file.content.arrayBuffer === "function"
-          ? await file.content.arrayBuffer()
-          : await (Reflect.construct(Response, [file.content]) as Response).arrayBuffer();
-    const multipartBody = new Blob([preamble, bodyPart, epilogue], {
-      type: `multipart/related; boundary=${boundary}`,
-    });
+  return withHeaderActivity(
+    {
+      title: "Subiendo a Drive",
+      detail: file.name,
+      percent: null,
+      group: "drive-upload",
+      priority: 25,
+    },
+    async () => {
+      const boundary = "modulo7-drive-boundary";
+      const metadata = JSON.stringify({
+        name: file.name,
+        parents: [folderId],
+      });
+      const preamble = [
+        `--${boundary}`,
+        "Content-Type: application/json; charset=UTF-8",
+        "",
+        metadata,
+        `--${boundary}`,
+        `Content-Type: ${file.mimeType || "application/octet-stream"}`,
+        "",
+        "",
+      ].join("\r\n");
+      const epilogue = `\r\n--${boundary}--`;
+      const bodyPart: BlobPart =
+        typeof file.content === "string"
+          ? file.content
+          : typeof file.content.arrayBuffer === "function"
+            ? await file.content.arrayBuffer()
+            : await (Reflect.construct(Response, [file.content]) as Response).arrayBuffer();
+      const multipartBody = new Blob([preamble, bodyPart, epilogue], {
+        type: `multipart/related; boundary=${boundary}`,
+      });
 
-    const res = await fetch(
-      "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": `multipart/related; boundary=${boundary}`,
+      const res = await fetch(
+        "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": `multipart/related; boundary=${boundary}`,
+          },
+          body: multipartBody,
         },
-        body: multipartBody,
-      },
-    );
-    if (!res.ok) {
-      throw Error(`Failed to upload file '${file.name}' to Google Drive (${res.status})`);
-    }
-    const data = (await res.json()) as { id: string };
-    return data.id;
-  } finally {
-    finishDownloadProgress(transferId);
-  }
+      );
+      if (!res.ok) {
+        throw Error(`Failed to upload file '${file.name}' to Google Drive (${res.status})`);
+      }
+      const data = (await res.json()) as { id: string };
+      return data.id;
+    },
+  );
 }
 
 function canRunAutoSync(): boolean {

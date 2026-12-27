@@ -4,10 +4,9 @@ import { isCanvasApiError } from "../canvas/errors.ts";
 import { runWithConcurrency, type CanvasRequestPriority } from "../canvas/requestScheduler.ts";
 import { driveRepository } from "../external/drive/driveRepository.ts";
 import {
-  finishDownloadProgress,
-  startDownloadProgress,
-  updateDownloadProgress,
-} from "../platform/connectivity.ts";
+  startHeaderActivity,
+  type HeaderActivityHandle,
+} from "../ui/headerActivity/headerActivityStore.ts";
 import {
   getStoredCourse,
   getStoredFileBlob,
@@ -19,11 +18,22 @@ import { getStoredAutoDownloadLimitMb } from "../ui/preferences/preferencesStore
 import { syncLibraryToMcpBridge } from "../mcp/mcpSync.ts";
 import {
   BYTES_PER_MEGABYTE,
+  FILE_DOWNLOAD_ACTIVITY_GROUP,
   canRunOfflineSync,
   isCurrentSyncEpoch,
   onSyncCancelled,
   type OfflineSyncTrigger,
 } from "./syncState.ts";
+
+export type TransferProgressUpdate = { name: string; percent: number | null };
+export type TransferProgressReporter = (
+  transferKey: string,
+  update: TransferProgressUpdate | null,
+) => void;
+
+export interface DownloadFileOptions {
+  onTransferProgress?: TransferProgressReporter;
+}
 
 export type DownloadFileResult =
   | { ok: true; blob: Blob; contentType: string }
@@ -72,6 +82,7 @@ export async function downloadAndCacheFile(
   token: string,
   courseId: number,
   file: CanvasFile,
+  options?: DownloadFileOptions,
 ): Promise<DownloadFileResult> {
   const inFlight = inFlightFileDownloads[file.id];
   if (inFlight) {
@@ -80,13 +91,31 @@ export async function downloadAndCacheFile(
 
   const client = createCanvasRepository(token);
   const downloadLabel = file.display_name || file.filename || "Archivo";
-  const downloadId = startDownloadProgress(downloadLabel, file.size > 0 ? file.size : null);
+  const initialPercent = file.size > 0 ? 0 : null;
+  const transferKey = `file-${file.id}`;
+  const reporter = options?.onTransferProgress;
+  let activity: HeaderActivityHandle | null = null;
+  if (reporter) {
+    reporter(transferKey, { name: downloadLabel, percent: initialPercent });
+  } else {
+    activity = startHeaderActivity({
+      title: "Descargando",
+      detail: downloadLabel,
+      percent: initialPercent,
+      group: FILE_DOWNLOAD_ACTIVITY_GROUP,
+      priority: 20,
+    });
+  }
 
   async function attemptDownload(targetFile: CanvasFile) {
     const { blob, contentType } = await client.downloadFile(targetFile.url, {
       expectedSizeBytes: targetFile.size > 0 ? targetFile.size : undefined,
       onProgress: (progress) => {
-        updateDownloadProgress(downloadId, progress);
+        if (reporter) {
+          reporter(transferKey, { name: downloadLabel, percent: progress.percent });
+        } else {
+          activity?.update({ percent: progress.percent });
+        }
       },
     });
     const mimeType = targetFile["content-type"] || contentType || "application/octet-stream";
@@ -157,7 +186,11 @@ export async function downloadAndCacheFile(
         message: isCanvasApiError(error) ? error.message : undefined,
       };
     } finally {
-      finishDownloadProgress(downloadId);
+      if (reporter) {
+        reporter(transferKey, null);
+      } else {
+        activity?.finish();
+      }
       if (task && inFlightFileDownloads[file.id] === task) {
         delete inFlightFileDownloads[file.id];
       }
@@ -176,6 +209,7 @@ export interface SyncCourseFilesOptions {
   shouldFetchFiles: boolean;
   expectedEpoch: number;
   trigger: OfflineSyncTrigger;
+  onTransferProgress?: TransferProgressReporter;
 }
 
 export async function syncCourseFiles({
@@ -186,6 +220,7 @@ export async function syncCourseFiles({
   shouldFetchFiles,
   expectedEpoch,
   trigger,
+  onTransferProgress,
 }: SyncCourseFilesOptions): Promise<void> {
   const linkedIds = collectLinkedFileIds(modules);
   let filesToAutoDownload: CanvasFile[] = [];
@@ -250,7 +285,7 @@ export async function syncCourseFiles({
       return;
     }
     try {
-      await downloadAndCacheFile(token, courseId, file);
+      await downloadAndCacheFile(token, courseId, file, { onTransferProgress });
     } catch {
       // Keep syncing remaining files if one fails.
     }

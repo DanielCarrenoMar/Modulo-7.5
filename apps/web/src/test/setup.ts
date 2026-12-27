@@ -171,6 +171,7 @@ import {
 import { resetInitialStartTabRedirect } from "../app/router.tsx";
 import { resetCanvasRequestScheduler } from "../lib/canvas/requestScheduler.ts";
 import { clearActiveDatabaseForTests } from "../lib/sync/db.ts";
+import { clearHeaderActivities } from "../lib/ui/headerActivity/headerActivityStore.ts";
 import { clearToasts } from "../lib/ui/toast/toastStore.ts";
 import {
   installMatchMediaMock,
@@ -202,6 +203,7 @@ beforeAll(() => {
 
 afterEach(async () => {
   cleanup();
+  clearHeaderActivities();
   clearToasts();
   resetCanvasRequestScheduler();
   resetInitialStartTabRedirect();

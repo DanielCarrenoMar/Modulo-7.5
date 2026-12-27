@@ -9,9 +9,12 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router";
 import { Modulo7Logo } from "../../component/Modulo7Logo.tsx";
 import { buildCourseHeaderGradient, isLightCourseColor } from "../../lib/domain/courseVisuals.ts";
-import { formatLastSyncedLabel } from "../../lib/platform/connectivity.ts";
 import { getSafeBackToPath, useAppShell, type HeaderMenuAction } from "./AppShell.tsx";
 import { BottomNav } from "./BottomNav.tsx";
+import {
+  HeaderActivityProgressBar,
+  HeaderStatusSubtitle,
+} from "./HeaderActivityIndicator.tsx";
 import { useIsDesktop } from "./useIsDesktop.ts";
 
 export type PageContentWidth = "default" | "narrow" | "medium" | "wide";
@@ -76,7 +79,6 @@ export function PageLayout({
   const isDesktop = useIsDesktop();
   const {
     isOnline,
-    activeDownload,
     lastSyncedAt,
     patExpired,
     onOpenRenewToken,
@@ -112,7 +114,6 @@ export function PageLayout({
   }, [isActionsMenuOpen]);
 
   const widthClass = CONTENT_WIDTH_CLASSES[contentWidth];
-  const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
   const activeHeaderActions = isSubmodule && actions && actions.length > 0 ? actions : null;
   const activeHeaderColor = isSubmodule && accentColor ? accentColor : null;
   const isLightHeaderColor = activeHeaderColor ? isLightCourseColor(activeHeaderColor) : false;
@@ -143,38 +144,14 @@ export function PageLayout({
       : "bg-white/25 text-white"
     : "bg-[var(--brand-secondary-soft)] text-[var(--brand-secondary)]";
 
-  const headerStatusSubtitle = !isOnline ? (
-    <div
-      aria-live="polite"
-      className={`flex min-w-0 items-center gap-1.5 text-[11px] leading-tight lg:text-xs ${headerSubtitleClass}`}
-    >
-      <span
-        aria-hidden="true"
-        className={`h-2 w-2 shrink-0 rounded-full bg-[var(--danger)]${
-          activeHeaderColor && !isLightHeaderColor ? " ring-1 ring-white/70" : ""
-        }`}
-      />
-      <span className="shrink-0 font-medium">Sin conexión</span>
-      {lastSyncedLabel ? (
-        <span className="min-w-0 truncate">
-          <span className="hidden sm:inline">Última sincronización: </span>
-          {lastSyncedLabel}
-        </span>
-      ) : null}
-    </div>
-  ) : activeDownload ? (
-    <div
-      aria-live="polite"
-      className={`flex min-w-0 items-center gap-2 text-[11px] leading-tight lg:text-xs ${headerSubtitleClass}`}
-    >
-      <span className="shrink-0 font-medium">
-        {activeDownload.kind === "drive_upload" ? "Subiendo a Drive" : "Descargando"}
-      </span>
-      <span className="min-w-0 truncate" title={activeDownload.name}>
-        {activeDownload.name}
-      </span>
-    </div>
-  ) : null;
+  const headerStatusSubtitle = (
+    <HeaderStatusSubtitle
+      isOnline={isOnline}
+      lastSyncedAt={lastSyncedAt}
+      subtitleClassName={headerSubtitleClass}
+      isDarkAccentHeader={Boolean(activeHeaderColor && !isLightHeaderColor)}
+    />
+  );
 
   const searchLinkTarget =
     searchCourseId !== null && searchCourseId !== undefined
@@ -376,18 +353,7 @@ export function PageLayout({
           </div>
         </div>
 
-        {isOnline && activeDownload ? (
-          <progress
-            aria-label={
-              activeDownload.kind === "drive_upload"
-                ? `Subiendo a Drive ${activeDownload.name}`
-                : `Descargando ${activeDownload.name}`
-            }
-            max={100}
-            value={activeDownload.percent ?? undefined}
-            className="absolute inset-x-0 bottom-0 block h-0.5 w-full overflow-hidden bg-[var(--surface-elevated)] [&::-moz-progress-bar]:bg-[var(--brand-primary)] [&::-webkit-progress-bar]:bg-[var(--surface-elevated)] [&::-webkit-progress-value]:bg-[var(--brand-primary)] [&::-webkit-progress-value]:transition-[width] [&::-webkit-progress-value]:duration-150"
-          />
-        ) : null}
+        <HeaderActivityProgressBar isOnline={isOnline} />
 
         {patExpired ? (
           <output

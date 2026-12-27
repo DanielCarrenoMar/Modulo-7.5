@@ -2,12 +2,14 @@ import type { CanvasCourse } from "@modulo7/shared";
 import { createCanvasRepository } from "../canvas/canvasRepository.ts";
 import { runWithConcurrency } from "../canvas/requestScheduler.ts";
 import { driveRepository } from "../external/drive/driveRepository.ts";
-import { getLastSyncedAt, setLastSyncedAt, setSyncInProgress } from "../platform/connectivity.ts";
+import { getLastSyncedAt, setLastSyncedAt } from "../platform/connectivity.ts";
+import { startHeaderActivity } from "../ui/headerActivity/headerActivityStore.ts";
 import { saveFavoriteCourses, saveMetaValue } from "./db.ts";
 import { syncCalendarEventsWithWorker } from "./calendarSync.ts";
 import { fetchOrderedFavoriteCourses, syncSingleFavoriteCourse } from "./courseSync.ts";
 import { cacheCourseCoverImages } from "./imageSync.ts";
 import {
+  OFFLINE_SYNC_ACTIVITY_GROUP,
   canRunOfflineSync,
   clearInFlightSyncIfMatches,
   getInFlightSync,
@@ -33,7 +35,28 @@ function runFavoriteCoursesSync(
   }
 
   const currentEpoch = getSyncEpoch();
-  setSyncInProgress(true);
+  const activity = startHeaderActivity({
+    title: "Sincronizando archivos",
+    group: OFFLINE_SYNC_ACTIVITY_GROUP,
+    priority: 10,
+  });
+  const activeTransfers = new Map<string, { name: string; percent: number | null }>();
+  const reportTransferProgress = (
+    transferKey: string,
+    update: { name: string; percent: number | null } | null,
+  ) => {
+    if (update) {
+      activeTransfers.set(transferKey, update);
+      activity.update({ detail: update.name, percent: update.percent });
+      return;
+    }
+    activeTransfers.delete(transferKey);
+    const latest = Array.from(activeTransfers.values()).at(-1);
+    activity.update({
+      detail: latest?.name ?? null,
+      percent: latest?.percent ?? null,
+    });
+  };
 
   const promise = (async (): Promise<CanvasCourse[]> => {
     const client = createCanvasRepository(token, { priority: "background" });
@@ -66,7 +89,14 @@ function runFavoriteCoursesSync(
 
     await runWithConcurrency(courses, 2, async (course) => {
       try {
-        await syncSingleFavoriteCourse(token, course.id, currentEpoch, course, trigger);
+        await syncSingleFavoriteCourse(
+          token,
+          course.id,
+          currentEpoch,
+          course,
+          trigger,
+          reportTransferProgress,
+        );
       } catch {
         // Keep syncing remaining courses if one fails.
       }
@@ -82,7 +112,7 @@ function runFavoriteCoursesSync(
 
     return courses;
   })().finally(() => {
-    setSyncInProgress(false);
+    activity.finish();
     clearInFlightSyncIfMatches(promise);
   });
 

@@ -9,9 +9,9 @@ import {
   formatLastSyncedLabel,
   setLastSyncedAt,
   useIsInstalledWebApp,
-  useIsSyncing,
   useLastSyncedAt,
 } from "../../../lib/platform/connectivity.ts";
+import { useHeaderActivityByGroup } from "../../../lib/ui/headerActivity/headerActivityStore.ts";
 import {
   clearAllOfflineStorage,
   clearCachedRequests,
@@ -25,7 +25,10 @@ import {
   useOfflineSyncEnabled,
 } from "../../../lib/ui/preferences/preferencesStore.ts";
 import { syncFavoriteCoursesOffline } from "../../../lib/sync/offlineSync.ts";
-import { cancelInFlightOfflineSync } from "../../../lib/sync/syncState.ts";
+import {
+  OFFLINE_SYNC_ACTIVITY_GROUP,
+  cancelInFlightOfflineSync,
+} from "../../../lib/sync/syncState.ts";
 import { Button } from "../../../component/Button.tsx";
 import { Card } from "../../../component/Card.tsx";
 
@@ -48,13 +51,11 @@ export function OfflineStorageSection() {
   const [limitDraft, setLimitDraft] = useState<string>(() =>
     String(getStoredAutoDownloadLimitMb()),
   );
-  const [isSyncing, setIsSyncing] = useState(false);
-  const isGlobalSyncing = useIsSyncing();
+  const syncing = Boolean(useHeaderActivityByGroup(OFFLINE_SYNC_ACTIVITY_GROUP));
   const isInstalledWebApp = useIsInstalledWebApp();
   const offlineSyncEnabled = useOfflineSyncEnabled();
   const lastSyncedAt = useLastSyncedAt();
   const lastSyncedLabel = formatLastSyncedLabel(lastSyncedAt);
-  const syncing = isSyncing || isGlobalSyncing;
 
   const storageUsageQuery = useStorageUsage();
   const courseStorageUsage = storageUsageQuery.data?.courses ?? [];
@@ -110,17 +111,13 @@ export function OfflineStorageSection() {
     }
   }
 
-  async function handleSyncNow() {
-    if (!token || isSyncing || !offlineSyncEnabled) {
+  function handleSyncNow() {
+    if (!token || syncing || !offlineSyncEnabled) {
       return;
     }
-    setIsSyncing(true);
-    try {
-      await syncFavoriteCoursesOffline(token, { trigger: "manual" });
-      await invalidateOfflineQueries();
-    } finally {
-      setIsSyncing(false);
-    }
+    void syncFavoriteCoursesOffline(token, { trigger: "manual" }).then(() =>
+      invalidateOfflineQueries(),
+    );
   }
 
   return (
