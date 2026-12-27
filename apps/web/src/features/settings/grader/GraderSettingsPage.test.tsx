@@ -181,27 +181,96 @@ describe("Grader settings page with multi-integration 3-file grouping", () => {
     expect(getReadyGraderIntegrations()).toHaveLength(1);
     expect(screen.getByRole("switch", { name: "Sincronizar materias" })).toBeEnabled();
     expect(
-      screen.queryByRole("button", { name: "Sincronizar materias ahora" }),
+      screen.queryByRole("button", { name: "Sincronizar ahora" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("switch", { name: "Sincronizar evaluaciones" }),
     ).not.toBeInTheDocument();
 
-    // Turning on courses sync reveals the manual sync button and evaluations sync; turning it off hides both
+    // Turning on courses sync reveals the single manual sync button and evaluations sync; turning it off hides both
     await user.click(screen.getByRole("switch", { name: "Sincronizar materias" }));
     expect(
-      await screen.findByRole("button", { name: "Sincronizar materias ahora" }),
+      await screen.findByRole("button", { name: "Sincronizar ahora" }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Sincronizar materias ahora" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Sincronizar evaluaciones ahora" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole("switch", { name: "Sincronizar evaluaciones" }),
     ).toBeEnabled();
     await user.click(screen.getByRole("switch", { name: "Sincronizar materias" }));
     expect(
-      screen.queryByRole("button", { name: "Sincronizar materias ahora" }),
+      screen.queryByRole("button", { name: "Sincronizar ahora" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("switch", { name: "Sincronizar evaluaciones" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("runs courses sync first and then evaluations sync when clicking the single sync button", async () => {
+    vi.stubEnv("VITE_GOOGLE_API_KEY", "AIzaMockPickerKey");
+    vi.stubEnv("VITE_GOOGLE_APP_ID", "681385455763");
+    installActiveGoogleSession();
+    installMockPickerQueue([
+      [
+        { id: "p-ext", name: "external_changes.json", mimeType: "application/json" },
+        { id: "p-courses", name: "courses.json", mimeType: "application/json" },
+        { id: "p-grades", name: "grades.json", mimeType: "application/json" },
+      ],
+    ]);
+
+    const graderSyncService = await import("../../../lib/external/grader/graderSyncService.ts");
+    const callOrder: string[] = [];
+    const coursesSpy = vi
+      .spyOn(graderSyncService, "syncCurrentCoursesToGrader")
+      .mockImplementation(async () => {
+        callOrder.push("courses");
+        return {
+          integrationsSynced: [],
+          variantsSynced: [],
+          createdCount: 0,
+          skippedCount: 0,
+          errors: [],
+        };
+      });
+    const evaluationsSpy = vi
+      .spyOn(graderSyncService, "syncEvaluationsToGrader")
+      .mockImplementation(async () => {
+        callOrder.push("evaluations");
+        return {
+          integrationsSynced: [],
+          variantsSynced: [],
+          coursesCreatedCount: 0,
+          createdCount: 0,
+          skippedExistingCount: 0,
+          ignoredWithoutWeightCount: 0,
+          skippedOverWeightLimit: [],
+          errors: [],
+        };
+      });
+
+    const user = userEvent.setup();
+    await authenticateWithPat(user);
+    await user.click(screen.getByRole("link", { name: /ajustes/i }));
+    await user.click(await screen.findByRole("link", { name: /grader/i }));
+
+    await user.click(screen.getByRole("button", { name: "Agregar integración con Grader" }));
+    expect(await screen.findByText("Lista (3/3)")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("switch", { name: "Sincronizar materias" }));
+    await waitFor(() => {
+      expect(coursesSpy).toHaveBeenCalledTimes(1);
+    });
+    callOrder.length = 0;
+
+    await user.click(await screen.findByRole("button", { name: "Sincronizar ahora" }));
+    await waitFor(() => {
+      expect(evaluationsSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(callOrder).toEqual(["courses", "evaluations"]);
   });
 
   it("allows adding a second 3-file Grader integration (e.g. Grader Debug) so both sync together", async () => {

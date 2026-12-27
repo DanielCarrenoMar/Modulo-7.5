@@ -117,6 +117,7 @@ export function GraderSettingsPage() {
   const readyIntegrations = getReadyGraderIntegrations(integrations);
   const canSync = isSessionActive && readyIntegrations.length > 0;
   const readyLabels = formatIntegrationLabels(readyIntegrations);
+  const isSyncing = isSyncingCourses || isSyncingEvaluations;
 
   async function startGooglePermissionFlow(): Promise<void> {
     try {
@@ -382,9 +383,9 @@ export function GraderSettingsPage() {
     setEditingLabel("");
   }
 
-  async function runCoursesSync(): Promise<void> {
+  async function runCoursesSync(): Promise<boolean> {
     if (!canSync || isSyncingCourses) {
-      return;
+      return false;
     }
     setStatusMessage(null);
     setIsSyncingCourses(true);
@@ -402,13 +403,15 @@ export function GraderSettingsPage() {
           toast.info("Todas tus materias favoritas ya están sincronizadas en Grader.");
         }
       }
+      return true;
     } catch (error) {
       if (error instanceof GoogleSessionExpiredError) {
         toast.info("Tu sesión de Google expiró. Vuelve a iniciar sesión.");
         await startGooglePermissionFlow();
-        return;
+        return false;
       }
       toast.error("No se pudieron sincronizar las materias con Grader.");
+      return true;
     } finally {
       setIsSyncingCourses(false);
     }
@@ -450,6 +453,17 @@ export function GraderSettingsPage() {
     } finally {
       setIsSyncingEvaluations(false);
     }
+  }
+
+  async function runCombinedSync(): Promise<void> {
+    if (!canSync || isSyncing) {
+      return;
+    }
+    const shouldContinue = await runCoursesSync();
+    if (!shouldContinue) {
+      return;
+    }
+    await runEvaluationsSync();
   }
 
   function handleToggleCoursesSync(): void {
@@ -751,7 +765,7 @@ export function GraderSettingsPage() {
                 </div>
               ) : null}
 
-              <div className="space-y-2 px-4 py-3.5">
+              <div className="px-4 py-3.5">
                 <div className="flex items-center justify-between gap-3">
                   <label
                     htmlFor="grader-sync-courses-switch"
@@ -787,81 +801,67 @@ export function GraderSettingsPage() {
                     />
                   </button>
                 </div>
-                {canSync && syncConfig.syncCoursesEnabled ? (
-                  <div>
-                    <button
-                      type="button"
-                      disabled={isSyncingCourses}
-                      onClick={() => {
-                        void runCoursesSync();
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <ArrowsClockwise
-                        aria-hidden="true"
-                        className={`h-3.5 w-3.5 ${isSyncingCourses ? "animate-spin" : ""}`}
-                      />
-                      {isSyncingCourses ? "Sincronizando materias..." : "Sincronizar materias ahora"}
-                    </button>
-                  </div>
-                ) : null}
               </div>
 
               {canSync && syncConfig.syncCoursesEnabled ? (
-                <div className="space-y-2 px-4 py-3.5">
-                  <div className="flex items-center justify-between gap-3">
-                    <label
-                      htmlFor="grader-sync-evaluations-switch"
-                      className="min-w-0 flex-1 cursor-pointer"
-                    >
-                      <span className="block text-sm font-semibold text-[var(--text-primary)]">
-                        Sincronizar evaluaciones
-                      </span>
-                      {lastEvaluationsSyncLabel ? (
-                        <span className="block text-xs text-[var(--text-secondary)]">
-                          Última: {lastEvaluationsSyncLabel}
+                <>
+                  <div className="px-4 py-3.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <label
+                        htmlFor="grader-sync-evaluations-switch"
+                        className="min-w-0 flex-1 cursor-pointer"
+                      >
+                        <span className="block text-sm font-semibold text-[var(--text-primary)]">
+                          Sincronizar evaluaciones
                         </span>
-                      ) : null}
-                    </label>
-                    <button
-                      id="grader-sync-evaluations-switch"
-                      type="button"
-                      role="switch"
-                      aria-checked={syncConfig.syncEvaluationsEnabled}
-                      aria-label="Sincronizar evaluaciones"
-                      onClick={handleToggleEvaluationsSync}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                        syncConfig.syncEvaluationsEnabled
-                          ? "bg-[var(--brand-primary)]"
-                          : "bg-[var(--surface-border)]"
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                          syncConfig.syncEvaluationsEnabled ? "translate-x-5" : "translate-x-0.5"
+                        {lastEvaluationsSyncLabel ? (
+                          <span className="block text-xs text-[var(--text-secondary)]">
+                            Última: {lastEvaluationsSyncLabel}
+                          </span>
+                        ) : null}
+                      </label>
+                      <button
+                        id="grader-sync-evaluations-switch"
+                        type="button"
+                        role="switch"
+                        aria-checked={syncConfig.syncEvaluationsEnabled}
+                        aria-label="Sincronizar evaluaciones"
+                        onClick={handleToggleEvaluationsSync}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                          syncConfig.syncEvaluationsEnabled
+                            ? "bg-[var(--brand-primary)]"
+                            : "bg-[var(--surface-border)]"
                         }`}
-                      />
-                    </button>
+                      >
+                        <span
+                          className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                            syncConfig.syncEvaluationsEnabled ? "translate-x-5" : "translate-x-0.5"
+                          }`}
+                        />
+                      </button>
+                    </div>
                   </div>
-                  <div>
+                  <div className="px-4 py-3.5">
                     <button
                       type="button"
-                      disabled={isSyncingEvaluations}
+                      disabled={isSyncing}
                       onClick={() => {
-                        void runEvaluationsSync();
+                        void runCombinedSync();
                       }}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <ArrowsClockwise
                         aria-hidden="true"
-                        className={`h-3.5 w-3.5 ${isSyncingEvaluations ? "animate-spin" : ""}`}
+                        className={`h-3.5 w-3.5 ${isSyncing ? "animate-spin" : ""}`}
                       />
-                      {isSyncingEvaluations
-                        ? "Sincronizando evaluaciones..."
-                        : "Sincronizar evaluaciones ahora"}
+                      {isSyncingCourses
+                        ? "Sincronizando materias..."
+                        : isSyncingEvaluations
+                          ? "Sincronizando evaluaciones..."
+                          : "Sincronizar ahora"}
                     </button>
                   </div>
-                </div>
+                </>
               ) : null}
             </SettingsGroup>
           </>
