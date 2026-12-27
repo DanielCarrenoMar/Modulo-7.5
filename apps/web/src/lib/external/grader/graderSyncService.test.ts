@@ -470,6 +470,92 @@ describe("graderSyncService", () => {
     });
   });
 
+  it("recreates an evaluation missing from grades.json even if it already exists in external_changes.json", async () => {
+    linkVariant("prod");
+
+    const writtenBodies = new Map<string, GraderExternalChangesFile>();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (init?.method === "PATCH") {
+        const match = /\/files\/([^?]+)/.exec(url);
+        const fileId = match?.[1] ?? "";
+        writtenBodies.set(fileId, JSON.parse(String(init.body)) as GraderExternalChangesFile);
+        return new Response("{}", { status: 200 });
+      }
+      if (url.includes("prod-courses")) {
+        return new Response(
+          JSON.stringify({
+            schemaVersion: 1,
+            items: [{ syncId: "m7_course_50", title: "Bases de Datos", uc: 4 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("prod-grades")) {
+        return new Response(JSON.stringify({ schemaVersion: 1, items: [] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          schemaVersion: 1,
+          description: "desc",
+          operations: [
+            {
+              opId: "old-add-grade-1",
+              timestampEpochMillis: 100,
+              sourceApp: "modulo7",
+              action: "ADD_GRADE",
+              syncId: "m7_eval_ev-missing-in-grades",
+              courseSyncId: "m7_course_50",
+              title: "Parcial 1",
+              weightingPercentage: 25,
+              gradePercentage: null,
+            },
+          ],
+          processedOperations: [
+            {
+              opId: "old-add-grade-1",
+              action: "ADD_GRADE",
+              sourceApp: "modulo7",
+              status: "APPLIED",
+              entitySyncId: "m7_eval_ev-missing-in-grades",
+              processedAtEpochMillis: 200,
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    });
+
+    const summary = await syncEvaluationsToGrader({
+      events: [
+        {
+          id: "ev-missing-in-grades",
+          courseId: 50,
+          courseName: "Bases de Datos",
+          title: "Parcial 1",
+          date: "2026-06-05T10:00:00-04:00",
+          weightPercent: 25,
+          deletedAt: null,
+        },
+      ],
+      currentCourses: [{ id: 50, name: "Bases de Datos", course_code: "BD1" }],
+    });
+
+    expect(summary.createdCount).toBe(1);
+    expect(summary.skippedExistingCount).toBe(0);
+    const written = writtenBodies.get("prod-ext");
+    expect(written?.operations).toHaveLength(2);
+    expect(written?.operations[1]).toMatchObject({
+      action: "ADD_GRADE",
+      syncId: "m7_eval_ev-missing-in-grades",
+      courseSyncId: "m7_course_50",
+      title: "Parcial 1",
+      weightingPercentage: 25,
+      gradePercentage: null,
+    });
+    expect(written?.operations[1]?.opId).not.toBe("old-add-grade-1");
+  });
+
   it("syncs multiple integrations independently by only creating missing evaluations in each", async () => {
     linkVariant("prod");
     linkVariant("debug");

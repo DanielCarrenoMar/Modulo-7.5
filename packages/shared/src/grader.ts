@@ -257,9 +257,8 @@ interface EffectiveGradeState {
   weightingPercentage: number;
 }
 
-function buildEffectiveGradesMap(
+function buildExistingGradesMap(
   existingGrades: readonly GraderBackupGrade[],
-  pendingOperations: readonly GraderExternalChangeOperation[],
 ): Map<string, EffectiveGradeState> {
   const bySyncId = new Map<string, EffectiveGradeState>();
   for (const grade of existingGrades) {
@@ -273,9 +272,23 @@ function buildEffectiveGradesMap(
     });
   }
 
+  return bySyncId;
+}
+
+function buildEffectiveGradesMap(
+  existingGrades: readonly GraderBackupGrade[],
+  pendingOperations: readonly GraderExternalChangeOperation[],
+  processedOpIds: ReadonlySet<string>,
+  recreateSyncIds: ReadonlySet<string>,
+): Map<string, EffectiveGradeState> {
+  const bySyncId = buildExistingGradesMap(existingGrades);
+
   for (const op of pendingOperations) {
+    if (processedOpIds.has(op.opId)) {
+      continue;
+    }
     const syncId = op.syncId ?? op.gradeSyncId;
-    if (!syncId) {
+    if (!syncId || recreateSyncIds.has(syncId)) {
       continue;
     }
     if (op.action === "ADD_GRADE" && op.courseSyncId && isValidGraderWeight(op.weightingPercentage)) {
@@ -349,9 +362,9 @@ export function planGraderEvaluationsSync({
   nowMillis = Date.now(),
 }: PlanGraderEvaluationsSyncInput): PlanGraderEvaluationsSyncResult {
   const baseFile = normalizeExternalChangesFile(pendingExternalChanges);
+  const processedOpIds = new Set(baseFile.processedOperations.map((op) => op.opId));
   const knownCourseSyncIds = collectKnownCourseSyncIds(existingGraderCourses, baseFile.operations);
-  const effectiveGrades = buildEffectiveGradesMap(existingGraderGrades, baseFile.operations);
-  const courseWeightTotals = computeCourseWeightTotals(effectiveGrades);
+  const existingGradesInBackup = buildExistingGradesMap(existingGraderGrades);
 
   const courseNameById = new Map<number, string>();
   for (const course of currentCourses) {
@@ -362,6 +375,7 @@ export function planGraderEvaluationsSync({
 
   let ignoredWithoutWeightCount = 0;
   const syncableEvents: Array<CustomCalendarEvent & { courseId: number; weightPercent: number }> = [];
+  const missingEvalSyncIds = new Set<string>();
   for (const event of events) {
     if (!isActiveCustomEvent(event)) {
       continue;
@@ -371,7 +385,19 @@ export function planGraderEvaluationsSync({
       continue;
     }
     syncableEvents.push(event);
+    const evalSyncId = buildGraderEvaluationExternalId(event.id);
+    if (!existingGradesInBackup.has(evalSyncId)) {
+      missingEvalSyncIds.add(evalSyncId);
+    }
   }
+
+  const effectiveGrades = buildEffectiveGradesMap(
+    existingGraderGrades,
+    baseFile.operations,
+    processedOpIds,
+    missingEvalSyncIds,
+  );
+  const courseWeightTotals = computeCourseWeightTotals(effectiveGrades);
 
   // Orden determinista: fecha ascendente y luego ID.
   syncableEvents.sort((a, b) => {
@@ -385,6 +411,7 @@ export function planGraderEvaluationsSync({
   const coursesToCreate: GraderExternalChangeOperation[] = [];
   const evaluationsToCreate: GraderExternalChangeOperation[] = [];
   const skippedOverWeightLimit: SkippedOverWeightEvaluation[] = [];
+  const recreatedEvalSyncIds = new Set<string>();
   let skippedExistingCount = 0;
   let opSeq = 0;
 
@@ -412,7 +439,7 @@ export function planGraderEvaluationsSync({
 
   for (const event of syncableEvents) {
     const evalSyncId = buildGraderEvaluationExternalId(event.id);
-    if (effectiveGrades.has(evalSyncId)) {
+    if (existingGradesInBackup.has(evalSyncId)) {
       skippedExistingCount += 1;
       continue;
     }
@@ -455,6 +482,7 @@ export function planGraderEvaluationsSync({
       gradePercentage: null,
     });
 
+    recreatedEvalSyncIds.add(evalSyncId);
     effectiveGrades.set(evalSyncId, {
       syncId: evalSyncId,
       courseSyncId,
@@ -462,6 +490,17 @@ export function planGraderEvaluationsSync({
     });
     courseWeightTotals.set(courseSyncId, projectedTotal);
   }
+
+  const keptOperations =
+    recreatedEvalSyncIds.size === 0
+      ? baseFile.operations
+      : baseFile.operations.filter((op) => {
+          if (processedOpIds.has(op.opId) || op.action !== "ADD_GRADE") {
+            return true;
+          }
+          const syncId = op.syncId ?? op.gradeSyncId;
+          return !syncId || !recreatedEvalSyncIds.has(syncId);
+        });
 
   const newOperations = [...coursesToCreate, ...evaluationsToCreate];
 
@@ -473,7 +512,7 @@ export function planGraderEvaluationsSync({
     skippedOverWeightLimit,
     nextExternalChanges: {
       ...baseFile,
-      operations: [...baseFile.operations, ...newOperations],
+      operations: [...keptOperations, ...newOperations],
     },
   };
 }

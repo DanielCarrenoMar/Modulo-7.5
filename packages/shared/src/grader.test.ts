@@ -180,7 +180,7 @@ describe("grader shared sync planners", () => {
     );
   });
 
-  it("deduplicates against pending ADD_GRADE operations in external_changes.json", () => {
+  it("recreates evaluations missing from grades.json even when an unprocessed ADD_GRADE exists in external_changes.json", () => {
     const courseSyncId = buildGraderCourseExternalId(101);
     const evalSyncId = buildGraderEvaluationExternalId("ev-pending");
     const plan = planGraderEvaluationsSync({
@@ -190,7 +190,14 @@ describe("grader shared sync planners", () => {
       ],
       currentCourses: [makeCourse(101, "Cálculo II")],
       existingGraderCourses: [{ syncId: courseSyncId, title: "Cálculo II", uc: 4 }],
-      existingGraderGrades: [],
+      existingGraderGrades: [
+        {
+          syncId: "existing-other",
+          courseSyncId,
+          title: "Quiz previo",
+          weightingPercentage: 55,
+        },
+      ],
       pendingExternalChanges: {
         schemaVersion: 1,
         description: "desc",
@@ -211,8 +218,9 @@ describe("grader shared sync planners", () => {
       nowMillis: 5000,
     });
 
-    expect(plan.skippedExistingCount).toBe(1);
-    expect(plan.evaluationsToCreate).toHaveLength(1);
+    expect(plan.skippedExistingCount).toBe(0);
+    expect(plan.skippedOverWeightLimit).toHaveLength(0);
+    expect(plan.evaluationsToCreate).toHaveLength(2);
     expect(plan.evaluationsToCreate[0]).toMatchObject({
       action: "ADD_GRADE",
       syncId: buildGraderEvaluationExternalId("ev-new"),
@@ -220,7 +228,78 @@ describe("grader shared sync planners", () => {
       weightingPercentage: 20,
       gradePercentage: null,
     });
+    expect(plan.evaluationsToCreate[1]).toMatchObject({
+      action: "ADD_GRADE",
+      syncId: evalSyncId,
+      courseSyncId,
+      weightingPercentage: 25,
+      gradePercentage: null,
+    });
+    // The stale unprocessed ADD_GRADE for ev-pending is replaced rather than duplicated.
     expect(plan.nextExternalChanges.operations).toHaveLength(2);
+    expect(plan.nextExternalChanges.operations.some((op) => op.opId === "pending-add-1")).toBe(
+      false,
+    );
+  });
+
+  it("recreates evaluations missing from grades.json when a processed ADD_GRADE remains in external_changes.json", () => {
+    const courseSyncId = buildGraderCourseExternalId(101);
+    const evalSyncId = buildGraderEvaluationExternalId("ev-deleted");
+    const plan = planGraderEvaluationsSync({
+      events: [makeEvent({ id: "ev-deleted", title: "Parcial Borrado", weightPercent: 30 })],
+      currentCourses: [makeCourse(101, "Cálculo II")],
+      existingGraderCourses: [{ syncId: courseSyncId, title: "Cálculo II", uc: 4 }],
+      existingGraderGrades: [
+        {
+          syncId: "existing-other",
+          courseSyncId,
+          title: "Quiz previo",
+          weightingPercentage: 70,
+        },
+      ],
+      pendingExternalChanges: {
+        schemaVersion: 1,
+        description: "desc",
+        operations: [
+          {
+            opId: "old-processed-add-1",
+            timestampEpochMillis: 100,
+            sourceApp: "modulo7",
+            action: "ADD_GRADE",
+            syncId: evalSyncId,
+            courseSyncId,
+            title: "Parcial Borrado",
+            weightingPercentage: 30,
+          },
+        ],
+        processedOperations: [
+          {
+            opId: "old-processed-add-1",
+            action: "ADD_GRADE",
+            sourceApp: "modulo7",
+            status: "APPLIED",
+            entitySyncId: evalSyncId,
+            processedAtEpochMillis: 200,
+          },
+        ],
+      },
+      nowMillis: 5500,
+    });
+
+    expect(plan.skippedExistingCount).toBe(0);
+    expect(plan.skippedOverWeightLimit).toHaveLength(0);
+    expect(plan.evaluationsToCreate).toHaveLength(1);
+    expect(plan.evaluationsToCreate[0]).toMatchObject({
+      action: "ADD_GRADE",
+      syncId: evalSyncId,
+      courseSyncId,
+      weightingPercentage: 30,
+      gradePercentage: null,
+    });
+    expect(plan.evaluationsToCreate[0]?.opId).not.toBe("old-processed-add-1");
+    expect(plan.nextExternalChanges.operations).toHaveLength(2);
+    expect(plan.nextExternalChanges.operations[0]?.opId).toBe("old-processed-add-1");
+    expect(plan.nextExternalChanges.operations[1]?.opId).toBe(plan.evaluationsToCreate[0]?.opId);
   });
 
   it("recreates missing courses and evaluations when deleted from Grader", () => {
