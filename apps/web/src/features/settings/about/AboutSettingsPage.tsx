@@ -5,7 +5,7 @@ import { Modulo7Logo } from "../../../component/Modulo7Logo.tsx";
 import { SettingsGroup, SettingsIconBadge, SettingsNavRow } from "../component/SettingsShared.tsx";
 import { FeedbackFormCard } from "./FeedbackFormCard.tsx";
 
-const APP_VERSION = "v1.0.0";
+const APP_VERSION = "v1.1.0";
 const REPOSITORY_URL = "https://github.com/DanielCarrenoMar/Modulo-7.5";
 
 interface DeveloperInfo {
