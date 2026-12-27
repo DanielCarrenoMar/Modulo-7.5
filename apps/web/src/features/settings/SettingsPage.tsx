@@ -338,40 +338,33 @@ export function SettingsPage() {
             />
           </button>
         </div>
-        <div className="flex items-center gap-3.5 px-4 py-3">
-          <SettingsIconBadge icon={CellSignalFull} colorClassName="bg-teal-500" />
-          <label
-            htmlFor="cellular-sync-switch"
-            className={`min-w-0 flex-1 ${isNetworkTypeSupported ? "cursor-pointer" : "cursor-default"}`}
-          >
-            <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">
-              Usar datos
-            </span>
-            {!isNetworkTypeSupported ? (
-              <span className="block text-xs text-[var(--text-secondary)]">
-                Este navegador no soporta esta opción.
+        {isNetworkTypeSupported ? (
+          <div className="flex items-center gap-3.5 px-4 py-3">
+            <SettingsIconBadge icon={CellSignalFull} colorClassName="bg-teal-500" />
+            <label htmlFor="cellular-sync-switch" className="min-w-0 flex-1 cursor-pointer">
+              <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">
+                Usar datos
               </span>
-            ) : null}
-          </label>
-          <button
-            id="cellular-sync-switch"
-            type="button"
-            role="switch"
-            aria-checked={offlineSyncOnCellular}
-            aria-label="Usar datos"
-            disabled={!isNetworkTypeSupported}
-            onClick={handleToggleCellularSync}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
-              offlineSyncOnCellular ? "bg-[var(--brand-primary)]" : "bg-[var(--surface-border)]"
-            }`}
-          >
-            <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                offlineSyncOnCellular ? "translate-x-5" : "translate-x-0.5"
+            </label>
+            <button
+              id="cellular-sync-switch"
+              type="button"
+              role="switch"
+              aria-checked={offlineSyncOnCellular}
+              aria-label="Usar datos"
+              onClick={handleToggleCellularSync}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                offlineSyncOnCellular ? "bg-[var(--brand-primary)]" : "bg-[var(--surface-border)]"
               }`}
-            />
-          </button>
-        </div>
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                  offlineSyncOnCellular ? "translate-x-5" : "translate-x-0.5"
+                }`}
+              />
+            </button>
+          </div>
+        ) : null}
       </SettingsGroup>
 
       <SettingsGroup title="Extras">

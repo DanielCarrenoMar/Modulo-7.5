@@ -828,18 +828,18 @@ describe("offline IndexedDB persistence, auto-download size limits, and storage 
     );
   });
 
-  it("disables the cellular sync switch and shows unsupported browser message when Network Information type is unavailable", async () => {
+  it("hides the cellular sync option when Network Information type is unavailable", async () => {
     const user = userEvent.setup();
     setNetworkConnection(null);
 
     await authenticateWithPat(user, "pat-cellular-unsupported");
     await user.click(screen.getByRole("link", { name: /ajustes/i }));
 
-    const cellularSwitch = await screen.findByRole("switch", {
-      name: /usar datos/i,
-    });
-    expect(cellularSwitch).toBeDisabled();
-    expect(screen.getByText("Este navegador no soporta esta opción.")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("switch", { name: /almacenamiento remoto/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: /usar datos/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("Este navegador no soporta esta opción.")).not.toBeInTheDocument();
   });
 
   it("deduplicates concurrent downloads for the same fileId", async () => {
