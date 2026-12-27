@@ -4,6 +4,9 @@ import {
   type CustomCalendarEvent,
 } from "@modulo7/shared";
 import type {
+  ActiveTokenHashEntry,
+  ConcurrentMetricRecord,
+  PresenceGranularity,
   WorkerStore,
   StoredAssignmentState,
   StoredFileState,
@@ -24,6 +27,8 @@ export interface InMemoryWorkerStore extends WorkerStore {
     sentRemindersByUser: Record<string, string[]>;
     schedulesByUser: Record<string, StoredUserScheduleRecord>;
     appUpdates: AppUpdateRecord[];
+    activeTokenHashes: ActiveTokenHashEntry[];
+    concurrentMetrics: ConcurrentMetricRecord[];
   };
 }
 
@@ -36,6 +41,8 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
   const fileStatesByUser: Record<string, StoredFileState[]> = {};
   const sentRemindersByUser: Record<string, string[]> = {};
   const schedulesByUser: Record<string, StoredUserScheduleRecord> = {};
+  const activeTokenHashMap = new Map<string, ActiveTokenHashEntry>();
+  const concurrentMetricMap = new Map<string, ConcurrentMetricRecord>();
   let appUpdates: AppUpdateRecord[] = [];
 
   return {
@@ -199,6 +206,39 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
     async deleteUserSchedule(userId) {
       Reflect.deleteProperty(schedulesByUser, userId);
     },
+    async recordActiveTokenHashes(entries) {
+      for (const entry of entries) {
+        const key = `${entry.granularity}:${entry.bucketStart}:${entry.tokenHash}`;
+        if (!activeTokenHashMap.has(key)) {
+          activeTokenHashMap.set(key, { ...entry });
+        }
+      }
+    },
+    async flushClosedPresenceBuckets(granularity: PresenceGranularity, currentBucketStart: number) {
+      const countsByBucket = new Map<number, number>();
+      const keysToDelete: string[] = [];
+
+      for (const [key, entry] of activeTokenHashMap.entries()) {
+        if (entry.granularity === granularity && entry.bucketStart < currentBucketStart) {
+          countsByBucket.set(entry.bucketStart, (countsByBucket.get(entry.bucketStart) ?? 0) + 1);
+          keysToDelete.push(key);
+        }
+      }
+
+      for (const [bucketStart, count] of countsByBucket.entries()) {
+        const metricKey = `${granularity}:${bucketStart}`;
+        const existing = concurrentMetricMap.get(metricKey);
+        concurrentMetricMap.set(metricKey, {
+          granularity,
+          bucketStart,
+          uniqueTokens: existing ? Math.max(existing.uniqueTokens, count) : count,
+        });
+      }
+
+      for (const key of keysToDelete) {
+        activeTokenHashMap.delete(key);
+      }
+    },
     snapshot() {
       return {
         users: Object.values(usersById),
@@ -210,6 +250,8 @@ export function createInMemoryWorkerStore(): InMemoryWorkerStore {
         sentRemindersByUser: { ...sentRemindersByUser },
         schedulesByUser: { ...schedulesByUser },
         appUpdates: [...appUpdates],
+        activeTokenHashes: Array.from(activeTokenHashMap.values()),
+        concurrentMetrics: Array.from(concurrentMetricMap.values()),
       };
     },
   };

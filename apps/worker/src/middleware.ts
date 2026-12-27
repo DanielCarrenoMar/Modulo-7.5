@@ -3,6 +3,7 @@ import { createMiddleware } from "hono/factory";
 import type { WorkerHonoEnv } from "./appEnv.ts";
 import { resolveCanvasOrigin } from "./env.ts";
 import { fetchCanvasJsonResult } from "./services/canvasUpstream.ts";
+import { scheduleAnonymousPresence } from "./services/anonymousPresence.ts";
 
 interface CanvasSelfProfile {
   id: number;
@@ -58,6 +59,16 @@ export const requireCanvasAuth = createMiddleware<WorkerHonoEnv>(async (c, next)
 
   c.set("canvasAuth", { pat, userId: String(profileResult.data.id) });
   await next();
+  if (c.res.status >= 200 && c.res.status < 300) {
+    scheduleAnonymousPresence(c, pat);
+  }
+});
+
+export const trackAnonymousPresence = createMiddleware<WorkerHonoEnv>(async (c, next) => {
+  await next();
+  if (c.res.status >= 200 && c.res.status < 300) {
+    scheduleAnonymousPresence(c, extractBearerToken(c));
+  }
 });
 
 export function methodNotAllowed(c: Context<WorkerHonoEnv>): Response {

@@ -11,6 +11,20 @@ import {
   type WebPushSubscriptionPayload,
 } from "@modulo7/shared";
 
+export type PresenceGranularity = "15m" | "1d";
+
+export interface ActiveTokenHashEntry {
+  granularity: PresenceGranularity;
+  bucketStart: number;
+  tokenHash: string;
+}
+
+export interface ConcurrentMetricRecord {
+  granularity: PresenceGranularity;
+  bucketStart: number;
+  uniqueTokens: number;
+}
+
 export interface StoredUserScheduleRecord {
   userId: string;
   meta: ScheduleImportMeta | null;
@@ -128,6 +142,11 @@ export interface WorkerStore {
   getUserSchedule(userId: string): Promise<StoredUserScheduleRecord | null>;
   upsertUserSchedule(record: StoredUserScheduleRecord): Promise<void>;
   deleteUserSchedule(userId: string): Promise<void>;
+  recordActiveTokenHashes(entries: readonly ActiveTokenHashEntry[]): Promise<void>;
+  flushClosedPresenceBuckets(
+    granularity: PresenceGranularity,
+    currentBucketStart: number,
+  ): Promise<void>;
 }
 
 interface D1UserRow {
@@ -734,6 +753,41 @@ export function createD1WorkerStore(db: D1Database): WorkerStore {
     },
     async deleteUserSchedule(userId) {
       await db.prepare("DELETE FROM user_schedules WHERE user_id = ?").bind(userId).run();
+    },
+    async recordActiveTokenHashes(entries) {
+      if (entries.length === 0) {
+        return;
+      }
+      const statements = entries.map((entry) =>
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO active_token_hashes (granularity, bucket_start, token_hash)
+             VALUES (?, ?, ?)`,
+          )
+          .bind(entry.granularity, entry.bucketStart, entry.tokenHash),
+      );
+      await db.batch(statements);
+    },
+    async flushClosedPresenceBuckets(granularity, currentBucketStart) {
+      await db.batch([
+        db
+          .prepare(
+            `INSERT INTO concurrent_metrics (granularity, bucket_start, unique_tokens)
+             SELECT granularity, bucket_start, COUNT(*)
+             FROM active_token_hashes
+             WHERE granularity = ? AND bucket_start < ?
+             GROUP BY granularity, bucket_start
+             ON CONFLICT(granularity, bucket_start) DO UPDATE SET
+               unique_tokens = MAX(concurrent_metrics.unique_tokens, excluded.unique_tokens)`,
+          )
+          .bind(granularity, currentBucketStart),
+        db
+          .prepare(
+            `DELETE FROM active_token_hashes
+             WHERE granularity = ? AND bucket_start < ?`,
+          )
+          .bind(granularity, currentBucketStart),
+      ]);
     },
   };
 }
