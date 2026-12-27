@@ -168,7 +168,7 @@ export function CoursesDashboardPage() {
       <section className="space-y-4">
         <fieldset
           aria-label="Filtrar materias"
-          className="m-0 flex flex-wrap items-center gap-2 border-0 p-0"
+          className="flex flex-wrap items-center gap-2 border-0 p-0"
         >
           {COURSE_FILTER_OPTIONS.map((option) => {
             const isActive = courseFilter === option.value;
