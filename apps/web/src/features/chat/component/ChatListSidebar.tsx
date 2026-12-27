@@ -144,7 +144,7 @@ export function ChatListSidebar({
             })}
 
             {extraRecipients.length > 0 ? (
-              <li className="px-3 pt-2.5 pb-1 text-[11px] font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
+              <li className="px-3 pt-2.5 pb-1 text-xs font-semibold text-[var(--text-secondary)]">
                 Contactos
               </li>
             ) : null}

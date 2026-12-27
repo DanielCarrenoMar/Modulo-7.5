@@ -42,10 +42,13 @@ export function ModuleSelectionBar({
           <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
             {countLabel}
           </p>
-          <p className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-            <span data-testid="selection-total-mb">{totals.totalMegabytesLabel}</span>
-            <span aria-hidden="true">·</span>
-            <span data-testid="selection-total-pages">{totals.totalPagesLabel}</span>
+          <p className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+            <span data-testid="selection-total-mb" className="tabular-nums">
+              {totals.totalMegabytesLabel}
+            </span>
+            <span data-testid="selection-total-pages" className="tabular-nums">
+              {totals.totalPagesLabel}
+            </span>
           </p>
         </div>
       </div>

@@ -39,11 +39,7 @@ export function EvaluationItemRow({
           aria-hidden="true"
           className="h-3.5 w-3.5 shrink-0 text-[var(--brand-secondary)]"
         />
-      ) : (
-        <span className="shrink-0 text-xs font-medium text-[var(--brand-secondary)]">
-          Evaluación
-        </span>
-      )}
+      ) : null}
     </>
   );
 

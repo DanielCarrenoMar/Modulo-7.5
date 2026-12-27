@@ -462,7 +462,7 @@ export function CalendarPage() {
                     return (
                       <div key={group.key} className="space-y-3">
                         <div className="flex min-w-0 items-center gap-2">
-                          <h2 className="min-w-0 truncate text-xs font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
+                          <h2 className="min-w-0 truncate text-xs font-semibold text-[var(--text-secondary)]">
                             {group.label}
                           </h2>
                           <span className="shrink-0 rounded-full bg-[var(--surface-elevated)] px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-[var(--text-secondary)]">

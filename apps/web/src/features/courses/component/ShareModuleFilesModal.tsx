@@ -117,10 +117,12 @@ export function ShareModuleFilesModal({
             >
               Compartir por chat
             </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              {totals.count === 1 ? "1 archivo" : `${totals.count} archivos`} ·{" "}
-              {totals.totalMegabytesLabel}
-              {totals.hasKnownPages ? ` · ${totals.totalPagesLabel}` : ""}
+            <p className="flex flex-wrap items-center gap-x-2 text-xs text-[var(--text-secondary)]">
+              <span>{totals.count === 1 ? "1 archivo" : `${totals.count} archivos`}</span>
+              <span className="tabular-nums">{totals.totalMegabytesLabel}</span>
+              {totals.hasKnownPages ? (
+                <span className="tabular-nums">{totals.totalPagesLabel}</span>
+              ) : null}
             </p>
           </div>
           <button

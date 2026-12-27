@@ -128,10 +128,9 @@ export function SelectableModuleFileRow({
           />
           <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
             <span className="min-w-0 max-w-full truncate font-medium">{title}</span>
-            <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-normal text-[var(--text-secondary)]">
+            <span className="flex shrink-0 items-center gap-2 whitespace-nowrap text-xs font-normal text-[var(--text-secondary)]">
               <span>{pagesLabel}</span>
-              <span aria-hidden="true">·</span>
-              <span>{sizeLabel}</span>
+              <span className="tabular-nums">{sizeLabel}</span>
             </span>
           </span>
         </label>
@@ -210,7 +209,7 @@ export function ModuleItemRow({
 
   if (action.kind === "subheader" || item.type === "SubHeader") {
     return (
-      <li className="pt-2 text-xs font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
+      <li className="pt-2 text-xs font-semibold text-[var(--text-secondary)]">
         {item.title}
       </li>
     );

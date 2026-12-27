@@ -48,10 +48,6 @@ export function CourseTabCard({ course, color, isFavorite = false }: CourseTabCa
           className="absolute inset-0"
           style={{ backgroundColor: color }}
         />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/12 via-transparent to-black/10"
-        />
 
         {/* Inset backing sheet visible at top-right (shows course cover photo when available) */}
         <div

@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "react-router";
+import { Button } from "./Button.tsx";
 import { ModuleItemIcon } from "./ModuleItemIcon.tsx";
 
 interface FileItemRowProps {
@@ -72,14 +73,14 @@ export function FileItemRow({
       )}
       {trailing}
       {showDownload && onDownload ? (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           disabled={isDownloading}
           onClick={onDownload}
-          className="shrink-0 rounded-lg border border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--brand-secondary)] transition hover:border-[var(--brand-secondary)] disabled:opacity-60"
+          className="min-h-7 shrink-0 rounded-lg border-[var(--brand-secondary-border)] bg-[var(--brand-secondary-soft)] px-2.5 py-1 text-[var(--brand-secondary)] hover:border-[var(--brand-secondary)] hover:bg-[var(--brand-secondary-soft)] hover:text-[var(--brand-secondary)] disabled:hover:border-[var(--brand-secondary-border)] disabled:hover:bg-[var(--brand-secondary-soft)] disabled:hover:text-[var(--brand-secondary)]"
         >
           {isDownloading ? "Descargando..." : "Descargar"}
-        </button>
+        </Button>
       ) : null}
     </Container>
   );

@@ -441,10 +441,10 @@ export function MessageList({
                                   e.stopPropagation();
                                   onJumpToMessage(reply.messageId);
                                 }}
-                                className={`EmbeddedMessage flex w-full min-w-0 flex-col overflow-hidden rounded-lg border-l-3 px-2.5 py-1.5 text-left text-xs transition ${
+                                className={`EmbeddedMessage flex w-full min-w-0 flex-col overflow-hidden rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
                                   isMine
-                                    ? "border-white/80 bg-black/15 text-[var(--brand-primary-fg)] hover:bg-black/25"
-                                    : "border-[var(--brand-primary)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+                                    ? "bg-black/15 text-[var(--brand-primary-fg)] hover:bg-black/25"
+                                    : "bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
                                 }`}
                               >
                                 <span className="truncate font-bold">{reply.authorName}</span>
@@ -465,12 +465,16 @@ export function MessageList({
                                     .map((evt, idx) => (
                                       <li key={`${evt.title}-${idx}`} className="flex flex-col">
                                         <span className="font-semibold">{evt.title}</span>
-                                        <span className="text-[11px] text-[var(--text-secondary)]">
-                                          {formatUtcMinus4DateInput(evt.dueAt) || evt.dueAt}
-                                          {evt.courseName ? ` · ${evt.courseName}` : ""}
-                                          {typeof evt.weightPercent === "number"
-                                            ? ` · ${evt.weightPercent}%`
-                                            : ""}
+                                        <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-[var(--text-secondary)]">
+                                          <span>
+                                            {formatUtcMinus4DateInput(evt.dueAt) || evt.dueAt}
+                                          </span>
+                                          {evt.courseName ? <span>{evt.courseName}</span> : null}
+                                          {typeof evt.weightPercent === "number" ? (
+                                            <span className="tabular-nums">
+                                              {evt.weightPercent}%
+                                            </span>
+                                          ) : null}
                                         </span>
                                       </li>
                                     ))}

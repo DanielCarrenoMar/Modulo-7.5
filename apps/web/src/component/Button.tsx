@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
-export type ButtonVariant = "primary" | "secondary";
+export type ButtonVariant = "primary" | "secondary" | "danger";
 
 const BASE_BUTTON_CLASS =
   "inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs leading-none font-semibold transition disabled:cursor-not-allowed disabled:opacity-60";
@@ -10,6 +10,8 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     "border-transparent bg-[var(--brand-primary)] text-[var(--brand-primary-fg)] hover:bg-[var(--brand-primary-hover)]",
   secondary:
     "border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)] hover:border-[var(--text-primary)] hover:bg-[var(--text-primary)] hover:text-[var(--surface-card)] disabled:hover:border-[var(--surface-border)] disabled:hover:bg-[var(--surface-card)] disabled:hover:text-[var(--text-primary)]",
+  danger:
+    "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)] hover:brightness-95",
 };
 
 export function getButtonClassName(variant: ButtonVariant = "secondary", className = ""): string {

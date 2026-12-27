@@ -196,7 +196,7 @@ export function ActivityFeedPage() {
           {dayGroups.map((group) => (
             <div key={group.key} className="space-y-3">
               <div className="flex items-center gap-3">
-                <h2 className="shrink-0 text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+                <h2 className="shrink-0 text-xs font-semibold text-[var(--text-secondary)]">
                   {group.label}
                 </h2>
                 <div aria-hidden="true" className="h-px flex-1 bg-[var(--surface-border)]" />

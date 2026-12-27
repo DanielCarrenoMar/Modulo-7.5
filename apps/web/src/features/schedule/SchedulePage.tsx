@@ -247,7 +247,7 @@ export function SchedulePage() {
                     icon={<Plus weight="bold" className="h-4 w-4" />}
                     onClick={openNewCustomBlockModal}
                   >
-                    Crear Bloque
+                    Crear bloque
                   </Button>
                   <Button
                     variant="secondary"

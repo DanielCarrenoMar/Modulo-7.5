@@ -101,10 +101,12 @@ export function StorageFileRow({
       ? formatStorageBytes(sizeBytes)
       : null;
 
-  const secondaryText =
+  const secondaryParts =
     sizePosition === "subtitle"
-      ? [subtitle, formattedSize].filter(Boolean).join(" · ")
-      : (subtitle ?? "");
+      ? [subtitle, formattedSize].filter((part): part is string => Boolean(part))
+      : subtitle
+        ? [subtitle]
+        : [];
 
   const trimmedHref = href?.trim() ?? "";
   const isRelativePath = trimmedHref.startsWith("/") && !trimmedHref.startsWith("//");
@@ -140,15 +142,22 @@ export function StorageFileRow({
             {name}
           </p>
         )}
-        {secondaryText ? (
+        {secondaryParts.length > 0 ? (
           <p
             className={
               sizePosition === "subtitle" && !subtitle
                 ? "text-[11px] font-medium text-[var(--brand-secondary)]"
-                : "truncate text-xs text-[var(--text-secondary)]"
+                : "flex min-w-0 items-center gap-2 text-xs text-[var(--text-secondary)]"
             }
           >
-            {secondaryText}
+            {secondaryParts.map((part, index) => (
+              <span
+                key={`${index}-${part}`}
+                className={index === 0 ? "min-w-0 truncate" : "shrink-0 tabular-nums"}
+              >
+                {part}
+              </span>
+            ))}
           </p>
         ) : null}
       </div>

@@ -1,5 +1,5 @@
 import type { CanvasCourse, EvaluationCandidate } from "@modulo7/shared";
-import { ArrowsClockwise, Sparkle, X } from "@phosphor-icons/react";
+import { ArrowsClockwise, CalendarCheck, X } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BottomSheetDialog } from "../../../component/BottomSheetDialog.tsx";
 import { Button } from "../../../component/Button.tsx";
@@ -531,7 +531,7 @@ export function CalendarAiExtractorControl({
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button
           variant="primary"
-          icon={<Sparkle className="h-4 w-4" weight="bold" />}
+          icon={<CalendarCheck className="h-4 w-4" weight="bold" />}
           onClick={handleOpenModal}
         >
           Eventos extraídos
@@ -567,7 +567,7 @@ export function CalendarAiExtractorControl({
                 ) : (
                   <ArrowsClockwise className="h-3.5 w-3.5" weight="bold" aria-hidden="true" />
                 )}
-                <span>{isRescanningAll ? "Reescaneando..." : "Volver a reescanear todo"}</span>
+                <span>{isRescanningAll ? "Reescaneando..." : "Reescanear todo"}</span>
               </button>
             </div>
             <button
@@ -625,7 +625,7 @@ export function CalendarAiExtractorControl({
                         </p>
                         <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                           {association
-                            ? `${association.documentTitle} · ${association.extractedCount} evaluación(es)`
+                            ? `${association.documentTitle} (${association.extractedCount === 1 ? "1 evaluación" : `${association.extractedCount} evaluaciones`})`
                             : isNoFutureEvals
                               ? "Sin evaluaciones posteriores a hoy"
                               : "Sin documento asociado"}

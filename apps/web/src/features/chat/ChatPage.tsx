@@ -999,10 +999,12 @@ export function ChatPage() {
               {pendingImport.payload.events.map((evt, idx) => (
                 <li key={`${evt.title}-${idx}`} className="flex flex-col">
                   <span className="font-semibold text-[var(--text-primary)]">{evt.title}</span>
-                  <span className="text-[11px] text-[var(--text-secondary)]">
-                    {formatUtcMinus4DateInput(evt.dueAt) || evt.dueAt}
-                    {evt.courseName ? ` · ${evt.courseName}` : ""}
-                    {typeof evt.weightPercent === "number" ? ` · ${evt.weightPercent}%` : ""}
+                  <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-[var(--text-secondary)]">
+                    <span>{formatUtcMinus4DateInput(evt.dueAt) || evt.dueAt}</span>
+                    {evt.courseName ? <span>{evt.courseName}</span> : null}
+                    {typeof evt.weightPercent === "number" ? (
+                      <span className="tabular-nums">{evt.weightPercent}%</span>
+                    ) : null}
                   </span>
                 </li>
               ))}

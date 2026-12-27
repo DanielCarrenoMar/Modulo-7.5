@@ -361,7 +361,7 @@ Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
       await user.click(screen.getByRole("button", { name: /eventos extraídos/i }));
       expect(await screen.findByText("Ciberseguridad Ofensiva")).toBeInTheDocument();
       expect(
-        screen.getByText(/Plan_Clase_Bolsillo_17088\.pdf · 1 evaluación/i),
+        screen.getByText(/Plan_Clase_Bolsillo_17088\.pdf \(1 evaluación\)/i),
       ).toBeInTheDocument();
       expect(screen.queryByText(/Seleccionar materias/i)).toBeNull();
 
@@ -653,7 +653,7 @@ Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
 
       // Uses BottomSheetDialog, shows "Volver a reescanear todo", and omits old general loader & selector heading
       expect(await screen.findByTestId("bottom-sheet-panel")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /volver a reescanear todo/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /reescanear todo/i })).toBeInTheDocument();
       expect(screen.queryByText(/Actualizando documentos locales/i)).toBeNull();
       expect(screen.queryByText(/^Documento de evaluaciones$/i)).toBeNull();
 
@@ -895,7 +895,7 @@ Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
         /Documento de evaluaciones para Materia Con Eventos/i,
       ) as HTMLSelectElement;
       expect(select502.value).toBe("file-past-502");
-      expect(screen.getByText(/Plan_Pasado_502\.pdf · 1 evaluación/i)).toBeInTheDocument();
+      expect(screen.getByText(/Plan_Pasado_502\.pdf \(1 evaluación\)/i)).toBeInTheDocument();
     } finally {
       rankSpy.mockRestore();
       clearCourseEvalAssociations();
@@ -969,7 +969,7 @@ Semana  %Eval   Calif.    Fecha       Técnicas y Actividades de evaluación
         expect(screen.queryByTestId("course-selector-loading-602")).toBeNull();
       });
 
-      await user.click(screen.getByRole("button", { name: /volver a reescanear todo/i }));
+      await user.click(screen.getByRole("button", { name: /reescanear todo/i }));
 
       await waitFor(async () => {
         const stored = await getStoredCustomEvents();

@@ -244,7 +244,7 @@ export function StorageUsagePage() {
               }}
               className="w-full rounded-full bg-[var(--brand-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--brand-primary-fg)] transition hover:bg-[var(--brand-primary-hover)]"
             >
-              Borrar todas las descargas · {formatStorageBytes(totalStorageBytes)}
+              Borrar todas las descargas ({formatStorageBytes(totalStorageBytes)})
             </button>
           </>
         ) : null}

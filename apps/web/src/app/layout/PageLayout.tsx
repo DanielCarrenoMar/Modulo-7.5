@@ -156,31 +156,19 @@ export function PageLayout({
       />
       <span className="shrink-0 font-medium">Sin conexión</span>
       {lastSyncedLabel ? (
-        <>
-          <span aria-hidden="true" className="shrink-0">
-            ·
-          </span>
-          <span className="min-w-0 truncate">
-            <span className="hidden sm:inline">Última sincronización: </span>
-            {lastSyncedLabel}
-          </span>
-        </>
+        <span className="min-w-0 truncate">
+          <span className="hidden sm:inline">Última sincronización: </span>
+          {lastSyncedLabel}
+        </span>
       ) : null}
     </div>
   ) : activeDownload ? (
     <div
       aria-live="polite"
-      className={`flex min-w-0 items-center gap-1.5 text-[11px] leading-tight lg:text-xs ${headerSubtitleClass}`}
+      className={`flex min-w-0 items-center gap-2 text-[11px] leading-tight lg:text-xs ${headerSubtitleClass}`}
     >
-      <span
-        aria-hidden="true"
-        className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500"
-      />
       <span className="shrink-0 font-medium">
         {activeDownload.kind === "drive_upload" ? "Subiendo a Drive" : "Descargando"}
-      </span>
-      <span aria-hidden="true" className="shrink-0">
-        ·
       </span>
       <span className="min-w-0 truncate" title={activeDownload.name}>
         {activeDownload.name}

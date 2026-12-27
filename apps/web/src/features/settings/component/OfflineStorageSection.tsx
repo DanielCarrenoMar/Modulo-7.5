@@ -26,6 +26,7 @@ import {
 } from "../../../lib/ui/preferences/preferencesStore.ts";
 import { syncFavoriteCoursesOffline } from "../../../lib/sync/offlineSync.ts";
 import { cancelInFlightOfflineSync } from "../../../lib/sync/syncState.ts";
+import { Button } from "../../../component/Button.tsx";
 import { Card } from "../../../component/Card.tsx";
 
 function formatStorageBytes(bytes: number): string {
@@ -211,73 +212,75 @@ export function OfflineStorageSection() {
 
       {!hasStoredData ? (
         <p className="text-xs text-[var(--text-secondary)]">
-          0 B — Sin descargas ni datos cacheados en este dispositivo.
+          Sin descargas en este dispositivo.
         </p>
       ) : (
         <div className="space-y-2.5">
           <p className="text-xs font-medium text-[var(--text-secondary)]">
             Espacio total usado: {formatStorageBytes(totalStorageBytes)}
           </p>
-          <ul className="space-y-2">
+          <ul className="divide-y divide-[var(--surface-border)]/60">
             {courseStorageUsage.map((entry) => (
               <li
                 key={entry.courseId}
-                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)]/60 px-3 py-2"
+                className="flex items-center justify-between gap-2 py-2.5"
               >
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
                     {entry.courseName}
                   </p>
-                  <p className="text-[11px] text-[var(--text-secondary)]">
+                  <p className="text-[11px] tabular-nums text-[var(--text-secondary)]">
                     {formatStorageBytes(entry.totalBytes)}
                   </p>
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="danger"
                   aria-label={`Borrar descargas de ${entry.courseName}`}
                   onClick={() => {
                     void handleClearCourseDownloads(entry.courseId);
                   }}
-                  className="shrink-0 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--danger)]"
+                  className="min-h-7 shrink-0 rounded-lg px-2.5 py-1 text-[11px]"
                 >
                   Borrar
-                </button>
+                </Button>
               </li>
             ))}
             {hasCachedRequests ? (
               <li
                 key="cached-requests"
-                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-elevated)]/60 px-3 py-2"
+                className="flex items-center justify-between gap-2 py-2.5"
               >
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-[var(--text-primary)]">Otros</p>
-                  <p className="text-[11px] text-[var(--text-secondary)]">
-                    Peticiones cacheadas (cursos, pantallas de inicio, etc.) ·{" "}
-                    {formatStorageBytes(cachedRequestsUsage.totalBytes)}
+                  <p className="flex min-w-0 items-center gap-2 text-[11px] text-[var(--text-secondary)]">
+                    <span className="truncate">Datos de cursos y pantallas de inicio</span>
+                    <span className="shrink-0 tabular-nums">
+                      {formatStorageBytes(cachedRequestsUsage.totalBytes)}
+                    </span>
                   </p>
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="danger"
                   aria-label="Borrar otros datos cacheados"
                   onClick={() => {
                     void handleClearCachedRequests();
                   }}
-                  className="shrink-0 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--danger)]"
+                  className="min-h-7 shrink-0 rounded-lg px-2.5 py-1 text-[11px]"
                 >
                   Borrar
-                </button>
+                </Button>
               </li>
             ) : null}
           </ul>
-          <button
-            type="button"
+          <Button
+            variant="danger"
             onClick={() => {
               void handleClearAllDownloads();
             }}
-            className="w-full rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--danger)] transition hover:brightness-95"
+            className="w-full"
           >
             Limpiar todo
-          </button>
+          </Button>
         </div>
       )}
     </Card>

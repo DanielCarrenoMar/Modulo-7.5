@@ -277,7 +277,7 @@ export function PersonDetailPage() {
       </Card>
 
       <section className="space-y-2.5">
-        <h3 className="text-xs font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
+        <h3 className="text-xs font-semibold text-[var(--text-secondary)]">
           Cursos en común ({data.sharedCourses.length})
         </h3>
         <ul className="space-y-2.5 md:grid md:grid-cols-2 md:gap-2.5 md:space-y-0">

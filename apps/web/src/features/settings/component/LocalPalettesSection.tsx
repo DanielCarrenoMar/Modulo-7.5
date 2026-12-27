@@ -187,7 +187,7 @@ export function LocalPalettesSection() {
 
       {customPalettes.length > 0 ? (
         <div className="space-y-2 pt-1">
-          <p className="text-[11px] font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
+          <p className="text-xs font-semibold text-[var(--text-secondary)]">
             Mis paletas
           </p>
           {customPalettes.map((palette) => {

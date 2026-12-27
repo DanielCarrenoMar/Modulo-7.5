@@ -483,7 +483,7 @@ export function EmojiPicker({ onSelectEmoji }: EmojiPickerProps) {
                   style={{ top: item.offsetTop, height: item.height }}
                   className="symbol-set-header absolute right-0 left-0 flex items-center px-1"
                 >
-                  <p className="symbol-set-name text-[11px] font-bold tracking-wide text-[var(--text-secondary)] uppercase">
+                  <p className="symbol-set-name text-xs font-semibold text-[var(--text-secondary)]">
                     {item.label}
                   </p>
                 </div>

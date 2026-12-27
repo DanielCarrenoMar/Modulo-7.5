@@ -46,10 +46,7 @@ export function CourseBlockCard({ course, color, nrc, isFavorite = false }: Cour
               className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
             />
           ) : (
-            <div
-              aria-hidden="true"
-              className="h-full w-full bg-gradient-to-tr from-black/25 via-transparent to-white/15"
-            />
+            <div aria-hidden="true" className="h-full w-full" />
           )}
           <span
             aria-hidden="true"

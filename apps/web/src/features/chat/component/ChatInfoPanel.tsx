@@ -97,7 +97,7 @@ export function ChatInfoPanel({
         {/* Group members */}
         {isGroup ? (
           <div className="space-y-1.5">
-            <p className="text-[11px] font-bold tracking-wide text-[var(--text-secondary)] uppercase">
+            <p className="text-xs font-semibold text-[var(--text-secondary)]">
               Miembros ({participants.length})
             </p>
             <ul className="space-y-1 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] p-2">

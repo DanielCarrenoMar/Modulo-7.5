@@ -484,7 +484,7 @@ export function AiEvaluationExtractorModal({
               <div className="space-y-4">
                 {groupedCandidates.map((group) => (
                   <div key={group.courseId} className="space-y-2">
-                    <h3 className="text-xs font-semibold tracking-wide text-[var(--text-secondary)] uppercase">
+                    <h3 className="text-xs font-semibold text-[var(--text-secondary)]">
                       {group.courseName}
                     </h3>
                     <ul className="space-y-2">
