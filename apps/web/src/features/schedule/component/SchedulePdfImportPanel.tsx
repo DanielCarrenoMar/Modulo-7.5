@@ -1,6 +1,8 @@
+import { SCHEDULE_TUTORIAL_YOUTUBE_URL } from "@modulo7/shared";
 import { FilePdf, UploadSimple, WarningCircle } from "@phosphor-icons/react";
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { Card } from "../../../component/Card.tsx";
+import { YoutubeTutorialLink } from "../../../component/YoutubeTutorialLink.tsx";
 import { usePat } from "../../../lib/auth/canvasSession.ts";
 import { toast } from "../../../lib/ui/toast/toastStore.ts";
 import { useImportSchedulePdfMutation } from "../scheduleService.ts";
@@ -68,6 +70,7 @@ export function SchedulePdfImportPanel({
 
   return (
     <Card className="space-y-4">
+      <YoutubeTutorialLink href={SCHEDULE_TUTORIAL_YOUTUBE_URL} />
       <div
         onDragOver={(event) => {
           event.preventDefault();

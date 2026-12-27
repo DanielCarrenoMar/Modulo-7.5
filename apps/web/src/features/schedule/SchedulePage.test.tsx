@@ -1,4 +1,8 @@
-import type { ScheduleBlock, ScheduleImportMeta } from "@modulo7/shared";
+import {
+  SCHEDULE_TUTORIAL_YOUTUBE_URL,
+  type ScheduleBlock,
+  type ScheduleImportMeta,
+} from "@modulo7/shared";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -48,6 +52,10 @@ describe("SchedulePage", () => {
     await user.click(screen.getByRole("link", { name: /^horario$/i }));
     expect(screen.getByRole("heading", { level: 1, name: "Horario" })).toBeInTheDocument();
     expect(await screen.findByText(/sube tu horario en pdf/i)).toBeInTheDocument();
+    const tutorialLink = screen.getByRole("link", { name: /ver tutorial en youtube/i });
+    expect(tutorialLink).toHaveAttribute("href", SCHEDULE_TUTORIAL_YOUTUBE_URL);
+    expect(tutorialLink).toHaveAttribute("target", "_blank");
+    expect(tutorialLink).toHaveAttribute("rel", "noopener noreferrer");
   });
 
   it("renders weekly schedule grid and highlights the active class based on current device time", async () => {

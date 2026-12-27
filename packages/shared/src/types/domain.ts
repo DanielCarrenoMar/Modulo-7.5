@@ -9,6 +9,8 @@ export const MODULO7_SETTINGS_URL =
 
 export const PAT_TUTORIAL_YOUTUBE_URL = "https://youtu.be/ujF56UDGsX8" as const;
 
+export const SCHEDULE_TUTORIAL_YOUTUBE_URL = "https://youtu.be/AnqXff2TkCM" as const;
+
 export const ALLOWED_DOWNLOAD_HOST_PATTERNS = [
   /^modulo7\.ucab\.edu\.ve$/i,
   /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.instructure\.com$/i,
