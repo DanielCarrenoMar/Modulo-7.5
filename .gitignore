@@ -23,3 +23,9 @@ test-results/
 Thumbs.db
 .vscode/
 .idea/
+
+# Promo video generated outputs & caches
+promo-video/assets/real-ui/
+promo-video/.hyperframes/
+promo-video/.thumbnails/
+promo-video/.waveform-cache/
